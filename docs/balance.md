@@ -255,3 +255,71 @@ smaller and better matched to its crew, and fast payers like Maple City
 (−3 days) shorten the working-capital cycle. Seed 5's day-12 starter
 is the outlier — a run of lost bids on the smallest tender, not a
 sequencing stall.
+
+## v0.7 — management tiers, multiple projects & bankruptcy
+
+v0.7 turns the one-job shop into a firm: reputation unlocks management
+tiers with more simultaneous project slots, project managers join the
+org chart, and the credit line finally has a cliff at the bottom of it.
+
+**Management tiers** (`TIERS` in `state.ts`). Slots are by tier, plus
+one per project manager (max +2):
+
+| Tier | Reputation | Project slots | Office overhead |
+| --- | --- | --- | --- |
+| Owner-operator | 0 | 1 | — |
+| Small contractor | 5 | 2 | $25/day |
+| Established contractor | 12 | 3 | $25/day |
+| General contractor | 20 | 4 | $25/day |
+
+**Project managers** (`pm` in `ROLE_INFO`). $52/h, salaried — wages run
+through every shift whether or not a project is active, and they do no
+task work. Hiring one requires the Small contractor tier. A PM counts
+as a lead for their assigned project and lifts that crew's output by
+5%. Supervision is now reported per project, since each site stands or
+falls on its own leads.
+
+**Bankruptcy** (`runBankruptcy` in `sim.ts`). A once-a-day check: end
+the daily check with cash below −(credit limit) and the firm collapses.
+Every GC with a live contract loses 3 standing; contracts are
+terminated, receivables and orders voided, three-quarters of the yard
+board and all floor stock seized (a quarter of yard lumber survives);
+the crew is cut to the owner plus the two most experienced hands
+(project managers are cut first on a tie); cash resets to a $1,500
+fresh-start loan. Completed projects are wiped from the books along
+with the active ones — the count below is completions by day 60,
+tracked before any collapse.
+
+**Autopilot results.** The phase-aware autopilot grew up: four
+decisions a day, bids the smallest tender at Fair whenever a slot is
+free (refreshing the plan room when lost bids empty it), hires field
+hands only when running scope justifies another wage (cash > $8,000,
+scope > 5,000 sq ft, crew < 6), a PM only when flush (cash > $12,000),
+and keeps the apprentice's Working at Heights card current. Materials
+are never starved by a credit buffer — small lots when cash is tight —
+and framers stand down (unpaid) when there is no lumber to frame with:
+
+| Seed | Starter done | By day 60 | Final cash | Min cash | Incidents | Bankruptcies |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 9 | 4 | $3,997 | −$9,724 | 0 | 0 |
+| 2 | day 8 | 4 | −$2,563 | −$9,494 | 0 | 0 |
+| 3 | day 9 | 3 | −$9,063 | −$11,250 | 0 | 0 |
+| 4 | day 9 | 4 | −$755 | −$10,271 | 1 | 0 |
+| 5 | day 13 | 5 | −$4,522 | −$12,373 | 2 | 0 |
+| 6 | day 8 | 6 | $7,956 | $421 | 1 | 0 |
+| 7 | day 9 | 5 | −$15,072 | −$15,072 | 0 | 0 |
+| 8 | day 9 | 6 | $370 | −$4,003 | 0 | 0 |
+| **Median / total** | **day 9** | **≥4 in 7/8 seeds** | — | **≥ −$14k in 7/8 seeds** | **4 total** | **0 in 8/8 seeds** |
+
+All five targets met, with no game-number tuning at all — overhead
+($25), the PM wage ($52) and the v0.6 estimates and win chances stand
+as spec'd. The tuning that mattered was in the autopilot's judgment,
+and both failures it exposed are lessons a human player will recognize:
+iteration 1 hired to six on day 1 and the wage burn bankrupted five of
+eight seeds; iteration 2 protected the credit line by refusing
+material orders when cash ran low, which stalled framing mid-job and
+bankrupted the firm anyway — you cannot save your way out of a
+half-framed job, you can only finish it. Seed 7's −$15,072 trough is
+the familiar big-commercial pattern (deep in the line at day 90 with
+receivables still inbound); seed 5's day-13 starter is an incident
+plus a training absence landing in the same week.
