@@ -508,6 +508,17 @@ const INSPECTION_REAL_WORLD =
  * a time; after a failure the same rule naturally rebooks once the rework
  * is redone and progress re-crosses the threshold.
  */
+/**
+ * When the inspector comes. Small scopes — homeowner gigs and anything under
+ * 1,200 sq ft — get a same-day visit (about 3 hours out): two next-day gates
+ * would otherwise triple the length of a tiny job. Big scopes book for the
+ * next shift start, like a city inspection queue.
+ */
+function inspectionDue(state: GameState, p: Project, scope: number): number {
+  if (p.solo || scope < 1200) return state.time + 180;
+  return nextShiftStart(state.time);
+}
+
 function scheduleInspection(state: GameState, p: Project): void {
   if (p.completed || p.inspectionDueAt !== undefined) return;
   const total = p.totalSqFt;
@@ -520,7 +531,7 @@ function scheduleInspection(state: GameState, p: Project): void {
   const inspFramed = inspectedFramedOf(p);
   if (inspFramed < framed && framed >= 0.6 * total && (inspFramed < 0.6 * total || framed >= total - 1e-6)) {
     p.inspectionKind = "framing";
-    p.inspectionDueAt = nextShiftStart(state.time);
+    p.inspectionDueAt = inspectionDue(state, p, framed);
     return;
   }
 
@@ -528,7 +539,7 @@ function scheduleInspection(state: GameState, p: Project): void {
   const inspHung = inspectedHungOf(p);
   if (inspHung < hung && hung >= 0.6 * total && (inspHung < 0.6 * total || hung >= total - 1e-6)) {
     p.inspectionKind = "closein";
-    p.inspectionDueAt = nextShiftStart(state.time);
+    p.inspectionDueAt = inspectionDue(state, p, hung);
   }
 }
 
