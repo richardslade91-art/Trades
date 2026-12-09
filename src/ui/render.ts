@@ -1,17 +1,21 @@
 import {
+  CARDS,
   CERTS,
   COMMERCIAL_PAYMENT_DAYS,
   GCS,
   RESIDENTIAL_PAYMENT_DAYS,
   ROLE_INFO,
+  SCENARIOS,
   SKILLS,
   TASKS,
   TRAITS,
   certById,
   gcById,
+  scenarioById,
+  seasonOfDay,
   traitById,
 } from "../game/content";
-import { formatClock } from "../game/clock";
+import { dayOf, formatClock } from "../game/clock";
 import { expiresInDays, hireCost, taskBlocker, winChance } from "../game/actions";
 import {
   MARGINS,
@@ -34,7 +38,7 @@ import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skil
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
 import type { CertId, GameState, Margin, Project, Role, SkillGroup, Worker } from "../game/types";
 
-export type Tab = "site" | "crew" | "skills" | "bids" | "events";
+export type Tab = "site" | "crew" | "skills" | "bids" | "events" | "cards";
 
 export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -82,6 +86,11 @@ const TAB_ICONS: Record<Tab, string> = {
     <rect x="5.5" y="4" width="13" height="17" rx="2"/>
     <rect x="9" y="2.2" width="6" height="3.4" rx="1.2" fill="currentColor" stroke="none"/>
     <path d="M9 11h6M9 14.5h6M9 18h4" stroke-linecap="round"/>
+  </svg>`,
+  cards: `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <path d="M12 6.2C10 4.4 6.9 3.9 3.8 4.4v13.2c3.1-.5 6.2 0 8.2 1.8 2-1.8 5.1-2.3 8.2-1.8V4.4c-3.1-.5-6.2 0-8.2 1.8Z"/>
+    <path d="M12 6.2v13.2" stroke-linecap="round"/>
   </svg>`,
 };
 
@@ -232,6 +241,33 @@ const BANNER_SCENES: Record<Tab, string> = {
     <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
     <rect width="400" height="80" fill="url(#shade)"/>
   </svg>`,
+  cards: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="40" cy="16" r="9" fill="#e8d44d" opacity="0.85"/>
+    <g>
+      <path d="M132 22c-18-9-38-11-56-6v48c18-5 38-3 56 6 18-9 38-11 56-6V16c-18-5-38-3-56 6Z" fill="#f2efe8"/>
+      <path d="M132 22v48" stroke="#a9b0ba" stroke-width="2.5"/>
+      <g stroke="#8fa3b8" stroke-width="2.4" stroke-linecap="round">
+        <path d="M88 28h32M88 38h32M88 48h26"/>
+        <path d="M144 28h32M144 38h32M144 48h26"/>
+      </g>
+      <path d="M132 70v8l-7-5-7 5v-9" fill="#ff8a1f"/>
+    </g>
+    <g transform="rotate(14 268 44)">
+      <rect x="226" y="18" width="84" height="52" rx="5" fill="#232931" stroke="#ff8a1f" stroke-width="2.5"/>
+      <rect x="236" y="28" width="46" height="5" rx="2.5" fill="#a9b0ba"/>
+      <rect x="236" y="39" width="46" height="5" rx="2.5" fill="#a9b0ba"/>
+      <rect x="236" y="50" width="30" height="5" rx="2.5" fill="#a9b0ba"/>
+    </g>
+    <g transform="rotate(-10 336 30)">
+      <rect x="300" y="6" width="72" height="46" rx="5" fill="#1b1f24" stroke="#3e7cb1" stroke-width="2.5"/>
+      <circle cx="336" cy="29" r="9" fill="none" stroke="#e8d44d" stroke-width="3"/>
+    </g>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
 };
 
 const BANNERS: Record<Tab, { title: string; sub: string }> = {
@@ -240,6 +276,7 @@ const BANNERS: Record<Tab, { title: string; sub: string }> = {
   skills: { title: "Skills & training", sub: "Levels, bonuses and what unlocks next." },
   bids: { title: "Plan room", sub: "Price the work. Win the work." },
   events: { title: "Site log", sub: "Everything the day threw at you." },
+  cards: { title: "Learning cards", sub: "Real Ontario construction knowledge, earned on site." },
 };
 
 const HERO_ART = `
@@ -294,6 +331,17 @@ export function renderCreation(): string {
       <span><strong>${t.label}</strong><small>${t.upside} · ${t.cost}</small></span>
     </label>`,
   ).join("");
+  const modes = `
+    <label class="trait">
+      <input type="radio" name="scenario" value="sandbox" checked />
+      <span><strong>Career</strong><small>Open-ended. Build the outfit at your own pace.</small></span>
+    </label>${SCENARIOS.map(
+      (s) => `
+    <label class="trait">
+      <input type="radio" name="scenario" value="${s.id}" />
+      <span><strong>${s.name}</strong><small>${s.desc}</small></span>
+    </label>`,
+    ).join("")}`;
   return `
   <main class="screen creation">
     <div class="hero">${HERO_ART}</div>
@@ -303,6 +351,7 @@ export function renderCreation(): string {
       <label class="field"><span>Your name</span><input name="playerName" maxlength="24" required placeholder="Your name" /></label>
       <label class="field"><span>Company name</span><input name="companyName" maxlength="32" required placeholder="Northline Drywall" /></label>
       <fieldset><legend>Pick a primary trait</legend>${traits}</fieldset>
+      <fieldset><legend>Play mode</legend>${modes}</fieldset>
       <button class="primary" type="submit">Start work</button>
     </form>
   </main>`;
@@ -315,6 +364,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     ["skills", "Skills"],
     ["bids", "Bids"],
     ["events", `Events${state.log.some((l) => l.kind === "incident" && state.time - l.time < 1440) ? " (!)" : ""}`],
+    ["cards", "Cards"],
   ];
   const banner = BANNERS[tab];
   const body = `
@@ -325,7 +375,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
         <p>${banner.sub}</p>
       </div>
     </section>
-    ${tab === "site" ? site(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : events(state)}`;
+    ${tab === "site" ? site(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : events(state)}`;
   return `
   <div class="screen">
     <header class="top">
@@ -339,6 +389,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
       <div class="chips-row">
         <span class="hchip"><span class="muted small">Reputation</span> <span class="pixel accent">Lv ${state.reputation}</span></span>
         <span class="hchip">${formatClock(state.time)}</span>
+        <span class="hchip">${seasonOfDay(dayOf(state.time))}</span>
         <span class="hchip"><span class="muted small">Credit</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
       </div>
     </header>
@@ -426,9 +477,69 @@ function site(state: GameState): string {
     <section class="card">
       <p class="muted small">${esc(tier.name)} · Projects ${act.length}/${maxProjects(state)}${state.bankruptcies ? ` · Bankruptcies: ${state.bankruptcies}` : ""}</p>
     </section>`;
-  if (!act.length) return capacity + materials + finances + receivables;
+  const scenario = scenarioCard(state);
+  if (!act.length) return scenario + capacity + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
-  return capacity + cards + materials + finances + receivables;
+  return scenario + capacity + cards + materials + finances + receivables;
+}
+
+function scenarioCard(state: GameState): string {
+  const sc = state.scenario;
+  if (!sc) return "";
+  const def = scenarioById(sc.id);
+  if (!def) return "";
+  if (sc.status !== "active") {
+    return `
+    <section class="card">
+      <div class="line"><h2>${esc(def.name)}</h2><span class="chip">${sc.status === "won" ? "Complete" : "Failed"}</span></div>
+      <p class="muted small">${esc(def.goalLabel)} — ${sc.status === "won" ? "done. The sandbox continues." : "the deadline passed. The sandbox continues."}</p>
+    </section>`;
+  }
+  const day = Math.min(def.goal.days, dayOf(state.time) - sc.startedDay + 1);
+  const progress =
+    def.goal.kind === "cash"
+      ? `${money(state.cash)} / ${money(def.goal.target)}`
+      : def.goal.kind === "projects"
+        ? `${state.projectsCompletedTotal ?? 0} / ${def.goal.target} projects`
+        : `Reputation ${state.reputation} / ${def.goal.target}`;
+  const frac =
+    def.goal.kind === "cash"
+      ? state.cash / def.goal.target
+      : def.goal.kind === "projects"
+        ? (state.projectsCompletedTotal ?? 0) / def.goal.target
+        : state.reputation / def.goal.target;
+  return `
+    <section class="card">
+      <div class="line"><h2>${esc(def.name)}</h2><span class="chip">Scenario</span></div>
+      <p class="muted small">${esc(def.goalLabel)}</p>
+      ${bar(frac, "var(--yellow)")}
+      <p class="muted small">${progress} · Day ${day} of ${def.goal.days}</p>
+    </section>`;
+}
+
+function cardsPage(state: GameState): string {
+  const unlocked = state.unlockedCards ?? [];
+  const grid = CARDS.map((c) => {
+    if (unlocked.includes(c.id)) {
+      return `
+      <article class="card">
+        <h2>${esc(c.title)}</h2>
+        <p>${esc(c.body)}</p>
+        <div class="realworld"><span class="pixel small">On a real site</span><p>${esc(c.realWorld)}</p></div>
+      </article>`;
+    }
+    return `
+      <article class="card">
+        <h2 class="muted">🔒 Locked</h2>
+        <p class="muted small">Unlock: ${esc(c.hint)}</p>
+      </article>`;
+  }).join("");
+  return `
+    <section class="card">
+      <div class="line"><h2>Collection</h2><span class="pixel accent">${unlocked.length}/${CARDS.length}</span></div>
+      <p class="muted small">Collected ${unlocked.length}/${CARDS.length}. Cards unlock the moment the lesson happens on your sites.</p>
+    </section>
+    ${grid}`;
 }
 
 function projectCard(state: GameState, p: Project): string {
@@ -714,6 +825,7 @@ function bids(state: GameState): string {
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
         <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span></div>
         <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
+        ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}
         <div class="row wrap">
           ${margins
             .map(
