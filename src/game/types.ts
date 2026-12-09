@@ -151,6 +151,14 @@ export interface Project {
   /** Finish grade awarded at completion, on the industry 0–5 scale.
    * Absent on projects completed before v0.10. */
   finishLevel?: number;
+  /** The taper worked this job's box by hand in a Live Shift
+   * mini-game (v1.2). Finish Level 5 — glass-smooth — is only ever
+   * awarded to hands-on work; the completion roll caps at 4 without it. */
+  handsOn?: boolean;
+  /** A quality toolbox talk was held on this job during a Live Shift
+   * (v1.2): the deficiency chance at completion is halved. Consumed
+   * (cleared) by the completion roll. */
+  liveQuality?: boolean;
   /** Square feet of framing that has passed inspection. */
   inspectedFramed?: number;
   /** Square feet of hung board that has passed close-in inspection. */
@@ -273,6 +281,64 @@ export interface PendingChoice {
 
 export type LogKind = "info" | "warn" | "incident" | "money";
 
+/* ---------- The Live Shift (v1.2) ---------- */
+
+/** One of the three objectives a Live Shift is scored on. Progress is
+ * measured against the snapshot taken when the shift started. */
+export interface LiveObjective {
+  id: string;
+  label: string;
+  kind: "frame" | "tape" | "inspect" | "flow" | "safe" | "progress";
+  /** Sq ft for frame/tape, 70 for flow, 0.15 for progress, 0 for
+   * safe/inspect (event-based). */
+  target: number;
+  done: boolean;
+}
+
+/** A timed decision in the live event stream. If it expires
+ * unanswered, the template's default option applies — the world
+ * moves on, at a small cost to flow. */
+export interface LivePrompt {
+  /** Template id (see LIVE_PROMPTS in content.ts). */
+  id: string;
+  title: string;
+  body: string;
+  options: { id: string; label: string }[];
+  /** Game minute the prompt stops waiting. */
+  expiresAt: number;
+}
+
+/**
+ * An opt-in focused session (v1.2): one shift on one project, played
+ * at 15× clock speed from the UI layer. Bonuses only — ending early
+ * pays exactly the same per objective earned, and nothing anywhere
+ * punishes leaving. Absent/null whenever no live shift is running,
+ * which is always on pre-v1.2 saves.
+ */
+export interface LiveShift {
+  projectId: string;
+  /** Toolbox talk chosen at shift start: "safety" | "production" |
+   * "quality". Absent until chosen (no prompts flow before it). */
+  talkId?: string;
+  objectives: LiveObjective[];
+  /** 0–100. Rises while the crew makes progress; incidents and
+   * expired prompts knock it down. At 50+ the crew works ×1.25. */
+  flow: number;
+  flowPeak: number;
+  prompt?: LivePrompt | null;
+  promptCount: number;
+  /** Game minute the next prompt may appear. */
+  nextPromptAt: number;
+  /** Mini-game rounds played this shift (max 3). */
+  mgRounds: number;
+  /** Best mini-game round average so far (0–100). */
+  mgBest: number;
+  /** Game minute the shift started. */
+  startedAt: number;
+  /** The project's state at shift start, for objective scoring. */
+  snapshot: { framed: number; taped: number; incidents: number; completion: number };
+}
+
 export interface LogEntry {
   time: number;
   kind: LogKind;
@@ -352,6 +418,8 @@ export interface GameState {
   /** An injury happened during the recovery program: the file does
    * not close clean. */
   recoveryInjury?: boolean;
+  /** The Live Shift session currently running, if any (v1.2). */
+  liveShift?: LiveShift | null;
   /** Highest risk band already telegraphed to the player (40 =
    * "Watched" logged). Re-arms when risk falls back below the band. */
   riskBand?: number;
