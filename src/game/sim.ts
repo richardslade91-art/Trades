@@ -29,6 +29,7 @@ import {
   careerStageOf,
   certExpired,
   certValid,
+  cityOf,
   creditLimitFor,
   difficultyOf,
   ensureProjects,
@@ -72,8 +73,21 @@ export const insulatedOf = (p: Project): number => p.insulated ?? framedOf(p);
 export const inspectedFramedOf = (p: Project): number => p.inspectedFramed ?? framedOf(p);
 export const inspectedHungOf = (p: Project): number => p.inspectedHung ?? projectHung(p);
 
+/**
+ * Excavation progress, in sq ft equivalents. Projects that don't dig
+ * (residential, gigs, everything pre-v1.0) read as fully dug — the
+ * framing gate below then costs them nothing.
+ */
+export const dugOf = (p: Project): number => p.dug ?? (p.requiresDig ? 0 : p.totalSqFt);
+
+/** How the dirt fights back: digging rate multipliers by soil, before
+ * the bedrock and water-table adjustments in the excavate branch. */
+export const SOIL_DIG_MULT: Record<string, number> = { clay: 0.85, sand: 1.1, till: 0.95, silt: 1 };
+
 export const projectCompletion = (p: Project): number =>
-  Math.min(1, (framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (4 * p.totalSqFt));
+  p.requiresDig
+    ? Math.min(1, (dugOf(p) + framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (5 * p.totalSqFt))
+    : Math.min(1, (framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (4 * p.totalSqFt));
 
 export const boardPrice = (state: GameState): number => {
   const scarcity = Math.max(0, (500 - state.supplier.stock) / 500);
@@ -179,6 +193,11 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
       checkScenario(state);
       driftLoyalty(state, rng);
+      // The town's grid and water system age a little every day;
+      // building is what pushes back.
+      const city = cityOf(state);
+      city.power = Math.max(10, city.power - 0.2);
+      city.water = Math.max(10, city.water - 0.2);
     }
   }
 
@@ -354,13 +373,48 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
         : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * seasonMult * hours);
       state.lumberYard = (state.lumberYard ?? 0) - didLumber;
       state.lumberFloor = (state.lumberFloor ?? 0) + didLumber;
+    } else if (w.task === "excavate") {
+      // Digging is priced in sq ft equivalents of footprint. The dirt
+      // sets the pace: sand flies, clay fights, shallow rock and a high
+      // water table both slow the machines down.
+      const soilMult =
+        (p.plot ? (SOIL_DIG_MULT[p.plot.soil] ?? 1) : 1) *
+        (p.plot?.bedrock === "shallow" ? 0.7 : 1) *
+        (p.plot?.water === "high" ? 0.85 : 1);
+      const before = dugOf(p);
+      did = Math.max(0, Math.min(rate * soilMult * hours, p.totalSqFt - before));
+      p.dug = before + did;
+      if (did > 0 && before < p.totalSqFt && p.dug >= p.totalSqFt - 1e-6) {
+        p.dug = p.totalSqFt;
+        addLog(state, {
+          kind: "info",
+          title: "Excavation complete",
+          body: `${p.name}: the hole is dug and the site is ready to frame.`,
+        });
+        // Excess soil has to go somewhere — clean sand fill is worth
+        // money, and a demolished site's rubble sometimes hides salvage.
+        if (p.plot?.soil === "sand") {
+          state.cash += 250;
+          addLog(state, { kind: "money", title: "Excess fill sold", body: "The clean sand came out easy and sold as fill: +$250." });
+        }
+        if (p.plot?.pastUse === "demolished" && rng.chance(0.3)) {
+          state.cash += 300;
+          addLog(state, { kind: "money", title: "Salvage", body: "Buried scrap and reusable material from the old structure sold for $300." });
+        }
+      }
     } else if (w.task === "frameWalls") {
       // Framing eats lumber off the floor: one bundle per 100 sq ft.
       // On a solo gig the homeowner supplies material, so there's no cap.
       // A framer who can lay out well works faster and wastes less lumber.
+      // On a dig site, framing also can't outrun the excavation —
+      // dugOf reads as the full scope everywhere else, so this cap is
+      // invisible to residential work.
       const layoutLvl = skillLevel(w, "layout");
       const lumberLimit = p.solo ? Infinity : (state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE;
-      did = Math.max(0, Math.min(rate * (1 + layoutLvl * 0.01) * hours, p.totalSqFt - framedOf(p), lumberLimit));
+      did = Math.max(
+        0,
+        Math.min(rate * (1 + layoutLvl * 0.01) * hours, p.totalSqFt - framedOf(p), lumberLimit, dugOf(p) - framedOf(p)),
+      );
       p.framed = framedOf(p) + did;
       if (!p.solo) {
         const wasteMult = 1 - Math.min(0.3, layoutLvl * 0.01);
@@ -661,6 +715,43 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
     });
   }
 
+  // Unforeseen conditions: an uninvestigated dig site keeps its secrets
+  // until the bucket finds them. Bad ground you didn't price costs you;
+  // a documented risk the tender allowed for becomes a paid change
+  // order. Investigated plots never fire this — that's the point of
+  // the boreholes.
+  const risky = activeProjects(state).find((x) => x.requiresDig && x.plot && !x.plot.investigated);
+  if (risky?.plot) {
+    const plot = risky.plot;
+    pool.push(() => {
+      if (plot.bedrock === "shallow" || plot.water === "high" || plot.servicesRisk) {
+        state.cash -= 900;
+        const found =
+          plot.bedrock === "shallow"
+            ? "bedrock two feet down"
+            : plot.water === "high"
+              ? "groundwater pouring into the excavation"
+              : "an unmarked service line across the dig";
+        addLog(state, {
+          kind: "warn",
+          title: "Unforeseen conditions",
+          body: `${risky.name}: the excavator found ${found}. Nobody had drilled, so nobody had priced it — the $900 fix comes out of your margin.`,
+          realWorld:
+            "Unforeseen ground conditions are the classic change-order fight: the tender documents decide who pays. A geotechnical report before bidding is how a sub prices the risk instead of eating it.",
+        });
+      } else {
+        risky.contractValue = Math.round(risky.contractValue * 1.06);
+        addLog(state, {
+          kind: "money",
+          title: "Unforeseen conditions",
+          body: `${risky.name}: a surprise in the ground — old footings — became a paid change order (+6% contract value). The risk was documented in the tender.`,
+          realWorld:
+            "When ground risk is identified and documented in the tender, surprises become change orders the owner pays for. Undocumented risk is the sub's problem.",
+        });
+      }
+    });
+  }
+
   if (state.supplier.stock > 100) {
     pool.push(() => {
       state.boardsYard += 15;
@@ -900,6 +991,25 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     }
     p.completed = true;
     state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
+    // A finished building changes the town: homes house people, workplaces
+    // employ them, and both draw on the grid and the water system. The
+    // building also takes its place on the city map for good.
+    {
+      const city = cityOf(state);
+      if (p.kind === "residential") {
+        city.housing = Math.min(100, city.housing + 4);
+        city.population += Math.round(p.totalSqFt / 300);
+      } else {
+        city.jobs = Math.min(100, city.jobs + 4);
+        city.population += Math.round(p.totalSqFt / 600);
+        if (p.totalSqFt >= 4500) {
+          city.power = Math.max(10, city.power - 2);
+          city.water = Math.max(10, city.water - 2);
+        }
+      }
+      city.buildings.push({ name: p.name, kind: p.kind, sqFt: p.totalSqFt, day: dayOf(state.time) });
+      if (city.buildings.length > 60) city.buildings.splice(0, city.buildings.length - 60);
+    }
     maybeUnlock(state, "firstPunch");
     // The GC's deficiency list: callback repairs cost money unless someone
     // on the crew has a sharp eye for quality control.
