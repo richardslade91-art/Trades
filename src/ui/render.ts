@@ -14,6 +14,7 @@ import {
   TASKS,
   TOOL_TIERS,
   TRAITS,
+  TRUCK_TIERS,
   certById,
   gcById,
   scenarioById,
@@ -21,6 +22,7 @@ import {
   sponsorById,
   toolUpgradeCost,
   traitById,
+  truckTierDef,
 } from "../game/content";
 import { dayOf, formatClock } from "../game/clock";
 import { expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, taskBlocker, winChance } from "../game/actions";
@@ -33,18 +35,23 @@ import {
   UNION_DUES_PER_WORKER_DAY,
   UNION_WAGE_MULT,
   activeProjects,
+  bodyOf,
   careerStageOf,
   certValid,
   cityOf,
   creditAvailable,
   creditLimitFor,
   creditUsed,
+  economyOf,
   gcRepOf,
+  homeOf,
   labourModelOf,
   maxProjects,
+  personalOf,
   projectsOf,
   riskOf,
   tierOf,
+  truckOf,
   workerProject,
 } from "../game/state";
 import { boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion } from "../game/sim";
@@ -53,7 +60,7 @@ import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skil
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
 import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillGroup, ToolTier, Worker } from "../game/types";
 
-export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record";
+export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
 export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -120,6 +127,12 @@ const TAB_ICONS: Record<Tab, string> = {
     <rect x="5" y="3.5" width="14" height="17" rx="1.5"/>
     <path d="M8.5 8h7M8.5 11.5h7M8.5 15h4.5" stroke-linecap="round"/>
     <path d="m15.6 17.6 1.4 1.4 2.6-2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  life: `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3.5 11 12 3.8 20.5 11"/><path d="M5.8 9.4V20h12.4V9.4"/>
+    <path d="M9.8 20v-5.2h4.4V20"/>
+    <rect x="15.6" y="12.2" width="2.4" height="2.4" fill="currentColor" stroke="none"/>
   </svg>`,
 };
 
@@ -340,6 +353,32 @@ const BANNER_SCENES: Record<Tab, string> = {
     <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
     <rect width="400" height="80" fill="url(#shade)"/>
   </svg>`,
+  life: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="352" cy="15" r="8" fill="#e8e4d8" opacity="0.9"/>
+    <g fill="#e8e4d8" opacity="0.7">
+      <circle cx="52" cy="12" r="1.6"/><circle cx="112" cy="22" r="1.3"/><circle cx="238" cy="10" r="1.5"/><circle cx="308" cy="26" r="1.2"/>
+    </g>
+    <g>
+      <path d="M118 38 176 12l58 26v38h-116Z" fill="#14181d"/>
+      <path d="M106 42 176 8l70 34-8 7-62-30-62 30Z" fill="#ff8a1f"/>
+      <rect x="132" y="48" width="16" height="14" fill="#e8d44d" opacity="0.95"/>
+      <rect x="204" y="48" width="16" height="14" fill="#e8d44d" opacity="0.75"/>
+      <rect x="168" y="54" width="16" height="22" fill="#0d1116"/>
+      <rect x="146" y="22" width="10" height="16" fill="#14181d"/>
+    </g>
+    <g>
+      <rect x="262" y="58" width="58" height="14" rx="3" fill="#232931"/>
+      <rect x="278" y="47" width="26" height="12" rx="2" fill="#232931"/>
+      <rect x="282" y="50" width="8" height="7" fill="#3e7cb1"/>
+      <circle cx="276" cy="72" r="5" fill="#0d1116"/><circle cx="306" cy="72" r="5" fill="#0d1116"/>
+      <rect x="266" y="62" width="4" height="3" fill="#e8d44d"/>
+    </g>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
 };
 
 const BANNERS: Record<Tab, { title: string; sub: string }> = {
@@ -351,6 +390,7 @@ const BANNERS: Record<Tab, { title: string; sub: string }> = {
   events: { title: "Site log", sub: "Everything the day threw at you." },
   cards: { title: "Learning cards", sub: "Real Ontario construction knowledge, earned on site." },
   record: { title: "Work record", sub: "Everything counts, and everything is remembered." },
+  life: { title: "Off the clock", sub: "The career is the job. This is the life it has to fit inside." },
 };
 
 const HERO_ART = `
@@ -471,6 +511,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     ["events", `Events${state.log.some((l) => l.kind === "incident" && state.time - l.time < 1440) ? " (!)" : ""}`],
     ["cards", "Cards"],
     ["record", "Record"],
+    ["life", "Life"],
   ];
   const header = `
     <header class="top">
@@ -485,6 +526,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
         <span class="hchip"><span class="muted small">Reputation</span> <span class="pixel accent">Lv ${state.reputation}</span></span>
         <span class="hchip">${formatClock(state.time)}</span>
         <span class="hchip">${seasonOfDay(dayOf(state.time))}</span>
+        <span class="hchip"><span class="muted small">Economy</span> <span class="pixel">${economyOf(state).phase[0].toUpperCase() + economyOf(state).phase.slice(1)}</span></span>
         <span class="hchip"><span class="muted small">Credit</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
       </div>
     </header>
@@ -507,7 +549,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
         <p>${banner.sub}</p>
       </div>
     </section>
-    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : events(state)}`;
+    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : tab === "life" ? lifePage(state) : events(state)}`;
   return `
   <div class="screen">
     ${header}
@@ -857,6 +899,85 @@ function prologueSite(state: GameState): string {
 
 /** The permanent work record: lifetime counters, rival tallies, GC
  * standings, and the history ledger with its three fault stories. */
+/**
+ * The Life tab (v1.3): the person inside the career — paycheque,
+ * truck, body, home. In the prologue the paycheque card collapses to
+ * the single-wallet note; the rest of the person already exists.
+ */
+function lifePage(state: GameState): string {
+  const stage = careerStageOf(state);
+  const truck = truckOf(state);
+  const truckDef = truckTierDef(truck.tier);
+  const wear = bodyOf(state);
+  const home = homeOf(state);
+  const funds = stage === "owner" ? personalOf(state).cash : state.cash;
+  const down = state.truckDownUntil !== undefined && state.truckDownUntil > state.time;
+  const wearLabel = wear < 25 ? "Fresh" : wear < 50 ? "Worn" : wear < 75 ? "Aching" : "Wrecked";
+  const homeLabel = home >= 65 ? "Supported" : home >= 45 ? "Holding up" : home > 30 ? "Thin" : "Strained";
+  const today = dayOf(state.time);
+  const physioReady = state.lastPhysioDay === undefined || today - state.lastPhysioDay >= 7;
+
+  const paycheque =
+    stage === "owner"
+      ? (() => {
+          const personal = personalOf(state);
+          const lifestyleBtn = (tier: string, label: string, note: string): string =>
+            `<button class="task ${personal.lifestyle === tier ? "on" : ""}" data-action="lifestyle" data-id="${tier}"><span>${label}</span><small>${note}</small></button>`;
+          return `
+    <section class="card">
+      <h2>Your paycheque</h2>
+      <div class="line"><span>Personal cash</span><span class="pixel ${personal.cash < 0 ? "danger" : ""}">${money(personal.cash)}</span></div>
+      <p class="muted small">Every 30 days the company pays you a $3,200 draw, and the month's bills come out of it: rent $1,100, food $550, lifestyle on top${truck.tier > 0 ? ", truck upkeep $60" : ""}. Trucks and physio come out of this pocket — never the company's, and never on its credit line.</p>
+      <div class="tasks">
+        ${lifestyleBtn("lean", "Lean", "$0/mo · locks against creep")}
+        ${lifestyleBtn("standard", "Standard", "$350/mo")}
+        ${lifestyleBtn("creep", "Living large", "$1,100/mo")}
+      </div>
+      <p class="muted small">${personal.leanLock ? "Lean is locked in — success can't creep what you've bolted down." : "Careful: success creeps. At reputation 16 a standard life quietly becomes a large one, unless Lean is set and locked."}</p>
+      ${state.lastBudgetNote ? `<p class="muted small">Last budget — ${esc(state.lastBudgetNote)}</p>` : ""}
+    </section>`;
+        })()
+      : `
+    <section class="card">
+      <h2>Your money</h2>
+      <p class="muted small">One wallet for now: gig money is your money (${money(state.cash)} in hand). Once the business is registered, the company starts paying you a monthly draw and the bills split out — that's when this page gets interesting.</p>
+    </section>`;
+
+  const buyButtons = TRUCK_TIERS.filter((t) => t.tier > truck.tier)
+    .map(
+      (t) =>
+        `<button data-action="truck" data-id="${t.tier}" ${funds < t.price ? "disabled" : ""}>${t.name} — ${money(t.price)}</button>`,
+    )
+    .join("");
+  const truckCard = `
+    <section class="card">
+      <h2>Truck</h2>
+      <div class="line"><span>${truckDef.name}</span><span class="muted small">${truck.tier === 0 ? "Borrowing rides; the commute grinds" : `condition ${Math.round(truck.condition)}%`}</span></div>
+      ${truck.tier > 0 ? `<div class="progress"><span>Condition</span>${bar(truck.condition / 100, truck.condition < 35 ? "#e0483e" : "#3e7cb1")}<span>${Math.round(truck.condition)}%</span></div>` : ""}
+      ${down ? `<p class="small" style="color:#e0483e">In the shop until ${formatClock(state.truckDownUntil!)} — you're at ×0.8 until it's back.</p>` : ""}
+      <p class="muted small">Any truck softens the commute (fatigue ×0.85); no truck grinds it (×1.08). Reliable wheels (tier 2+) add ×1.05 in the field. Worked weeks wear the condition down; under 35 it can strand you for two days.</p>
+      ${buyButtons ? `<div class="row wrap">${buyButtons}</div>` : ""}
+      ${truck.tier > 0 && (truck.condition < 90 || down) ? `<div class="row"><button data-action="maintain" ${funds < 180 ? "disabled" : ""}>Maintenance — $180 (condition to 100%)</button></div>` : ""}
+    </section>`;
+
+  const bodyCard = `
+    <section class="card">
+      <h2>Your body</h2>
+      <div class="progress"><span>Wear</span>${bar(wear / 100, wear >= 80 ? "#e0483e" : wear >= 60 ? "#e8a33d" : "#58b368")}<span>${Math.round(wear)}% · ${wearLabel}</span></div>
+      <p class="muted small">Field work adds wear (+0.55 a day); days off the tools shed it (−2 a day). At 60 you work at ×0.9; at 80, ×0.8 — and injuries come a third easier. Physio takes 16 points off, once a week.</p>
+      <div class="row"><button data-action="physio" ${!physioReady || funds < 90 || wear <= 0 ? "disabled" : ""}>Physio — $90 (wear −16)${physioReady ? "" : ` · from day ${state.lastPhysioDay! + 7}`}</button></div>
+    </section>`;
+
+  const homeCard = `
+    <section class="card">
+      <h2>Home front</h2>
+      <div class="progress"><span>Balance</span>${bar(home / 100, home <= 30 ? "#e0483e" : home >= 65 ? "#58b368" : "#e8a33d")}<span>${Math.round(home)}% · ${homeLabel}</span></div>
+      <p class="muted small">Worked days cost the home front 1.6; days off the tools give back 5. A supported home (65+) sharpens you — your XP comes ×1.05. A strained one (30 or under) dulls everything to ×0.92, and budget day gets hard.</p>
+    </section>`;
+
+  return paycheque + truckCard + bodyCard + homeCard;
+}
+
 function recordPage(state: GameState): string {
   const t = state.totals ?? { framed: 0, hung: 0, taped: 0, billed: 0, incidents: 0 };
   const fmt = (n: number): string => Math.round(n).toLocaleString();
