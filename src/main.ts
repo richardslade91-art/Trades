@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND } from "./game/content";
-import { assignProject, assignTask, hire, orderMaterials, refreshTenders, setLabourModel, submitBid, train, type ActionResult } from "./game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, chooseSponsor, hire, orderMaterials, refreshTenders, registerBusiness, setLabourModel, startInterview, submitBid, train, type ActionResult } from "./game/actions";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, loadGame, saveGame } from "./game/save";
@@ -59,12 +59,15 @@ app.addEventListener("submit", (e) => {
   if (form.id !== "create") return;
   e.preventDefault();
   const data = new FormData(form);
-  const scenario = String(data.get("scenario") ?? "sandbox");
+  const mode = String(data.get("scenario") ?? "career");
+  const minor = String(data.get("traitMinor") ?? "none");
   state = newGame({
     playerName: String(data.get("playerName") ?? "").trim(),
     companyName: String(data.get("companyName") ?? "").trim(),
     trait: String(data.get("trait")) as TraitId,
-    scenarioId: scenario === "sandbox" ? undefined : scenario,
+    traitMinor: minor === "none" ? undefined : (minor as TraitId),
+    scenarioId: mode === "career" || mode === "quick" ? undefined : mode,
+    careerStart: mode === "career",
   });
   saveGame(state);
   draw();
@@ -100,6 +103,21 @@ app.addEventListener("click", (e) => {
       break;
     case "bid":
       handle(submitBid(state, Number(d.id), d.m as Margin));
+      break;
+    case "gig":
+      handle(acceptGig(state, Number(d.id)));
+      break;
+    case "interview-start":
+      handle(startInterview(state));
+      break;
+    case "interview-answer":
+      handle(answerInterview(state, Number(d.a)));
+      break;
+    case "sponsor":
+      handle(chooseSponsor(state, d.id ?? ""));
+      break;
+    case "register":
+      handle(registerBusiness(state));
       break;
     case "refresh":
       handle(refreshTenders(state));
