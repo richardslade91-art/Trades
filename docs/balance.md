@@ -406,3 +406,94 @@ could never book. The bot now works to the engine's exact thresholds
 same situation as a progress bar at 99% and a framing crew with four
 square feet left to close — annoying, legible, and fixable on site,
 which is the correct simulation of a change order landing late.
+
+## v0.9 — career start: the labourer prologue
+
+**The opening.** New Career games no longer start as owners. You are a
+lone labourer with **$400**, no crew and no company, and the owner game
+is earned through a four-step arc:
+
+1. **Gigs.** A board of three freelance jobs (150–700 sq ft, homeowner
+   work), reusing the tender/project machinery with `solo: true`: the
+   homeowner supplies material (no board or lumber consumption), there's
+   no supervision chain to satisfy, and completion pays the full
+   contract value in cash — no holdback, no receivables.
+2. **Grades.** Every gig is scored: quality = 70 ± 10 + (QC − 3) +
+   (taping − 5); speed compares calendar days taken against a par of
+   total scope ÷ 250 sq ft/day (finishing at par scores 70, at half
+   par 100); safety is 95 with no incident, 45 with one; waste = 85 ± 5
+   minus 20 per failed inspection. Sums live in `gigRecord`; the
+   averages are the visible record scouts judge.
+3. **Interview.** After **3 completed gigs**, a three-question test
+   drawn from six beginner questions (board counts, first-day
+   protocol, the ~3 m fall-protection threshold, the 10% holdback,
+   hazard spotting, markup-vs-margin). Two of three passes. A fail
+   costs two more gigs before a retry.
+4. **Sponsors & registration.** Passing opens three offers — a sub
+   ($500), a GC ($350), the union hall ($750) — each paying signing
+   cash plus 60 board-hanging XP. Registration needs **40 logged
+   hours** (gig work hours, accumulated in the sim) and **$1,200**
+   saved. These are game-pace numbers, not the real apprenticeship
+   path — roughly a week of play, not 5,000 hours. Registering hires
+   the standard starter crew (including the day-6 Working at Heights
+   trap, offset to registration day), awards the Cornerstone starter
+   contract, and — for union-hall signees — starts the firm union at
+   union wages.
+
+**Two-trait creation & per-worker traits.** The player now picks a
+primary trait plus a minor at half strength (`traitModsFor`: minor
+multipliers bend halfway, minor flat bonuses add at half). Hired
+workers already carried their own traits and the sim already applied
+them per worker; the player's firm-wide touches (bid bonus, margin
+bonus, crew fatigue) now use the combined mods. With no minor trait
+selected, numbers are identical to v0.8.
+
+**Loyalty & quits.** Each worker carries loyalty (hires roll 55–84).
+Daily: +1 if the firm is in the black (cap 90), −2 in the red.
+Incidents cost the involved worker 10; completing training adds 8.
+At 15 or below, a worker has a 20% daily chance to quit, and the
+history entry says why.
+
+**Work record.** Lifetime totals (framed/hung/taped sq ft, dollars
+billed, incidents) accumulate in the sim; the Record tab shows them
+alongside projects completed, incident-free days, rival tallies, GC
+standings, and the history ledger. Bankruptcy writes an
+"employer's mistake" entry for every laid-off worker and a
+"company call" entry for the firm — skills and credentials carry on.
+
+**Yard practice.** A task available with no contract running: trains
+the worker's weakest of framing/hanging/taping at 6 XP/h, wages as
+usual, fatigue at 60% of the work rate. The grind never fully stops.
+
+**Autopilot results.** Owner mode (quick start), same phase-aware
+bot family as v0.7/v0.8 with hiring (labourers while cash > $8,000
+and running scope > 5,000 sq ft, up to 6 crew; a PM once reputation
+≥ 5 and cash > $12,000), four decisions a day, 90 days, Spring start.
+No game numbers were tuned — targets were met on the first run:
+
+| Seed | Starter done | By day 60 | Final cash | Min cash | Incidents | Bankruptcies |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 10 | 5 | $9,199 | −$4,639 | 1 | 0 |
+| 2 | day 8 | 7 | −$27,913 | −$27,913 | 0 | 0 |
+| 3 | day 9 | 4 | $3,733 | −$10,854 | 0 | 0 |
+| 4 | day 8 | 5 | $1,184 | −$13,010 | 1 | 0 |
+| 5 | day 10 | 6 | −$5,373 | −$8,463 | 4 | 0 |
+| 6 | day 9 | 7 | −$6,516 | −$11,975 | 0 | 0 |
+| 7 | day 11 | 4 | −$802 | −$12,677 | 0 | 0 |
+| 8 | day 9 | 5 | $5,933 | −$2,726 | 0 | 0 |
+| **Median / total** | **day 9** | **≥4 in 8/8 seeds** | — | **≥ −$14k in 7/8 seeds** | **6 total** | **0 in 8/8 seeds** |
+
+All five v0.8 targets met: starter by day 9 (median), ≥4 projects by
+day 60 in every seed, min cash inside −$14k in 7 of 8, 6 incidents,
+no bankruptcies. Seed 2 is the outlier: seven completions by day 60
+but a −$27,913 trough at day 90 — a big commercial job's wages
+outrunning its 35-day payment clock, still inside the firm's grown
+credit limit. This bot hires more aggressively than the v0.8 bot
+(six crew, parallel projects), which deepens troughs exactly the way
+the v0.7 notes predicted; the line of credit absorbs it.
+
+**Prologue pacing (scripted bot).** Answering the interview correctly
+and signing with the sub, the bot reached registration on **day 12**:
+3 gigs, 41 logged hours, $4,023 in the bank — comfortably inside the
+25-day bound, with headroom for a failed interview (+2 gigs) or a
+larger gig board roll. No prologue numbers needed tuning.
