@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advance, projectCompletion } from "../src/game/sim";
-import { generateTenders, newGame, makeWorker } from "../src/game/state";
+import { creditLimitFor, generateTenders, newGame, makeWorker } from "../src/game/state";
 import { TRAITS, traitById } from "../src/game/content";
 import { createRng } from "../src/game/rng";
 import { assignTask, hire, orderBoards, submitBid, taskBlocker, train } from "../src/game/actions";
@@ -159,6 +159,57 @@ describe("daily site events", () => {
     const s = fresh(5);
     for (let d = 0; d < 20 && s.lastEventDay === undefined; d++) advance(s, daysToMinutes(1));
     expect(s.lastEventDay).toBeDefined();
+  });
+});
+
+describe("line of credit", () => {
+  it("derives the limit from reputation", () => {
+    expect(creditLimitFor(0)).toBe(4000);
+    expect(creditLimitFor(2)).toBe(10000);
+    expect(creditLimitFor(20)).toBe(40000);
+  });
+
+  it("lets you buy on credit within the limit", () => {
+    const s = fresh();
+    s.cash = 100;
+    const res = orderBoards(s, 50);
+    expect(res.ok).toBe(true);
+    expect(s.cash).toBeLessThan(0);
+    expect(s.cash).toBeGreaterThan(-creditLimitFor(s.reputation));
+  });
+
+  it("refuses purchases beyond cash plus credit", () => {
+    const s = fresh();
+    s.cash = 0;
+    const res = orderBoards(s, 300);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toMatch(/credit/i);
+  });
+
+  it("accrues interest on a credit balance even with no project", () => {
+    const s = fresh();
+    s.project = null;
+    s.cash = -10000;
+    advance(s, daysToMinutes(10));
+    expect(s.cash).toBeLessThan(-10100);
+  });
+});
+
+describe("deliveries", () => {
+  it("standard delivery lands within about 8 hours", () => {
+    const s = fresh();
+    const before = s.time;
+    expect(orderBoards(s, 10).ok).toBe(true);
+    expect(s.orders[0].arrivesAt - before).toBeLessThanOrEqual(8 * 60);
+  });
+
+  it("rush delivery is much faster and costs more", () => {
+    const standard = fresh(21);
+    const rushed = fresh(21);
+    expect(orderBoards(standard, 40).ok).toBe(true);
+    expect(orderBoards(rushed, 40, { rush: true }).ok).toBe(true);
+    expect(rushed.orders[0].arrivesAt - rushed.time).toBeLessThanOrEqual(2 * 60);
+    expect(6000 - rushed.cash).toBeGreaterThan(6000 - standard.cash);
   });
 });
 
