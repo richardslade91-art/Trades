@@ -176,6 +176,9 @@ export interface Project {
   /** The crew skipped documentation to save time (v1.1 shortcut
    * choice): the deficiency roll at completion is doubled. */
   shortcut?: boolean;
+  /** Requests for information raised on this job (v1.3). The third
+   * one, answered clean, is noticed by the GC. */
+  rfiCount?: number;
   /** The GC who awarded the job. Absent on pre-v0.6 saves. */
   gcId?: GcId;
   gcName?: string;
@@ -277,6 +280,66 @@ export interface PendingChoice {
   /** The project the choice is about, when it is about one (dumping,
    * shortcut). Absent for the bribe. */
   projectId?: string;
+  /** The GC the choice is about, when it is about one (warranty
+   * callbacks, v1.3). */
+  gcId?: GcId;
+  /** A name the choice refers to (the callback's project, v1.3). */
+  refName?: string;
+}
+
+/* ---------- Trades Life (v1.3) ---------- */
+
+export type Lifestyle = "lean" | "standard" | "creep";
+
+/**
+ * The player's own money, split from the company's at registration
+ * (v1.3). The company pays a monthly draw; rent, food and lifestyle
+ * come out of this pocket, and so do the truck and the physio. The
+ * prologue runs on a single wallet (state.cash) and never touches
+ * this — it is created lazily by personalOf.
+ */
+export interface PersonalFinances {
+  cash: number;
+  lifestyle: Lifestyle;
+  /** Lean, deliberately locked in: lifestyle creep cannot move it. */
+  leanLock: boolean;
+  /** Game day the last monthly budget ran on. */
+  lastBudgetDay: number;
+}
+
+/** The player's truck (v1.3). Bought with personal money; it shapes
+ * the commute (fatigue), field pace, and strands you when neglected. */
+export interface Truck {
+  tier: 0 | 1 | 2 | 3;
+  /** 0 to 100. Wears with worked weeks; maintenance restores it. */
+  condition: number;
+}
+
+export type EconomyPhase = "growth" | "steady" | "slowdown" | "boom";
+
+/**
+ * The wider economy (v1.3): a slow cycle that turns every ~150 days
+ * through a fixed rotation, moving tender volume, bid competition
+ * and supplier prices. Created lazily by economyOf.
+ */
+export interface Economy {
+  phase: EconomyPhase;
+  /** Game day the current phase began. */
+  sinceDay: number;
+  /** Rotations performed so far (the rotation visits "steady"
+   * twice per cycle, so the phase name alone can't order it). */
+  turns?: number;
+}
+
+/**
+ * A warranty callback waiting out its fuse (v1.3): pushed when a
+ * project completes, due 45–90 days later, when nail pops find you.
+ */
+export interface Callback {
+  name: string;
+  gcId?: GcId;
+  dueDay: number;
+  fired: boolean;
 }
 
 export type LogKind = "info" | "warn" | "incident" | "money";
@@ -420,6 +483,35 @@ export interface GameState {
   recoveryInjury?: boolean;
   /** The Live Shift session currently running, if any (v1.2). */
   liveShift?: LiveShift | null;
+  /* --- Trades Life (v1.3): the person inside the career. All
+   * optional; the lazy accessors in state.ts backfill old saves. --- */
+  /** Personal finances (owner stage). Created by personalOf. */
+  personal?: PersonalFinances;
+  /** The player's truck. Created by truckOf. */
+  truck?: Truck;
+  /** Game minute until which the truck is in the shop (breakdown). */
+  truckDownUntil?: number;
+  /** Body wear, 0..100. Field work raises it, rest sheds it. */
+  bodyWear?: number;
+  /** Game day the player last did field work (set in the worker
+   * loop; read by the daily gate for wear, home and truck wear). */
+  playerWorkedDay?: number;
+  /** Game day of the last physio visit (7-day cooldown). */
+  lastPhysioDay?: number;
+  /** Home balance, 0..100. Worked days strain it, rest restores. */
+  homeBalance?: number;
+  /** One-line summary of the last monthly budget, for the Life tab. */
+  lastBudgetNote?: string;
+  /** Game minute until which the site hoist is queued (no stocking). */
+  hoistUntil?: number;
+  /** Warranty callbacks ticking down after completions. */
+  callbacks?: Callback[];
+  /** The economy cycle. Created by economyOf. */
+  economy?: Economy;
+  /** Game day the last collective agreement was ratified (union). */
+  lastAgreementDay?: number;
+  /** The one-shot organizing drive has happened (open shop). */
+  organizingDone?: boolean;
   /** Highest risk band already telegraphed to the player (40 =
    * "Watched" logged). Re-arms when risk falls back below the band. */
   riskBand?: number;
