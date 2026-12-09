@@ -1,4 +1,4 @@
-import type { CertId, GcId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, TraitId } from "./types";
+import type { CertId, GcId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, ToolTier, TraitId } from "./types";
 
 /** One real second is one game minute, so one real minute is one game hour. */
 export const GAME_MINUTES_PER_REAL_SECOND = 1;
@@ -22,12 +22,15 @@ export const SKILLS: { id: SkillId; label: string; group: SkillGroup }[] = [
   { id: "ordering", label: "Ordering", group: "Procurement" },
   { id: "logistics", label: "Logistics", group: "Procurement" },
   { id: "framing", label: "Framing", group: "Field" },
+  { id: "layout", label: "Layout", group: "Field" },
   { id: "boardHanging", label: "Board hanging", group: "Field" },
   { id: "taping", label: "Taping and finishing", group: "Field" },
+  { id: "insulation", label: "Insulation", group: "Field" },
   { id: "safety", label: "Safety", group: "Oversight" },
   { id: "qualityControl", label: "Quality control", group: "Oversight" },
   { id: "supervision", label: "Supervision", group: "Oversight" },
   { id: "bidding", label: "Bidding", group: "Business" },
+  { id: "negotiation", label: "Negotiation", group: "Business" },
   { id: "hiring", label: "Hiring", group: "Business" },
 ];
 
@@ -246,6 +249,7 @@ export const TASKS: TaskDef[] = [
   { id: "idle", label: "Idle", skill: null, baseRate: 0, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0 },
   { id: "stockFloors", label: "Stock floors", skill: "logistics", baseRate: 24, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1 },
   { id: "frameWalls", label: "Frame walls", skill: "framing", baseRate: 120, roles: ["apprentice", "journeyperson", "foreman"], risk: 1.2 },
+  { id: "insulate", label: "Insulate", skill: "insulation", baseRate: 130, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.8 },
   { id: "hangWalls", label: "Hang walls", skill: "boardHanging", baseRate: 120, roles: ["apprentice", "journeyperson", "foreman"], risk: 1 },
   {
     id: "hangCeilings",
@@ -272,6 +276,26 @@ export const TASKS: TaskDef[] = [
 ];
 
 export const taskById = (id: TaskId): TaskDef => TASKS.find((t) => t.id === id)!;
+
+/* ---------- Tool tiers (the loot layer) ---------- */
+
+/**
+ * Tool kits are the game's gear. Better tools multiply a worker's field
+ * output — and unlike a sword in a fantasy RPG, they wear out, walk off
+ * sites, and are bought with real money out of the operating line.
+ * Names stay fictional until a brand deal is real.
+ */
+export const TOOL_TIERS: { name: string; mult: number }[] = [
+  { name: "Bargain kit", mult: 1 },
+  { name: "Trade-grade kit", mult: 1.2 },
+  { name: "Premium kit", mult: 1.4 },
+];
+
+/** Cost to upgrade FROM the given tier (0→1 costs $600, 1→2 $1,800). */
+export const toolUpgradeCost = (tier: ToolTier): number => (tier === 0 ? 600 : 1800);
+
+export const toolTierOf = (tier: ToolTier | undefined): { name: string; mult: number } =>
+  TOOL_TIERS[tier ?? 0];
 
 export const ROLE_INFO: Record<Role, { label: string; wage: number; baseLevel: number }> = {
   labourer: { label: "Labourer", wage: 21, baseLevel: 1 },
@@ -600,9 +624,38 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
 
 /* ---------- Rival firms ---------- */
 
+export interface RivalDef {
+  name: string;
+  style: string;
+  /** The person behind the firm, when the world knows them. */
+  owner?: string;
+  /** A signature line attached to a lost bid against this rival. */
+  taunt?: string;
+}
+
 /** The subs you're bidding against. A lost bid always has a name attached. */
-export const RIVALS = [
+export const RIVALS: RivalDef[] = [
   { name: "ProBoard Interiors", style: "aggressive" },
   { name: "Atlas Drywall", style: "steady" },
-  { name: "QuickHang Bros", style: "cheap" },
+  // Brent of QuickHang cuts corners to undercut — thin mud, skipped
+  // screws, and a price nobody doing the work properly can match.
+  { name: "QuickHang Bros", style: "cheap", owner: "Brent", taunt: "Brent undercut again" },
+];
+
+/* ---------- Bev: the mentor ---------- */
+
+/**
+ * Bev — taper, thirty years in — voices the prologue's first week. One
+ * line per day, each one teaching the system that day is really about.
+ * She never lectures; she just says the thing a good foreman says while
+ * handing you the next sheet.
+ */
+export const BEV_LINES: string[] = [
+  "First day, kid: keep the floor stocked and the board close. A hanger standing around is money evaporating.",
+  "Watch the tired ones. Fatigue doesn't announce itself — it just quietly starts making decisions for you.",
+  "Cards get checked at the gate, not after the fall. Know whose paper expires before the inspector does.",
+  "Order ahead of the work, not behind it. A yard with no board is a crew with no paycheque.",
+  "Payday's Friday, rent's the first, and the cheque for this job lands in five weeks. That gap is the whole business.",
+  "Everything you do trains something. Sweep like it's beneath you and you'll stay beneath it.",
+  "Hours count, grades count, and people remember. Pick your next step like it follows you — because it does.",
 ];
