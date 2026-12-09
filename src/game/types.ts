@@ -1,0 +1,143 @@
+export type SkillId =
+  | "estimating"
+  | "ordering"
+  | "logistics"
+  | "boardHanging"
+  | "taping"
+  | "safety"
+  | "qualityControl"
+  | "supervision"
+  | "bidding"
+  | "hiring";
+
+export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
+
+export type TraitId =
+  | "moneyMotivated"
+  | "skillOriented"
+  | "passionate"
+  | "bullHeaded"
+  | "safetyMinded"
+  | "networker";
+
+export type Role = "labourer" | "apprentice" | "journeyperson" | "foreman";
+
+export type CertId =
+  | "awareness"
+  | "whmis"
+  | "firstAid"
+  | "workingAtHeights"
+  | "forklift"
+  | "tradeCert"
+  | "supervisor";
+
+export type TaskId = "idle" | "stockFloors" | "hangWalls" | "hangCeilings" | "tape";
+
+export type ProjectKind = "residential" | "commercial";
+
+export interface Worker {
+  id: number;
+  name: string;
+  isPlayer: boolean;
+  role: Role;
+  trait: TraitId;
+  /** Experience points per skill. Levels are derived from XP. */
+  xp: Record<SkillId, number>;
+  /** 0 to 100. Rises while working, falls while off. */
+  fatigue: number;
+  /** Cert id to the game day it expires on. Infinity never expires. */
+  certs: Partial<Record<CertId, number>>;
+  task: TaskId;
+  wagePerHour: number;
+  /** Game minute when current training ends, if training. */
+  trainingUntil?: number;
+  trainingCert?: CertId;
+  /** Game minute when the worker is back from injury, if injured. */
+  injuredUntil?: number;
+  /** Permanent employment record lines. */
+  record: string[];
+}
+
+export interface SiteQuirk {
+  id: string;
+  label: string;
+  /** Multiplier on floor stocking speed. */
+  stockMult: number;
+  /** Extra hours added to every delivery. */
+  extraLeadHours: number;
+}
+
+export interface Project {
+  name: string;
+  kind: ProjectKind;
+  totalSqFt: number;
+  /** Share of the scope that is ceilings (needs Working at Heights). */
+  ceilingShare: number;
+  hungWalls: number;
+  hungCeilings: number;
+  taped: number;
+  contractValue: number;
+  /** Progress-billing milestones already invoiced, in tenths. */
+  billedTenths: number;
+  stopWorkUntil: number;
+  quirk: SiteQuirk;
+  completed: boolean;
+  incidents: number;
+}
+
+export type Margin = "tight" | "fair" | "rich";
+
+export interface Tender {
+  id: number;
+  name: string;
+  kind: ProjectKind;
+  totalSqFt: number;
+  ceilingShare: number;
+  estimatedCost: number;
+  quirk: SiteQuirk;
+}
+
+export interface Order {
+  boards: number;
+  arrivesAt: number;
+}
+
+export interface Receivable {
+  label: string;
+  amount: number;
+  dueAt: number;
+}
+
+export type LogKind = "info" | "warn" | "incident" | "money";
+
+export interface LogEntry {
+  time: number;
+  kind: LogKind;
+  title: string;
+  body: string;
+  realWorld?: string;
+}
+
+export interface GameState {
+  version: 1;
+  seed: number;
+  rngState: number;
+  /** Game minutes since the start. Day 1 starts at minute 0 (midnight). */
+  time: number;
+  cash: number;
+  reputation: number;
+  companyName: string;
+  workers: Worker[];
+  project: Project | null;
+  tenders: Tender[];
+  boardsYard: number;
+  boardsFloor: number;
+  orders: Order[];
+  supplier: { stock: number; basePrice: number; leadHours: number };
+  receivables: Receivable[];
+  log: LogEntry[];
+  nextId: number;
+  lastIncidentTime: number;
+  /** Real-world ms timestamp of the last save, for offline progress. */
+  lastSavedReal: number;
+}
