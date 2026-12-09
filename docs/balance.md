@@ -187,3 +187,71 @@ rate 100 → 120, lumber base $60 → $50, estimates to $1.40/$1.50, Fair
 win chance 0.58 → 0.63. Decision granularity mattered as much as price:
 hourly decisions starved the mid-game, daily decisions starved the
 starter; four decisions a day balanced both.
+
+## v0.6 — GC factions & labour models
+
+v0.6 splits the single reputation number into four relationships and
+adds a labour-model choice that reprices the whole crew.
+
+**The GCs** (`GCS` in `content.ts`). Every tender now comes from one of
+four general contractors. The size of work a GC offers is gated by your
+standing *with that GC*: mid commercial at standing 3, the big packages
+at standing 8. Completing a job clean raises that GC's standing by 2
+(+1 with incidents); an incident costs 2 with the GC whose job it was;
+clean inspector visits and GC walkthroughs add 1 with the current GC.
+
+| GC | Specialty | Pay delta | Commercial due | Residential due |
+| --- | --- | --- | --- | --- |
+| Harbourline Construction | commercial | 0 days | 35 days | 3 days |
+| Maple City Builders | mixed | −3 days | 32 days | 1 day (floored) |
+| True North Developments | commercial | +7 days | 42 days | 10 days |
+| Cornerstone Homes | residential | −1 day | 34 days | 2 days |
+
+Pay deltas apply to commercial progress invoices (floored at 14 days
+total) and residential final payments (floored at 1 day). Commercial
+GCs feed even a brand-new sub small commercial work (3,000–6,000 sq ft);
+the residential GC stays with houses until standing 8 unlocks the odd
+mid-size package.
+
+**Reputation derivation.** `state.reputation` is now the rounded mean
+of the four GC standings (`syncReputation` in `state.ts`). Everything
+keyed off the global number — the credit limit, bid win chance, the
+reputation-5 hiring bonus — keeps working unchanged, and pre-v0.6 saves
+backfill every GC at the saved global reputation, so no standing is
+lost or gained in the migration.
+
+**Labour models.** Switching is only allowed between jobs
+(`setLabourModel` in `actions.ts`); every non-player wage rescales on
+the switch and new hires are priced at the model's rate.
+
+| Effect | Open shop | Union |
+| --- | --- | --- |
+| Wages / hire costs | standard | × 1.25 |
+| Dues | — | $2 per worker per day |
+| Incident risk | standard | × 0.85 (safety culture) |
+| Field & safety XP | standard | × 1.10 (training culture) |
+| Apprentices per mentor | 2 | 3 |
+
+**Autopilot results.** Same safety-minded, phase-aware autopilot as
+v0.5 (open shop throughout, smallest tender at Fair, four decisions a
+day, 90 days). No tuning was needed — every target was met on the
+first pass with the spec'd pay deltas, so nothing moved:
+
+| Seed | Starter done | Projects | By day 60 | Final cash | Min cash | Incidents |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 7 | 9 | 6 | $20,529 | −$10,015 | 0 |
+| 2 | day 7 | 7 | 5 | $7,623 | −$7,497 | 0 |
+| 3 | day 9 | 9 | 5 | $21,700 | −$3,034 | 1 |
+| 4 | day 7 | 8 | 5 | $16,573 | −$2,988 | 1 |
+| 5 | day 12 | 8 | 6 | $17,898 | −$78 | 2 |
+| 6 | day 7 | 9 | 6 | $24,445 | −$2,748 | 0 |
+| 7 | day 9 | 8 | 6 | $7,281 | −$326 | 0 |
+| 8 | day 8 | 8 | 5 | $5,856 | −$3,109 | 0 |
+| **Median / total** | **day 7.5** | — | **≥3 in 8/8 seeds** | — | **≥ −$12k in 8/8 seeds** | **4 total** |
+
+Cash troughs are visibly shallower than v0.5 (worst −$10.0k vs −$18.2k):
+because big work is now gated per GC, the autopilot's early jobs are
+smaller and better matched to its crew, and fast payers like Maple City
+(−3 days) shorten the working-capital cycle. Seed 5's day-12 starter
+is the outlier — a run of lost bids on the smallest tender, not a
+sequencing stall.
