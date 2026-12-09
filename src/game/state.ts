@@ -2,7 +2,7 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAME
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, City, Difficulty, GameState, GcId, HistoryEntry, Margin, Plot, Project, Role, Tender, TraitId, Worker } from "./types";
+import type { CertId, City, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, Margin, PersonalFinances, Plot, Project, Role, Tender, TraitId, Truck, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.5;
 export const LABOUR_COST_PER_SQFT = 1.65;
@@ -131,6 +131,66 @@ export function addHistory(state: GameState, entry: Omit<HistoryEntry, "day">): 
   state.history.push({ day: dayOf(state.time), ...entry });
   if (state.history.length > 300) state.history.splice(0, state.history.length - 300);
 }
+
+/* ---------- Trades Life accessors (v1.3) ---------- */
+
+/**
+ * The player's personal finances, lazy-created so pre-v1.3 saves pick
+ * the layer up untouched. Only meaningful in the owner stage: the
+ * prologue runs on a single wallet (state.cash) and the budget never
+ * runs there. Starts with $800 and a standard life.
+ */
+export const personalOf = (s: GameState): PersonalFinances =>
+  (s.personal ??= { cash: 800, lifestyle: "standard", leanLock: false, lastBudgetDay: 0 });
+
+/** The player's truck, lazy-created: no truck, sound condition. */
+export const truckOf = (s: GameState): Truck => (s.truck ??= { tier: 0, condition: 100 });
+
+/** Body wear, 0..100. */
+export const bodyOf = (s: GameState): number =>
+  Math.min(100, Math.max(0, s.bodyWear ?? 0));
+
+/** Home balance, 0..100; a fresh career starts supported at 70. */
+export const homeOf = (s: GameState): number =>
+  Math.min(100, Math.max(0, s.homeBalance ?? 70));
+
+/** The economy cycle, lazy-created in the opening steady phase. */
+export const economyOf = (s: GameState): Economy =>
+  (s.economy ??= { phase: "steady", sinceDay: 0 });
+
+/**
+ * Learning speed from the home front: a supported home (>= 65) teaches
+ * at ×1.05; a strained one (<= 30) drags learning to ×0.92. Applied
+ * only to the player's own XP awards.
+ */
+export const homeXpMult = (s: GameState): number => {
+  const h = homeOf(s);
+  return h >= 65 ? 1.05 : h <= 30 ? 0.92 : 1;
+};
+
+/**
+ * The player's field-rate multiplier from the truck: a reliable truck
+ * (tier 2+) is worth ×1.05; a truck in the shop costs ×0.8 until it
+ * comes back. Player only.
+ */
+export const truckRateMult = (s: GameState): number => {
+  if (s.truckDownUntil !== undefined && s.truckDownUntil > s.time) return 0.8;
+  return truckOf(s).tier >= 2 ? 1.05 : 1;
+};
+
+/**
+ * The player's fatigue-gain multiplier from the commute: any truck at
+ * all softens it (×0.85); no truck grinds (×1.08). Player only.
+ */
+export const truckFatigueMult = (s: GameState): number =>
+  truckOf(s).tier >= 1 ? 0.85 : 1.08;
+
+/** Bid win-chance delta from the economy phase (applied inside
+ * winChance, so the bids tab and the bid roll agree). */
+export const economyWinDelta = (s: GameState): number => {
+  const phase: EconomyPhase = economyOf(s).phase;
+  return phase === "boom" ? -0.05 : phase === "slowdown" ? 0.08 : phase === "growth" ? 0.02 : 0;
+};
 
 /** Prologue pacing: hours logged and savings needed to register a business. */
 export const REGISTER_HOURS = 40;
@@ -392,6 +452,11 @@ export const cityOf = (s: GameState): City => (s.city ??= defaultCity());
 export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[] {
   // Winter thins the plan room: fewer owners put work out in the slow season.
   if (seasonOfDay(dayOf(state.time)) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
+  // The economy moves the plan room too (v1.3): a boom floods it, a
+  // slowdown starves it. Steady and growth leave the count alone.
+  const phase = economyOf(state).phase;
+  if (phase === "boom") count += 1;
+  else if (phase === "slowdown") count = Math.max(2, count - 1);
   const tenders: Tender[] = [];
   for (let i = 0; i < count; i++) {
     // Every tender comes from a GC, and the size of the work it offers is
