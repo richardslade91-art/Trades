@@ -2,10 +2,10 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAME
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, GameState, GcId, HistoryEntry, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
+import type { CertId, Difficulty, GameState, GcId, HistoryEntry, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
 
-export const MATERIAL_COST_PER_SQFT = 1.4;
-export const LABOUR_COST_PER_SQFT = 1.5;
+export const MATERIAL_COST_PER_SQFT = 1.5;
+export const LABOUR_COST_PER_SQFT = 1.6;
 
 /** One bundle of framing lumber covers this much wall area. */
 export const SQFT_PER_LUMBER_BUNDLE = 100;
@@ -187,6 +187,31 @@ export const maxProjects = (s: GameState): number =>
 /** Daily office rent/admin once the firm has an office (tier 2+). */
 export const OFFICE_OVERHEAD_PER_DAY = 25;
 
+/**
+ * Difficulty, chosen at creation. Apprentice softens the trade's sharp
+ * edges (fewer incidents, patient payers, a bankruptcy that can't touch
+ * your restart stake); Red Seal leans everything the other way — the
+ * margins are thinner, the terms stricter, and the record is forever.
+ */
+export interface DifficultyDef {
+  /** Multiplier on incident risk. */
+  incidentMult: number;
+  /** Days added to every payment's due date (negative pays sooner). */
+  payGraceDays: number;
+  /** Flat adjustment to every bid's win chance. */
+  winChanceDelta: number;
+  /** Cash the firm restarts with after a bankruptcy. */
+  bankruptcyCash: number;
+}
+
+export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
+  apprentice: { incidentMult: 0.6, payGraceDays: 5, winChanceDelta: 0, bankruptcyCash: 2500 },
+  journeyperson: { incidentMult: 1, payGraceDays: 0, winChanceDelta: 0, bankruptcyCash: 1500 },
+  redseal: { incidentMult: 1.3, payGraceDays: -3, winChanceDelta: -0.05, bankruptcyCash: 1500 },
+};
+
+export const difficultyOf = (s: GameState): DifficultyDef => DIFFICULTIES[s.difficulty ?? "journeyperson"];
+
 export interface NewGameOptions {
   playerName: string;
   companyName: string;
@@ -199,6 +224,8 @@ export interface NewGameOptions {
   /** Start in the career prologue: a lone labourer with $400, working
    * gigs toward an interview, a sponsor and business registration. */
   careerStart?: boolean;
+  /** Difficulty mode. Absent means journeyperson (standard). */
+  difficulty?: Difficulty;
 }
 
 /** Valid if the cert exists and its expiry day is still ahead. */
@@ -228,8 +255,11 @@ export function makeWorker(
   const xp = blankXp(1);
   const lvl = info.baseLevel;
   xp.framing = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 2));
+  xp.layout = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 2));
   xp.boardHanging = xpForLevel(role === "labourer" ? 1 : lvl);
   xp.taping = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
+  xp.insulation = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
+  xp.negotiation = xpForLevel(role === "foreman" || role === "pm" ? Math.max(1, lvl - 2) : 1);
   xp.logistics = xpForLevel(Math.max(1, Math.round(lvl / 2)));
   xp.safety = xpForLevel(Math.max(1, Math.round(lvl / 2)));
   xp.supervision = xpForLevel(role === "foreman" || role === "pm" ? 12 : role === "journeyperson" ? 5 : 1);
@@ -372,6 +402,7 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
     hungCeilings: 0,
     taped: 0,
     framed: 0,
+    insulated: 0,
     inspectedFramed: 0,
     inspectedHung: 0,
     inspectionsFailed: 0,
@@ -400,11 +431,13 @@ export function newGame(opts: NewGameOptions): GameState {
   });
   if (!career) {
     player.xp.framing = xpForLevel(10);
+    player.xp.layout = xpForLevel(6);
     player.xp.boardHanging = xpForLevel(12);
     player.xp.taping = xpForLevel(8);
     player.xp.supervision = xpForLevel(6);
     player.xp.estimating = xpForLevel(5);
     player.xp.bidding = xpForLevel(3);
+    player.xp.negotiation = xpForLevel(4);
   }
 
   const state: GameState = {
@@ -414,6 +447,7 @@ export function newGame(opts: NewGameOptions): GameState {
     time,
     cash: 6000,
     reputation: 0,
+    difficulty: opts.difficulty ?? "journeyperson",
     companyName: opts.companyName || "Your Drywall Co.",
     workers: [player],
     project: null,
