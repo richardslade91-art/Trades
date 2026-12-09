@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advance, projectCompletion } from "../src/game/sim";
-import { creditLimitFor, generateTenders, newGame, makeWorker } from "../src/game/state";
+import { advance, framedOf, inspectedFramedOf, inspectedHungOf, projectCompletion } from "../src/game/sim";
+import { certValid, creditLimitFor, generateTenders, newGame, makeWorker } from "../src/game/state";
 import { TRAITS, traitById } from "../src/game/content";
 import { createRng } from "../src/game/rng";
-import { assignTask, hire, orderBoards, submitBid, taskBlocker, train } from "../src/game/actions";
+import { assignTask, hire, orderBoards, orderMaterials, submitBid, taskBlocker, train } from "../src/game/actions";
 import { supervisionReport } from "../src/game/supervision";
 import { deserialize, serialize } from "../src/game/save";
-import { levelFromXp, xpForLevel } from "../src/game/skills";
+import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
 import { daysToMinutes } from "../src/game/clock";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
@@ -44,11 +44,54 @@ describe("simulation", () => {
 
   it("finishes the starter basement and gets paid", () => {
     const s = fresh(3);
+    const proj = () => s.project!;
     orderBoards(s, 60);
-    advance(s, daysToMinutes(2));
-    assignTask(s, s.workers[0].id, "hangCeilings");
-    advance(s, daysToMinutes(8));
-    expect(s.project!.completed).toBe(true);
+    orderMaterials(s, "lumber", 20);
+    const [player, apprentice, labourer] = s.workers;
+    const total = proj().totalSqFt;
+    // Drive the job phase by phase, the way the sequencing rules demand:
+    // frame → (framing inspection) → hang → (close-in inspection) → tape.
+    const decide = () => {
+      const p = proj();
+      const framed = framedOf(p);
+      const inspF = inspectedFramedOf(p);
+      const inspH = inspectedHungOf(p);
+      const hung = p.hungWalls + p.hungCeilings;
+      labourer.task = s.boardsYard > 0 || (s.lumberYard ?? 0) > 0 ? "stockFloors" : "idle";
+      for (const w of [player, apprentice]) {
+        if (framed < total * 0.999) {
+          // If the floor is bare but the yard has bundles, stock instead.
+          w.task = (s.lumberFloor ?? 0) < 0.25 && (s.lumberYard ?? 0) > 0 ? "stockFloors" : "frameWalls";
+        } else if (hung < total * 0.999) {
+          if (p.hungWalls < inspF * (1 - p.ceilingShare) * 0.999) w.task = "hangWalls";
+          else if (p.hungCeilings < inspF * p.ceilingShare * 0.999)
+            w.task = w === player || certValid(w, "workingAtHeights", s.time) ? "hangCeilings" : "tape";
+          else if (p.taped < inspH * 0.999) w.task = "tape";
+          else w.task = "idle"; // waiting on an inspection
+        } else if (p.taped < total * 0.999) {
+          w.task = "tape";
+        } else {
+          w.task = "idle";
+        }
+      }
+      // Top up materials before they run dry.
+      const lumberHave =
+        (s.lumberYard ?? 0) +
+        (s.lumberFloor ?? 0) +
+        s.orders.filter((o) => o.kind === "lumber").reduce((a, o) => a + o.boards, 0);
+      if (lumberHave * 100 < (total - framed) * 0.8) orderMaterials(s, "lumber", 10);
+      const boardsHave =
+        s.boardsYard +
+        s.boardsFloor +
+        s.orders.filter((o) => o.kind !== "lumber").reduce((a, o) => a + o.boards, 0);
+      if ((boardsHave * 32) / 1.1 < (total - hung) * 0.8) orderBoards(s, 50);
+    };
+    for (let i = 0; i < 64 && !proj().completed; i++) {
+      decide();
+      advance(s, 6 * 60);
+    }
+    expect(proj().completed).toBe(true);
+    advance(s, daysToMinutes(4)); // residential payment lands 3 days after completion
     expect(s.reputation).toBeGreaterThan(0);
     expect(s.cash).toBeGreaterThan(6000);
   });
@@ -56,6 +99,7 @@ describe("simulation", () => {
   it("holds back 10% on commercial progress invoices", () => {
     const s = fresh();
     s.project!.kind = "commercial";
+    s.project!.framed = s.project!.totalSqFt * 0.25;
     s.project!.hungWalls = s.project!.totalSqFt * 0.65;
     s.project!.taped = s.project!.totalSqFt * 0.0;
     advance(s, 60);
@@ -210,6 +254,56 @@ describe("deliveries", () => {
     expect(orderBoards(rushed, 40, { rush: true }).ok).toBe(true);
     expect(rushed.orders[0].arrivesAt - rushed.time).toBeLessThanOrEqual(2 * 60);
     expect(6000 - rushed.cash).toBeGreaterThan(6000 - standard.cash);
+  });
+});
+
+describe("v0.5 framing, sequencing and inspections", () => {
+  it("board cannot hang before framing exists", () => {
+    const s = fresh();
+    s.boardsFloor = 500;
+    s.time = 7 * 60; // shift start
+    for (const w of s.workers) if (w.role !== "labourer") w.task = "hangWalls";
+    advance(s, 8 * 60);
+    expect(s.project!.hungWalls).toBe(0);
+    expect(s.project!.hungCeilings).toBe(0);
+  });
+
+  it("framing consumes lumber off the floor", () => {
+    const s = fresh();
+    s.lumberFloor = 5;
+    s.time = 7 * 60;
+    s.workers[0].task = "frameWalls";
+    s.workers[1].task = "frameWalls";
+    advance(s, 4 * 60);
+    expect(framedOf(s.project!)).toBeGreaterThan(0);
+    expect(s.lumberFloor!).toBeLessThan(5);
+  });
+
+  it("a booked framing inspection resolves", () => {
+    const s = fresh();
+    s.project!.framed = s.project!.totalSqFt;
+    const resolved = () =>
+      (s.project!.inspectedFramed ?? 0) > 0 || (s.project!.inspectionsFailed ?? 0) > 0;
+    for (let d = 0; d < 3 && !resolved(); d++) advance(s, daysToMinutes(1));
+    expect(resolved()).toBe(true);
+  });
+
+  it("skill levels survive a missing framing XP key, and saves backfill it", () => {
+    const s = fresh();
+    delete (s.workers[0].xp as Partial<Record<string, number>>).framing;
+    expect(Number.isFinite(skillLevel(s.workers[0], "framing"))).toBe(true);
+    expect(skillLevel(s.workers[0], "framing")).toBeGreaterThanOrEqual(1);
+    const back = deserialize(serialize(s))!;
+    expect(back.workers[0].xp.framing).toBeDefined();
+  });
+
+  it("lumber orders arrive in the lumber yard", () => {
+    const s = fresh();
+    for (const w of s.workers) w.task = "idle"; // nobody stocks or frames it away
+    const before = s.lumberYard ?? 0;
+    expect(orderMaterials(s, "lumber", 5).ok).toBe(true);
+    advance(s, daysToMinutes(1));
+    expect(s.lumberYard).toBe(before + 5);
   });
 });
 
