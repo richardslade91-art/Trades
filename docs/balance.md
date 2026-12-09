@@ -89,3 +89,26 @@ epsilon (`completion >= 1 - 1e-6`, the same treatment the billing tenths
 already had). Without it, floating-point dust on the wall/ceiling scope
 caps could leave a job at 99.9999% forever — hung, taped, and unfinishable
 while wages kept running.
+
+## v0.3 — line of credit and delivery terms
+
+**Line of credit.** Limit = $4,000 + $3,000 per reputation level, capped at
+$40,000 (`creditLimitFor` in `src/game/state.ts`). There is no separate loan
+balance — debt is negative cash — and interest accrues at 0.15% per day
+(`CREDIT_DAILY_RATE`) on the used balance, every step, project or not.
+Rationale: the v0.2 playtest showed the economy's one real crunch is
+working capital — big commercial jobs burn board and wages for weeks while
+progress payments lag 35 days. A reputation-scaled facility bridges that
+gap the way a real sub's operating line does, and it gets more useful
+exactly as the jobs (and the crunches) get bigger. Every purchase action
+(boards, hiring, training, plan-room refresh) now checks cash plus
+available credit.
+
+**Deliveries.** Standard lead time is now based on an 8 h supplier lead
+(down from 24 h): lead = max(4 h, 8 − 0.5 × Ordering level) + site-quirk
+hours, so a typical order lands in about 4–8 h. A rush option cuts the
+lead to a quarter (minimum 1 h) for a 25% price premium. Rationale: a
+full game day of lead time stalled the early loop — hangers stood idle
+waiting on board — while next-day delivery is slower than the same-day
+and next-morning drops subs actually schedule. The rush premium prices
+urgency instead of making players simply wait longer.
