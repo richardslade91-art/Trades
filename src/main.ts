@@ -79,7 +79,7 @@ app.addEventListener("click", (e) => {
       window.scrollTo(0, 0);
       break;
     case "order":
-      handle(orderBoards(state, Number(d.n)));
+      handle(orderBoards(state, Number(d.n), { rush: d.rush === "1" }));
       break;
     case "task":
       handle(assignTask(state, Number(d.w), d.t as TaskId));
