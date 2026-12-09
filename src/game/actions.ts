@@ -264,6 +264,27 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   return { ok: true, message: "Contract won!" };
 }
 
+/** Boreholes before you bid: what a geotechnical report costs. */
+export const INVESTIGATE_COST = 350;
+
+/**
+ * Investigate a tender's plot: drill the boreholes, read the soil,
+ * find the water. The ground stops being a rumour — its cost factor
+ * was already in the estimate; now you know WHY, and the unforeseen-
+ * conditions event can no longer ambush this project.
+ */
+export function investigatePlot(state: GameState, tenderId: number): ActionResult {
+  const tender = state.tenders.find((t) => t.id === tenderId);
+  if (!tender) return fail("That tender has closed");
+  if (!tender.plot) return fail("There's no plot to investigate on this one.");
+  if (tender.plot.investigated) return fail("Already investigated — the report's on file.");
+  if (!canAfford(state, INVESTIGATE_COST))
+    return fail(`Not enough cash or credit ($${INVESTIGATE_COST} needed for boreholes)`);
+  state.cash -= INVESTIGATE_COST;
+  tender.plot.investigated = true;
+  return { ok: true, message: "Boreholes drilled. The plot has no secrets left." };
+}
+
 /** Move a worker (or project manager) onto another active project. */
 export function assignProject(state: GameState, workerId: number, projectId: string): ActionResult {
   const w = state.workers.find((x) => x.id === workerId);
