@@ -14,7 +14,16 @@ import {
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
 import { createRng, type Rng } from "./rng";
 import { skillLevel } from "./skills";
-import { CREDIT_DAILY_RATE, SQFT_PER_LUMBER_BUNDLE, certExpired, certValid, generateTenders } from "./state";
+import {
+  CREDIT_DAILY_RATE,
+  SQFT_PER_LUMBER_BUNDLE,
+  UNION_DUES_PER_WORKER_DAY,
+  adjustGcRep,
+  certExpired,
+  certValid,
+  generateTenders,
+  labourModelOf,
+} from "./state";
 import { isAvailable, isLead, supervisionReport } from "./supervision";
 import type { GameState, LogEntry, Project, Worker } from "./types";
 
@@ -98,6 +107,11 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
   }
 
+  // Union dues come off the top every day, project or not.
+  if (labourModelOf(state) === "union") {
+    state.cash -= state.workers.length * UNION_DUES_PER_WORKER_DAY * (hours / 24);
+  }
+
   // Deliveries arrive in the yard. Orders from old saves have no kind: boards.
   for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {
     if (o.kind === "lumber") {
@@ -157,6 +171,8 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   const report = supervisionReport(state);
   const player = state.workers.find((w) => w.isPlayer);
   const crewFatigueMult = player ? traitById(player.trait).crewFatigueMult : 1;
+  // Union training culture: field skills and safety both come 10% faster.
+  const xpLabourMult = labourModelOf(state) === "union" ? 1.1 : 1;
 
   for (const w of state.workers) {
     if (!isAvailable(w, state.time)) continue;
@@ -219,8 +235,8 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       summary.sqftTaped += did;
     }
 
-    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * trait.xpMult;
-    w.xp.safety += 1 * hours * trait.xpMult;
+    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * trait.xpMult * xpLabourMult;
+    w.xp.safety += 1 * hours * trait.xpMult * xpLabourMult;
     w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? 1 : crewFatigueMult));
     state.cash -= w.wagePerHour * hours;
 
@@ -351,11 +367,11 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
         realWorld: certById("workingAtHeights").realWorld,
       });
     } else {
-      state.reputation += 1;
+      adjustGcRep(state, p.gcId, 1);
       addLog(state, {
         kind: "info",
         title: "Inspector visit",
-        body: "The inspector walked the site and left happy. Reputation +1.",
+        body: `The inspector walked the site and left happy. ${p.gcName ? `Reputation with ${p.gcName} +1.` : "Reputation +1."}`,
       });
     }
   });
@@ -412,11 +428,11 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
   if (completion > 0.25) {
     pool.push(() => {
       if (p.incidents === 0) {
-        state.reputation += 1;
+        adjustGcRep(state, p.gcId, 1);
         addLog(state, {
           kind: "info",
           title: "GC walkthrough",
-          body: "The GC's super walked the job and liked what he saw. Reputation +1.",
+          body: `The GC's super walked the job and liked what he saw. ${p.gcName ? `Reputation with ${p.gcName} +1.` : "Reputation +1."}`,
         });
       } else {
         addLog(state, {
@@ -443,6 +459,8 @@ function rollIncident(
   const p = state.project!;
   const task = taskById(w.task);
   let mult = task.risk * supervisionRisk * traitById(w.trait).riskMult;
+  // Union safety culture: toolbox talks and enforced breaks cut risk.
+  if (labourModelOf(state) === "union") mult *= 0.85;
   if (task.requiresCert && certExpired(w, task.requiresCert, state.time)) mult *= 20;
   // A current EWP card makes ceiling work off a lift meaningfully safer.
   if (w.task === "hangCeilings" && certValid(w, "ewp", state.time)) mult *= 0.7;
@@ -456,7 +474,7 @@ function rollIncident(
   const expired = task.requiresCert && certExpired(w, task.requiresCert, state.time);
   const backcharge = Math.max(1500, Math.round(p.contractValue * 0.05));
   state.cash -= backcharge;
-  state.reputation = Math.max(0, state.reputation - 2);
+  adjustGcRep(state, p.gcId, -2);
   p.stopWorkUntil = state.time + daysToMinutes(2);
   w.injuredUntil = state.time + daysToMinutes(10);
   w.task = "idle";
@@ -469,7 +487,7 @@ function rollIncident(
   addLog(state, {
     kind: "incident",
     title: `Incident: ${w.name} hurt during ${task.label.toLowerCase()}`,
-    body: `${cause} Stop-work order for 2 days. GC backcharge $${backcharge.toLocaleString()}. Reputation -2.`,
+    body: `${cause} Stop-work order for 2 days. GC backcharge $${backcharge.toLocaleString()}. ${p.gcName ? `Reputation with ${p.gcName} -2.` : "Reputation -2."}`,
     realWorld: expired ? certById(task.requiresCert!).realWorld : certById("awareness").realWorld,
   });
 }
@@ -484,15 +502,17 @@ function checkBilling(state: GameState, rng: Rng): void {
     if (tenths > p.billedTenths) {
       const gross = p.contractValue * 0.1 * (tenths - p.billedTenths);
       p.billedTenths = tenths;
+      // Each GC pays on its own schedule around the standard terms.
+      const payDays = Math.max(14, COMMERCIAL_PAYMENT_DAYS + (p.payDelta ?? 0));
       state.receivables.push({
         label: `${p.name} progress invoice (${tenths * 10}%)`,
         amount: gross * (1 - HOLDBACK_RATE),
-        dueAt: state.time + daysToMinutes(COMMERCIAL_PAYMENT_DAYS),
+        dueAt: state.time + daysToMinutes(payDays),
       });
       addLog(state, {
         kind: "money",
         title: "Invoice sent",
-        body: `$${Math.round(gross).toLocaleString()} billed. 10% holdback kept back; the rest is due in ${COMMERCIAL_PAYMENT_DAYS} days.`,
+        body: `$${Math.round(gross).toLocaleString()} billed. 10% holdback kept back; the rest is due in ${payDays} days.`,
         realWorld: "Ontario's Construction Act requires 10% holdback on each payment, released after the work is substantially done.",
       });
     }
@@ -521,7 +541,7 @@ function checkBilling(state: GameState, rng: Rng): void {
       state.receivables.push({
         label: `${p.name} final payment`,
         amount: p.contractValue,
-        dueAt: state.time + daysToMinutes(RESIDENTIAL_PAYMENT_DAYS),
+        dueAt: state.time + daysToMinutes(Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (p.payDelta ?? 0))),
       });
     } else {
       state.receivables.push({
@@ -531,7 +551,7 @@ function checkBilling(state: GameState, rng: Rng): void {
       });
     }
     const repGain = p.incidents === 0 ? 2 : 1;
-    state.reputation += repGain;
+    adjustGcRep(state, p.gcId, repGain);
     for (const w of state.workers) {
       w.task = "idle";
       w.record.push(`${formatClock(state.time)}: completed ${p.name}`);
@@ -539,7 +559,7 @@ function checkBilling(state: GameState, rng: Rng): void {
     addLog(state, {
       kind: "info",
       title: "Project complete",
-      body: `${p.name} is done. Reputation +${repGain}. Pick your next tender from the Bids tab.`,
+      body: `${p.name} is done. ${p.gcName ? `Reputation with ${p.gcName} +${repGain}.` : `Reputation +${repGain}.`} Pick your next tender from the Bids tab.`,
     });
     state.tenders = generateTenders(state, rng);
   }
