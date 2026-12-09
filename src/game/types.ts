@@ -35,7 +35,7 @@ export type CertId =
   | "tradeCert"
   | "supervisor";
 
-export type TaskId = "idle" | "stockFloors" | "frameWalls" | "hangWalls" | "hangCeilings" | "tape";
+export type TaskId = "idle" | "stockFloors" | "frameWalls" | "hangWalls" | "hangCeilings" | "tape" | "practice";
 
 export type ProjectKind = "residential" | "commercial";
 
@@ -48,6 +48,9 @@ export interface Worker {
   isPlayer: boolean;
   role: Role;
   trait: TraitId;
+  /** How the worker feels about the firm, 0 to 100. Absent on pre-v0.9
+   * saves (reads as a neutral 70). Neglected workers eventually quit. */
+  loyalty?: number;
   /** Experience points per skill. Levels are derived from XP. */
   xp: Record<SkillId, number>;
   /** 0 to 100. Rises while working, falls while off. */
@@ -103,6 +106,11 @@ export interface Project {
   /** Days added to (or saved from) the standard payment terms for this GC. */
   payDelta?: number;
   contractValue: number;
+  /** Game minute the project was awarded (used to grade gig speed). */
+  startedAt?: number;
+  /** A freelance gig from the career prologue: worked solo, the homeowner
+   * supplies material, and it pays cash in full on completion. */
+  solo?: boolean;
   /** Progress-billing milestones already invoiced, in tenths. */
   billedTenths: number;
   stopWorkUntil: number;
@@ -141,6 +149,18 @@ export interface Receivable {
   label: string;
   amount: number;
   dueAt: number;
+}
+
+/** One line in the permanent work record (see the Record tab). */
+export interface HistoryEntry {
+  /** Game day the entry was written. */
+  day: number;
+  kind: "hire" | "quit" | "bankruptcy" | "incident" | "milestone" | "sponsor";
+  text: string;
+  /** Whose mistake it was, when the entry records one: the worker's own
+   * ("self"), the employer's ("employer"), or a company decision
+   * ("company"). The record tells three different stories. */
+  fault?: "self" | "employer" | "company";
 }
 
 export type LogKind = "info" | "warn" | "incident" | "money";
@@ -185,6 +205,28 @@ export interface GameState {
   projectsCompletedTotal?: number;
   /** Bids lost to each rival firm, by name. */
   rivalWins?: Record<string, number>;
+  /** Career arc stage. "labourer" is the v0.9 prologue (gigs, interview,
+   * sponsor, registration); absent means "owner" — every pre-v0.9 save
+   * and every quick/scenario start is already an owner. */
+  careerStage?: "labourer" | "owner";
+  /** The player's primary trait (mirrors the player worker's trait) and
+   * minor trait at half strength. Absent on pre-v0.9 saves. */
+  playerTrait?: TraitId;
+  playerTraitMinor?: TraitId;
+  /** Hours the player has logged toward apprenticeship (prologue). */
+  apprenticeHours?: number;
+  /** Running SUMS of gig grades (0..100 each), divided by `gigs` for
+   * the visible averages scouts judge. */
+  gigRecord?: { gigs: number; quality: number; speed: number; safety: number; waste: number };
+  /** Interview state: step -1/3 means finished; qlist holds the three
+   * question indices; retryAt is the gig count needed to try again. */
+  interview?: { step: number; correct: number; qlist?: number[]; retryAt?: number } | null;
+  /** The sponsor signed with in the prologue, if any. */
+  sponsorId?: string;
+  /** The permanent work record, oldest first. */
+  history?: HistoryEntry[];
+  /** Lifetime counters for the Record tab (survive bankruptcy). */
+  totals?: { framed: number; hung: number; taped: number; billed: number; incidents: number };
   /** Game day the last office-overhead / bankruptcy daily check ran on. */
   lastOverheadDay?: number;
   tenders: Tender[];
