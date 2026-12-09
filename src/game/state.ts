@@ -1,8 +1,8 @@
-import { CERTS, FIRST_NAMES, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById } from "./content";
+import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById, gcById } from "./content";
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, GameState, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
+import type { CertId, GameState, GcId, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.4;
 export const LABOUR_COST_PER_SQFT = 1.5;
@@ -32,6 +32,41 @@ export const creditAvailable = (state: GameState): number =>
   Math.max(0, creditLimitFor(state.reputation) - creditUsed(state));
 export const canAfford = (state: GameState, cost: number): boolean =>
   state.cash + creditAvailable(state) >= cost;
+
+/**
+ * Per-GC reputation. state.reputation remains the headline number — it is
+ * the (rounded) average of the four GC standings, so everything keyed off
+ * it (credit limit, tender tiers elsewhere, hiring) keeps working. A GC
+ * with no recorded standing reads as the global reputation, which is how
+ * pre-v0.6 saves migrate.
+ */
+export const gcRepOf = (state: GameState, id: GcId): number => state.gcRep?.[id] ?? state.reputation;
+
+export const syncReputation = (state: GameState): void => {
+  const vals = GCS.map((g) => gcRepOf(state, g.id));
+  state.reputation = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+};
+
+export const adjustGcRep = (state: GameState, id: GcId | undefined, delta: number): void => {
+  if (id === undefined) {
+    state.reputation = Math.max(0, state.reputation + delta);
+    return;
+  }
+  if (!state.gcRep) {
+    // First per-GC adjustment on a legacy state: seed every GC from the
+    // current global standing so the derived average doesn't crater.
+    state.gcRep = {};
+    for (const g of GCS) state.gcRep[g.id] = state.reputation;
+  }
+  const cur = gcRepOf(state, id);
+  state.gcRep[id] = Math.max(0, cur + delta);
+  syncReputation(state);
+};
+
+/** Union labour costs more and trains better; open shop is the baseline. */
+export const UNION_WAGE_MULT = 1.25;
+export const UNION_DUES_PER_WORKER_DAY = 2;
+export const labourModelOf = (state: GameState): "open" | "union" => state.labourModel ?? "open";
 
 export interface NewGameOptions {
   playerName: string;
@@ -116,18 +151,41 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[] {
   const tenders: Tender[] = [];
   for (let i = 0; i < count; i++) {
+    // Every tender comes from a GC, and the size of the work it offers is
+    // gated by your standing with that GC — not your global reputation.
+    const gc = rng.pick(GCS);
+    const rep = gcRepOf(state, gc.id);
     const roll = rng.next();
     let kind: Tender["kind"] = "residential";
     let sqft = rng.int(8, 26) * 100;
     let label = rng.pick(RESIDENTIAL_LABELS);
-    if (state.reputation >= 8 && roll > 0.55) {
+    const big = (): void => {
       kind = "commercial";
       sqft = rng.int(15, 42) * 1000;
       label = rng.pick(BIG_COMMERCIAL_LABELS);
-    } else if (state.reputation >= 3 && roll > 0.3) {
+    };
+    const mid = (): void => {
       kind = "commercial";
       sqft = rng.int(45, 95) * 100;
       label = rng.pick(MID_COMMERCIAL_LABELS);
+    };
+    if (gc.specialty === "residential") {
+      // A home builder stays with houses; a strong standing earns the odd
+      // small commercial package.
+      if (rep >= 8 && roll > 0.55) mid();
+    } else if (gc.specialty === "commercial") {
+      if (rep >= 8 && roll > 0.55) big();
+      else if (rep >= 3) mid();
+      else {
+        // Even a new sub gets small commercial scraps from a commercial GC.
+        kind = "commercial";
+        sqft = rng.int(30, 60) * 100;
+        label = rng.pick(MID_COMMERCIAL_LABELS);
+      }
+    } else {
+      // Mixed builders follow the classic ladder.
+      if (rep >= 8 && roll > 0.55) big();
+      else if (rep >= 3 && roll > 0.3) mid();
     }
     tenders.push({
       id: state.nextId++,
@@ -137,6 +195,8 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
       ceilingShare: kind === "residential" ? round2(0.25 + rng.next() * 0.2) : round2(0.25 + rng.next() * 0.15),
       estimatedCost: estimateCost(sqft),
       quirk: rng.pick(SITE_QUIRKS),
+      gcId: gc.id,
+      gcName: gc.name,
     });
   }
   return tenders;
@@ -155,6 +215,9 @@ export function projectFromTender(t: Tender, contractValue: number): Project {
     inspectedFramed: 0,
     inspectedHung: 0,
     inspectionsFailed: 0,
+    gcId: t.gcId,
+    gcName: t.gcName,
+    payDelta: t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0,
     contractValue: Math.round(contractValue),
     billedTenths: 0,
     stopWorkUntil: 0,
@@ -213,6 +276,8 @@ export function newGame(opts: NewGameOptions): GameState {
     ceilingShare: 0.35,
     estimatedCost: estimateCost(2400),
     quirk: SITE_QUIRKS[0],
+    gcId: "cornerstone",
+    gcName: gcById("cornerstone").name,
   };
   state.project = projectFromTender(starter, starter.estimatedCost * 1.15);
   player.task = "frameWalls";
@@ -220,11 +285,12 @@ export function newGame(opts: NewGameOptions): GameState {
   labourer.task = "stockFloors";
   state.tenders = generateTenders(state, rng);
   state.rngState = rng.state();
+  const starterPayDays = Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (state.project.payDelta ?? 0));
   state.log.push({
     time,
     kind: "info",
     title: "First job awarded",
-    body: `${state.project.name}: ${starter.totalSqFt.toLocaleString()} sq ft at $${state.project.contractValue.toLocaleString()}. Residential work is paid ${3} days after completion, with no holdback.`,
+    body: `${state.project.name}: ${starter.totalSqFt.toLocaleString()} sq ft at $${state.project.contractValue.toLocaleString()}. ${starter.gcName} pays ${starterPayDays} days after completion, with no holdback.`,
   });
   return state;
 }
