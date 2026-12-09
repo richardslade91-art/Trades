@@ -1,8 +1,8 @@
-import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById, gcById, scenarioById, seasonOfDay } from "./content";
+import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById, gcById, scenarioById, seasonOfDay, traitById, type TraitDef } from "./content";
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, GameState, GcId, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
+import type { CertId, GameState, GcId, HistoryEntry, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.4;
 export const LABOUR_COST_PER_SQFT = 1.5;
@@ -62,6 +62,61 @@ export const adjustGcRep = (state: GameState, id: GcId | undefined, delta: numbe
   state.gcRep[id] = Math.max(0, cur + delta);
   syncReputation(state);
 };
+
+/**
+ * Combined trait modifiers. The primary trait applies at full strength;
+ * the minor trait bends every multiplier halfway toward its own value
+ * and adds its flat bonuses at half. With no minor, this is exactly the
+ * primary trait — so pre-v0.9 behaviour is unchanged.
+ */
+export interface TraitMods {
+  xpMult: number;
+  rateMult: number;
+  riskMult: number;
+  crewFatigueMult: number;
+  bidBonus: number;
+  marginBonus: number;
+}
+
+export function traitModsFor(primary?: TraitId, minor?: TraitId): TraitMods {
+  const p = primary ? traitById(primary) : undefined;
+  const m = minor ? traitById(minor) : undefined;
+  const mult = (f: (t: TraitDef) => number): number => {
+    const pv = p ? f(p) : 1;
+    return m ? pv * (1 + (f(m) - 1) * 0.5) : pv;
+  };
+  return {
+    xpMult: mult((t) => t.xpMult),
+    rateMult: mult((t) => t.rateMult),
+    riskMult: mult((t) => t.riskMult),
+    crewFatigueMult: mult((t) => t.crewFatigueMult),
+    bidBonus: (p?.bidBonus ?? 0) + (m?.bidBonus ?? 0) * 0.5,
+    marginBonus: (p?.marginBonus ?? 0) + (m?.marginBonus ?? 0) * 0.5,
+  };
+}
+
+/** The mods a worker actually works under: hired hands use their own
+ * trait at full strength; the player combines primary + minor. */
+export const workerTraitMods = (state: GameState, w: Worker): TraitMods =>
+  w.isPlayer
+    ? traitModsFor(state.playerTrait ?? w.trait, state.playerTraitMinor)
+    : traitModsFor(w.trait);
+
+/** Career stage accessor: anything but an explicit prologue is an owner. */
+export const careerStageOf = (s: GameState): "labourer" | "owner" => s.careerStage ?? "owner";
+
+/** Append a line to the permanent work record. */
+export function addHistory(state: GameState, entry: Omit<HistoryEntry, "day">): void {
+  if (!state.history) state.history = [];
+  state.history.push({ day: dayOf(state.time), ...entry });
+  if (state.history.length > 300) state.history.splice(0, state.history.length - 300);
+}
+
+/** Prologue pacing: hours logged and savings needed to register a business. */
+export const REGISTER_HOURS = 40;
+export const REGISTER_CASH = 1200;
+/** Completed gigs a scout wants to see before the first interview. */
+export const INTERVIEW_GIGS = 3;
 
 /** Unlock a learning card. Returns true only the first time. */
 export function unlockCard(state: GameState, id: string): boolean {
@@ -136,9 +191,14 @@ export interface NewGameOptions {
   playerName: string;
   companyName: string;
   trait: TraitId;
+  /** Minor trait at half strength. Absent means no minor trait. */
+  traitMinor?: TraitId;
   seed?: number;
   /** Scenario id to start in, or undefined for the open-ended sandbox. */
   scenarioId?: string;
+  /** Start in the career prologue: a lone labourer with $400, working
+   * gigs toward an interview, a sponsor and business registration. */
+  careerStart?: boolean;
 }
 
 /** Valid if the cert exists and its expiry day is still ahead. */
@@ -162,7 +222,7 @@ export function makeWorker(
   name: string,
   role: Role,
   trait: TraitId,
-  opts: { isPlayer?: boolean; time?: number } = {},
+  opts: { isPlayer?: boolean; time?: number; loyalty?: number } = {},
 ): Worker {
   const info = ROLE_INFO[role];
   const xp = blankXp(1);
@@ -179,6 +239,10 @@ export function makeWorker(
     isPlayer: opts.isPlayer ?? false,
     role,
     trait,
+    // Loyalty starts in the 55–84 band. Callers with an rng (hiring) pass
+    // an explicit roll; otherwise a stable hash of the worker keeps the
+    // value deterministic without threading rng through every call site.
+    loyalty: opts.loyalty ?? 55 + ((id * 37 + name.length * 13) % 30),
     xp,
     fatigue: 0,
     certs: {},
@@ -271,9 +335,35 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
   return tenders;
 }
 
+/**
+ * The freelance gig board of the career prologue: small homeowner jobs,
+ * paid cash on completion. Gigs ride in `state.tenders` so the list,
+ * ids and save format are shared with the owner game's plan room.
+ */
+export function generateGigs(state: GameState, rng: Rng, count = 3): Tender[] {
+  const gigs: Tender[] = [];
+  for (let i = 0; i < count; i++) {
+    const sqft = rng.int(3, 14) * 50; // 150–700 sq ft
+    gigs.push({
+      id: state.nextId++,
+      name: `${rng.pick(RESIDENTIAL_LABELS)}, ${rng.pick(SITE_NAMES)}`,
+      kind: "residential",
+      totalSqFt: sqft,
+      ceilingShare: round2(0.2 + rng.next() * 0.2),
+      estimatedCost: estimateCost(sqft),
+      quirk: SITE_QUIRKS[0],
+      gcId: "cornerstone",
+      gcName: "Homeowner",
+      rivalPressure: 0,
+    });
+  }
+  return gigs;
+}
+
 export function projectFromTender(state: GameState, t: Tender, contractValue: number): Project {
   return {
     id: `p${(state.projectCounter = (state.projectCounter ?? 0) + 1)}`,
+    startedAt: state.time,
     name: t.name,
     kind: t.kind,
     totalSqFt: t.totalSqFt,
@@ -301,18 +391,21 @@ export function newGame(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
   const rng = createRng(seed);
   const time = 6 * 60 + 30; // Day 1, 06:30
-  const player = makeWorker(1, opts.playerName || "You", "foreman", opts.trait, { isPlayer: true, time });
-  player.xp.framing = xpForLevel(10);
-  player.xp.boardHanging = xpForLevel(12);
-  player.xp.taping = xpForLevel(8);
-  player.xp.supervision = xpForLevel(6);
-  player.xp.estimating = xpForLevel(5);
-  player.xp.bidding = xpForLevel(3);
-
-  const apprentice = makeWorker(2, rng.pick(FIRST_NAMES.slice(0, 10)), "apprentice", "passionate", { time });
-  // The trap from the design doc: an apprentice whose Working at Heights card expires early on.
-  apprentice.certs.workingAtHeights = 6;
-  const labourer = makeWorker(3, rng.pick(FIRST_NAMES.slice(10)), "labourer", "bullHeaded", { time });
+  const career = opts.careerStart ?? false;
+  // The prologue player is green: an apprentice's skills and no crew.
+  // The owner start is the established foreman of the pre-v0.9 game.
+  const player = makeWorker(1, opts.playerName || "You", career ? "apprentice" : "foreman", opts.trait, {
+    isPlayer: true,
+    time,
+  });
+  if (!career) {
+    player.xp.framing = xpForLevel(10);
+    player.xp.boardHanging = xpForLevel(12);
+    player.xp.taping = xpForLevel(8);
+    player.xp.supervision = xpForLevel(6);
+    player.xp.estimating = xpForLevel(5);
+    player.xp.bidding = xpForLevel(3);
+  }
 
   const state: GameState = {
     version: 1,
@@ -322,16 +415,18 @@ export function newGame(opts: NewGameOptions): GameState {
     cash: 6000,
     reputation: 0,
     companyName: opts.companyName || "Your Drywall Co.",
-    workers: [player, apprentice, labourer],
+    workers: [player],
     project: null,
     projects: [],
     projectCounter: 0,
     bankruptcies: 0,
+    playerTrait: opts.trait,
+    playerTraitMinor: opts.traitMinor,
     tenders: [],
-    boardsYard: 30,
-    boardsFloor: 10,
-    lumberYard: 6,
-    lumberFloor: 2,
+    boardsYard: career ? 0 : 30,
+    boardsFloor: career ? 0 : 10,
+    lumberYard: career ? 0 : 6,
+    lumberFloor: career ? 0 : 2,
     orders: [],
     supplier: { stock: 2000, basePrice: 16, leadHours: 8, lumberStock: 300, lumberBasePrice: LUMBER_BASE_PRICE },
     receivables: [],
@@ -340,6 +435,34 @@ export function newGame(opts: NewGameOptions): GameState {
     lastIncidentTime: 0,
     lastSavedReal: Date.now(),
   };
+
+  if (career) {
+    // The labourer opening: $400, no company, no crew. Work gigs, get
+    // graded, get scouted, register — the owner game starts after that.
+    state.careerStage = "labourer";
+    state.cash = 400;
+    state.gigRecord = { gigs: 0, quality: 0, speed: 0, safety: 0, waste: 0 };
+    state.apprenticeHours = 0;
+    state.interview = null;
+    state.history = [];
+    addHistory(state, { kind: "milestone", text: "Started out with $400, a tool belt and something to prove." });
+    state.tenders = generateGigs(state, rng, 3);
+    state.rngState = rng.state();
+    state.log.push({
+      time,
+      kind: "info",
+      title: "Cheque to cheque",
+      body: "No company, no crew — just you and a gig board. Work the small jobs, keep your grades up, and the scouts will notice.",
+    });
+    return state;
+  }
+  state.careerStage = "owner";
+
+  const apprentice = makeWorker(2, rng.pick(FIRST_NAMES.slice(0, 10)), "apprentice", "passionate", { time });
+  // The trap from the design doc: an apprentice whose Working at Heights card expires early on.
+  apprentice.certs.workingAtHeights = 6;
+  const labourer = makeWorker(3, rng.pick(FIRST_NAMES.slice(10)), "labourer", "bullHeaded", { time });
+  state.workers.push(apprentice, labourer);
 
   const starter: Tender = {
     id: state.nextId++,
