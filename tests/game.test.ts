@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { advance, driftCheck, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion } from "../src/game/sim";
-import { activeProjects, certValid, creditLimitFor, gcRepOf, generateTenders, maxProjects, newGame, makeWorker, projectFromTender, projectsOf, traitModsFor, unlockCard } from "../src/game/state";
-import { INTERVIEW_QUESTIONS, RIVALS, TRAITS, seasonOfDay, traitById } from "../src/game/content";
+import { advance, driftCheck, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion } from "../src/game/sim";
+import { activeProjects, certValid, cityOf, creditLimitFor, estimateCost, gcRepOf, generatePlot, generateTenders, maxProjects, newGame, makeWorker, plotCostFactor, projectFromTender, projectsOf, traitModsFor, unlockCard } from "../src/game/state";
+import { INTERVIEW_QUESTIONS, RIVALS, SITE_QUIRKS, TRAITS, seasonOfDay, traitById } from "../src/game/content";
+import { renderGame } from "../src/ui/render";
+import type { Plot, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, hire, hireCost, orderBoards, orderMaterials, registerBusiness, setLabourModel, startInterview, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, hire, hireCost, investigatePlot, orderBoards, orderMaterials, registerBusiness, setLabourModel, startInterview, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
 import { supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
@@ -48,11 +50,13 @@ describe("simulation", () => {
     orderBoards(s, 60);
     orderMaterials(s, "lumber", 20);
     const [player, apprentice, labourer] = s.workers;
-    const total = proj().totalSqFt;
     // Drive the job phase by phase, the way the sequencing rules demand:
     // frame → (framing inspection) → insulate → hang → (close-in) → tape.
+    // `total` is read fresh inside decide(): change orders can grow the
+    // scope mid-job, and a stale snapshot deadlocks the driver.
     const decide = () => {
       const p = proj();
+      const total = p.totalSqFt;
       const framed = framedOf(p);
       const inspF = inspectedFramedOf(p);
       const inspH = inspectedHungOf(p);
@@ -494,6 +498,9 @@ describe("v0.7 management tiers, multiple projects and bankruptcy", () => {
     s.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 };
     const tender = generateTenders(s, createRng(31), 1)[0];
     const second = projectFromTender(s, tender, tender.estimatedCost * 1.15);
+    // This tender rolled a mid-commercial dig site (v1.0): pre-dig it so
+    // the test stays about split crews framing at once, not excavation.
+    second.dug = second.totalSqFt;
     s.projects!.push(second);
     const [a, b] = activeProjects(s);
     s.lumberFloor = 20; // plenty for both framing crews
@@ -1096,5 +1103,206 @@ describe("v0.10.1 inspection timing", () => {
     expect(p.inspectionsFailed ?? 0).toBe(0);
     advance(s, daysToMinutes(2)); // by the next shift it has resolved
     expect(inspectedFramedOf(p) > 0 || (p.inspectionsFailed ?? 0) > 0).toBe(true);
+  });
+});
+
+describe("v1.0 the living city: plots", () => {
+  it("generates deterministic plots with fields inside their enums", () => {
+    expect(generatePlot(createRng(99), "commercial")).toEqual(generatePlot(createRng(99), "commercial"));
+    const soils = ["clay", "sand", "till", "silt"];
+    const beds = ["none", "deep", "shallow"];
+    const uses = ["greenfield", "farmland", "demolished", "gasStation"];
+    const slopes = ["flat", "gentle", "steep"];
+    let gasStations = 0;
+    for (let seed = 0; seed < 300; seed++) {
+      const p = generatePlot(createRng(seed), seed % 2 ? "residential" : "commercial");
+      expect(soils).toContain(p.soil);
+      expect(beds).toContain(p.bedrock);
+      expect(uses).toContain(p.pastUse);
+      expect(slopes).toContain(p.slope);
+      expect(p.protectedTrees).toBeLessThanOrEqual(p.trees);
+      if (p.trees === 0) expect(p.protectedTrees).toBe(0);
+      expect(p.investigated).toBe(false);
+      if (p.pastUse === "gasStation") gasStations++;
+    }
+    // ~8% of 300: present, but rare.
+    expect(gasStations).toBeGreaterThan(0);
+    expect(gasStations).toBeLessThan(60);
+  });
+
+  it("prices difficult ground into the estimate factor", () => {
+    const clean: Plot = {
+      seed: 1, slope: "flat", trees: 0, protectedTrees: 0, soil: "till",
+      bedrock: "none", water: "low", pastUse: "greenfield", servicesRisk: false, investigated: false,
+    };
+    expect(plotCostFactor(clean)).toBe(1);
+    expect(plotCostFactor(undefined)).toBe(1);
+    const nasty: Plot = { ...clean, slope: "steep", bedrock: "shallow", water: "high", pastUse: "gasStation", protectedTrees: 2 };
+    // 1 + 0.06 steep + 0.05 shallow rock + 0.04 high water + 0.07 gas station + 2 x 0.01 protected trees
+    expect(plotCostFactor(nasty)).toBeCloseTo(1.24, 10);
+  });
+
+  it("every tender sits on a plot", () => {
+    const s = fresh();
+    const tenders = generateTenders(s, createRng(3), 10);
+    expect(tenders).toHaveLength(10);
+    for (const t of tenders) expect(t.plot).toBeDefined();
+  });
+
+  it("investigation costs $350, reveals the plot, and can't repeat", () => {
+    const s = fresh();
+    const t = s.tenders.find((x) => x.plot)!;
+    const before = s.cash;
+    expect(investigatePlot(s, t.id).ok).toBe(true);
+    expect(s.cash).toBe(before - 350);
+    expect(t.plot!.investigated).toBe(true);
+    expect(investigatePlot(s, t.id).ok).toBe(false);
+    expect(s.cash).toBe(before - 350);
+  });
+});
+
+describe("v1.0 excavation", () => {
+  const digTender = (sqft = 6000): Tender => ({
+    id: 999,
+    name: "Clinic rooms, Testsite",
+    kind: "commercial",
+    totalSqFt: sqft,
+    ceilingShare: 0.3,
+    estimatedCost: estimateCost(sqft),
+    quirk: SITE_QUIRKS[0],
+    gcId: "harbourline",
+    gcName: "Harbourline Construction",
+    plot: generatePlot(createRng(5), "commercial"),
+  });
+
+  it("gates framing on excavation for mid commercial, and digging unblocks it", () => {
+    const s = fresh();
+    const p = projectFromTender(s, digTender(), 20000);
+    expect(p.requiresDig).toBe(true);
+    expect(dugOf(p)).toBe(0);
+    s.projects = [p];
+    s.lumberFloor = 30;
+    s.boardsFloor = 500;
+    s.time = 7 * 60;
+    const [player, apprentice, labourer] = s.workers;
+    player.task = "frameWalls";
+    apprentice.task = "frameWalls";
+    labourer.task = "idle";
+    advance(s, 2 * 60);
+    expect(framedOf(p)).toBe(0); // nothing frames on an undug site
+    player.task = "excavate";
+    apprentice.task = "excavate";
+    labourer.task = "excavate";
+    advance(s, 2 * 60);
+    expect(dugOf(p)).toBeGreaterThan(0);
+    const dug = dugOf(p);
+    player.task = "frameWalls";
+    apprentice.task = "frameWalls";
+    labourer.task = "idle";
+    advance(s, 2 * 60);
+    expect(framedOf(p)).toBeGreaterThan(0);
+    expect(framedOf(p)).toBeLessThanOrEqual(dug + 1e-9); // and never past the hole
+  });
+
+  it("counts excavation as a fifth phase for dig projects only", () => {
+    const s = fresh();
+    const p = projectFromTender(s, digTender(), 20000);
+    p.dug = p.totalSqFt * 0.5;
+    p.framed = p.totalSqFt * 0.5;
+    p.insulated = 0;
+    p.hungWalls = 0;
+    p.hungCeilings = 0;
+    p.taped = 0;
+    expect(projectCompletion(p)).toBeCloseTo(0.2, 6); // (0.5 + 0.5) / 5
+  });
+
+  it("leaves residential work untouched: no dig, dug reads as full", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0]; // 2,400 sq ft residential starter
+    expect(p.requiresDig).toBeFalsy();
+    expect(dugOf(p)).toBe(p.totalSqFt);
+  });
+});
+
+describe("v1.0 city needs and the map", () => {
+  it("a completion stands as a building and lifts housing", () => {
+    const s = fresh(3);
+    const city = cityOf(s);
+    const housingBefore = city.housing;
+    const popBefore = city.population;
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.inspectedHung = p.totalSqFt;
+    p.taped = p.totalSqFt - 1;
+    s.workers[0].task = "tape";
+    s.time = 7 * 60;
+    advance(s, 60);
+    expect(p.completed).toBe(true);
+    expect(city.buildings).toHaveLength(1);
+    expect(city.buildings[0].name).toBe(p.name);
+    expect(city.housing).toBe(Math.min(100, housingBefore + 4));
+    expect(city.population).toBeGreaterThan(popBefore);
+  });
+
+  it("the city tab renders the isometric map with the new building on it", () => {
+    const s = fresh(3);
+    const city = cityOf(s);
+    city.buildings.push({ name: "Basement finish, Riverside", kind: "residential", sqFt: 2400, day: 3 });
+    const html = renderGame(s, "city", null);
+    expect(html).toContain("<svg");
+    expect(html).toContain("New Halston");
+    expect(html).toContain("Basement finish, Riverside");
+  });
+});
+
+describe("insulation behaviour (v1.0.1)", () => {
+  it("rises when framed area exists and the worker is on site", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt / 2;
+    p.insulated = 0;
+    assignTask(s, s.workers[2].id, "insulate");
+    advance(s, 120);
+    expect(insulatedOf(p)).toBeGreaterThan(0);
+  });
+
+  it("stalls completely while the worker is away at training", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt / 2;
+    p.insulated = 0;
+    const w = s.workers[2];
+    assignTask(s, w.id, "insulate");
+    w.trainingUntil = s.time + 60 * 24;
+    advance(s, 120);
+    expect(insulatedOf(p)).toBe(0);
+  });
+
+  it("cannot outrun framing", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = 0;
+    p.insulated = 0;
+    for (const x of s.workers) assignTask(s, x.id, "idle");
+    assignTask(s, s.workers[2].id, "insulate");
+    advance(s, 120);
+    expect(insulatedOf(p)).toBe(0);
+  });
+
+  it("site card explains a training stall and an insulation catch-up stall", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt / 2;
+    p.insulated = p.totalSqFt / 2;
+    const w = s.workers[2];
+    assignTask(s, w.id, "insulate");
+    w.trainingUntil = s.time + 60 * 24;
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("away at training");
+    expect(html).toContain("Insulation waits on framing");
   });
 });
