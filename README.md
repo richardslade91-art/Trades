@@ -56,6 +56,8 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | Labour models | `src/game/actions.ts`, `sim.ts` | Union or open shop: wages, dues, safety culture, training and apprentice ratios all change. |
 | Inspections | `src/game/sim.ts` | Framing and close-in inspections at 60% and full scope. Pass rates grow with Quality control and trade skill; failures mean rework. |
 | Credit | `src/game/state.ts`, `sim.ts` | An operating line of credit derived from reputation ($4,000 + $3,000 per reputation level, cap $40,000). Interest at 0.15%/day on the used balance. |
+| Management tiers | `src/game/state.ts`, `sim.ts` | Reputation grows your firm: more simultaneous projects, an office, project managers. |
+| Bankruptcy | `src/game/sim.ts` | Overrun the credit line and the firm collapses: contracts terminated, crew laid off, restart on a $1,500 loan. |
 | Projects and payment | `src/game/sim.ts` | Residential: paid 3 days after completion. Commercial: billed in 10% steps with 10% holdback, paid 35 days later, holdback released 45 days after completion. |
 | Incidents | `src/game/sim.ts` | Risk from the task, supervision, fatigue, traits, safety skill and expired cards. An incident means a stop-work order, a backcharge and lost reputation. |
 | Bidding | `src/game/actions.ts` | Tight, fair or rich margins trade win chance against profit. Random site quirks change stocking speed and delivery times. |
@@ -72,7 +74,7 @@ Following the design doc's build order:
 1. Balance pass with a spreadsheet of rates, wages and prices. (Done in v0.2 — see docs/balance.md.)
 2. Second trade and sequencing (framing before board, inspections before close-in). (Done in v0.5.)
 3. Factions, reputation per GC, and union and open-shop labour. (Done in v0.6.)
-4. Management tiers and the GC path, with bankruptcy and recovery.
+4. Management tiers and the GC path, with bankruptcy and recovery. (Done in v0.7.)
 5. Learning cards and scenario mode.
 6. The isometric city, random plots, excavation and the living economy.
 
