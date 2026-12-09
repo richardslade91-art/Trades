@@ -2,7 +2,17 @@ import { FIRST_NAMES, ROLE_INFO, certById, taskById, traitById } from "./content
 import { daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
-import { MARGINS, canAfford, certValid, generateTenders, grantCert, makeWorker, projectFromTender } from "./state";
+import {
+  MARGINS,
+  UNION_WAGE_MULT,
+  canAfford,
+  certValid,
+  generateTenders,
+  grantCert,
+  labourModelOf,
+  makeWorker,
+  projectFromTender,
+} from "./state";
 import { addLog, boardPrice, lumberPrice } from "./sim";
 import { TRAITS } from "./content";
 import type { CertId, GameState, Margin, Role, TaskId } from "./types";
@@ -85,10 +95,14 @@ export function orderBoards(state: GameState, boards: number, opts?: { rush?: bo
   return orderMaterials(state, "boards", boards, opts);
 }
 
-export const hireCost = (role: Role): number => ROLE_INFO[role].wage * 8; // one day's pay up front
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** One day's pay up front, at the wage your labour model pays. */
+export const hireCost = (role: Role, state?: GameState): number =>
+  Math.round(ROLE_INFO[role].wage * (state && labourModelOf(state) === "union" ? UNION_WAGE_MULT : 1) * 8);
 
 export function hire(state: GameState, role: Role): ActionResult {
-  const cost = hireCost(role);
+  const cost = hireCost(role, state);
   if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost} needed to hire)`);
   const rng = createRng(state.rngState || state.seed);
   const used = new Set(state.workers.map((w) => w.name));
@@ -96,6 +110,8 @@ export function hire(state: GameState, role: Role): ActionResult {
   const name = pool.length ? rng.pick(pool) : `Worker ${state.nextId}`;
   const trait = rng.pick(TRAITS).id;
   const w = makeWorker(state.nextId++, name, role, trait, { time: state.time });
+  // Union shops pay the union rate from day one.
+  if (labourModelOf(state) === "union") w.wagePerHour = round2(ROLE_INFO[role].wage * UNION_WAGE_MULT);
   // Better crews join reputable companies: experienced hands come with real field XP.
   if (state.reputation >= 5) {
     w.xp.boardHanging += xpForLevel(4);
@@ -167,6 +183,33 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
     body: `${tender.name} at $${state.project.contractValue.toLocaleString()}. Site: ${tender.quirk.label.toLowerCase()}.`,
   });
   return { ok: true, message: "Contract won!" };
+}
+
+/**
+ * Switch between open-shop and union labour. Only allowed between jobs:
+ * every crew wage rescales, and the model carries dues, a stronger safety
+ * culture, faster training and a wider apprentice ratio (see sim.ts and
+ * supervision.ts). The player, as owner, is never paid either way.
+ */
+export function setLabourModel(state: GameState, model: "open" | "union"): ActionResult {
+  if (state.project && !state.project.completed)
+    return fail("Finish the current project before changing your labour model.");
+  const current = labourModelOf(state);
+  if (model === current) return fail(model === "union" ? "You're already union." : "You're already open shop.");
+  for (const w of state.workers) {
+    if (w.isPlayer) continue;
+    w.wagePerHour = round2(w.wagePerHour * (model === "union" ? UNION_WAGE_MULT : 1 / UNION_WAGE_MULT));
+  }
+  state.labourModel = model;
+  addLog(state, {
+    kind: "info",
+    title: "Labour model",
+    body:
+      model === "union"
+        ? "The crew is union now. Wages are up 25%, dues run $2 per worker per day, and the hall's training and safety culture come with the card."
+        : "You're running open shop. Wages are back to standard rates, there are no dues, and apprentices run two to a mentor.",
+  });
+  return { ok: true, message: model === "union" ? "Union shop. Wages rescaled +25%." : "Open shop. Wages rescaled to standard." };
 }
 
 /** Refresh tenders for a small fee, so a run of lost bids never dead-ends the game. */
