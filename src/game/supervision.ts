@@ -1,6 +1,6 @@
 import { skillLevel } from "./skills";
-import { certValid, labourModelOf } from "./state";
-import type { GameState, Worker } from "./types";
+import { activeProjects, certValid, labourModelOf, workerProject } from "./state";
+import type { GameState, Project, Worker } from "./types";
 
 /** Apprentices each journeyperson or foreman can supervise, open shop.
  * Union shops run a wider ratio (3) — see supervisionReport. */
@@ -35,11 +35,20 @@ export interface SupervisionReport {
 /**
  * There's no cap on headcount. What limits a crew is whether someone
  * qualified is running it. Over the cap, output and safety both drop.
+ *
+ * With a project given, the report covers only the crew assigned to that
+ * project — and a project manager assigned to it counts as a lead.
+ * Without one, it covers the first active project (or everyone, when no
+ * project is running), matching the pre-v0.7 single-project behaviour.
  */
-export function supervisionReport(state: GameState): SupervisionReport {
-  const present = state.workers.filter((w) => isAvailable(w, state.time));
-  const leads = present.filter((w) => isLead(w, state.time));
-  const supervised = present.filter((w) => !isLead(w, state.time) && w.task !== "idle");
+export function supervisionReport(state: GameState, project?: Project): SupervisionReport {
+  const act = activeProjects(state);
+  const target = project ?? act[0];
+  const crew = target ? state.workers.filter((w) => workerProject(state, w) === target) : state.workers;
+  const present = crew.filter((w) => isAvailable(w, state.time));
+  const isReportLead = (w: Worker): boolean => isLead(w, state.time) || w.role === "pm";
+  const leads = present.filter(isReportLead);
+  const supervised = present.filter((w) => !isReportLead(w) && w.task !== "idle");
   const capacity = leads.reduce((sum, w) => sum + leadCapacity(w), 0);
 
   let efficiency = 1;
