@@ -41,6 +41,7 @@ export type CertId =
 export type TaskId =
   | "idle"
   | "stockFloors"
+  | "excavate"
   | "frameWalls"
   | "insulate"
   | "hangWalls"
@@ -100,6 +101,24 @@ export interface SiteQuirk {
   extraLeadHours: number;
 }
 
+/**
+ * The ground a project sits on, generated per tender. Hidden until the
+ * plot is investigated (boreholes); the estimate prices the risk either
+ * way — blind if you gamble, knowingly if you pay for the report.
+ */
+export interface Plot {
+  seed: number;
+  slope: "flat" | "gentle" | "steep";
+  trees: number;
+  protectedTrees: number;
+  soil: "clay" | "sand" | "till" | "silt";
+  bedrock: "none" | "deep" | "shallow";
+  water: "low" | "high";
+  pastUse: "greenfield" | "farmland" | "demolished" | "gasStation";
+  servicesRisk: boolean;
+  investigated: boolean;
+}
+
 export interface Project {
   /** Unique id ("p1", "p2", ...). Assigned on load to pre-v0.7 saves. */
   id: string;
@@ -111,6 +130,15 @@ export interface Project {
   hungWalls: number;
   hungCeilings: number;
   taped: number;
+  /** The plot this project is built on. Absent on pre-v1.0 saves. */
+  plot?: Plot;
+  /** True for mid/big commercial new-builds (4,500+ sq ft): the site
+   * must be excavated before framing can start. Absent/false for
+   * residential work and everything pre-v1.0 — no new gates there. */
+  requiresDig?: boolean;
+  /** Square feet (equivalent) excavated so far. Absent on projects that
+   * don't dig (reads as fully dug) and on pre-v1.0 saves. */
+  dug?: number;
   /** Square feet framed so far. Absent on pre-v0.5 saves (grandfathered as fully framed). */
   framed?: number;
   /** Square feet insulated so far. Absent on pre-v0.10 saves (grandfathered
@@ -156,6 +184,8 @@ export interface Tender {
   ceilingShare: number;
   estimatedCost: number;
   quirk: SiteQuirk;
+  /** The ground under the job. Absent on pre-v1.0 saves and on gigs. */
+  plot?: Plot;
   /** The GC offering the work. Absent on pre-v0.6 saves (an independent GC). */
   gcId: GcId;
   gcName: string;
@@ -188,6 +218,29 @@ export interface HistoryEntry {
    * ("self"), the employer's ("employer"), or a company decision
    * ("company"). The record tells three different stories. */
   fault?: "self" | "employer" | "company";
+}
+
+/** One finished building standing in the city (see the City tab). */
+export interface CityBuilding {
+  name: string;
+  kind: string;
+  sqFt: number;
+  day: number;
+}
+
+/**
+ * The town the game is set in. Its needs (housing/jobs/power/water, as
+ * satisfaction percentages) steer what work comes to tender, and every
+ * completion moves them. Absent on pre-v1.0 saves (see cityOf).
+ */
+export interface City {
+  name: string;
+  population: number;
+  housing: number;
+  jobs: number;
+  power: number;
+  water: number;
+  buildings: CityBuilding[];
 }
 
 export type LogKind = "info" | "warn" | "incident" | "money";
@@ -256,6 +309,8 @@ export interface GameState {
   totals?: { framed: number; hung: number; taped: number; billed: number; incidents: number; level5?: number };
   /** Difficulty chosen at creation. Absent means journeyperson. */
   difficulty?: Difficulty;
+  /** The living city. Absent on pre-v1.0 saves (see cityOf). */
+  city?: City;
   /** Game day the last office-overhead / bankruptcy daily check ran on. */
   lastOverheadDay?: number;
   tenders: Tender[];
