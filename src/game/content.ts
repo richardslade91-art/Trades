@@ -229,6 +229,24 @@ export const CERTS: CertDef[] = [
     hours: 16,
     realWorld: "Supervisors carry legal duties for the workers they direct, so their training matters.",
   },
+  {
+    id: "energyAdvisor",
+    name: "Energy Advisor",
+    validityDays: 1095,
+    cost: 650,
+    hours: 24,
+    realWorld:
+      "Energy advisors model a building's heat loss and air leakage. On site, the ticket means insulation and air-barrier work done to a measured standard — and done faster, because the details are understood. Holders insulate 25% faster.",
+  },
+  {
+    id: "firestopping",
+    name: "Firestopping Ticket",
+    validityDays: 1095,
+    cost: 550,
+    hours: 16,
+    realWorld:
+      "Firestopping seals the penetrations where pipes and cables pass through rated assemblies, so a fire stays in the compartment it started in. Ticketed installers tape 15% faster, and their presence on a big job measurably shortens the deficiency list.",
+  },
 ];
 
 export const certById = (id: CertId): CertDef => CERTS.find((c) => c.id === id)!;
@@ -669,6 +687,67 @@ export const RIVALS: RivalDef[] = [
   // screws, and a price nobody doing the work properly can match.
   { name: "QuickHang Bros", style: "cheap", owner: "Brent", taunt: "Brent undercut again" },
 ];
+
+/* ---------- People & ledgers (v1.4) ---------- */
+
+export interface PersonInfo {
+  id: string;
+  name: string;
+  role: string;
+}
+
+/**
+ * The named people whose opinion of you is tracked in the ledger.
+ * They move between companies over a career and carry what they
+ * think of you with them — favours follow the person, not the logo.
+ */
+export const PERSON_INFO: PersonInfo[] = [
+  { id: "bev", name: "Bev", role: "Mentor — thirty years a taper" },
+  { id: "brent", name: "Brent", role: "Owner, QuickHang Bros" },
+  { id: "dana", name: "Dana", role: "Superintendent" },
+  { id: "gord", name: "Gord", role: "Supplier yard rep" },
+];
+
+export const personById = (id: string): PersonInfo | undefined => PERSON_INFO.find((p) => p.id === id);
+
+/* ---------- Night school (v1.4) ---------- */
+
+/** XP curve mirror (25 × (level − 1)²), duplicated here so course
+ * grants can be written as the xpForLevel amounts they represent
+ * without a content→skills import cycle. */
+const xpFor = (level: number): number => 25 * (level - 1) ** 2;
+
+export interface CourseDef {
+  id: string;
+  name: string;
+  tuition: number;
+  /** Calendar days the course runs, one evening at a time. */
+  days: number;
+  /** XP granted to the player per skill on completion. */
+  grants: Partial<Record<SkillId, number>>;
+  note?: string;
+}
+
+/**
+ * Night school for the player: evenings traded for the skills the
+ * tools alone don't teach. Repeatable — tuition rises 25% each
+ * time, because the easy gains go first.
+ */
+export const COURSES: CourseDef[] = [
+  { id: "estimating", name: "Estimating Mastery", tuition: 450, days: 12, grants: { estimating: xpFor(4) } },
+  { id: "business", name: "Business Administration", tuition: 450, days: 12, grants: { negotiation: xpFor(3), hiring: xpFor(3) } },
+  { id: "blueprint", name: "Blueprint Reading", tuition: 400, days: 10, grants: { layout: xpFor(3), qualityControl: xpFor(3) } },
+  {
+    id: "safetyLead",
+    name: "Safety Leadership",
+    tuition: 500,
+    days: 14,
+    grants: { safety: xpFor(4), supervision: xpFor(3) },
+    note: "Required for COR",
+  },
+];
+
+export const courseById = (id: string): CourseDef | undefined => COURSES.find((c) => c.id === id);
 
 /* ---------- Bev: the mentor ---------- */
 
