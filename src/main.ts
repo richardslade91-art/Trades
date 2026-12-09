@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND } from "./game/content";
-import { acceptGig, answerInterview, assignProject, assignTask, buyTools, chooseSponsor, hire, investigatePlot, orderMaterials, refreshTenders, registerBusiness, setLabourModel, startInterview, submitBid, train, type ActionResult } from "./game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, buyTools, chooseSponsor, hire, investigatePlot, orderMaterials, refreshTenders, registerBusiness, resolveChoice, setLabourModel, startInterview, submitBid, train, type ActionResult } from "./game/actions";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
@@ -134,6 +134,9 @@ app.addEventListener("click", (e) => {
       break;
     case "investigate":
       handle(investigatePlot(state, Number(d.id)));
+      break;
+    case "choice":
+      handle(resolveChoice(state, state.pendingChoice?.id ?? "", d.id ?? ""));
       break;
     case "gig":
       handle(acceptGig(state, Number(d.id)));
