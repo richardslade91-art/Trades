@@ -1,4 +1,4 @@
-import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById } from "./content";
+import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
@@ -16,6 +16,7 @@ import {
   careerStageOf,
   certValid,
   difficultyOf,
+  economyWinDelta,
   ensureProjects,
   estimateCost,
   generateGigs,
@@ -24,16 +25,19 @@ import {
   labourModelOf,
   makeWorker,
   maxProjects,
+  personalOf,
   projectFromTender,
   projectsOf,
+  bodyOf,
   tierOf,
   traitModsFor,
+  truckOf,
   workerProject,
 } from "./state";
 import { addLog, applyLivePromptOutcome, boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, maybeUnlock, projectCompletion, projectHung } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
-import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillId, TaskId, Tender, ToolTier } from "./types";
+import type { CertId, GameState, Lifestyle, LiveObjective, Margin, Project, Role, SkillId, TaskId, Tender, ToolTier } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -177,7 +181,10 @@ export function winChance(state: GameState, margin: Margin): number {
   const player = state.workers.find((w) => w.isPlayer);
   const bidding = player ? skillLevel(player, "bidding") : 1;
   const bonus = player ? traitModsFor(player.trait, state.playerTraitMinor).bidBonus : 0;
-  const c = MARGINS[margin].winChance + state.reputation * 0.01 + bidding * 0.004 + bonus;
+  // The economy leans on every bid (v1.3): in a boom every tender is
+  // contested; in a slowdown owners take what they can get.
+  const c =
+    MARGINS[margin].winChance + state.reputation * 0.01 + bidding * 0.004 + bonus + economyWinDelta(state);
   return Math.max(0.05, Math.min(0.95, c));
 }
 
@@ -356,9 +363,170 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
     if (p) p.shortcut = true;
     return finish("$600 saved. The photos that don't exist are nobody's problem — until the walk-through.");
   }
+  if (choice.id === "callback" && optionId === "fix") {
+    // Warranty work is company money (v1.3): $260 and an afternoon.
+    // Half the time the GC banks it as goodwill.
+    state.cash -= 260;
+    if (rng.chance(0.5)) {
+      adjustGcRep(state, choice.gcId, 1);
+      addLog(state, {
+        kind: "info",
+        title: "Warranty honoured",
+        body: `You fixed the nail pops at ${choice.refName ?? "the callback job"} without a murmur. Word of warranty honoured travels. Reputation +1.`,
+      });
+      return finish("Fixed — $260. The GC noticed you didn't argue. Reputation +1.");
+    }
+    addLog(state, {
+      kind: "info",
+      title: "Callback fixed",
+      body: `Nail pops and a cracked seam at ${choice.refName ?? "the callback job"}: fixed, touched up, done. Warranty kept.`,
+    });
+    return finish("Fixed — $260 and an afternoon. Warranty kept.");
+  }
+  if (choice.id === "callback" && optionId === "refuse") {
+    adjustGcRep(state, choice.gcId, -2);
+    addLog(state, {
+      kind: "warn",
+      title: "Callback refused",
+      body: `You refused the callback at ${choice.refName ?? "the job"}. The GC's super writes things like that down. Reputation -2.`,
+    });
+    return finish("Refused. The GC will remember that too — reputation -2.");
+  }
+  if (choice.id === "organizing" && optionId === "recognize") {
+    imposeUnion(state);
+    for (const w of state.workers) {
+      if (!w.isPlayer) w.loyalty = Math.min(100, (w.loyalty ?? 70) + 6);
+    }
+    addLog(state, {
+      kind: "info",
+      title: "Union recognized",
+      body: "You recognized the union voluntarily — no fight, no vote, no lawyers. The crew remembers who made it easy. Loyalty +6; you're a union shop now.",
+    });
+    return finish("Recognized. The crew's loyalty is noted — and so is yours.");
+  }
+  if (choice.id === "organizing" && optionId === "resist") {
+    if (rng.chance(0.45)) {
+      for (const w of state.workers) {
+        if (!w.isPlayer) w.loyalty = Math.max(0, (w.loyalty ?? 70) - 4);
+      }
+      addLog(state, {
+        kind: "warn",
+        title: "The drive fizzled",
+        body: "The organizing drive failed to get its cards — for now. Not everyone on the crew is relieved. Loyalty -4.",
+      });
+      return finish("The drive failed — this time. Loyalty took a knock.");
+    }
+    imposeUnion(state);
+    adjustGcRep(state, undefined, -1);
+    for (const w of state.workers) {
+      if (!w.isPlayer) w.loyalty = Math.max(0, (w.loyalty ?? 70) - 2);
+    }
+    addLog(state, {
+      kind: "warn",
+      title: "Certified anyway",
+      body: "The vote went against you. You're a union shop now — imposed, on worse terms, with the fight on the record. Reputation -1, loyalty -2.",
+    });
+    return finish("The vote went the other way. You're union now, the hard way.");
+  }
   // shortcut / refuse (and any other refusal): nothing happens, which
   // is exactly the point of refusing.
   return finish("Refused. Everything gets documented.");
+}
+
+/**
+ * Bring the union in by recognition or imposition (v1.3): the same
+ * wage rescale setLabourModel performs, minus its between-jobs rule —
+ * certification doesn't wait for a gap in the schedule.
+ */
+function imposeUnion(state: GameState): void {
+  if (labourModelOf(state) === "union") return;
+  for (const w of state.workers) {
+    if (w.isPlayer) continue;
+    w.wagePerHour = round2(w.wagePerHour * UNION_WAGE_MULT);
+  }
+  state.labourModel = "union";
+  maybeUnlock(state, "unionCard");
+}
+
+/* ---------- Trades Life actions (v1.3) ---------- */
+
+/**
+ * Spend from the life wallet: the personal pocket in the owner stage,
+ * state.cash in the prologue's single-wallet days. Returns false (and
+ * spends nothing) when the pocket can't cover it. Personal purchases
+ * never draw on the company's credit line.
+ */
+function spendLifeMoney(state: GameState, cost: number): boolean {
+  if (careerStageOf(state) === "owner") {
+    const personal = personalOf(state);
+    if (personal.cash < cost) return false;
+    personal.cash -= cost;
+    return true;
+  }
+  if (state.cash < cost) return false;
+  state.cash -= cost;
+  return true;
+}
+
+/** Set the lifestyle tier. Choosing Lean locks it against creep. */
+export function setLifestyle(state: GameState, tier: string): ActionResult {
+  if (tier !== "lean" && tier !== "standard" && tier !== "creep") return fail("Unknown lifestyle.");
+  const personal = personalOf(state);
+  personal.lifestyle = tier as Lifestyle;
+  personal.leanLock = tier === "lean";
+  return {
+    ok: true,
+    message:
+      tier === "lean"
+        ? "Lean — and locked in. Success can't creep what you've bolted down."
+        : tier === "creep"
+          ? "Living large. It bills $1,100 a month and it knows it."
+          : "Standard. A normal life at a normal price.",
+  };
+}
+
+/** Buy a better truck with personal money. Must beat the current tier. */
+export function buyTruck(state: GameState, tier: number): ActionResult {
+  const def = truckTierDef(tier);
+  if (def.tier === 0 || def.tier !== tier) return fail("No such truck.");
+  const truck = truckOf(state);
+  if (tier <= truck.tier) return fail("You already have a truck that good.");
+  if (!spendLifeMoney(state, def.price))
+    return fail(`Not enough personal money — the ${def.name} is $${def.price.toLocaleString()}.`);
+  truck.tier = def.tier;
+  truck.condition = def.tier === 1 ? 70 : 100;
+  addLog(state, {
+    kind: "info",
+    title: "New wheels",
+    body: `You bought the ${def.name} for $${def.price.toLocaleString()} — personal money, not the company's.${def.tier >= 2 ? " Reliable wheels: the commute eases and the field pace picks up (×1.05)." : ""}`,
+  });
+  return { ok: true, message: `${def.name} bought — $${def.price.toLocaleString()} from your own pocket.` };
+}
+
+/** Maintain the truck: $180 of personal money, condition back to 100,
+ * and a truck in the shop comes home today. */
+export function maintainTruck(state: GameState): ActionResult {
+  const truck = truckOf(state);
+  if (truck.tier === 0) return fail("No truck to maintain.");
+  const down = state.truckDownUntil !== undefined && state.truckDownUntil > state.time;
+  if (truck.condition >= 100 && !down) return fail("The truck doesn't need work.");
+  if (!spendLifeMoney(state, 180)) return fail("Not enough personal money — maintenance is $180.");
+  truck.condition = 100;
+  state.truckDownUntil = undefined;
+  return { ok: true, message: "Maintained — $180. The truck is sound." };
+}
+
+/** See the physio: $90 of personal money, 16 points of wear off,
+ * once every 7 days. */
+export function seePhysio(state: GameState): ActionResult {
+  const today = dayOf(state.time);
+  if (state.lastPhysioDay !== undefined && today - state.lastPhysioDay < 7)
+    return fail(`Physio is once a week — next visit from day ${state.lastPhysioDay + 7}.`);
+  if (bodyOf(state) <= 0) return fail("You're as loose as you get. Save the $90.");
+  if (!spendLifeMoney(state, 90)) return fail("Not enough personal money — physio is $90.");
+  state.bodyWear = Math.max(0, bodyOf(state) - 16);
+  state.lastPhysioDay = today;
+  return { ok: true, message: "Physio done — $90. Sixteen points of wear, worked out." };
 }
 
 /** Move a worker (or project manager) onto another active project. */
