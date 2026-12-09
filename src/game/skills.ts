@@ -10,7 +10,8 @@ export function levelFromXp(xp: number): number {
   return Math.min(MAX_LEVEL, Math.floor(Math.sqrt(Math.max(0, xp) / 25)) + 1);
 }
 
-export const skillLevel = (w: Worker, skill: SkillId): number => levelFromXp(w.xp[skill]);
+/** Tolerates a missing XP key (skills added after a save was written). */
+export const skillLevel = (w: Worker, skill: SkillId): number => levelFromXp(w.xp[skill] ?? 0);
 
 /** Progress from the current level to the next, 0 to 1. */
 export function levelProgress(xp: number): number {
