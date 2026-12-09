@@ -9,7 +9,8 @@ export const UNION_APPRENTICE_RATIO = 3;
 
 export const isAvailable = (w: Worker, time: number): boolean =>
   !(w.trainingUntil !== undefined && w.trainingUntil > time) &&
-  !(w.injuredUntil !== undefined && w.injuredUntil > time);
+  !(w.injuredUntil !== undefined && w.injuredUntil > time) &&
+  !(w.chargedUntil !== undefined && w.chargedUntil > time);
 
 /** A lead is a foreman, or the player once they hold supervisor training. */
 export const isLead = (w: Worker, time: number): boolean =>
