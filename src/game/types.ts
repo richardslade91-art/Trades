@@ -39,6 +39,9 @@ export type TaskId = "idle" | "stockFloors" | "frameWalls" | "hangWalls" | "hang
 
 export type ProjectKind = "residential" | "commercial";
 
+/** The general contractors whose work you bid on. Each tracks you separately. */
+export type GcId = "harbourline" | "mapleCity" | "trueNorth" | "cornerstone";
+
 export interface Worker {
   id: number;
   name: string;
@@ -90,6 +93,11 @@ export interface Project {
   inspectionDueAt?: number;
   inspectionKind?: "framing" | "closein";
   inspectionsFailed?: number;
+  /** The GC who awarded the job. Absent on pre-v0.6 saves. */
+  gcId?: GcId;
+  gcName?: string;
+  /** Days added to (or saved from) the standard payment terms for this GC. */
+  payDelta?: number;
   contractValue: number;
   /** Progress-billing milestones already invoiced, in tenths. */
   billedTenths: number;
@@ -109,6 +117,9 @@ export interface Tender {
   ceilingShare: number;
   estimatedCost: number;
   quirk: SiteQuirk;
+  /** The GC offering the work. Absent on pre-v0.6 saves (an independent GC). */
+  gcId: GcId;
+  gcName: string;
 }
 
 export interface Order {
@@ -143,6 +154,11 @@ export interface GameState {
   time: number;
   cash: number;
   reputation: number;
+  /** Standing with each GC, tracked separately. Absent on pre-v0.6 saves
+   * (every GC then reads as the global reputation). */
+  gcRep?: Partial<Record<GcId, number>>;
+  /** Labour model: open shop (default) or union. Absent means open. */
+  labourModel?: "open" | "union";
   companyName: string;
   workers: Worker[];
   project: Project | null;
