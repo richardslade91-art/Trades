@@ -59,10 +59,12 @@ app.addEventListener("submit", (e) => {
   if (form.id !== "create") return;
   e.preventDefault();
   const data = new FormData(form);
+  const scenario = String(data.get("scenario") ?? "sandbox");
   state = newGame({
     playerName: String(data.get("playerName") ?? "").trim(),
     companyName: String(data.get("companyName") ?? "").trim(),
     trait: String(data.get("trait")) as TraitId,
+    scenarioId: scenario === "sandbox" ? undefined : scenario,
   });
   saveGame(state);
   draw();
