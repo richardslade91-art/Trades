@@ -1,0 +1,122 @@
+import "./ui/styles.css";
+import { GAME_MINUTES_PER_REAL_SECOND } from "./game/content";
+import { assignTask, hire, orderBoards, refreshTenders, submitBid, train, type ActionResult } from "./game/actions";
+import { advance } from "./game/sim";
+import { newGame } from "./game/state";
+import { catchUpOffline, loadGame, saveGame } from "./game/save";
+import { renderCreation, renderGame, type Tab } from "./ui/render";
+import type { CertId, GameState, Margin, Role, TaskId, TraitId } from "./game/types";
+
+const app = document.getElementById("app")!;
+// ?speed=60 runs the clock 60 times faster, handy while testing balance.
+const speed = Math.max(1, Number(new URLSearchParams(location.search).get("speed")) || 1);
+
+let state: GameState | null = loadGame();
+let tab: Tab = "site";
+let toast: string | null = null;
+let toastTimer: number | undefined;
+
+function showToast(message: string): void {
+  toast = message;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast = null;
+    draw();
+  }, 4000);
+}
+
+function draw(): void {
+  if (!state) {
+    if (!document.getElementById("create")) app.innerHTML = renderCreation();
+    return;
+  }
+  app.innerHTML = renderGame(state, tab, toast);
+}
+
+function handle(result: ActionResult): void {
+  if (!result.ok) showToast(result.reason);
+  else if (result.message) showToast(result.message);
+  if (state) saveGame(state);
+  draw();
+}
+
+function welcomeBack(): void {
+  if (!state) return;
+  const summary = catchUpOffline(state);
+  if (!summary) return;
+  const hours = Math.round(summary.minutes / 60);
+  const sqft = Math.round(summary.sqftHung + summary.sqftTaped);
+  showToast(
+    `While you were away (${hours} game h): ${sqft.toLocaleString()} sq ft of work, cash ${summary.cashDelta >= 0 ? "+" : "-"}$${Math.abs(
+      Math.round(summary.cashDelta),
+    ).toLocaleString()}${summary.incidents ? `, ${summary.incidents} incident${summary.incidents > 1 ? "s" : ""}` : ""}.`,
+  );
+  saveGame(state);
+}
+
+app.addEventListener("submit", (e) => {
+  const form = e.target as HTMLFormElement;
+  if (form.id !== "create") return;
+  e.preventDefault();
+  const data = new FormData(form);
+  state = newGame({
+    playerName: String(data.get("playerName") ?? "").trim(),
+    companyName: String(data.get("companyName") ?? "").trim(),
+    trait: String(data.get("trait")) as TraitId,
+  });
+  saveGame(state);
+  draw();
+});
+
+app.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
+  if (!el || !state || (el as HTMLButtonElement).disabled) return;
+  const d = el.dataset;
+  switch (d.action) {
+    case "tab":
+      tab = d.tab as Tab;
+      draw();
+      window.scrollTo(0, 0);
+      break;
+    case "order":
+      handle(orderBoards(state, Number(d.n)));
+      break;
+    case "task":
+      handle(assignTask(state, Number(d.w), d.t as TaskId));
+      break;
+    case "hire":
+      handle(hire(state, d.role as Role));
+      break;
+    case "train":
+      handle(train(state, Number(d.w), d.c as CertId));
+      break;
+    case "bid":
+      handle(submitBid(state, Number(d.id), d.m as Margin));
+      break;
+    case "refresh":
+      handle(refreshTenders(state));
+      break;
+  }
+});
+
+// The clock: one real second is one game minute (times ?speed).
+window.setInterval(() => {
+  if (!state || document.hidden) return;
+  advance(state, GAME_MINUTES_PER_REAL_SECOND * speed);
+  // Don't redraw over an open training menu.
+  if (!app.querySelector("details[open]")) draw();
+}, 1000);
+
+window.setInterval(() => state && saveGame(state), 10_000);
+
+document.addEventListener("visibilitychange", () => {
+  if (!state) return;
+  if (document.hidden) saveGame(state);
+  else {
+    welcomeBack();
+    draw();
+  }
+});
+
+welcomeBack();
+draw();
