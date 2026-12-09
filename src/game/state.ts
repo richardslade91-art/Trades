@@ -2,7 +2,7 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAME
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, City, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, Margin, PersonalFinances, Plot, Project, Role, Tender, TraitId, Truck, Worker } from "./types";
+import type { CertId, City, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, Truck, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.5;
 export const LABOUR_COST_PER_SQFT = 1.65;
@@ -123,6 +123,42 @@ export const riskOf = (s: GameState): number =>
 export function addRisk(s: GameState, delta: number): number {
   s.riskScore = Math.min(100, Math.max(0, riskOf(s) + delta));
   return s.riskScore;
+}
+
+/* ---------- People & ledgers (v1.4) ---------- */
+
+const defaultPeople = (): Record<string, PersonState> => ({
+  bev: { company: "Interiors Plus", opinion: 25 },
+  brent: { company: "QuickHang Bros", opinion: -5 },
+  dana: { company: "Harbourline", opinion: 5 },
+  gord: { company: "Supplier", opinion: 10 },
+});
+
+/**
+ * The named people of the world, lazy-created so pre-v1.4 saves
+ * grow the layer on first touch. Opinions start where the story
+ * spine puts them: Bev warm, Brent cool, Dana neutral, Gord mild.
+ */
+export const peopleOf = (s: GameState): Record<string, PersonState> => (s.people ??= defaultPeople());
+
+/** The remembered moments behind the opinions, by person id. */
+export const ledgerOf = (s: GameState): Record<string, LedgerEntry[]> => (s.ledger ??= {});
+
+/**
+ * Move a person's opinion of you, clamped to −100..100, and write
+ * the moment into their ledger (capped at the 10 most recent).
+ * Returns the new opinion.
+ */
+export function adjustOpinion(s: GameState, who: string, delta: number, reason: string): number {
+  const people = peopleOf(s);
+  const person = people[who];
+  if (!person) return 0;
+  person.opinion = Math.min(100, Math.max(-100, person.opinion + delta));
+  const ledger = ledgerOf(s);
+  const entries = (ledger[who] ??= []);
+  entries.push({ day: dayOf(s.time), delta, reason });
+  if (entries.length > 10) entries.splice(0, entries.length - 10);
+  return person.opinion;
 }
 
 /** Append a line to the permanent work record. */
@@ -514,6 +550,13 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
     // Every tender sits on a plot of ground, and the estimate prices
     // that ground in (see plotCostFactor) — investigated or not.
     const plot = generatePlot(rng, kind);
+    // Brent of QuickHang sets the tone of the rival field (v1.4):
+    // a Brent who hates you has the whole field bidding meaner,
+    // and a friendly one eases the pressure off.
+    let pressure = round2(rng.next() * 0.15);
+    const brentOpinion = peopleOf(state).brent?.opinion ?? -5;
+    if (brentOpinion <= -40) pressure = Math.min(0.18, round2(pressure + 0.03));
+    else if (brentOpinion >= 20) pressure = Math.max(0, round2(pressure - 0.03));
     tenders.push({
       id: state.nextId++,
       name: `${label}, ${rng.pick(SITE_NAMES)}`,
@@ -525,7 +568,13 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
       plot,
       gcId: gc.id,
       gcName: gc.name,
-      rivalPressure: round2(rng.next() * 0.15),
+      rivalPressure: pressure,
+      // The COR-gated GCs (v1.4) only put their biggest work out
+      // to certified firms.
+      requiresCor:
+        kind === "commercial" && sqft >= 15000 && (gc.id === "trueNorth" || gc.id === "harbourline")
+          ? true
+          : undefined,
     });
   }
   return tenders;
