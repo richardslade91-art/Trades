@@ -68,6 +68,62 @@ export const UNION_WAGE_MULT = 1.25;
 export const UNION_DUES_PER_WORKER_DAY = 2;
 export const labourModelOf = (state: GameState): "open" | "union" => state.labourModel ?? "open";
 
+/**
+ * The live project list. `state.projects` is the source of truth; the
+ * legacy `state.project` field is only read here, as a fallback for
+ * states that predate the list (deserialize migrates saves properly).
+ */
+export const projectsOf = (s: GameState): Project[] => s.projects ?? (s.project ? [s.project] : []);
+
+export const activeProjects = (s: GameState): Project[] => projectsOf(s).filter((p) => !p.completed);
+
+/** Ensure the mutable list exists (migrating the legacy field) and return it. */
+export function ensureProjects(s: GameState): Project[] {
+  if (!s.projects) s.projects = s.project ? [s.project] : [];
+  for (const p of s.projects) {
+    if (!p.id) p.id = `p${(s.projectCounter = (s.projectCounter ?? 0) + 1)}`;
+  }
+  return s.projects;
+}
+
+/** The project a worker is working on: their assignment, or the first active job. */
+export const workerProject = (s: GameState, w: Worker): Project | null => {
+  const act = activeProjects(s);
+  return act.find((p) => p.id === w.projectId) ?? act[0] ?? null;
+};
+
+/**
+ * Management tiers. Reputation grows the firm: more project slots, an
+ * office (and its overhead), and eventually the right to run work like
+ * a general contractor. Each project manager adds a slot, up to +2.
+ */
+export interface TierDef {
+  name: string;
+  minRep: number;
+  slots: number;
+}
+
+export const TIERS: TierDef[] = [
+  { name: "Owner-operator", minRep: 0, slots: 1 },
+  { name: "Small contractor", minRep: 5, slots: 2 },
+  { name: "Established contractor", minRep: 12, slots: 3 },
+  { name: "General contractor", minRep: 20, slots: 4 },
+];
+
+export const tierOf = (s: GameState): TierDef => {
+  let tier = TIERS[0];
+  for (const t of TIERS) if (s.reputation >= t.minRep) tier = t;
+  return tier;
+};
+
+export const tierIndexOf = (s: GameState): number => TIERS.indexOf(tierOf(s));
+
+export const maxProjects = (s: GameState): number =>
+  tierOf(s).slots + Math.min(2, s.workers.filter((w) => w.role === "pm").length);
+
+/** Daily office rent/admin once the firm has an office (tier 2+). */
+export const OFFICE_OVERHEAD_PER_DAY = 25;
+
 export interface NewGameOptions {
   playerName: string;
   companyName: string;
@@ -106,7 +162,7 @@ export function makeWorker(
   xp.taping = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
   xp.logistics = xpForLevel(Math.max(1, Math.round(lvl / 2)));
   xp.safety = xpForLevel(Math.max(1, Math.round(lvl / 2)));
-  xp.supervision = xpForLevel(role === "foreman" ? 12 : role === "journeyperson" ? 5 : 1);
+  xp.supervision = xpForLevel(role === "foreman" || role === "pm" ? 12 : role === "journeyperson" ? 5 : 1);
   const w: Worker = {
     id,
     name,
@@ -202,8 +258,9 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
   return tenders;
 }
 
-export function projectFromTender(t: Tender, contractValue: number): Project {
+export function projectFromTender(state: GameState, t: Tender, contractValue: number): Project {
   return {
+    id: `p${(state.projectCounter = (state.projectCounter ?? 0) + 1)}`,
     name: t.name,
     kind: t.kind,
     totalSqFt: t.totalSqFt,
@@ -254,6 +311,9 @@ export function newGame(opts: NewGameOptions): GameState {
     companyName: opts.companyName || "Your Drywall Co.",
     workers: [player, apprentice, labourer],
     project: null,
+    projects: [],
+    projectCounter: 0,
+    bankruptcies: 0,
     tenders: [],
     boardsYard: 30,
     boardsFloor: 10,
@@ -279,18 +339,19 @@ export function newGame(opts: NewGameOptions): GameState {
     gcId: "cornerstone",
     gcName: gcById("cornerstone").name,
   };
-  state.project = projectFromTender(starter, starter.estimatedCost * 1.15);
+  const starterProject = projectFromTender(state, starter, starter.estimatedCost * 1.15);
+  state.projects = [starterProject];
   player.task = "frameWalls";
   apprentice.task = "frameWalls";
   labourer.task = "stockFloors";
   state.tenders = generateTenders(state, rng);
   state.rngState = rng.state();
-  const starterPayDays = Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (state.project.payDelta ?? 0));
+  const starterPayDays = Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (starterProject.payDelta ?? 0));
   state.log.push({
     time,
     kind: "info",
     title: "First job awarded",
-    body: `${state.project.name}: ${starter.totalSqFt.toLocaleString()} sq ft at $${state.project.contractValue.toLocaleString()}. ${starter.gcName} pays ${starterPayDays} days after completion, with no holdback.`,
+    body: `${starterProject.name}: ${starter.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}. ${starter.gcName} pays ${starterPayDays} days after completion, with no holdback.`,
   });
   return state;
 }
