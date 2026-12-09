@@ -2,7 +2,7 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAME
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, City, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, Truck, Worker } from "./types";
+import type { CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, Truck, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.5;
 export const LABOUR_COST_PER_SQFT = 1.65;
@@ -485,7 +485,64 @@ const defaultCity = (): City => ({
 /** The city, created lazily so pre-v1.0 saves grow one on first touch. */
 export const cityOf = (s: GameState): City => (s.city ??= defaultCity());
 
+/* ---------- Towns (v1.5) ---------- */
+
+/** Commercial work in Port Sable smells of salt water: the harbour
+ * economy puts its own kind of mid-size work out to tender. */
+export const PORT_LABELS = [
+  "Cannery offices",
+  "Harbour warehouse refit",
+  "Fish plant upgrade",
+  "Marina lodge",
+  "Ferry terminal rooms",
+];
+
+/** The town the firm is working out of. Absent means Halston —
+ * every pre-v1.5 save stays exactly where it was. */
+export const townOf = (s: GameState): "halston" | "portsable" => s.activeTown ?? "halston";
+
+/** Port Sable, created lazily: a smaller harbour town, wet ground
+ * and steady work, an hour down the coast from Halston. */
+export const portCityOf = (s: GameState): City =>
+  (s.portCity ??= {
+    name: "Port Sable",
+    population: 620,
+    housing: 48,
+    jobs: 42,
+    power: 55,
+    water: 70,
+    buildings: [],
+    amenities: [],
+  });
+
+/** The city of the town you're working out of: needs, buildings
+ * and amenities all read from here. */
+export const activeCity = (s: GameState): City => (townOf(s) === "portsable" ? portCityOf(s) : cityOf(s));
+
+/** The city a project belongs to — completions move the meters of
+ * the town the job was in, not the town you happen to be visiting. */
+export const cityForProject = (s: GameState, p: Project): City =>
+  p.town === "portsable" ? portCityOf(s) : cityOf(s);
+
+/* ---------- Legacy & prestige (v1.5) ---------- */
+
+/** Legacy score: what the towns remember. Never decreases. */
+export const legacyOf = (s: GameState): number => s.legacyScore ?? 0;
+
+/**
+ * The retirement dividend: +2% crew output per retirement, capped
+ * at +10%. Exactly 1.0 for a first career, so unretired games —
+ * including every old save — play identically.
+ */
+export const prestigeMult = (s: GameState): number =>
+  1 + Math.min(0.1, 0.02 * (s.prestige?.retirements ?? 0));
+
 export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[] {
+  const town = townOf(state);
+  // Commercial labels follow the town: Port Sable's harbour economy
+  // offers its own mid-size work; Halston's pools are unchanged.
+  const midLabel = (): string => rng.pick(town === "portsable" ? PORT_LABELS : MID_COMMERCIAL_LABELS);
+  const bigLabel = (): string => rng.pick(town === "portsable" ? PORT_LABELS : BIG_COMMERCIAL_LABELS);
   // Winter thins the plan room: fewer owners put work out in the slow season.
   if (seasonOfDay(dayOf(state.time)) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
   // The economy moves the plan room too (v1.3): a boom floods it, a
@@ -506,12 +563,12 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
     const big = (): void => {
       kind = "commercial";
       sqft = rng.int(15, 42) * 1000;
-      label = rng.pick(BIG_COMMERCIAL_LABELS);
+      label = bigLabel();
     };
     const mid = (): void => {
       kind = "commercial";
       sqft = rng.int(45, 95) * 100;
-      label = rng.pick(MID_COMMERCIAL_LABELS);
+      label = midLabel();
     };
     if (gc.specialty === "residential") {
       // A home builder stays with houses; a strong standing earns the odd
@@ -524,7 +581,7 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
         // Even a new sub gets small commercial scraps from a commercial GC.
         kind = "commercial";
         sqft = rng.int(30, 60) * 100;
-        label = rng.pick(MID_COMMERCIAL_LABELS);
+        label = midLabel();
       }
     } else {
       // Mixed builders follow the classic ladder.
@@ -535,7 +592,7 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
     // jobs is lagging pulls tenders toward its kind of work. The GC
     // offering the tender (and its tier gates above) doesn't change —
     // only the shape of the job does.
-    const city = cityOf(state);
+    const city = activeCity(state);
     if (city.housing <= city.jobs) {
       if (rng.chance(0.5)) {
         kind = "residential";
@@ -545,7 +602,7 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
     } else if (rng.chance(0.4)) {
       kind = "commercial";
       sqft = rng.int(45, 95) * 100;
-      label = rng.pick(MID_COMMERCIAL_LABELS);
+      label = midLabel();
     }
     // Every tender sits on a plot of ground, and the estimate prices
     // that ground in (see plotCostFactor) — investigated or not.
@@ -566,6 +623,7 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
       estimatedCost: Math.round(estimateCost(sqft) * plotCostFactor(plot)),
       quirk: rng.pick(SITE_QUIRKS),
       plot,
+      town,
       gcId: gc.id,
       gcName: gc.name,
       rivalPressure: pressure,
@@ -630,6 +688,7 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
     inspectionsFailed: 0,
     gcId: t.gcId,
     gcName: t.gcName,
+    town: t.town ?? townOf(state),
     rivalPressure: t.rivalPressure,
     payDelta: t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0,
     contractValue: Math.round(contractValue),
@@ -776,3 +835,41 @@ export function newGame(opts: NewGameOptions): GameState {
 }
 
 export const allCertIds = (): CertId[] => CERTS.map((c) => c.id);
+
+/* ---------- Developments (v1.5) ---------- */
+
+const DEV_CONCEPTS = ["Townhomes", "Mixed-use block", "Seniors residence", "Retail plaza"];
+
+/**
+ * Keep three land options on the table for a General Contractor
+ * (rep 20+): parcels in the active town, priced for this game's
+ * economy — land at $1.80–2.60 per buildable sq ft. Called from
+ * the sim's daily gate; a no-op below rep 20, while a development
+ * is out for bids or under construction, or once three parcels
+ * are already waiting.
+ */
+export function ensureDevelopments(state: GameState): void {
+  if (state.reputation < 20) return;
+  const devs = (state.developments ??= []);
+  if (devs.some((d) => d.stage === "bidding" || d.stage === "building")) return;
+  const landOptions = devs.filter((d) => d.stage === "land").length;
+  if (landOptions >= 3) return;
+  const rng = createRng(state.rngState || state.seed);
+  for (let i = landOptions; i < 3; i++) {
+    const sqft = rng.int(60, 240) * 100; // 6,000–24,000 buildable sq ft
+    const concept = rng.pick(DEV_CONCEPTS);
+    const dev: Development = {
+      id: state.nextId++,
+      name: `${rng.pick(SITE_NAMES)} ${concept}`,
+      town: townOf(state),
+      landCost: Math.round(sqft * (1.8 + rng.next() * 0.8)),
+      buildSqFt: sqft,
+      kind: concept,
+      stage: "land",
+      progress: 0,
+      daysElapsed: 0,
+    };
+    devs.push(dev);
+  }
+  state.rngState = rng.state();
+}
