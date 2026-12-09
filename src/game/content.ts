@@ -266,6 +266,7 @@ export const ROLE_INFO: Record<Role, { label: string; wage: number; baseLevel: n
   apprentice: { label: "Apprentice", wage: 24, baseLevel: 4 },
   journeyperson: { label: "Journeyperson", wage: 38, baseLevel: 15 },
   foreman: { label: "Foreman", wage: 46, baseLevel: 20 },
+  pm: { label: "Project manager", wage: 52, baseLevel: 20 },
 };
 
 export interface GcDef {
