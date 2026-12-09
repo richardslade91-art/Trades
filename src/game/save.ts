@@ -37,6 +37,15 @@ export function deserialize(json: string): GameState | null {
         cornerstone: parsed.reputation,
       };
     }
+    // Pre-v0.7 saves have a single `project`; it becomes the project list.
+    // Projects also gain the ids the multi-project engine keys off.
+    if (parsed.projects === undefined) {
+      parsed.projects = parsed.project ? [parsed.project] : [];
+    }
+    parsed.projects.forEach((p, i) => {
+      if (!p.id) p.id = `p${i + 1}`;
+    });
+    if (parsed.projectCounter === undefined) parsed.projectCounter = parsed.projects.length;
     return parsed;
   } catch {
     return null;
