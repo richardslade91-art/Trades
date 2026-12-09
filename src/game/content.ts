@@ -336,3 +336,173 @@ export const SITE_NAMES = [
   "Harbourview", "Cataraqui", "Millstone", "Riverside", "Quarry Lane", "Lakeshore", "Old Mill", "Fort Hill",
   "Birchwood", "Stonebridge", "Elm Crossing", "Northgate", "Cedar Point", "Unionville", "Maple Grove", "Ironbridge",
 ];
+
+/* ---------- Learning cards ---------- */
+
+export interface CardDef {
+  id: string;
+  title: string;
+  body: string;
+  realWorld: string;
+  /** How the player earns it, shown on the locked card. */
+  hint: string;
+}
+
+/**
+ * Real Ontario construction knowledge, collected by playing. Each card is
+ * unlocked by the moment on site that teaches the lesson.
+ */
+export const CARDS: CardDef[] = [
+  {
+    id: "firstPunch",
+    title: "The first deficiency list",
+    body: "Before a job closes, the GC walks it with a list: every scuff, gap and missed screw gets written down, and the sub fixes each item at their own cost. Finding your own deficiencies first — with a flashlight and a critical eye — is always cheaper than having them found for you.",
+    realWorld: "Deficiency lists are standard practice at substantial performance. Items left uncorrected can hold up release of holdback.",
+    hint: "Complete a project",
+  },
+  {
+    id: "holdback",
+    title: "Holdback & the Construction Act",
+    body: "On every payment, the payer keeps back 10% of the price. That holdback is your protection money pooled with everyone else's: if someone down the chain isn't paid, the holdback is there to cover it. It is released once the work is substantially performed and the lien period runs out.",
+    realWorld: "Ontario's Construction Act requires a basic holdback of 10% on every payment, held until 60 days after publication of substantial performance.",
+    hint: "See a holdback released",
+  },
+  {
+    id: "promptPay",
+    title: "Prompt payment",
+    body: "Ontario's prompt payment rules put the money on a clock: once a proper invoice is given, the owner has 28 days to pay the contractor, and the contractor then has 7 days to pay each subcontractor. Disagreements go to a notice of non-payment — silence is not an option.",
+    realWorld: "Prompt payment and interim adjudication came into force in Ontario on October 1, 2019, under the Construction Act.",
+    hint: "Get paid on a commercial job",
+  },
+  {
+    id: "heights",
+    title: "Working at heights",
+    body: "Falls are the leading cause of death and critical injury in Ontario construction. Working at Heights training teaches harnesses, anchors and guardrails before a worker ever leaves the ground — and the card expires, because skills and standards both fade.",
+    realWorld: "Working at Heights certification is valid for 3 years in Ontario; a refresher is needed before it lapses.",
+    hint: "Send someone to training",
+  },
+  {
+    id: "inspectionCard",
+    title: "Cover nothing before inspection",
+    body: "The Building Code requires inspections at set stages, and work covered up before its inspection can be ordered opened again — at your cost. A failed inspection is rarely a disaster; covering work you knew wasn't inspected is.",
+    realWorld: "Required inspection stages are set out in the Ontario Building Code; the building department must be notified at each stage.",
+    hint: "Finish an inspection",
+  },
+  {
+    id: "incidentCard",
+    title: "When someone gets hurt",
+    body: "The first hour after an injury is about the worker, not the paperwork: first aid, emergency services if needed, and securing the scene. Then the notifications start — supervisor, employer, and for critical injuries the Ministry and the joint health and safety committee.",
+    realWorld: "Critically injured workers trigger immediate notice duties under Ontario's Occupational Health and Safety Act, and the scene generally must not be disturbed.",
+    hint: "Have an incident",
+  },
+  {
+    id: "wsib",
+    title: "WSIB & premiums",
+    body: "Workplace insurance isn't a fixed tax: your premiums follow your record. Injuries and lost time push the rate up for years, while a clean record and a real return-to-work program pull it down. Safety is a line item whether you manage it or not.",
+    realWorld: "Ontario's WSIB rate framework adjusts an employer's premium based on its own injury and claims experience.",
+    hint: "Have an incident",
+  },
+  {
+    id: "unionCard",
+    title: "Union vs open shop",
+    body: "A union shop trades higher wages and dues for trained labour on call, standardized ratios and a deep safety culture. An open shop trades flexibility and lower overhead for doing your own recruiting and training. Neither is free — you pick which bill you'd rather pay.",
+    realWorld: "In Ontario's ICI sector, collective agreements set wages, ratios and working conditions for unionized trades; open-shop contractors set their own terms within employment law.",
+    hint: "Change your labour model",
+  },
+  {
+    id: "lien",
+    title: "Lien deadlines",
+    body: "A construction lien is powerful but perishable: it must be preserved within 60 days of last supply, and perfected within two years, or it vanishes. Miss the deadline and your best leverage for getting paid evaporates with it.",
+    realWorld: "Under Ontario's Construction Act, liens expire unless preserved (registered or a claim issued) within 60 days after last supply of services or materials.",
+    hint: "Wait 45 days for a holdback",
+  },
+  {
+    id: "supervisionCard",
+    title: "Ratios keep people alive",
+    body: "Supervision ratios and lead capacities aren't paperwork targets — they're how much attention one experienced person can actually give. Spread a lead too thin and the first thing that slips is the thing that hurts somebody.",
+    realWorld: "Ontario law caps apprentice-to-journeyperson ratios by trade, and supervisors carry personal legal duties for the workers they direct.",
+    hint: "Run a crew over capacity",
+  },
+  {
+    id: "creditCard",
+    title: "The line of credit",
+    body: "Almost no sub is paid before they're out of pocket: materials land this week, wages are due Friday, and the cheque arrives in five weeks. An operating line bridges that gap — and the interest is simply the rent you pay for time.",
+    realWorld: "Working-capital financing is the norm in construction; lenders size operating lines against receivables and the contractor's track record.",
+    hint: "Use your credit line",
+  },
+  {
+    id: "bankruptcyCard",
+    title: "Starting over",
+    body: "When a contractor fails, contracts terminate, sureties step in, and the owner's record follows them to the next venture. What survives is skill and whatever reputation can be rebuilt — which is why the comeback is a trades story of its own.",
+    realWorld: "An assignment in bankruptcy lets GCs terminate contracts; owners often restart smaller, with bonding harder to get until a new record is built.",
+    hint: "Go bankrupt",
+  },
+];
+
+export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);
+
+/* ---------- Scenarios ---------- */
+
+export interface ScenarioDef {
+  id: string;
+  name: string;
+  desc: string;
+  startCash: number;
+  startRep: number;
+  labourModel?: "open" | "union";
+  goalLabel: string;
+  goal: { kind: "cash" | "projects" | "reputation"; target: number; days: number };
+}
+
+/** Goal-driven starts with deadlines. The sandbox stays open underneath. */
+export const SCENARIOS: ScenarioDef[] = [
+  {
+    id: "winterGrind",
+    name: "Winter Grind",
+    desc: "Start with $3,000 in the slow season. Bank $15,000 in 60 days.",
+    startCash: 3000,
+    startRep: 1,
+    goalLabel: "Bank $15,000 in 60 days",
+    goal: { kind: "cash", target: 15000, days: 60 },
+  },
+  {
+    id: "comeback",
+    name: "The Comeback",
+    desc: "Fresh off a collapse: $1,500, a thin crew's reputation. Complete 5 projects in 75 days.",
+    startCash: 1500,
+    startRep: 2,
+    goalLabel: "Complete 5 projects in 75 days",
+    goal: { kind: "projects", target: 5, days: 75 },
+  },
+  {
+    id: "unionShop",
+    name: "Union Shop",
+    desc: "Run a union crew from day one. Reach reputation 10 in 90 days.",
+    startCash: 6000,
+    startRep: 0,
+    labourModel: "union",
+    goalLabel: "Reach reputation 10 in 90 days",
+    goal: { kind: "reputation", target: 10, days: 90 },
+  },
+];
+
+export const scenarioById = (id: string): ScenarioDef | undefined => SCENARIOS.find((s) => s.id === id);
+
+/* ---------- Seasons ---------- */
+
+export type Season = "Spring" | "Summer" | "Fall" | "Winter";
+
+/** A 360-day seasonal cycle: 90 days per season, starting in Spring. */
+export const seasonOfDay = (day: number): Season => {
+  const d = ((day - 1) % 360) + 1;
+  return d <= 90 ? "Spring" : d <= 180 ? "Summer" : d <= 270 ? "Fall" : "Winter";
+};
+
+/* ---------- Rival firms ---------- */
+
+/** The subs you're bidding against. A lost bid always has a name attached. */
+export const RIVALS = [
+  { name: "ProBoard Interiors", style: "aggressive" },
+  { name: "Atlas Drywall", style: "steady" },
+  { name: "QuickHang Bros", style: "cheap" },
+];
