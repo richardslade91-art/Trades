@@ -52,6 +52,24 @@ export function deserialize(json: string): GameState | null {
   }
 }
 
+/**
+ * Export the save as a portable code (base64 of the serialized state,
+ * unicode-safe) so a career can move between devices — phone to
+ * desktop and back — with nothing but copy and paste.
+ */
+export function exportSave(state: GameState): string {
+  return btoa(unescape(encodeURIComponent(serialize(state))));
+}
+
+/** Parse a code produced by exportSave. Returns null on any garbage. */
+export function importSave(code: string): GameState | null {
+  try {
+    return deserialize(decodeURIComponent(escape(atob(code.trim()))));
+  } catch {
+    return null;
+  }
+}
+
 export function saveGame(state: GameState): void {
   state.lastSavedReal = Date.now();
   try {
