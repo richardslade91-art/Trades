@@ -668,6 +668,34 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   },
 ];
 
+/* ---------- Legacy projects (v1.5) ---------- */
+
+export interface LegacyProjectDef {
+  id: string;
+  name: string;
+  /** Company cash, paid in full — no credit, no holdback games. */
+  cost: number;
+  /** Legacy score granted for funding it. */
+  legacy: number;
+  /** Need-meter effects on the town where it's funded. */
+  effect: { housing?: number; jobs?: number };
+}
+
+/**
+ * Philanthropy with a hard hat on: the firm pays cash to build the
+ * things a town remembers — and the town's needs move a little for
+ * it. Each project can be funded once per town.
+ */
+export const LEGACY_PROJECTS: LegacyProjectDef[] = [
+  { id: "foodbank", name: "Food bank warehouse", cost: 6000, legacy: 8, effect: { jobs: 2 } },
+  { id: "arena", name: "Arena changeroom rebuild", cost: 8000, legacy: 10, effect: { housing: 1 } },
+  { id: "skatepark", name: "Skate park", cost: 5000, legacy: 7, effect: {} },
+  { id: "library", name: "Public library fit-out", cost: 12000, legacy: 14, effect: { jobs: 3 } },
+];
+
+export const legacyProjectById = (id: string): LegacyProjectDef | undefined =>
+  LEGACY_PROJECTS.find((p) => p.id === id);
+
 /* ---------- Rival firms ---------- */
 
 export interface RivalDef {
