@@ -257,6 +257,18 @@ export const TASKS: TaskDef[] = [
     risk: 2.5,
   },
   { id: "tape", label: "Tape", skill: "taping", baseRate: 100, roles: ["apprentice", "journeyperson", "foreman"], risk: 0.7 },
+  {
+    // Yard practice trains the worker's weakest field skill instead of
+    // producing square feet — the sim special-cases it (skill/baseRate
+    // here are placeholders). It works with no project running, so the
+    // grind never fully stops between contracts.
+    id: "practice",
+    label: "Yard practice",
+    skill: "boardHanging",
+    baseRate: 0,
+    roles: ["labourer", "apprentice", "journeyperson", "foreman"],
+    risk: 0.5,
+  },
 ];
 
 export const taskById = (id: TaskId): TaskDef => TASKS.find((t) => t.id === id)!;
@@ -497,6 +509,94 @@ export const seasonOfDay = (day: number): Season => {
   const d = ((day - 1) % 360) + 1;
   return d <= 90 ? "Spring" : d <= 180 ? "Summer" : d <= 270 ? "Fall" : "Winter";
 };
+
+/* ---------- Career prologue: sponsors & interview ---------- */
+
+export interface SponsorDef {
+  id: string;
+  name: string;
+  desc: string;
+  /** Signing cash paid the day you sign. */
+  bonus: number;
+}
+
+/**
+ * The three doors into the trade. Each sponsor offers some mix of
+ * apprenticeship registration, tools and steady work — and each one
+ * bends the career that follows in its own direction.
+ */
+export const SPONSORS: SponsorDef[] = [
+  {
+    id: "harbourlineSub",
+    name: "Interiors Plus (sub)",
+    desc: "A drywall sub. Steady interior work, tools provided, fair and plain.",
+    bonus: 500,
+  },
+  {
+    id: "gcDirect",
+    name: "Harbourline Construction (GC)",
+    desc: "The big GC hires its own crews. Slower start, prestige, structured training.",
+    bonus: 350,
+  },
+  {
+    id: "unionHall",
+    name: "Local 675 Union Hall",
+    desc: "Dispatch work at union scale. Dues from day one, best training in the province.",
+    bonus: 750,
+  },
+];
+
+export const sponsorById = (id: string): SponsorDef | undefined => SPONSORS.find((s) => s.id === id);
+
+export interface InterviewQuestion {
+  q: string;
+  options: [string, string, string];
+  /** Index into options of the right answer. */
+  answer: number;
+  /** One line on why, shown when the answer is wrong. */
+  why: string;
+}
+
+/** The graded test every employer runs in some form: can you count
+ * board, spot a hazard, and respect the paperwork? */
+export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
+  {
+    q: "A wall is 12 ft long and 8 ft high. Hung vertically, how many 4x8 sheets cover it?",
+    options: ["2 sheets", "3 sheets", "4 sheets"],
+    answer: 1,
+    why: "Each sheet covers 4 ft of wall length: 12 ÷ 4 = 3 sheets — plus a waste allowance in real life.",
+  },
+  {
+    q: "You arrive on a new site for the first time. What's the first thing you do?",
+    options: ["Start unloading board", "Report in and do the hazard assessment", "Find the coffee truck"],
+    answer: 1,
+    why: "Sign-in and a hazard assessment come before any work — every site, every time.",
+  },
+  {
+    q: "In Ontario construction, fall protection is required when working at heights above about:",
+    options: ["1 metre", "2 metres", "3 metres"],
+    answer: 2,
+    why: "About 3 metres (10 ft) — and a valid Working at Heights card is required to be up there.",
+  },
+  {
+    q: "On every payment under a construction contract, the standard holdback kept back is:",
+    options: ["5%", "10%", "15%"],
+    answer: 1,
+    why: "The Construction Act holdback is 10%, held until the lien period runs out after substantial performance.",
+  },
+  {
+    q: "You need to reach a screw 8 feet up. The safest way is:",
+    options: ["Stand on a bucket", "Stand on the top step of a stepladder", "Use a proper platform or scaffold"],
+    answer: 2,
+    why: "Buckets and top steps are how falls happen. Use a platform rated for the work.",
+  },
+  {
+    q: "You price a job with a 25% markup on cost. Your margin on the selling price is:",
+    options: ["25%", "20%", "30%"],
+    answer: 1,
+    why: "Margin = markup ÷ (1 + markup) = 0.25 ÷ 1.25 = 20%. Markup and margin are not the same number.",
+  },
+];
 
 /* ---------- Rival firms ---------- */
 
