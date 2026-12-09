@@ -1,4 +1,5 @@
 import {
+  BEV_LINES,
   CARDS,
   CERTS,
   COMMERCIAL_PAYMENT_DAYS,
@@ -10,12 +11,14 @@ import {
   SKILLS,
   SPONSORS,
   TASKS,
+  TOOL_TIERS,
   TRAITS,
   certById,
   gcById,
   scenarioById,
   seasonOfDay,
   sponsorById,
+  toolUpgradeCost,
   traitById,
 } from "../game/content";
 import { dayOf, formatClock } from "../game/clock";
@@ -40,10 +43,10 @@ import {
   tierOf,
   workerProject,
 } from "../game/state";
-import { boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, projectCompletion } from "../game/sim";
+import { boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion } from "../game/sim";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
-import type { CertId, GameState, Margin, Project, Role, SkillGroup, Worker } from "../game/types";
+import type { CertId, GameState, Margin, Project, Role, SkillGroup, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "crew" | "skills" | "bids" | "events" | "cards" | "record";
 
@@ -402,6 +405,20 @@ export function renderCreation(): string {
       <fieldset><legend>Pick a primary trait</legend>${traits}</fieldset>
       <fieldset><legend>Pick a minor trait</legend>${minorTraits}</fieldset>
       <fieldset><legend>Play mode</legend>${modes}</fieldset>
+      <fieldset><legend>Difficulty</legend>
+        <label class="trait">
+          <input type="radio" name="difficulty" value="apprentice" />
+          <span><strong>Apprentice</strong><small>Gentler incidents, patient payers, and a bankruptcy that can't take your restart stake.</small></span>
+        </label>
+        <label class="trait">
+          <input type="radio" name="difficulty" value="journeyperson" checked />
+          <span><strong>Journeyperson</strong><small>The trade as it is. Standard risk, standard terms.</small></span>
+        </label>
+        <label class="trait">
+          <input type="radio" name="difficulty" value="redseal" />
+          <span><strong>Red Seal</strong><small>Lean margins, strict terms, permanent records. For careers that want it earned.</small></span>
+        </label>
+      </fieldset>
       <button class="primary" type="submit">Start work</button>
     </form>
   </main>`;
@@ -541,6 +558,15 @@ function prologueSite(state: GameState): string {
   const rec = state.gigRecord ?? { gigs: 0, quality: 0, speed: 0, safety: 0, waste: 0 };
   const hours = state.apprenticeHours ?? 0;
   const avg = (sum: number): number => (rec.gigs ? Math.round(sum / rec.gigs) : 0);
+  const day = dayOf(state.time);
+  const bev =
+    day <= 7
+      ? `
+    <section class="card">
+      <p class="muted small">Bev — taper, 30 years in</p>
+      <p>“${esc(BEV_LINES[day - 1])}”</p>
+    </section>`
+      : "";
   const status = `
     <section class="card">
       <h2>Getting started</h2>
@@ -602,7 +628,7 @@ function prologueSite(state: GameState): string {
   const act = activeProjects(state);
   const gigCards = act.map((p) => projectCard(state, p)).join("");
   const noGig = act.length ? "" : `<p class="muted">No gig on the go. The Bids tab is your gig board.</p>`;
-  return status + next + gigCards + noGig;
+  return bev + status + next + gigCards + noGig;
 }
 
 /** The permanent work record: lifetime counters, rival tallies, GC
@@ -625,8 +651,19 @@ function recordPage(state: GameState): string {
         <div><span class="pixel">${state.projectsCompletedTotal ?? 0}</span><small>projects done</small></div>
         <div><span class="pixel">${incidentFree}</span><small>incident-free days</small></div>
       </div>
+      <div class="line"><span>Level 5 finishes</span><span>${t.level5 ?? 0}</span></div>
       <div class="line"><span>Incidents</span><span>${t.incidents}</span></div>
       <div class="line"><span>Bankruptcies</span><span>${state.bankruptcies ?? 0}</span></div>
+    </section>`;
+  const saveCard = `
+    <section class="card">
+      <h2>Move your save</h2>
+      <p class="muted small">Export a code and paste it on another device to carry this career over. Importing replaces the career on this device.</p>
+      <textarea id="saveCode" rows="4" placeholder="Save code"></textarea>
+      <div class="row">
+        <button data-action="export">Export save code</button>
+        <button data-action="import">Import from code</button>
+      </div>
     </section>`;
   const rivals = Object.entries(state.rivalWins ?? {});
   const rivalBlock = rivals.length
@@ -659,7 +696,7 @@ function recordPage(state: GameState): string {
           : `<p class="muted small">Nothing on file yet. History is written by working.</p>`
       }
     </section>`;
-  return counters + rivalBlock + standing + ledger;
+  return counters + rivalBlock + standing + ledger + saveCard;
 }
 
 function scenarioCard(state: GameState): string {
@@ -744,6 +781,7 @@ function projectCard(state: GameState, p: Project): string {
       ${stopped ? `<p class="danger">Stop-work order until ${formatClock(p.stopWorkUntil)}</p>` : ""}
       ${p.completed ? `<p class="good">Complete. Pick your next job in Bids.</p>` : ""}
       <div class="progress"><span>Framed</span>${bar(framedOf(p) / p.totalSqFt, "var(--yellow)")}<span>${pct(framedOf(p) / p.totalSqFt)}</span></div>
+      <div class="progress"><span>Insulated</span>${bar(insulatedOf(p) / p.totalSqFt, "var(--green)")}<span>${pct(insulatedOf(p) / p.totalSqFt)}</span></div>
       <div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
       <div class="progress"><span>Ceilings hung</span>${bar(p.hungCeilings / ceilScope)}<span>${pct(p.hungCeilings / ceilScope)}</span></div>
       <div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>
@@ -764,6 +802,8 @@ function hints(state: GameState, p: Project): string {
         : "Frame the walls first: Crew tab → Frame walls. You will need lumber on the floor.",
     );
   if (hanging && !p.solo && state.boardsFloor < 1) out.push("Hangers are waiting on board. Stock the floors or order more.");
+  if (hanging && hung >= insulatedOf(p) - 1e-9 && insulatedOf(p) < framedOf(p))
+    out.push("Board waits on insulation.");
   if (hanging && hung >= inspectedFramedOf(p) - 1e-9 && inspectedFramedOf(p) < framedOf(p))
     out.push("Hangers are waiting on the framing inspection.");
   if (crewW.some((w) => w.task === "tape") && p.taped >= inspectedHungOf(p) - 1e-9 && inspectedHungOf(p) < hung)
@@ -862,6 +902,16 @@ function crew(state: GameState): string {
         .map((c) => `<button class="small" data-action="train" data-w="${w.id}" data-c="${c.id}">${c.name} · ${money(c.cost)} · ${c.hours}h</button>`)
         .join("");
       const lead = isLead(w, state.time);
+      const toolTier: ToolTier = w.toolTier ?? 0;
+      const toolRow =
+        w.role === "pm"
+          ? ""
+          : `
+        <div class="line"><span class="muted small">${TOOL_TIERS[toolTier].name} · output ×${TOOL_TIERS[toolTier].mult.toFixed(1)}</span>${
+            toolTier < 2
+              ? `<button class="small" data-action="tools" data-w="${w.id}">Upgrade tools · ${money(toolUpgradeCost(toolTier))}</button>`
+              : `<span class="muted small">Best there is</span>`
+          }</div>`;
       return `
       <article class="card worker">
         <div class="line sheet-head">
@@ -874,6 +924,7 @@ function crew(state: GameState): string {
         </div>
         <div class="chips"><span class="chip trait-badge">${esc(traitById(w.trait).label)}</span>${status}</div>
         <div class="chips">${certs}</div>
+        ${toolRow}
         ${taskRow}
         ${assignRow}
         ${trainable ? `<details><summary>Training</summary><div class="tasks">${trainable}</div></details>` : ""}
