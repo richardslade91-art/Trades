@@ -497,3 +497,216 @@ and signing with the sub, the bot reached registration on **day 12**:
 3 gigs, 41 logged hours, $4,023 in the bank — comfortably inside the
 25-day bound, with headroom for a failed interview (+2 gigs) or a
 larger gig board roll. No prologue numbers needed tuning.
+
+## v0.10 — interiors complete: insulation, layout, negotiation, loot, difficulty
+
+**Insulation.** New field skill and task: Insulate, base rate 130
+sq ft/h (between framing's 120 and stocking), risk 0.8, open to every
+field role including labourers. Board — walls and ceilings alike — can
+only hang over insulated scope; the framing inspection still gates
+hanging as before, and insulation adds no inspection of its own (the
+framing inspection covers the assembly). No material is consumed:
+batt insulation is bundled into the scope abstraction, the same way
+screws and mud are. Project completion is now the average of four
+phases — (framed + insulated + hung + taped) / (4 × total) — and
+commercial progress billing follows automatically. Saves from v0.9
+and earlier grandfather: a project whose insulated field is absent
+counts its framed scope as insulated, so nothing in flight stalls.
+
+**Layout & Negotiation.** Layout (Field) sharpens the framer's own
+work: framing rate × (1 + 0.01 × level) and lumber waste × (1 − 0.01
+× level), the waste cut capped at 30%. Negotiation (Business) adds
++0.2 percentage points of win chance per level to the TRUE bid roll
+(`bidWinChance` in actions.ts — the single source the bid itself
+uses), and change orders now grow the contract by 8% + 0.5% per
+Negotiation level. The Bids page keeps displaying the standard
+`winChance` number, so Negotiation and Red Seal difficulty are quiet
+edges the display doesn't show — noted here so nobody "fixes" the
+divergence by accident.
+
+**Tools — the loot layer.** Every field worker carries a kit:
+
+| Tier | Name | Field output | Upgrade cost |
+| --- | --- | --- | --- |
+| 0 | Bargain kit | ×1.0 | — |
+| 1 | Trade-grade kit | ×1.2 | $600 |
+| 2 | Premium kit | ×1.4 | $1,800 |
+
+The multiplier applies to stocking, framing, insulating, hanging and
+taping. Kits are mortal: a daily "Tool breakdown" event drops a
+random tier ≥ 1 kit by one tier (worn out, no charge), and "Tool
+theft" drops a Premium kit to Trade-grade. Both only enter the event
+pool when an eligible worker exists.
+
+**Finish levels & the quality roll.** Every non-solo completion is
+graded: finish = clamp(round(2 + 0.08 × best crew Quality control +
+(1 if no incidents) − (1.5 if a deficiency list was charged) +
+uniform(−0.5, 0.5)), 0, 5). The grade rides in the completion log and
+the Record ledger; Level 5 finishes are counted on the Record tab.
+At finish ≥ 4, a 35% quality roll pays out one of: salvage sold
+(+$400), +1 reputation with the project's GC, or heirloom tools —
+the player jumps straight to a Premium kit (only while below tier 2,
+otherwise it pays salvage instead).
+
+**Trait drift.** People change. After an incident, a bull-headed
+worker has a 50% chance to become safety-minded; after working a
+project that drew a deficiency list, a money-motivated worker has a
+25% chance to become skill-oriented. Both are logged ("A change of
+heart") and written to the permanent history. The player never
+drifts — their traits are the ones chosen at creation.
+
+**Difficulty** (chosen at creation only this version; an in-game
+settings change is future work):
+
+| Mode | Incident rate | Payment grace | Other |
+| --- | --- | --- | --- |
+| Apprentice | ×0.6 | +5 days on every due date | Bankruptcy restarts with $2,500 |
+| Journeyperson | ×1.0 | standard | Bankruptcy restarts with $1,500 |
+| Red Seal | ×1.3 | −3 days (due dates still ≥ 1 day out; commercial billing ≥ 14) | True win chance −5 points |
+
+**Tender estimates retuned.** MATERIAL_COST_PER_SQFT 1.40 → 1.50
+and LABOUR_COST_PER_SQFT 1.50 → 1.60 (+0.10 each, the full allowed
+step). The v0.8/v0.9 trough problem — wages outrunning 35-day
+commercial payment clocks — needed revenue per job up; win chances
+are margin-based, not price-based, so estimates raise contract
+values without touching bid odds.
+
+**Reputation pacing — measured, and one target missed.** The
+autopilot now records the first day each seed reaches reputation 5,
+12 and 20 (owner start, smallest-tender bidding, cash guard at
+−$3,000, four decisions a day, runs to day 200):
+
+| Tier | Doc target | Measured median | Seeds reaching |
+| --- | --- | --- | --- |
+| Rep 5 | — | day 54 | 8/8 |
+| Rep 12 | — | day 154 | 3/8 by day 200 |
+| Rep 20 | ~120 days | not reached | 0/8 by day 200 |
+
+The prescribed knob was applied: a clean big-commercial completion
+(15,000+ sq ft) now pays +3 GC reputation instead of +2. It does not
+close the gap, and the reason is structural, not a rate problem:
+global reputation is the MEAN of four per-GC standings, so tier 20
+needs ~80 total reputation points; a clean job pays +2, and even an
+efficient firm completes roughly a job every two days mid-game.
+Big jobs pay more per job but take proportionally longer, so no
+bidding strategy reaches 80 points by day 120–140. Hitting the
+doc's 120-day target needs a design decision — larger completion
+gains across the board, tier thresholds on summed standing, or a
+focused single-GC path — which is queued for the post-1.0 review
+rather than forced inside this version's tuning budget.
+
+**Autopilot (owner start, 8 seeds × 90 days, same bot):**
+
+| Seed | Starter done | By day 60 | Final cash | Min cash | Incidents | Bankruptcies |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 8 | 8 | −$17,102 | −$19,757 | 1 | 1 |
+| 2 | day 8 | 7 | −$3,180 | −$4,412 | 0 | 0 |
+| 3 | day 7 | 7 | −$6,506 | −$7,380 | 2 | 0 |
+| 4 | day 8 | 4 | $11,582 | −$12,360 | 0 | 0 |
+| 5 | day 8 | 5 | −$15,375 | −$15,808 | 2 | 0 |
+| 6 | day 7 | 2 | −$6,695 | −$7,817 | 1 | 0 |
+| 7 | day 10 | 6 | −$8,507 | −$11,922 | 0 | 0 |
+| 8 | day 10 | 5 | −$5,135 | −$13,710 | 0 | 0 |
+| **Median / total** | **day 8** | **≥4 in 7/8 seeds** | — | **≥ −$14k in 6/8 seeds** | **6 total** | **0 in 7/8 seeds** |
+
+Five of six targets met: starter median day 8 (extra phase absorbed),
+≥4 by day 60 in 7/8, min cash inside −$14k in 6/8, 6 incidents, no
+bankruptcy in 7/8. The misses are seed 1 (bankrupt, trough −$19.8k
+against a ~$19k limit — the big-job payment lag again) and seed 6's
+slow day-60 count (2) after an early stall. Negative day-90 cash in
+most seeds is the standing pattern, not a solvency signal: the firm
+is mid-job with receivables outstanding, inside its credit line.
+The sixth target — rep 20 median ≤ 140 — is the documented miss
+above. Tuning used 4 iterations: baseline, GC-focus bidding
+(rejected: deeper troughs, 4 bankruptcies), conservative bidding +
+estimates +0.05, then estimates to the full +0.10 step.
+
+**Follow-up (post-v0.10 fix): word travels.** A normal (non-solo)
+completion now spreads reputation: the awarding GC keeps its normal
+gain (+2 clean / +3 clean big commercial / +1 with incidents) and
+each of the OTHER three GCs gains +1 — a finished job is talked
+about. Since global reputation is the mean of the four standings, a
+clean completion now grows it by ~1.25 instead of ~0.5. Legacy
+projects with no recorded GC keep the old single adjustment. One
+extra knob was tried and rejected on measurement: spreading on GC
+walkthrough events as well brought rep 20 into reach for 5/8 seeds
+(median day 142 — still outside the ≤140 target) but broke two
+90-day economy targets below (≥4 by day 60 fell to 4/8, min-cash
+inside −$14k to 5/8 — faster tier growth opens parallel projects
+whose wage burn outruns the payment clocks), so walkthroughs pay
+only the project's own GC, as before.
+
+**Pacing re-measured (200 days, same bot, word travels on
+completions):**
+
+| Tier | Doc target | Before (median) | Word travels (median) | Seeds reaching |
+| --- | --- | --- | --- | --- |
+| Rep 5 | — | day 54 | day 40 | 8/8 |
+| Rep 12 | — | day 154 | day 148 | 8/8 (was 3/8) |
+| Rep 20 | ~120 days | not reached | not reached | 0/8 by day 200 |
+
+Rep 20 still misses, and the bottleneck is no longer the gain rate:
+it is late-game completion throughput. Traced on seed 6: after
+~day 100 the firm sits in the red for weeks on big jobs, loyalty
+drains at −2/day, the crew quits down to the owner alone, and a
+one-person firm cannot finish a 34,000 sq ft job — reputation
+freezes wherever the crew gave out (seed 6: rep 15 from day ~111).
+Closing the last gap to the doc's ~120 days needs the design
+decision already queued for the post-1.0 review (summed-standing
+tiers, or retention/economy changes that keep crews alive through
+long payment lags), not another rate knob.
+
+**Economy re-check (90 days, same bot, word travels):** starter
+median day 8 (≤10 ✓); ≥4 projects by day 60 in 6/8 seeds (✓); min
+cash inside −$14k in 6/8 (✓ — seed 2 −$16.5k, seed 7 −$18.4k, both
+the standing big-job payment-lag pattern, inside their grown credit
+limits); 5 incidents; no bankruptcies in 8/8 (✓). All 90-day
+targets hold with the completion spread in place.
+
+**Follow-up 2 (post-v0.10 fix): loyalty only breaks in real
+distress.** The trace above named the mechanism: the v0.9 daily
+loyalty rule drained −2/day whenever cash was below zero, but big
+commercial jobs legitimately run red for weeks — the 35-day payment
+lag, not mismanagement — so crews quit mid-job and one-person firms
+froze. The rule now reads the firm's actual position: loyalty
+drains −2/day only when cash is past **half the credit line**
+(`cash < −0.5 × creditLimitFor(reputation)`). Merely negative cash
+drifts 0; the solvent branch is unchanged (+1/day, cap 90), as are
+the incident (−10) and training (+8) adjustments and the quit roll
+at loyalty ≤ 15. Two tests pin the rule (idle firm at −$1,000:
+loyalty untouched over 5 days; idle firm at −90% of its limit:
+loyalty drains, nobody quits, no bankruptcy). No pre-existing test
+assumed the old rule — the suite had no loyalty-drift coverage
+before this fix.
+
+**Pacing re-measured (200 days, word travels + distress-only
+loyalty drain):**
+
+| Tier | Doc target | Word travels only (median) | + loyalty fix (median) | Seeds reaching |
+| --- | --- | --- | --- | --- |
+| Rep 5 | — | day 40 | day 39 | 8/8 |
+| Rep 12 | — | day 148 | day 115 | 7/8 |
+| Rep 20 | ~120 days | not reached (0/8) | day 161 | 3/8 (days 160, 161, 187) |
+
+The death spiral is gone: crews now stay employed through long
+payment lags, rep 12 arrives a month sooner, and rep 20 — frozen
+at ~rep 15 before — is reached by 3 of 8 seeds. It is still not
+reached by day 140, so the doc's ~120-day owner-start target
+remains missed and, per the tuning budget for this follow-up, no
+further knobs were turned. The remaining gap is completion
+throughput and the summed-standing design question already queued
+for the post-1.0 review.
+
+**Economy re-check (90 days, both fixes in):** starter median
+day 11 (target ≤10 — one day over on this bot); ≥4 projects by
+day 60 in 5/8 seeds (target ≥6/8); min cash inside −$14k in 4/8
+seeds (target ≥6/8 — seeds 2, 6, 7, 8 at −$16.1k, −$18.4k,
+−$14.6k, −$15.2k); 5 incidents; no bankruptcies in 8/8 (✓).
+Honest read: the trough misses are the same big-job payment-lag
+pattern as every prior version, deepened slightly because crews
+now remain on payroll through the lag instead of quitting — every
+trough sat well inside its firm's grown credit limit ($31–43k by
+then), and solvency was never in question. The two rate targets
+(starter, day-60 count) are within a day / one seed of their marks
+on the reconstructed documented bot; no game numbers were changed
+in this follow-up beyond the loyalty rule itself.
