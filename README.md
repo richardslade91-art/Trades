@@ -1,2 +1,70 @@
-# Trades
-Trial Run
+# Trades Idle
+
+A solo, mobile-first idle RPG about life in the skilled trades. You start a small drywall outfit, hang board, pay your crew, keep everyone's cards current, bid on work and grow.
+
+This is the first playable slice of the design doc's build order: the solo core loop, crews with supervision rules, training files and the liability chain.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 20 or newer.
+
+```bash
+npm install
+npm run dev        # opens a local server, usually http://localhost:5173
+```
+
+Add `?speed=60` to the address to run the clock 60 times faster while testing.
+
+Other commands:
+
+```bash
+npm test           # game engine tests (Vitest)
+npm run build      # type-check and build the static site into dist/
+npm run preview    # serve the built site locally
+```
+
+## Put it on GitHub
+
+1. Create an empty repository on GitHub (no README, so the first push is clean).
+2. In this folder:
+
+   ```bash
+   git remote add origin https://github.com/<you>/<repo>.git
+   git push -u origin main
+   ```
+
+3. To play it on your phone, turn on GitHub Pages: **Settings > Pages > Source: GitHub Actions**. The `Deploy to GitHub Pages` workflow publishes every push to `main`. The game runs in the phone's browser with nothing to install.
+
+The `CI` workflow runs the tests and a build on every push and pull request.
+
+## What's in this slice
+
+| System | Where | Notes |
+| --- | --- | --- |
+| Time | `src/game/clock.ts` | One real second is one game minute. Shifts run 07:00 to 15:00. |
+| Skills | `src/game/skills.ts` | Ten skills in four groups. Level = from XP, 25 x (level - 1)^2. |
+| Traits | `src/game/content.ts` | Six starting traits with upsides and costs. |
+| Crew and supervision | `src/game/supervision.ts` | No headcount cap. Each lead runs 4 + 1 per 5 Supervision levels. Over capacity, output drops and incident risk rises. Apprentices need a journeyperson (2 each). |
+| Certifications | `src/game/content.ts`, `actions.ts` | Seven certs with expiry dates. Training takes the worker off the crew. Ceiling work is locked without Working at Heights, and risky on an expired card. |
+| Materials | `src/game/sim.ts` | Order board from a supplier with finite stock and lead times, then labourers stock the floors before hangers can use it. |
+| Projects and payment | `src/game/sim.ts` | Residential: paid 3 days after completion. Commercial: billed in 10% steps with 10% holdback, paid 35 days later, holdback released 45 days after completion. |
+| Incidents | `src/game/sim.ts` | Risk from the task, supervision, fatigue, traits, safety skill and expired cards. An incident means a stop-work order, a backcharge and lost reputation. |
+| Bidding | `src/game/actions.ts` | Tight, fair or rich margins trade win chance against profit. Random site quirks change stocking speed and delivery times. |
+| Offline progress | `src/game/save.ts` | Up to 14 game days are simulated when you come back. Saves go to the browser's local storage. |
+
+The engine in `src/game/` has no browser code, so it can be tested and later moved to another front end (a native app or an isometric renderer) unchanged. The UI in `src/ui/` is plain TypeScript and HTML strings, kept simple on purpose.
+
+## Where to go next
+
+Following the design doc's build order:
+
+1. Balance pass with a spreadsheet of rates, wages and prices.
+2. Second trade and sequencing (framing before board, inspections before close-in).
+3. Factions, reputation per GC, and union and open-shop labour.
+4. Management tiers and the GC path, with bankruptcy and recovery.
+5. Learning cards and scenario mode.
+6. The isometric city, random plots, excavation and the living economy.
+
+## Notes
+
+Rules are modelled on Ontario's (holdback, prompt payment, Working at Heights renewal) for teaching value. The game is not legal or safety advice and doesn't replace certified training.
