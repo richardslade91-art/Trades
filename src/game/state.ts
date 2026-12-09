@@ -1,1 +1,207 @@
-aW1wb3J0IHsgQ0VSVFMsIEZJUlNUX05BTUVTLCBST0xFX0lORk8sIFNJVEVfTkFNRVMsIFNJVEVfUVVJUktTLCBjZXJ0QnlJZCB9IGZyb20gIi4vY29udGVudCI7CmltcG9ydCB7IGNyZWF0ZVJuZywgdHlwZSBSbmcgfSBmcm9tICIuL3JuZyI7CmltcG9ydCB7IGJsYW5rWHAsIHhwRm9yTGV2ZWwgfSBmcm9tICIuL3NraWxscyI7CmltcG9ydCB7IGRheU9mIH0gZnJvbSAiLi9jbG9jayI7CmltcG9ydCB0eXBlIHsgQ2VydElkLCBHYW1lU3RhdGUsIE1hcmdpbiwgUHJvamVjdCwgUm9sZSwgVGVuZGVyLCBUcmFpdElkLCBXb3JrZXIgfSBmcm9tICIuL3R5cGVzIjsKCmV4cG9ydCBjb25zdCBNQVRFUklBTF9DT1NUX1BFUl9TUUZUID0gMC45OwpleHBvcnQgY29uc3QgTEFCT1VSX0NPU1RfUEVSX1NRRlQgPSAxLjE3OwoKZXhwb3J0IGNvbnN0IE1BUkdJTlM6IFJlY29yZDxNYXJnaW4sIHsgbGFiZWw6IHN0cmluZzsgbWFya3VwOiBudW1iZXI7IHdpbkNoYW5jZTogbnVtYmVyIH0+ID0gewogIHRpZ2h0OiB7IGxhYmVsOiAiVGlnaHQgKDUlKSIsIG1hcmt1cDogMC4wNSwgd2luQ2hhbmNlOiAwLjc4IH0sCiAgZmFpcjogeyBsYWJlbDogIkZhaXIgKDE1JSkiLCBtYXJrdXA6IDAuMTUsIHdpbkNoYW5jZTogMC41OCB9LAogIHJpY2g6IHsgbGFiZWw6ICJSaWNoICgzMiUpIiwgbWFya3VwOiAwLjMyLCB3aW5DaGFuY2U6IDAuMjggfSwKfTsKCmV4cG9ydCBjb25zdCBlc3RpbWF0ZUNvc3QgPSAoc3FmdDogbnVtYmVyKTogbnVtYmVyID0+CiAgTWF0aC5yb3VuZChzcWZ0ICogKE1BVEVSSUFMX0NPU1RfUEVSX1NRRlQgKyBMQUJPVVJfQ09TVF9QRVJfU1FGVCkpOwoKZXhwb3J0IGludGVyZmFjZSBOZXdHYW1lT3B0aW9ucyB7CiAgcGxheWVyTmFtZTogc3RyaW5nOwogIGNvbXBhbnlOYW1lOiBzdHJpbmc7CiAgdHJhaXQ6IFRyYWl0SWQ7CiAgc2VlZD86IG51bWJlcjsKfQoKLyoqIFZhbGlkIGlmIHRoZSBjZXJ0IGV4aXN0cyBhbmQgaXRzIGV4cGlyeSBkYXkgaXMgc3RpbGwgYWhlYWQuICovCmV4cG9ydCBjb25zdCBjZXJ0VmFsaWQgPSAodzogV29ya2VyLCBjZXJ0OiBDZXJ0SWQsIHRpbWU6IG51bWJlcik6IGJvb2xlYW4gPT4gewogIGNvbnN0IGV4cCA9IHcuY2VydHNbY2VydF07CiAgcmV0dXJuIGV4cCAhPT0gdW5kZWZpbmVkICYmIGV4cCA+IGRheU9mKHRpbWUpOwp9OwoKZXhwb3J0IGNvbnN0IGNlcnRFeHBpcmVkID0gKHc6IFdvcmtlciwgY2VydDogQ2VydElkLCB0aW1lOiBudW1iZXIpOiBib29sZWFuID0+IHsKICBjb25zdCBleHAgPSB3LmNlcnRzW2NlcnRdOwogIHJldHVybiBleHAgIT09IHVuZGVmaW5lZCAmJiBleHAgPD0gZGF5T2YodGltZSk7Cn07CgpleHBvcnQgZnVuY3Rpb24gZ3JhbnRDZXJ0KHc6IFdvcmtlciwgY2VydDogQ2VydElkLCB0aW1lOiBudW1iZXIpOiB2b2lkIHsKICBjb25zdCBkZWYgPSBjZXJ0QnlJZChjZXJ0KTsKICB3LmNlcnRzW2NlcnRdID0gZGVmLnZhbGlkaXR5RGF5cyA9PT0gSW5maW5pdHkgPyBJbmZpbml0eSA6IGRheU9mKHRpbWUpICsgZGVmLnZhbGlkaXR5RGF5czsKfQoKZXhwb3J0IGZ1bmN0aW9uIG1ha2VXb3JrZXIoCiAgaWQ6IG51bWJlciwKICBuYW1lOiBzdHJpbmcsCiAgcm9sZTogUm9sZSwKICB0cmFpdDogVHJhaXRJZCwKICBvcHRzOiB7IGlzUGxheWVyPzogYm9vbGVhbjsgdGltZT86IG51bWJlciB9ID0ge30sCik6IFdvcmtlciB7CiAgY29uc3QgaW5mbyA9IFJPTEVfSU5GT1tyb2xlXTsKICBjb25zdCB4cCA9IGJsYW5rWHAoMSk7CiAgY29uc3QgbHZsID0gaW5mby5iYXNlTGV2ZWw7CiAgeHAuYm9hcmRIYW5naW5nID0geHBGb3JMZXZlbChyb2xlID09PSAibGFib3VyZXIiID8gMSA6IGx2bCk7CiAgeHAudGFwaW5nID0geHBGb3JMZXZlbChyb2xlID09PSAibGFib3VyZXIiID8gMSA6IE1hdGgubWF4KDEsIGx2bCAtIDMpKTsKICB4cC5sb2dpc3RpY3MgPSB4cEZvckxldmVsKE1hdGgubWF4KDEsIE1hdGgucm91bmQobHZsIC8gMikpKTsKICB4cC5zYWZldHkgPSB4cEZvckxldmVsKE1hdGgubWF4KDEsIE1hdGgucm91bmQobHZsIC8gMikpKTsKICB4cC5zdXBlcnZpc2lvbiA9IHhwRm9yTGV2ZWwocm9sZSA9PT0gImZvcmVtYW4iID8gMTIgOiByb2xlID09PSAiam91cm5leXBlcnNvbiIgPyA1IDogMSk7CiAgY29uc3QgdzogV29ya2VyID0gewogICAgaWQsCiAgICBuYW1lLAogICAgaXNQbGF5ZXI6IG9wdHMuaXNQbGF5ZXIgPz8gZmFsc2UsCiAgICByb2xlLAogICAgdHJhaXQsCiAgICB4cCwKICAgIGZhdGlndWU6IDAsCiAgICBjZXJ0czoge30sCiAgICB0YXNrOiAiaWRsZSIsCiAgICB3YWdlUGVySG91cjogb3B0cy5pc1BsYXllciA/IDAgOiBpbmZvLndhZ2UsCiAgICByZWNvcmQ6IFtdLAogIH07CiAgY29uc3QgdGltZSA9IG9wdHMudGltZSA/PyAwOwogIGdyYW50Q2VydCh3LCAiYXdhcmVuZXNzIiwgdGltZSk7CiAgZ3JhbnRDZXJ0KHcsICJ3aG1pcyIsIHRpbWUpOwogIGlmIChyb2xlICE9PSAibGFib3VyZXIiKSBncmFudENlcnQodywgIndvcmtpbmdBdEhlaWdodHMiLCB0aW1lKTsKICBpZiAocm9sZSA9PT0gImpvdXJuZXlwZXJzb24iIHx8IHJvbGUgPT09ICJmb3JlbWFuIikgZ3JhbnRDZXJ0KHcsICJ0cmFkZUNlcnQiLCB0aW1lKTsKICBpZiAocm9sZSA9PT0gImZvcmVtYW4iKSBncmFudENlcnQodywgInN1cGVydmlzb3IiLCB0aW1lKTsKICByZXR1cm4gdzsKfQoKY29uc3QgUkVTSURFTlRJQUxfTEFCRUxTID0gWyJCYXNlbWVudCBmaW5pc2giLCAiR2FyYWdlIGNvbnZlcnNpb24iLCAiSG9tZSBhZGRpdGlvbiIsICJEdXBsZXggY29udmVyc2lvbiIsICJDb3R0YWdlIGJ1aWxkIl07CmNvbnN0IE1JRF9DT01NRVJDSUFMX0xBQkVMUyA9IFsKICAiVG93bmhvdXNlIGJsb2NrIiwKICAiUmV0YWlsIHVuaXQgZml0LW91dCIsCiAgIlJlc3RhdXJhbnQgYnVpbGQtb3V0IiwKICAiQ2xpbmljIHJvb21zIiwKICAiT2ZmaWNlIGZsb29yIHJlbm8iLAogICJTY2hvb2wgcG9ydGFibGVzIiwKXTsKY29uc3QgQklHX0NPTU1FUkNJQUxfTEFCRUxTID0gWwogICJNaWQtcmlzZSBmbG9vciBwYWNrYWdlIiwKICAiSG90ZWwgZmxvb3IgcGFja2FnZSIsCiAgIldhcmVob3VzZSBvZmZpY2VzIiwKICAiQXJlbmEgZHJlc3Npbmcgcm9vbXMiLAogICJMb25nLXRlcm0gY2FyZSB3aW5nIiwKXTsKCmNvbnN0IHJvdW5kMiA9IChuOiBudW1iZXIpOiBudW1iZXIgPT4gTWF0aC5yb3VuZChuICogMTAwKSAvIDEwMDsKCmV4cG9ydCBmdW5jdGlvbiBnZW5lcmF0ZVRlbmRlcnMoc3RhdGU6IEdhbWVTdGF0ZSwgcm5nOiBSbmcsIGNvdW50ID0gMyk6IFRlbmRlcltdIHsKICBjb25zdCB0ZW5kZXJzOiBUZW5kZXJbXSA9IFtdOwogIGZvciAobGV0IGkgPSAwOyBpIDwgY291bnQ7IGkrKykgewogICAgY29uc3Qgcm9sbCA9IHJuZy5uZXh0KCk7CiAgICBsZXQga2luZDogVGVuZGVyWyJraW5kIl0gPSAicmVzaWRlbnRpYWwiOwogICAgbGV0IHNxZnQgPSBybmcuaW50KDgsIDI2KSAqIDEwMDsKICAgIGxldCBsYWJlbCA9IHJuZy5waWNrKFJFU0lERU5USUFMX0xBQkVMUyk7CiAgICBpZiAoc3RhdGUucmVwdXRhdGlvbiA+PSA4ICYmIHJvbGwgPiAwLjU1KSB7CiAgICAgIGtpbmQgPSAiY29tbWVyY2lhbCI7CiAgICAgIHNxZnQgPSBybmcuaW50KDE1LCA0MikgKiAxMDAwOwogICAgICBsYWJlbCA9IHJuZy5waWNrKEJJR19DT01NRVJDSUFMX0xBQkVMUyk7CiAgICB9IGVsc2UgaWYgKHN0YXRlLnJlcHV0YXRpb24gPj0gMyAmJiByb2xsID4gMC4zKSB7CiAgICAgIGtpbmQgPSAiY29tbWVyY2lhbCI7CiAgICAgIHNxZnQgPSBybmcuaW50KDQ1LCA5NSkgKiAxMDA7CiAgICAgIGxhYmVsID0gcm5nLnBpY2soTUlEX0NPTU1FUkNJQUxfTEFCRUxTKTsKICAgIH0KICAgIHRlbmRlcnMucHVzaCh7CiAgICAgIGlkOiBzdGF0ZS5uZXh0SWQrKywKICAgICAgbmFtZTogYCR7bGFiZWx9LCAke3JuZy5waWNrKFNJVEVfTkFNRVMpfWAsCiAgICAgIGtpbmQsCiAgICAgIHRvdGFsU3FGdDogc3FmdCwKICAgICAgY2VpbGluZ1NoYXJlOiBraW5kID09PSAicmVzaWRlbnRpYWwiID8gcm91bmQyKDAuMjUgKyBybmcubmV4dCgpICogMC4yKSA6IHJvdW5kMigwLjI1ICsgcm5nLm5leHQoKSAqIDAuMTUpLAogICAgICBlc3RpbWF0ZWRDb3N0OiBlc3RpbWF0ZUNvc3Qoc3FmdCksCiAgICAgIHF1aXJrOiBybmcucGljayhTSVRFX1FVSVJLUyksCiAgICB9KTsKICB9CiAgcmV0dXJuIHRlbmRlcnM7Cn0KCmV4cG9ydCBmdW5jdGlvbiBwcm9qZWN0RnJvbVRlbmRlcih0OiBUZW5kZXIsIGNvbnRyYWN0VmFsdWU6IG51bWJlcik6IFByb2plY3QgewogIHJldHVybiB7CiAgICBuYW1lOiB0Lm5hbWUsCiAgICBraW5kOiB0LmtpbmQsCiAgICB0b3RhbFNxRnQ6IHQudG90YWxTcUZ0LAogICAgY2VpbGluZ1NoYXJlOiB0LmNlaWxpbmdTaGFyZSwKICAgIGh1bmdXYWxsczogMCwKICAgIGh1bmdDZWlsaW5nczogMCwKICAgIHRhcGVkOiAwLAogICAgY29udHJhY3RWYWx1ZTogTWF0aC5yb3VuZChjb250cmFjdFZhbHVlKSwKICAgIGJpbGxlZFRlbnRoczogMCwKICAgIHN0b3BXb3JrVW50aWw6IDAsCiAgICBxdWlyazogdC5xdWlyaywKICAgIGNvbXBsZXRlZDogZmFsc2UsCiAgICBpbmNpZGVudHM6IDAsCiAgfTsKfQoKZXhwb3J0IGZ1bmN0aW9uIG5ld0dhbWUob3B0czogTmV3R2FtZU9wdGlvbnMpOiBHYW1lU3RhdGUgewogIGNvbnN0IHNlZWQgPSBvcHRzLnNlZWQgPz8gTWF0aC5mbG9vcihNYXRoLnJhbmRvbSgpICogMiAqKiAzMSk7CiAgY29uc3Qgcm5nID0gY3JlYXRlUm5nKHNlZWQpOwogIGNvbnN0IHRpbWUgPSA2ICogNjAgKyAzMDsgLy8gRGF5IDEsIDA2OjMwCiAgY29uc3QgcGxheWVyID0gbWFrZVdvcmtlcigxLCBvcHRzLnBsYXllck5hbWUgfHwgIllvdSIsICJmb3JlbWFuIiwgb3B0cy50cmFpdCwgeyBpc1BsYXllcjogdHJ1ZSwgdGltZSB9KTsKICBwbGF5ZXIueHAuYm9hcmRIYW5naW5nID0geHBGb3JMZXZlbCgxMik7CiAgcGxheWVyLnhwLnRhcGluZyA9IHhwRm9yTGV2ZWwoOCk7CiAgcGxheWVyLnhwLnN1cGVydmlzaW9uID0geHBGb3JMZXZlbCg2KTsKICBwbGF5ZXIueHAuZXN0aW1hdGluZyA9IHhwRm9yTGV2ZWwoNSk7CiAgcGxheWVyLnhwLmJpZGRpbmcgPSB4cEZvckxldmVsKDMpOwoKICBjb25zdCBhcHByZW50aWNlID0gbWFrZVdvcmtlcigyLCBybmcucGljayhGSVJTVF9OQU1FUy5zbGljZSgwLCAxMCkpLCAiYXBwcmVudGljZSIsICJwYXNzaW9uYXRlIiwgeyB0aW1lIH0pOwogIC8vIFRoZSB0cmFwIGZyb20gdGhlIGRlc2lnbiBkb2M6IGFuIGFwcHJlbnRpY2Ugd2hvc2UgV29ya2luZyBhdCBIZWlnaHRzIGNhcmQgZXhwaXJlcyBlYXJseSBvbi4KICBhcHByZW50aWNlLmNlcnRzLndvcmtpbmdBdEhlaWdodHMgPSA2OwogIGNvbnN0IGxhYm91cmVyID0gbWFrZVdvcmtlcigzLCBybmcucGljayhGSVJTVF9OQU1FUy5zbGljZSgxMCkpLCAibGFib3VyZXIiLCAiYnVsbEhlYWRlZCIsIHsgdGltZSB9KTsKCiAgY29uc3Qgc3RhdGU6IEdhbWVTdGF0ZSA9IHsKICAgIHZlcnNpb246IDEsCiAgICBzZWVkLAogICAgcm5nU3RhdGU6IDAsCiAgICB0aW1lLAogICAgY2FzaDogNjAwMCwKICAgIHJlcHV0YXRpb246IDAsCiAgICBjb21wYW55TmFtZTogb3B0cy5jb21wYW55TmFtZSB8fCAiWW91ciBEcnl3YWxsIENvLiIsCiAgICB3b3JrZXJzOiBbcGxheWVyLCBhcHByZW50aWNlLCBsYWJvdXJlcl0sCiAgICBwcm9qZWN0OiBudWxsLAogICAgdGVuZGVyczogW10sCiAgICBib2FyZHNZYXJkOiAzMCwKICAgIGJvYXJkc0Zsb29yOiAxMCwKICAgIG9yZGVyczogW10sCiAgICBzdXBwbGllcjogeyBzdG9jazogMjAwMCwgYmFzZVByaWNlOiAxNiwgbGVhZEhvdXJzOiAyNCB9LAogICAgcmVjZWl2YWJsZXM6IFtdLAogICAgbG9nOiBbXSwKICAgIG5leHRJZDogMTAsCiAgICBsYXN0SW5jaWRlbnRUaW1lOiAwLAogICAgbGFzdFNhdmVkUmVhbDogRGF0ZS5ub3coKSwKICB9OwoKICBjb25zdCBzdGFydGVyOiBUZW5kZXIgPSB7CiAgICBpZDogc3RhdGUubmV4dElkKyssCiAgICBuYW1lOiAiQmFzZW1lbnQgZmluaXNoLCBSaXZlcnNpZGUiLAogICAga2luZDogInJlc2lkZW50aWFsIiwKICAgIHRvdGFsU3FGdDogMjQwMCwKICAgIGNlaWxpbmdTaGFyZTogMC4zNSwKICAgIGVzdGltYXRlZENvc3Q6IGVzdGltYXRlQ29zdCgyNDAwKSwKICAgIHF1aXJrOiBTSVRFX1FVSVJLU1swXSwKICB9OwogIHN0YXRlLnByb2plY3QgPSBwcm9qZWN0RnJvbVRlbmRlcihzdGFydGVyLCBzdGFydGVyLmVzdGltYXRlZENvc3QgKiAxLjE1KTsKICBwbGF5ZXIudGFzayA9ICJoYW5nV2FsbHMiOwogIGFwcHJlbnRpY2UudGFzayA9ICJ0YXBlIjsKICBsYWJvdXJlci50YXNrID0gInN0b2NrRmxvb3JzIjsKICBzdGF0ZS50ZW5kZXJzID0gZ2VuZXJhdGVUZW5kZXJzKHN0YXRlLCBybmcpOwogIHN0YXRlLnJuZ1N0YXRlID0gcm5nLnN0YXRlKCk7CiAgc3RhdGUubG9nLnB1c2goewogICAgdGltZSwKICAgIGtpbmQ6ICJpbmZvIiwKICAgIHRpdGxlOiAiRmlyc3Qgam9iIGF3YXJkZWQiLAogICAgYm9keTogYCR7c3RhdGUucHJvamVjdC5uYW1lfTogJHtzdGFydGVyLnRvdGFsU3FGdC50b0xvY2FsZVN0cmluZygpfSBzcSBmdCBhdCAkJHtzdGF0ZS5wcm9qZWN0LmNvbnRyYWN0VmFsdWUudG9Mb2NhbGVTdHJpbmcoKX0uIFJlc2lkZW50aWFsIHdvcmsgaXMgcGFpZCAkezN9IGRheXMgYWZ0ZXIgY29tcGxldGlvbiwgd2l0aCBubyBob2xkYmFjay5gLAogIH0pOwogIHJldHVybiBzdGF0ZTsKfQoKZXhwb3J0IGNvbnN0IGFsbENlcnRJZHMgPSAoKTogQ2VydElkW10gPT4gQ0VSVFMubWFwKChjKSA9PiBjLmlkKTsK
+import { CERTS, FIRST_NAMES, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById } from "./content";
+import { createRng, type Rng } from "./rng";
+import { blankXp, xpForLevel } from "./skills";
+import { dayOf } from "./clock";
+import type { CertId, GameState, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
+
+export const MATERIAL_COST_PER_SQFT = 0.9;
+export const LABOUR_COST_PER_SQFT = 1.17;
+
+export const MARGINS: Record<Margin, { label: string; markup: number; winChance: number }> = {
+  tight: { label: "Tight (5%)", markup: 0.05, winChance: 0.78 },
+  fair: { label: "Fair (15%)", markup: 0.15, winChance: 0.58 },
+  rich: { label: "Rich (32%)", markup: 0.32, winChance: 0.28 },
+};
+
+export const estimateCost = (sqft: number): number =>
+  Math.round(sqft * (MATERIAL_COST_PER_SQFT + LABOUR_COST_PER_SQFT));
+
+export interface NewGameOptions {
+  playerName: string;
+  companyName: string;
+  trait: TraitId;
+  seed?: number;
+}
+
+/** Valid if the cert exists and its expiry day is still ahead. */
+export const certValid = (w: Worker, cert: CertId, time: number): boolean => {
+  const exp = w.certs[cert];
+  return exp !== undefined && exp > dayOf(time);
+};
+
+export const certExpired = (w: Worker, cert: CertId, time: number): boolean => {
+  const exp = w.certs[cert];
+  return exp !== undefined && exp <= dayOf(time);
+};
+
+export function grantCert(w: Worker, cert: CertId, time: number): void {
+  const def = certById(cert);
+  w.certs[cert] = def.validityDays === Infinity ? Infinity : dayOf(time) + def.validityDays;
+}
+
+export function makeWorker(
+  id: number,
+  name: string,
+  role: Role,
+  trait: TraitId,
+  opts: { isPlayer?: boolean; time?: number } = {},
+): Worker {
+  const info = ROLE_INFO[role];
+  const xp = blankXp(1);
+  const lvl = info.baseLevel;
+  xp.boardHanging = xpForLevel(role === "labourer" ? 1 : lvl);
+  xp.taping = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
+  xp.logistics = xpForLevel(Math.max(1, Math.round(lvl / 2)));
+  xp.safety = xpForLevel(Math.max(1, Math.round(lvl / 2)));
+  xp.supervision = xpForLevel(role === "foreman" ? 12 : role === "journeyperson" ? 5 : 1);
+  const w: Worker = {
+    id,
+    name,
+    isPlayer: opts.isPlayer ?? false,
+    role,
+    trait,
+    xp,
+    fatigue: 0,
+    certs: {},
+    task: "idle",
+    wagePerHour: opts.isPlayer ? 0 : info.wage,
+    record: [],
+  };
+  const time = opts.time ?? 0;
+  grantCert(w, "awareness", time);
+  grantCert(w, "whmis", time);
+  if (role !== "labourer") grantCert(w, "workingAtHeights", time);
+  if (role === "journeyperson" || role === "foreman") grantCert(w, "tradeCert", time);
+  if (role === "foreman") grantCert(w, "supervisor", time);
+  return w;
+}
+
+const RESIDENTIAL_LABELS = ["Basement finish", "Garage conversion", "Home addition", "Duplex conversion", "Cottage build"];
+const MID_COMMERCIAL_LABELS = [
+  "Townhouse block",
+  "Retail unit fit-out",
+  "Restaurant build-out",
+  "Clinic rooms",
+  "Office floor reno",
+  "School portables",
+];
+const BIG_COMMERCIAL_LABELS = [
+  "Mid-rise floor package",
+  "Hotel floor package",
+  "Warehouse offices",
+  "Arena dressing rooms",
+  "Long-term care wing",
+];
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[] {
+  const tenders: Tender[] = [];
+  for (let i = 0; i < count; i++) {
+    const roll = rng.next();
+    let kind: Tender["kind"] = "residential";
+    let sqft = rng.int(8, 26) * 100;
+    let label = rng.pick(RESIDENTIAL_LABELS);
+    if (state.reputation >= 8 && roll > 0.55) {
+      kind = "commercial";
+      sqft = rng.int(15, 42) * 1000;
+      label = rng.pick(BIG_COMMERCIAL_LABELS);
+    } else if (state.reputation >= 3 && roll > 0.3) {
+      kind = "commercial";
+      sqft = rng.int(45, 95) * 100;
+      label = rng.pick(MID_COMMERCIAL_LABELS);
+    }
+    tenders.push({
+      id: state.nextId++,
+      name: `${label}, ${rng.pick(SITE_NAMES)}`,
+      kind,
+      totalSqFt: sqft,
+      ceilingShare: kind === "residential" ? round2(0.25 + rng.next() * 0.2) : round2(0.25 + rng.next() * 0.15),
+      estimatedCost: estimateCost(sqft),
+      quirk: rng.pick(SITE_QUIRKS),
+    });
+  }
+  return tenders;
+}
+
+export function projectFromTender(t: Tender, contractValue: number): Project {
+  return {
+    name: t.name,
+    kind: t.kind,
+    totalSqFt: t.totalSqFt,
+    ceilingShare: t.ceilingShare,
+    hungWalls: 0,
+    hungCeilings: 0,
+    taped: 0,
+    contractValue: Math.round(contractValue),
+    billedTenths: 0,
+    stopWorkUntil: 0,
+    quirk: t.quirk,
+    completed: false,
+    incidents: 0,
+  };
+}
+
+export function newGame(opts: NewGameOptions): GameState {
+  const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
+  const rng = createRng(seed);
+  const time = 6 * 60 + 30; // Day 1, 06:30
+  const player = makeWorker(1, opts.playerName || "You", "foreman", opts.trait, { isPlayer: true, time });
+  player.xp.boardHanging = xpForLevel(12);
+  player.xp.taping = xpForLevel(8);
+  player.xp.supervision = xpForLevel(6);
+  player.xp.estimating = xpForLevel(5);
+  player.xp.bidding = xpForLevel(3);
+
+  const apprentice = makeWorker(2, rng.pick(FIRST_NAMES.slice(0, 10)), "apprentice", "passionate", { time });
+  // The trap from the design doc: an apprentice whose Working at Heights card expires early on.
+  apprentice.certs.workingAtHeights = 6;
+  const labourer = makeWorker(3, rng.pick(FIRST_NAMES.slice(10)), "labourer", "bullHeaded", { time });
+
+  const state: GameState = {
+    version: 1,
+    seed,
+    rngState: 0,
+    time,
+    cash: 6000,
+    reputation: 0,
+    companyName: opts.companyName || "Your Drywall Co.",
+    workers: [player, apprentice, labourer],
+    project: null,
+    tenders: [],
+    boardsYard: 30,
+    boardsFloor: 10,
+    orders: [],
+    supplier: { stock: 2000, basePrice: 16, leadHours: 24 },
+    receivables: [],
+    log: [],
+    nextId: 10,
+    lastIncidentTime: 0,
+    lastSavedReal: Date.now(),
+  };
+
+  const starter: Tender = {
+    id: state.nextId++,
+    name: "Basement finish, Riverside",
+    kind: "residential",
+    totalSqFt: 2400,
+    ceilingShare: 0.35,
+    estimatedCost: estimateCost(2400),
+    quirk: SITE_QUIRKS[0],
+  };
+  state.project = projectFromTender(starter, starter.estimatedCost * 1.15);
+  player.task = "hangWalls";
+  apprentice.task = "tape";
+  labourer.task = "stockFloors";
+  state.tenders = generateTenders(state, rng);
+  state.rngState = rng.state();
+  state.log.push({
+    time,
+    kind: "info",
+    title: "First job awarded",
+    body: `${state.project.name}: ${starter.totalSqFt.toLocaleString()} sq ft at $${state.project.contractValue.toLocaleString()}. Residential work is paid ${3} days after completion, with no holdback.`,
+  });
+  return state;
+}
+
+export const allCertIds = (): CertId[] => CERTS.map((c) => c.id);
