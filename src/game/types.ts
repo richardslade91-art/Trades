@@ -3,12 +3,15 @@ export type SkillId =
   | "ordering"
   | "logistics"
   | "framing"
+  | "layout"
   | "boardHanging"
   | "taping"
+  | "insulation"
   | "safety"
   | "qualityControl"
   | "supervision"
   | "bidding"
+  | "negotiation"
   | "hiring";
 
 export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
@@ -35,7 +38,22 @@ export type CertId =
   | "tradeCert"
   | "supervisor";
 
-export type TaskId = "idle" | "stockFloors" | "frameWalls" | "hangWalls" | "hangCeilings" | "tape" | "practice";
+export type TaskId =
+  | "idle"
+  | "stockFloors"
+  | "frameWalls"
+  | "insulate"
+  | "hangWalls"
+  | "hangCeilings"
+  | "tape"
+  | "practice";
+
+/** Tool kit quality: 0 bargain, 1 trade grade, 2 premium. Better tools
+ * are the game's loot — they multiply a worker's field output. */
+export type ToolTier = 0 | 1 | 2;
+
+/** Chosen at creation. Absent on pre-v0.10 saves (journeyperson). */
+export type Difficulty = "apprentice" | "journeyperson" | "redseal";
 
 export type ProjectKind = "residential" | "commercial";
 
@@ -51,6 +69,9 @@ export interface Worker {
   /** How the worker feels about the firm, 0 to 100. Absent on pre-v0.9
    * saves (reads as a neutral 70). Neglected workers eventually quit. */
   loyalty?: number;
+  /** Tool kit tier (0 bargain, 1 trade grade, 2 premium). Absent on
+   * pre-v0.10 saves (reads as bargain). */
+  toolTier?: ToolTier;
   /** Experience points per skill. Levels are derived from XP. */
   xp: Record<SkillId, number>;
   /** 0 to 100. Rises while working, falls while off. */
@@ -92,6 +113,12 @@ export interface Project {
   taped: number;
   /** Square feet framed so far. Absent on pre-v0.5 saves (grandfathered as fully framed). */
   framed?: number;
+  /** Square feet insulated so far. Absent on pre-v0.10 saves (grandfathered
+   * as fully insulated, like framing). */
+  insulated?: number;
+  /** Finish grade awarded at completion, on the industry 0–5 scale.
+   * Absent on projects completed before v0.10. */
+  finishLevel?: number;
   /** Square feet of framing that has passed inspection. */
   inspectedFramed?: number;
   /** Square feet of hung board that has passed close-in inspection. */
@@ -226,7 +253,9 @@ export interface GameState {
   /** The permanent work record, oldest first. */
   history?: HistoryEntry[];
   /** Lifetime counters for the Record tab (survive bankruptcy). */
-  totals?: { framed: number; hung: number; taped: number; billed: number; incidents: number };
+  totals?: { framed: number; hung: number; taped: number; billed: number; incidents: number; level5?: number };
+  /** Difficulty chosen at creation. Absent means journeyperson. */
+  difficulty?: Difficulty;
   /** Game day the last office-overhead / bankruptcy daily check ran on. */
   lastOverheadDay?: number;
   tenders: Tender[];
