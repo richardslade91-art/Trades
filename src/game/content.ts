@@ -248,7 +248,7 @@ export interface TaskDef {
 export const TASKS: TaskDef[] = [
   { id: "idle", label: "Idle", skill: null, baseRate: 0, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0 },
   { id: "stockFloors", label: "Stock floors", skill: "logistics", baseRate: 24, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1 },
-  { id: "frameWalls", label: "Frame walls", skill: "framing", baseRate: 120, roles: ["apprentice", "journeyperson", "foreman"], risk: 1.2 },
+  { id: "frameWalls", label: "Frame walls", skill: "framing", baseRate: 135, roles: ["apprentice", "journeyperson", "foreman"], risk: 1.2 },
   { id: "insulate", label: "Insulate", skill: "insulation", baseRate: 130, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.8 },
   { id: "hangWalls", label: "Hang walls", skill: "boardHanging", baseRate: 120, roles: ["apprentice", "journeyperson", "foreman"], risk: 1 },
   {
