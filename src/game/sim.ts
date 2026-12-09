@@ -13,16 +13,22 @@ import {
 } from "./content";
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
 import { createRng, type Rng } from "./rng";
-import { skillLevel } from "./skills";
+import { skillLevel, totalLevel } from "./skills";
 import {
   CREDIT_DAILY_RATE,
+  OFFICE_OVERHEAD_PER_DAY,
   SQFT_PER_LUMBER_BUNDLE,
   UNION_DUES_PER_WORKER_DAY,
+  activeProjects,
   adjustGcRep,
   certExpired,
   certValid,
+  creditLimitFor,
+  ensureProjects,
   generateTenders,
   labourModelOf,
+  tierIndexOf,
+  workerProject,
 } from "./state";
 import { isAvailable, isLead, supervisionReport } from "./supervision";
 import type { GameState, LogEntry, Project, Worker } from "./types";
@@ -112,6 +118,18 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     state.cash -= state.workers.length * UNION_DUES_PER_WORKER_DAY * (hours / 24);
   }
 
+  // Once a day: office overhead (once the firm rates an office) and the
+  // bankruptcy check — end a day overrunning the credit line and the
+  // firm collapses (see runBankruptcy).
+  {
+    const today = dayOf(state.time);
+    if (state.lastOverheadDay !== today) {
+      state.lastOverheadDay = today;
+      if (tierIndexOf(state) >= 1) state.cash -= OFFICE_OVERHEAD_PER_DAY;
+      if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
+    }
+  }
+
   // Deliveries arrive in the yard. Orders from old saves have no kind: boards.
   for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {
     if (o.kind === "lumber") {
@@ -156,19 +174,29 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
   }
 
-  // A booked inspection resolves when its time comes, before the crew starts.
-  const ip = state.project;
-  if (ip && !ip.completed && ip.inspectionDueAt !== undefined && ip.inspectionDueAt <= state.time) {
-    resolveInspection(state, ip, rng);
+  // Booked inspections resolve when their time comes, before crews start.
+  for (const ip of activeProjects(state)) {
+    if (ip.inspectionDueAt !== undefined && ip.inspectionDueAt <= state.time) {
+      resolveInspection(state, ip, rng);
+    }
   }
 
-  const p = state.project;
-  if (!p || p.completed || !isShiftTime(state.time) || p.stopWorkUntil > state.time) {
+  const act = activeProjects(state);
+  if (!isShiftTime(state.time)) {
     for (const w of state.workers) w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     return;
   }
+  if (act.length === 0) {
+    // Nothing to run: the field crew isn't paid, but project managers are
+    // salaried — their wages run through shifts regardless.
+    for (const w of state.workers) {
+      if (isAvailable(w, state.time) && w.role === "pm") state.cash -= w.wagePerHour * hours;
+      w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+    }
+    return;
+  }
 
-  const report = supervisionReport(state);
+  const reports = new Map(act.map((p) => [p.id, supervisionReport(state, p)]));
   const player = state.workers.find((w) => w.isPlayer);
   const crewFatigueMult = player ? traitById(player.trait).crewFatigueMult : 1;
   // Union training culture: field skills and safety both come 10% faster.
@@ -176,6 +204,23 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
 
   for (const w of state.workers) {
     if (!isAvailable(w, state.time)) continue;
+
+    if (w.role === "pm") {
+      // Salaried coordination: wages only — no task work, no XP.
+      state.cash -= w.wagePerHour * hours;
+      w.fatigue = Math.max(0, w.fatigue - 4 * hours);
+      continue;
+    }
+
+    const p = workerProject(state, w);
+    if (!p) continue;
+    if (p.stopWorkUntil > state.time) {
+      // Their site is shut down; the crew is sent home unpaid.
+      w.fatigue = Math.max(0, w.fatigue - 4 * hours);
+      continue;
+    }
+
+    const report = reports.get(p.id)!;
     const task = taskById(w.task);
     const lead = isLead(w, state.time);
 
@@ -189,7 +234,13 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     const fatigueMult = Math.max(0.6, 1 - w.fatigue / 250);
     const supEff = lead ? 1 : report.efficiency * (w.role === "apprentice" ? report.apprenticeEfficiency : 1);
     const level = task.skill ? skillLevel(w, task.skill) : 1;
-    const rate = task.baseRate * (1 + level * 0.02) * trait.rateMult * fatigueMult * supEff;
+    // A project manager coordinating this job lifts the whole crew's output.
+    const pmBonus = state.workers.some(
+      (x) => x.role === "pm" && isAvailable(x, state.time) && workerProject(state, x) === p,
+    )
+      ? 1.05
+      : 1;
+    const rate = task.baseRate * (1 + level * 0.02) * trait.rateMult * fatigueMult * supEff * pmBonus;
 
     let did = 0;
     if (w.task === "stockFloors") {
@@ -240,13 +291,52 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? 1 : crewFatigueMult));
     state.cash -= w.wagePerHour * hours;
 
-    rollIncident(state, w, hours, lead ? 1 : report.riskMult, rng, summary);
-    if (p.stopWorkUntil > state.time) break; // a stop-work order halts the site
+    rollIncident(state, w, p, hours, lead ? 1 : report.riskMult, rng, summary);
+    // A stop-work order halts only that worker's site (handled at the top
+    // of the loop); other projects keep working.
   }
 
   maybeFireDailyEvent(state, rng);
-  checkBilling(state, rng);
-  scheduleInspection(state);
+  for (const p of [...activeProjects(state)]) checkBilling(state, p, rng);
+  for (const p of activeProjects(state)) scheduleInspection(state, p);
+}
+
+/**
+ * The firm collapses: contracts terminated, materials seized, most of
+ * the crew laid off. The owner restarts on a $1,500 fresh-start loan,
+ * with every GC who lost a contract holding it against them.
+ */
+function runBankruptcy(state: GameState): void {
+  for (const p of activeProjects(state)) adjustGcRep(state, p.gcId, -3);
+  ensureProjects(state).length = 0;
+  state.project = null;
+  state.receivables = [];
+  state.orders = [];
+  state.boardsYard = Math.floor(state.boardsYard * 0.25);
+  state.boardsFloor = 0;
+  state.lumberYard = Math.floor((state.lumberYard ?? 0) * 0.25);
+  state.lumberFloor = 0;
+  // Keep the player and the two most experienced hands. On a tie the
+  // project managers go first — salary is the first thing a trustee cuts.
+  const player = state.workers.find((w) => w.isPlayer);
+  const others = state.workers
+    .filter((w) => !w.isPlayer)
+    .sort(
+      (a, b) =>
+        totalLevel(a) - totalLevel(b) || (a.role === "pm" ? -1 : b.role === "pm" ? 1 : 0),
+    );
+  const keep = others.slice(-2);
+  state.workers = player ? [player, ...keep] : keep;
+  for (const w of state.workers) w.projectId = undefined;
+  state.cash = 1500;
+  state.bankruptcies = (state.bankruptcies ?? 0) + 1;
+  addLog(state, {
+    kind: "incident",
+    title: "Bankruptcy",
+    body: "The line of credit ran dry. Contracts were terminated, materials seized, and most of the crew laid off. A $1,500 fresh-start loan keeps the doors open.",
+    realWorld:
+      "When a contractor assigns into bankruptcy in Ontario, GCs can terminate contracts and bonding companies step in. Rebuilding starts with reputation.",
+  });
 }
 
 /** 07:00 at or after the given time: inspections resolve at shift start. */
@@ -265,9 +355,8 @@ const INSPECTION_REAL_WORLD =
  * a time; after a failure the same rule naturally rebooks once the rework
  * is redone and progress re-crosses the threshold.
  */
-function scheduleInspection(state: GameState): void {
-  const p = state.project;
-  if (!p || p.completed || p.inspectionDueAt !== undefined) return;
+function scheduleInspection(state: GameState, p: Project): void {
+  if (p.completed || p.inspectionDueAt !== undefined) return;
   const total = p.totalSqFt;
 
   // The "full scope" comparisons use the same 1e-6 epsilon as completion in
@@ -337,10 +426,10 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
   });
 }
 
-/** At most one random site event per game day, while a project is live. */
+/** At most one random site event per game day, on the first live project. */
 function maybeFireDailyEvent(state: GameState, rng: Rng): void {
-  const p = state.project;
-  if (!p || p.completed) return;
+  const p = activeProjects(state)[0];
+  if (!p) return;
   if (hourOf(state.time) < 9) return;
   const today = dayOf(state.time);
   if (state.lastEventDay === today) return;
@@ -451,12 +540,12 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
 function rollIncident(
   state: GameState,
   w: Worker,
+  p: Project,
   hours: number,
   supervisionRisk: number,
   rng: Rng,
   summary: AdvanceSummary,
 ): void {
-  const p = state.project!;
   const task = taskById(w.task);
   let mult = task.risk * supervisionRisk * traitById(w.trait).riskMult;
   // Union safety culture: toolbox talks and enforced breaks cut risk.
@@ -492,9 +581,8 @@ function rollIncident(
   });
 }
 
-function checkBilling(state: GameState, rng: Rng): void {
-  const p = state.project;
-  if (!p || p.completed) return;
+function checkBilling(state: GameState, p: Project, rng: Rng): void {
+  if (p.completed) return;
   const completion = projectCompletion(p);
 
   if (p.kind === "commercial") {
@@ -553,6 +641,7 @@ function checkBilling(state: GameState, rng: Rng): void {
     const repGain = p.incidents === 0 ? 2 : 1;
     adjustGcRep(state, p.gcId, repGain);
     for (const w of state.workers) {
+      if (workerProject(state, w) !== p) continue;
       w.task = "idle";
       w.record.push(`${formatClock(state.time)}: completed ${p.name}`);
     }
