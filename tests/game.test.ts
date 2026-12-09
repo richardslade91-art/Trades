@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { advance, framedOf, inspectedFramedOf, inspectedHungOf, projectCompletion } from "../src/game/sim";
-import { certValid, creditLimitFor, generateTenders, newGame, makeWorker } from "../src/game/state";
+import { certValid, creditLimitFor, gcRepOf, generateTenders, newGame, makeWorker } from "../src/game/state";
 import { TRAITS, traitById } from "../src/game/content";
 import { createRng } from "../src/game/rng";
-import { assignTask, hire, orderBoards, orderMaterials, submitBid, taskBlocker, train } from "../src/game/actions";
+import { assignTask, hire, hireCost, orderBoards, orderMaterials, setLabourModel, submitBid, taskBlocker, train } from "../src/game/actions";
 import { supervisionReport } from "../src/game/supervision";
 import { deserialize, serialize } from "../src/game/save";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
@@ -304,6 +304,103 @@ describe("v0.5 framing, sequencing and inspections", () => {
     expect(orderMaterials(s, "lumber", 5).ok).toBe(true);
     advance(s, daysToMinutes(1));
     expect(s.lumberYard).toBe(before + 5);
+  });
+});
+
+describe("v0.6 factions and labour models", () => {
+  it("backfills per-GC reputation from the global standing on load", () => {
+    const s = fresh();
+    s.reputation = 5;
+    delete (s as { gcRep?: unknown }).gcRep;
+    const back = deserialize(serialize(s))!;
+    expect(back.gcRep).toEqual({ harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 });
+  });
+
+  it("gates big commercial work by standing with that GC", () => {
+    const s = fresh(9);
+    s.gcRep = { harbourline: 10, mapleCity: 0, trueNorth: 0, cornerstone: 0 };
+    const tenders = generateTenders(s, createRng(7), 40);
+    expect(tenders.some((t) => t.gcId === "harbourline" && t.totalSqFt >= 15000)).toBe(true);
+    expect(tenders.filter((t) => t.gcId !== "harbourline").every((t) => t.totalSqFt < 15000)).toBe(true);
+  });
+
+  it("completion raises standing with the awarding GC and re-derives global reputation", () => {
+    const s = fresh(3);
+    s.gcRep = { harbourline: 0, mapleCity: 0, trueNorth: 0, cornerstone: 0 };
+    s.reputation = 0;
+    const p = s.project!;
+    p.gcId = "mapleCity";
+    p.gcName = "Maple City Builders";
+    p.payDelta = -3;
+    p.framed = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.inspectedHung = p.totalSqFt;
+    p.taped = p.totalSqFt - 1;
+    s.workers[0].task = "tape";
+    s.time = 7 * 60;
+    advance(s, 60);
+    expect(p.completed).toBe(true);
+    expect(gcRepOf(s, "mapleCity")).toBeGreaterThan(0);
+    const mean = Math.round(
+      (["harbourline", "mapleCity", "trueNorth", "cornerstone"] as const).reduce(
+        (a, id) => a + gcRepOf(s, id),
+        0,
+      ) / 4,
+    );
+    expect(s.reputation).toBe(mean);
+  });
+
+  it("union hires are paid the union rate, and hire cost follows", () => {
+    const open = fresh();
+    open.cash = 1e6;
+    expect(hireCost("labourer")).toBe(168);
+    expect(hireCost("labourer", open)).toBe(168);
+    hire(open, "labourer");
+    expect(open.workers[open.workers.length - 1].wagePerHour).toBe(21);
+
+    const un = fresh();
+    un.labourModel = "union";
+    un.cash = 1e6;
+    expect(hireCost("labourer", un)).toBe(210);
+    hire(un, "labourer");
+    expect(un.workers[un.workers.length - 1].wagePerHour).toBe(26.25);
+  });
+
+  it("labour model can only switch between jobs, and wages rescale", () => {
+    const s = fresh();
+    expect(setLabourModel(s, "union").ok).toBe(false); // starter project active
+    s.project = null;
+    const before = s.workers[1].wagePerHour;
+    expect(setLabourModel(s, "union").ok).toBe(true);
+    expect(s.labourModel).toBe("union");
+    expect(s.workers[1].wagePerHour).toBeCloseTo(before * 1.25, 2);
+    expect(s.workers[0].wagePerHour).toBe(0); // owner is never paid
+    expect(setLabourModel(s, "union").ok).toBe(false); // already union
+    expect(setLabourModel(s, "open").ok).toBe(true);
+    expect(s.workers[1].wagePerHour).toBeCloseTo(before, 2);
+  });
+
+  it("union mentors run three apprentices instead of two", () => {
+    const open = fresh();
+    expect(supervisionReport(open).apprenticeLimit).toBe(2);
+    const un = fresh();
+    un.labourModel = "union";
+    expect(supervisionReport(un).apprenticeLimit).toBe(3);
+  });
+
+  it("union dues drain cash daily, project or not", () => {
+    const open = fresh();
+    open.project = null;
+    const un = fresh();
+    un.project = null;
+    un.labourModel = "union";
+    advance(open, daysToMinutes(3));
+    advance(un, daysToMinutes(3));
+    const diff = open.cash - un.cash; // 3 workers × $2/day × 3 days = $18
+    expect(diff).toBeGreaterThan(10);
+    expect(diff).toBeLessThan(26);
   });
 });
 
