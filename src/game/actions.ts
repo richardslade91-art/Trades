@@ -1,5 +1,5 @@
-import { FIRST_NAMES, ROLE_INFO, certById, taskById, traitById } from "./content";
-import { daysToMinutes } from "./clock";
+import { FIRST_NAMES, RIVALS, ROLE_INFO, certById, seasonOfDay, taskById, traitById } from "./content";
+import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
 import {
@@ -17,7 +17,7 @@ import {
   projectFromTender,
   tierOf,
 } from "./state";
-import { addLog, boardPrice, lumberPrice } from "./sim";
+import { addLog, boardPrice, lumberPrice, maybeUnlock } from "./sim";
 import { TRAITS } from "./content";
 import type { CertId, GameState, Margin, Role, TaskId } from "./types";
 
@@ -73,7 +73,9 @@ export function orderMaterials(
   const player = state.workers.find((w) => w.isPlayer);
   const orderingLevel = player ? skillLevel(player, "ordering") : 1;
   const quirkHours = activeProjects(state)[0]?.quirk.extraLeadHours ?? 0;
-  const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours;
+  // Winter roads and yard conditions add a couple of hours to every drop.
+  const winterHours = seasonOfDay(dayOf(state.time)) === "Winter" ? 2 : 0;
+  const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours + winterHours;
   const rush = opts?.rush === true;
   const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
   const basePrice = isLumber ? lumberPrice(state) : boardPrice(state);
@@ -152,6 +154,7 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
   grantCert(w, certId, state.time + Math.round(def.hours * 60));
   w.trainingUntil = state.time + Math.round(def.hours * 60);
   w.trainingCert = certId;
+  maybeUnlock(state, "heights");
   return { ok: true, message: `${w.name} is off the crew for ${def.hours} h of ${def.name}.` };
 }
 
@@ -173,8 +176,9 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   const tender = state.tenders.find((t) => t.id === tenderId);
   if (!tender) return fail("That tender has closed");
   const rng = createRng(state.rngState || state.seed);
-  const won = rng.chance(winChance(state, margin));
-  state.rngState = rng.state();
+  // Rival subs chasing the same tender drag the win chance down.
+  const chance = Math.max(0.05, Math.min(0.95, winChance(state, margin) - (tender.rivalPressure ?? 0)));
+  const won = rng.chance(chance);
   const player = state.workers.find((w) => w.isPlayer);
   if (player) {
     player.xp.bidding += 30;
@@ -182,9 +186,14 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   }
   state.tenders = state.tenders.filter((t) => t.id !== tenderId);
   if (!won) {
-    addLog(state, { kind: "warn", title: "Bid lost", body: `${tender.name} went to a rival sub.` });
-    return { ok: true, message: "Bid lost. Try another tender." };
+    const winner = rng.pick(RIVALS);
+    state.rngState = rng.state();
+    if (!state.rivalWins) state.rivalWins = {};
+    state.rivalWins[winner.name] = (state.rivalWins[winner.name] ?? 0) + 1;
+    addLog(state, { kind: "warn", title: "Bid lost", body: `${tender.name} went to ${winner.name}.` });
+    return { ok: true, message: `Lost to ${winner.name}. Try another tender.` };
   }
+  state.rngState = rng.state();
   const marginBonus = player ? traitById(player.trait).marginBonus : 0;
   const value = tender.estimatedCost * (1 + MARGINS[margin].markup + marginBonus);
   const project = projectFromTender(state, tender, value);
@@ -225,6 +234,7 @@ export function setLabourModel(state: GameState, model: "open" | "union"): Actio
     w.wagePerHour = round2(w.wagePerHour * (model === "union" ? UNION_WAGE_MULT : 1 / UNION_WAGE_MULT));
   }
   state.labourModel = model;
+  maybeUnlock(state, "unionCard");
   addLog(state, {
     kind: "info",
     title: "Labour model",
