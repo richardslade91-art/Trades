@@ -1,7 +1,29 @@
-import { CERTS, ROLE_INFO, SKILLS, TASKS, TRAITS, certById, traitById } from "../game/content";
+import {
+  CERTS,
+  COMMERCIAL_PAYMENT_DAYS,
+  GCS,
+  RESIDENTIAL_PAYMENT_DAYS,
+  ROLE_INFO,
+  SKILLS,
+  TASKS,
+  TRAITS,
+  certById,
+  gcById,
+  traitById,
+} from "../game/content";
 import { formatClock } from "../game/clock";
 import { expiresInDays, hireCost, taskBlocker, winChance } from "../game/actions";
-import { MARGINS, certValid, creditAvailable, creditLimitFor, creditUsed } from "../game/state";
+import {
+  MARGINS,
+  UNION_DUES_PER_WORKER_DAY,
+  UNION_WAGE_MULT,
+  certValid,
+  creditAvailable,
+  creditLimitFor,
+  creditUsed,
+  gcRepOf,
+  labourModelOf,
+} from "../game/state";
 import { boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, projectCompletion } from "../game/sim";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
@@ -371,6 +393,11 @@ function site(state: GameState): string {
       <div class="line"><span>Line of credit limit</span><span>${money(creditLimitFor(state.reputation))}</span></div>
       <div class="line"><span>Used</span><span>${money(creditUsed(state))}</span></div>
       <div class="line"><span>Available</span><span>${money(creditAvailable(state))}</span></div>
+      ${
+        labourModelOf(state) === "union"
+          ? `<div class="line"><span>Union dues</span><span>$${state.workers.length * UNION_DUES_PER_WORKER_DAY}/day</span></div>`
+          : ""
+      }
       <p class="muted small">Interest 0.15%/day on what you use. Your limit grows with reputation.</p>
     </section>`;
   const receivables = state.receivables.length
@@ -443,6 +470,21 @@ function crew(state: GameState): string {
   const supFrac = r.capacity ? r.supervised / r.capacity : 1;
   const supColour = r.supervised > r.capacity ? "var(--red)" : supFrac > 0.85 ? "var(--yellow)" : "var(--green)";
   const roles: Role[] = ["labourer", "apprentice", "journeyperson", "foreman"];
+  const labour = labourModelOf(state);
+  const wageMult = labour === "union" ? UNION_WAGE_MULT : 1;
+  const fmtWage = (w: number): string => (Number.isInteger(w) ? `${w}` : w.toFixed(2));
+  const busyProject = state.project && !state.project.completed;
+  const labourCard = `
+    <section class="card">
+      <div class="line"><h2>Labour model</h2><span class="chip">${labour === "union" ? "Union" : "Open shop"}</span></div>
+      <p class="muted small"><strong>Union:</strong> Wages +25% · dues $2/worker/day · incident risk −15% · XP +10% · apprentices 3 per mentor</p>
+      <p class="muted small"><strong>Open shop:</strong> Standard wages · no dues · apprentices 2 per mentor · switch any time between jobs</p>
+      <div class="row">
+        <button data-action="labour" data-m="open" ${labour === "open" || busyProject ? "disabled" : ""}>Open shop</button>
+        <button data-action="labour" data-m="union" ${labour === "union" || busyProject ? "disabled" : ""}>Union</button>
+      </div>
+      ${busyProject ? `<p class="warn small">Finish the current project before changing your labour model.</p>` : ""}
+    </section>`;
   const workers = state.workers
     .map((w) => {
       const available = isAvailable(w, state.time);
@@ -483,6 +525,7 @@ function crew(state: GameState): string {
     })
     .join("");
   return `
+    ${labourCard}
     <section class="card">
       <div class="line"><h2>Supervision</h2><span class="pixel">${r.supervised} / ${r.capacity}</span></div>
       ${bar(Math.min(1, supFrac), supColour, 8)}
@@ -496,7 +539,7 @@ function crew(state: GameState): string {
     <section class="card">
       <h2>Hire</h2>
       <div class="row wrap">
-        ${roles.map((role) => `<button data-action="hire" data-role="${role}">${ROLE_INFO[role].label} · $${ROLE_INFO[role].wage}/h (${money(hireCost(role))} up front)</button>`).join("")}
+        ${roles.map((role) => `<button data-action="hire" data-role="${role}">${ROLE_INFO[role].label} · $${fmtWage(ROLE_INFO[role].wage * wageMult)}/h (${money(hireCost(role, state))} up front)</button>`).join("")}
       </div>
     </section>
     ${workers}`;
@@ -596,13 +639,30 @@ function skills(state: GameState): string {
 function bids(state: GameState): string {
   const busy = state.project && !state.project.completed;
   const margins: Margin[] = ["tight", "fair", "rich"];
+  const standing = `
+    <section class="card">
+      <h2>Standing with the GCs</h2>
+      ${GCS.map((g) => {
+        const rep = gcRepOf(state, g.id);
+        return `
+      <div class="line"><span>${esc(g.name)}</span><span class="pixel">Lv ${rep}</span></div>
+      ${bar(Math.min(1, rep / 12), "var(--blue)", 6)}
+      <p class="muted small">${esc(g.blurb)}</p>`;
+      }).join("")}
+    </section>`;
   const tenders = state.tenders.length
     ? state.tenders
-        .map(
-          (t) => `
+        .map((t) => {
+          const payDelta = t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0;
+          const payText =
+            t.kind === "commercial"
+              ? `Pays in ~${Math.max(14, COMMERCIAL_PAYMENT_DAYS + payDelta)} days`
+              : `Pays in ~${Math.max(1, RESIDENTIAL_PAYMENT_DAYS + payDelta)} days`;
+          return `
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
-        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)}</p>
+        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span></div>
+        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         <div class="row wrap">
           ${margins
             .map(
@@ -612,8 +672,8 @@ function bids(state: GameState): string {
             )
             .join("")}
         </div>
-      </article>`,
-        )
+      </article>`;
+        })
         .join("")
     : `<p class="muted">No open tenders.</p>`;
   return `
@@ -621,9 +681,10 @@ function bids(state: GameState): string {
       <h2>Tenders</h2>
       <p class="muted small">${
         busy ? "Finish the current project before bidding again." : "Tighter bids win more often but leave less margin for surprises."
-      } Commercial work bills in 10% steps with 10% holdback, paid 35 days later.</p>
+      } Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule.</p>
       <button data-action="refresh">Check the plan room for new tenders ($150)</button>
     </section>
+    ${standing}
     ${tenders}`;
 }
 
