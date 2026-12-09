@@ -792,3 +792,108 @@ big-job payment-lag trough pattern, inside their grown credit
 limits — seed 7 ends deep in the red mid-job at rep 9 with a $31k
 limit, not insolvent), 4 incidents, no bankruptcies. Each seed also
 built 2–7 city buildings over the run.
+
+## v1.1 — Liability & Integrity
+
+**Hidden risk score** (`riskOf`/`addRisk` in `src/game/state.ts`,
+0–100, lazy-init 0 on old saves). Never rendered as a number; the
+Record tab shows a qualitative "Scrutiny" line only at ≥25
+(Elevated 25–49 / High 50–74 / Severe 75+).
+
+| Move | Delta |
+| --- | --- |
+| Injury incident | +10 |
+| Stop-work order (follows each injury) | +6 |
+| Expired cert held on an active site | +1/day |
+| Bribe paid / soil dumped / shortcut accepted | +15 / +12 / +10 |
+| Clean day (no incident yesterday, owner stage) | −0.5/day |
+| Recovery program day | −1.5/day |
+| Training completed (safety certs / other) | −5 / −2 |
+| Recovery program closed clean | −15 |
+
+**WSIB premiums (the Board).** Every 30 game days (owner stage):
+`round(covered workers × $48 × (1 + risk/60))`, covered = non-player,
+non-PM, wage > 0. Charged once per 30-day mark via `lastPremiumDay`.
+
+**Liability chain** (evaluated once per injury, after its risk lands):
+- Risk ≥ 65, 60-day investigation cooldown → **Ministry
+  investigation**: project stop-work 2 days, fine $1,500, legal $800;
+  the site lead (hired foreman on the project, else the player) is
+  charged — a hired foreman is out 3 days (`chargedUntil`, an
+  `isAvailable` absence like training); GC −3 as constructor
+  exposure, and if that GC's standing falls below 1 the contract is
+  **terminated** (project removed, its receivables halved, crew
+  released). Risk resets to 45; 14-day **recovery program** begins.
+- Else, crossing 40 upward → **GC safety audit**: $400 corrective
+  cost, GC −1. Crossing 40 also telegraphs once per crossing with a
+  "Watched" log — no numbers, just the safety officer's shadow.
+
+**Recovery program** (14 days): incident multiplier ×0.6, decay
+−1.5/day. An injury inside it spoils the close; a clean run logs
+"File closed", −15 risk, and unlocks the *When the Ministry Comes*
+card (also unlocked at investigation).
+
+**Integrity choices** (`pendingChoice`, one at a time, never blocks
+the sim; daily generators skip while one waits):
+- *A quiet word* (needs an inspection pending or risk > 30): pay
+  $300 → earliest inspection due immediately, +15 risk, then a 20%
+  daily discovery roll for 20 days → $2,000 fine, random GC −3,
+  permanent history. Refuse → 25% chance a GC hears of it (+1).
+- *Excess soil* (once per dig project at excavation completion;
+  skipped for sand, which sells as fill): proper disposal $450, or
+  dump free → +12 risk, 30% daily discovery for 15 days → $1,800
+  fine + record.
+- *The undocumented shortcut* (active non-solo project): accept →
+  +$600, +10 risk, that project's completion deficiency chance
+  doubled. Refuse → nothing.
+
+**Sabotage.** Eligible project: non-solo, never sabotaged, tender
+rival pressure ≥ 0.10, completion 20–80%. ≈0.02/day effective (5% of
+event days). One day's stop-work, $350 property damage, GC +1 (the
+camera evidence, handled straight), permanent history naming the
+rival. Schedule/property only — it cannot injure anyone, by
+construction and by test.
+
+**Two engine fixes found by the autopilot** (pre-existing, not
+v1.1 systems):
+- `canAfford` double-counted debt (cash + creditAvailable), so a
+  firm in a payment-lag trough was refused purchases it still had
+  limit for, starving sites mid-job. Now `cash + creditLimit ≥ cost`
+  — the bankruptcy check's own math. Existing credit tests unchanged
+  and green.
+- `scheduleInspection` rebook gap: a phase stalled a hair under full
+  scope with ≥60% already inspected never rebooked, capping the next
+  phase forever (job frozen at 89%). Both gates now book whenever
+  uninspected work exists past 60%.
+
+**Autopilot (reconstructed phase-aware bot: serial focus, dig-first,
+investigates commercial plots when cash > $5,000, declines 12k+
+sqft whales, answers choices with the clean option; 8 seeds × 90
+days).** The v1.0-era bot that calibrated the targets is lost, so
+the same harness was also run against the pristine v1.0 engine
+(canAfford-aligned) for an apples-to-apples read:
+
+| Metric | v1.0 engine | v1.1 engine | Target |
+| --- | --- | --- | --- |
+| Starter median | day 6.5 | day 6 | ≤ 10 |
+| ≥4 projects by day 60 | 8/8 seeds | 8/8 seeds | ≥ 6/8 |
+| Min cash ≥ −$14k | 3/8 seeds | 4/8 seeds | ≥ 6/8 |
+| Incidents (total) | 7 | 8 | 1–30 |
+| 0 bankruptcies | 7/8 seeds | 7/8 seeds | ≥ 7/8 |
+
+v1.1 per-seed (starter / by-60 / final / min / incidents / bankr):
+1: 6/6/−$14,150/−$28,363/1/2 · 2: 7/5/$3,059/−$11,716/0/0 ·
+3: 6/7/−$2,522/−$6,765/1/0 · 4: 6/5/−$6,216/−$12,769/2/0 ·
+5: 6/5/−$2,852/−$11,486/3/0 · 6: 8/5/$9,458/−$14,453/1/0 ·
+7: 6/4/−$4,841/−$23,801/0/0 · 8: 8/7/$2,103/−$18,870/0/0.
+
+**Reading:** v1.1's systems are balance-neutral — every metric
+matches v1.0 under the identical harness (seed-level differences
+are rng-stream noise). The min-cash line misses under this harness
+on *both* engines: the absolute −$14k bar was calibrated to the
+lost bot's smaller jobs, while this bot grows to rep 10–20 and
+carries $19–32k of working capital mid-job against $34–40k limits
+— the standing commercial payment-lag pattern, solvent but deep.
+Premiums over a run total only ≈$300–900, so no v1.1 knob
+(premium base, fines, decay) can or should chase that bar; none
+were tuned.
