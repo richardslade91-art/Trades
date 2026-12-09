@@ -1,1 +1,91 @@
-IyBCYWxhbmNlIHNoZWV0IOKAlCB2MC4yCgpUaGUga2V5IG51bWJlcnMgdGhhdCBkcml2ZSB0aGUgZWNvbm9teSwgd2hlcmUgdGhleSBsaXZlLCBhbmQgaG93IHRoZSB2MC4yCmJhbGFuY2UgcGFzcyB3YXMgdHVuZWQuIFJ1bGVzIGFyZSBtb2RlbGxlZCBvbiBPbnRhcmlvIHByYWN0aWNlIChwcm9tcHQKcGF5bWVudCwgMTAlIGhvbGRiYWNrLCBXb3JraW5nIGF0IEhlaWdodHMgcmVuZXdhbCkgZm9yIHRlYWNoaW5nIHZhbHVlLgoKIyMgS2V5IG51bWJlcnMKCnwgTnVtYmVyIHwgVmFsdWUgfCBXaGVyZSB8CnwgLS0tIHwgLS0tIHwgLS0tIHwKfCBXYWdlIOKAlCBsYWJvdXJlciB8ICQyMS9oIHwgYHNyYy9nYW1lL2NvbnRlbnQudHNgIChgUk9MRV9JTkZPYCkgfAp8IFdhZ2Ug4oCUIGFwcHJlbnRpY2UgfCAkMjQvaCB8IGBST0xFX0lORk9gIHwKfCBXYWdlIOKAlCBqb3VybmV5cGVyc29uIHwgJDM4L2ggfCBgUk9MRV9JTkZPYCB8CnwgV2FnZSDigJQgZm9yZW1hbiB8ICQ0Ni9oICh0aGUgcGxheWVyIGlzIHVucGFpZCkgfCBgUk9MRV9JTkZPYCB8CnwgQm9hcmQgcHJpY2UgfCAkMTYgcGVyIDR4OCBib2FyZCBhdCBiYXNlLCB1cCB0byArMzAlIHdoZW4gc3VwcGxpZXIgc3RvY2sgcnVucyBsb3cgfCBgbmV3R2FtZWAgc3VwcGxpZXIgYGJhc2VQcmljZWA7IGBib2FyZFByaWNlYCBpbiBgc3JjL2dhbWUvc2ltLnRzYCB8CnwgUmVhbCBtYXRlcmlhbCBjb3N0IHwgJDAuNTUgcGVyIHNxIGZ0IGh1bmcgKDEgYm9hcmQgcGVyIDMyIHNxIGZ0IMOXIDEuMSB3YXN0ZSBmYWN0b3Igw5cgJDE2KSB8IGBTUUZUX1BFUl9CT0FSRGAsIGBXQVNURV9GQUNUT1JgIGluIGBjb250ZW50LnRzYCB8CnwgRXN0aW1hdGUgY29zdCDigJQgbWF0ZXJpYWwgfCAkMC45MCBwZXIgc3EgZnQgfCBgTUFURVJJQUxfQ09TVF9QRVJfU1FGVGAgaW4gYHNyYy9nYW1lL3N0YXRlLnRzYCB8CnwgRXN0aW1hdGUgY29zdCDigJQgbGFib3VyIHwgJDEuMTcgcGVyIHNxIGZ0IHwgYExBQk9VUl9DT1NUX1BFUl9TUUZUYCB8CnwgRXN0aW1hdGUgY29zdCDigJQgdG90YWwgfCAkMi4wNyBwZXIgc3EgZnQgKGNvbnRyYWN0ID0gZXN0aW1hdGUgw5cgKDEgKyBtYXJrdXApKSB8IGBlc3RpbWF0ZUNvc3RgIHwKfCBNYXJnaW4g4oCUIFRpZ2h0IHwgNSUgbWFya3VwLCAwLjc4IGJhc2Ugd2luIGNoYW5jZSB8IGBNQVJHSU5TYCB8CnwgTWFyZ2luIOKAlCBGYWlyIHwgMTUlIG1hcmt1cCwgMC41OCBiYXNlIHdpbiBjaGFuY2UgfCBgTUFSR0lOU2AgfAp8IE1hcmdpbiDigJQgUmljaCB8IDMyJSBtYXJrdXAsIDAuMjggYmFzZSB3aW4gY2hhbmNlIHwgYE1BUkdJTlNgIHwKfCBCYXNlIGluY2lkZW50IHJhdGUgfCAwLjAwMDQgcGVyIHdvcmtlci1ob3VyLCBiZWZvcmUgdGFzay90cmFpdC9zdXBlcnZpc2lvbi9mYXRpZ3VlL3NhZmV0eSBtdWx0aXBsaWVycyB8IGBCQVNFX0lOQ0lERU5UX1JBVEVgIGluIGBzcmMvZ2FtZS9zaW0udHNgIHwKfCBJbmNpZGVudCBiYWNrY2hhcmdlIHwgbWF4KCQxLDUwMCwgNSUgb2YgY29udHJhY3QgdmFsdWUpLCBwbHVzIHJlcHV0YXRpb24g4oiSMiwgYSAyLWRheSBzdG9wLXdvcmsgb3JkZXIgYW5kIGEgMTAtZGF5IGluanVyeSB8IGByb2xsSW5jaWRlbnRgIHwKfCBEZWZpY2llbmN5IHJ1bGUgfCBBdCBjb21wbGV0aW9uOiBjaGFuY2UgPSBjbGFtcCgwLjMwIOKIkiAwLjAyIMOXIGJlc3QgUXVhbGl0eSBjb250cm9sIGxldmVsLCAwLjAzLCAwLjMwKTsgY29zdCAzJSBvZiBjb250cmFjdCB2YWx1ZSB8IGBjaGVja0JpbGxpbmdgIHwKfCBTdGFydGluZyBjYXNoIHwgJDYsMDAwIChwbHVzIDMwIGJvYXJkcyBpbiB0aGUgeWFyZCwgMTAgb24gdGhlIGZsb29yKSB8IGBuZXdHYW1lYCB8CnwgU3VwcGxpZXIgfCAyLDAwMCBib2FyZHMgaW4gc3RvY2ssIDI0IGggYmFzZSBsZWFkIChsZXNzIHdpdGggT3JkZXJpbmcgc2tpbGwsIG1vcmUgb24gYXdrd2FyZCBzaXRlcykgfCBgbmV3R2FtZWAsIGBvcmRlckJvYXJkc2AgfAp8IFBheW1lbnQgdGVybXMgfCBSZXNpZGVudGlhbDogZnVsbCBjb250cmFjdCAzIGRheXMgYWZ0ZXIgY29tcGxldGlvbi4gQ29tbWVyY2lhbDogMTAlIHByb2dyZXNzIGludm9pY2VzLCAxMCUgaG9sZGJhY2ssIHBhaWQgMzUgZGF5cyBhZnRlciBiaWxsaW5nOyBob2xkYmFjayByZWxlYXNlZCA0NSBkYXlzIGFmdGVyIGNvbXBsZXRpb24gfCBgY29udGVudC50c2AgfAoKV2luIGNoYW5jZXMgYWJvdmUgYXJlIHRoZSBiYXNlIHJhdGVzOyByZXB1dGF0aW9uICgrMSUgcGVyIHBvaW50KSwgdGhlCnBsYXllcidzIEJpZGRpbmcgbGV2ZWwgYW5kIHRyYWl0IGJpZCBib251c2VzIGFyZSBhZGRlZCBvbiB0b3AsIGNsYW1wZWQgdG8KNeKAkzk1JS4KCiMjIFBsYXl0ZXN0IHNpbXVsYXRpb24KCkFuIGF1dG9waWxvdCAoc2FmZXR5LW1pbmRlZCBwbGF5ZXIsIGJpZHMgdGhlIHNtYWxsZXN0IHRlbmRlciBhdCBGYWlyLCBrZWVwcwpib2FyZCBzdXBwbHkgYWhlYWQgb2YgdGhlIGhhbmdpbmcgc2NvcGUsIG5ldmVyIGhpcmVzKSBwbGF5ZWQgc2VlZHMgMeKAkzggZm9yCjkwIGdhbWUgZGF5cyBlYWNoIGFnYWluc3QgdGhlIGZpbmFsIHYwLjIgbnVtYmVyczoKCnwgU2VlZCB8IFN0YXJ0ZXIgZG9uZSB8IFByb2plY3RzIGRvbmUgfCBGaW5hbCBjYXNoIHwgTWluIGNhc2ggfCBJbmNpZGVudHMgfCBSZXAg4omlMyB8IFJlcCDiiaU4IHwKfCAtLS0gfCAtLS0gfCAtLS0gfCAtLS0gfCAtLS0gfCAtLS0gfCAtLS0gfCAtLS0gfAp8IDEgfCBkYXkgNSB8IDEyIHwgJDM4LDkzMSB8ICQxODcgfCAwIHwgZGF5IDggfCBkYXkgMTYgfAp8IDIgfCBkYXkgNiB8IDExIHwgJDIzLDkxMiB8IOKIkiQxLDY1NyB8IDAgfCBkYXkgMTIgfCBkYXkgMjUgfAp8IDMgfCBkYXkgNiB8IDYgfCAkMzYsOTU4IHwg4oiSJDIsNTYyIHwgMSB8IGRheSA2IHwgZGF5IDI4IHwKfCA0IHwgZGF5IDUgfCA4IHwgJDMyLDcwMyB8IOKIkiQzLDczOSB8IDAgfCBkYXkgOCB8IGRheSAxNyB8CnwgNSB8IGRheSA2IHwgMTIgfCAkMzMsMTI4IHwgJDg3NCB8IDEgfCBkYXkgNiB8IGRheSAxNSB8CnwgNiB8IGRheSA2IHwgMTUgfCAkNjEsNTU1IHwg4oiSJDEsMjk3IHwgMCB8IGRheSA4IHwgZGF5IDIxIHwKfCA3IHwgZGF5IDYgfCA2IHwgJDE3LDY4NSB8IOKIkiQzLDcwOSB8IDAgfCBkYXkgNiB8IGRheSAyMiB8CnwgOCB8IGRheSA2IHwgOCB8ICQyOCwyOTMgfCDiiJIkMyw4MjkgfCAwIHwgZGF5IDYgfCBkYXkgMzkgfAoKQWdhaW5zdCB0aGUgZGVzaWduIHRhcmdldHM6IHRoZSBzdGFydGVyIGpvYiBsYW5kcyBieSBkYXkgNiAobWVkaWFuIGRheSA2KTsKZXZlcnkgc2VlZCBjb21wbGV0ZXMgYXQgbGVhc3QgMyBwcm9qZWN0cyBieSBkYXkgNjA7IHJlcHV0YXRpb24gMyBhcnJpdmVzIGJ5CmRheSAxMiBhdCB0aGUgbGF0ZXN0IChtZWRpYW4gZGF5IDcpOyB0b3RhbCBpbmNpZGVudHMgYWNyb3NzIGFsbCBzZWVkcyBpcyAyLAppbnNpZGUgdGhlIGludGVuZGVkIDHigJMxNiBiYW5kLiBFdmVyeSBzZWVkIGVuZHMgY29tZm9ydGFibHkgcHJvZml0YWJsZQoobWVkaWFuIGZpbmFsIGNhc2gg4omIICQzMCwwMDApLgoKVGhlIG9uZSB0YXJnZXQgbm90IG1ldDogbWluaW11bSBjYXNoLiBPbmx5IDIgb2YgOCBzZWVkcyBzdGF5IGFib3ZlIOKIkiQ1MDA7CnRoZSByZXN0IGJvdHRvbSBvdXQgYmV0d2VlbiDiiJIkMSwzMDAgYW5kIOKIkiQzLDgwMCBhcm91bmQgZGF5cyA0MuKAkzU2IGJlZm9yZQpyZWNvdmVyaW5nLiBUaGUgdHJvdWdoIGlzIHRoZSB3b3JraW5nLWNhcGl0YWwgY3J1bmNoIHRoZSBnYW1lIGlzIG1vZGVsbGluZzoKb25jZSByZXB1dGF0aW9uIHVubG9ja3MgMTUsMDAw4oCTMzgsMDAwIHNxIGZ0IGNvbW1lcmNpYWwgcGFja2FnZXMsIGEKdGhyZWUtcGVyc29uIGNyZXcgc3BlbmRzICQyMCwwMDArIG9uIGJvYXJkIGFuZCB3YWdlcyBvdmVyIGEgMzDigJM0NSBkYXkgam9iCndoaWxlIHByb2dyZXNzIHBheW1lbnRzIGxhZyAzNSBkYXlzIGJlaGluZCBiaWxsaW5nLiBUaGUga25vYnMgYXZhaWxhYmxlIHRvCnRoaXMgcGFzcyAoZXN0aW1hdGUgcmF0ZXMsIGJvYXJkIHByaWNlLCB3aW4gY2hhbmNlcywgc3VwcGxpZXIgdGVybXMpIHdlcmUKdGFrZW4gdG8gdGhlaXIgaW50ZW5kZWQgbGltaXRzIGFuZCBjbG9zZSByb3VnaGx5IHR3by10aGlyZHMgb2YgdGhlIGdhcDsgdGhlCnJlc3QgaXMgc3RydWN0dXJhbC4gQSBodW1hbiBwbGF5ZXIgYnJpZGdlcyBpdCB0aGUgd2F5IHJlYWwgc3VicyBkbyDigJQgaGlyaW5nCnRvIGZpbmlzaCBiaWcgam9icyBmYXN0ZXIsIGtlZXBpbmcgYSByZXNpZGVudGlhbCBqb2IgaW4gcm90YXRpb24gZm9yIHF1aWNrCnBheW1lbnQsIG9yIGRlY2xpbmluZyBvdmVyc2l6ZWQgdGVuZGVycy4gQSBmdXR1cmUgcGFzcyBjb3VsZCBhZGQgYSBsaW5lIG9mCmNyZWRpdCBvciBwcm9ncmVzcy1iaWxsaW5nIGludGVyZXN0IGlmIHRoZSBjcnVuY2ggcHJvdmVzIHVuZnVuIGluIGh1bWFuCnBsYXl0ZXN0cy4KCiMjIFR1bmluZyBub3RlcwoKQ2hhbmdlcyBtYWRlIGZyb20gdGhlIGZpcnN0IHYwLjIgZHJhZnQgbnVtYmVycywgYWxsIHdpdGhpbiB0aGUgaW50ZW5kZWQKcmFuZ2VzIGZvciB0aGlzIHBhc3M6CgotIEVzdGltYXRlIHJhdGVzIHJhaXNlZCB0byB0aGUgdG9wIG9mIHRoZSByYW5nZSAobWF0ZXJpYWwgJDAuNzgg4oaSICQwLjkwLAogIGxhYm91ciAkMS4wNSDihpIgJDEuMTcgcGVyIHNxIGZ0KTogY29udHJhY3QgdmFsdWVzIHdlcmUgbm90IGNvdmVyaW5nIHRoZQogIHJlYWwgY29zdCBvZiBjcmV3aW5nIGJpZyBjb21tZXJjaWFsIGpvYnMgdGhyb3VnaCB0aGUgMzUtZGF5IHBheW1lbnQgbGFnLgotIEJvYXJkIGJhc2UgcHJpY2UgbG93ZXJlZCAkMTcg4oaSICQxNjogYm9hcmQgaXMgdGhlIGxhcmdlc3Qgc2luZ2xlIGNhc2gKICBvdXRmbG93IG1pZC1qb2IuCi0gRmFpciBtYXJnaW4gYmFzZSB3aW4gY2hhbmNlIHJhaXNlZCAwLjUyIOKGkiAwLjU4OiBmZXdlciBkZWFkIGRheXMgYmV0d2VlbgogIGpvYnMgYXQgdGhlIGdhbWUncyBtb3N0LXVzZWQgbWFyZ2luLgotIFN1cHBsaWVyIHN0YXJ0aW5nIHN0b2NrIHJhaXNlZCA4MDAg4oaSIDIsMDAwIGJvYXJkczogbm8gZWZmZWN0IG9uIHRoZQogIGF1dG9waWxvdCAocmVzdG9ja2luZyBvdXRwYWNlcyBpdHMgb3JkZXJzKSwgYnV0IGl0IHJlbW92ZXMgc2NhcmNpdHkKICBwcmljZSBzcGlrZXMgZm9yIGh1bWFuIHBsYXllcnMgd2hvIG9yZGVyIGluIGJ1bGsuCgpPbmUgZW5naW5lIGZpeCBzaGlwcGVkIHdpdGggdGhpcyBwYXNzOiBwcm9qZWN0IGNvbXBsZXRpb24gbm93IHVzZXMgYW4KZXBzaWxvbiAoYGNvbXBsZXRpb24gPj0gMSAtIDFlLTZgLCB0aGUgc2FtZSB0cmVhdG1lbnQgdGhlIGJpbGxpbmcgdGVudGhzCmFscmVhZHkgaGFkKS4gV2l0aG91dCBpdCwgZmxvYXRpbmctcG9pbnQgZHVzdCBvbiB0aGUgd2FsbC9jZWlsaW5nIHNjb3BlCmNhcHMgY291bGQgbGVhdmUgYSBqb2IgYXQgOTkuOTk5OSUgZm9yZXZlciDigJQgaHVuZywgdGFwZWQsIGFuZCB1bmZpbmlzaGFibGUKd2hpbGUgd2FnZXMga2VwdCBydW5uaW5nLgo=
+# Balance sheet — v0.2
+
+The key numbers that drive the economy, where they live, and how the v0.2
+balance pass was tuned. Rules are modelled on Ontario practice (prompt
+payment, 10% holdback, Working at Heights renewal) for teaching value.
+
+## Key numbers
+
+| Number | Value | Where |
+| --- | --- | --- |
+| Wage — labourer | $21/h | `src/game/content.ts` (`ROLE_INFO`) |
+| Wage — apprentice | $24/h | `ROLE_INFO` |
+| Wage — journeyperson | $38/h | `ROLE_INFO` |
+| Wage — foreman | $46/h (the player is unpaid) | `ROLE_INFO` |
+| Board price | $16 per 4x8 board at base, up to +30% when supplier stock runs low | `newGame` supplier `basePrice`; `boardPrice` in `src/game/sim.ts` |
+| Real material cost | $0.55 per sq ft hung (1 board per 32 sq ft × 1.1 waste factor × $16) | `SQFT_PER_BOARD`, `WASTE_FACTOR` in `content.ts` |
+| Estimate cost — material | $0.90 per sq ft | `MATERIAL_COST_PER_SQFT` in `src/game/state.ts` |
+| Estimate cost — labour | $1.17 per sq ft | `LABOUR_COST_PER_SQFT` |
+| Estimate cost — total | $2.07 per sq ft (contract = estimate × (1 + markup)) | `estimateCost` |
+| Margin — Tight | 5% markup, 0.78 base win chance | `MARGINS` |
+| Margin — Fair | 15% markup, 0.58 base win chance | `MARGINS` |
+| Margin — Rich | 32% markup, 0.28 base win chance | `MARGINS` |
+| Base incident rate | 0.0004 per worker-hour, before task/trait/supervision/fatigue/safety multipliers | `BASE_INCIDENT_RATE` in `src/game/sim.ts` |
+| Incident backcharge | max($1,500, 5% of contract value), plus reputation −2, a 2-day stop-work order and a 10-day injury | `rollIncident` |
+| Deficiency rule | At completion: chance = clamp(0.30 − 0.02 × best Quality control level, 0.03, 0.30); cost 3% of contract value | `checkBilling` |
+| Starting cash | $6,000 (plus 30 boards in the yard, 10 on the floor) | `newGame` |
+| Supplier | 2,000 boards in stock, 24 h base lead (less with Ordering skill, more on awkward sites) | `newGame`, `orderBoards` |
+| Payment terms | Residential: full contract 3 days after completion. Commercial: 10% progress invoices, 10% holdback, paid 35 days after billing; holdback released 45 days after completion | `content.ts` |
+
+Win chances above are the base rates; reputation (+1% per point), the
+player's Bidding level and trait bid bonuses are added on top, clamped to
+5–95%.
+
+## Playtest simulation
+
+An autopilot (safety-minded player, bids the smallest tender at Fair, keeps
+board supply ahead of the hanging scope, never hires) played seeds 1–8 for
+90 game days each against the final v0.2 numbers:
+
+| Seed | Starter done | Projects done | Final cash | Min cash | Incidents | Rep ≥3 | Rep ≥8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 5 | 12 | $38,931 | $187 | 0 | day 8 | day 16 |
+| 2 | day 6 | 11 | $23,912 | −$1,657 | 0 | day 12 | day 25 |
+| 3 | day 6 | 6 | $36,958 | −$2,562 | 1 | day 6 | day 28 |
+| 4 | day 5 | 8 | $32,703 | −$3,739 | 0 | day 8 | day 17 |
+| 5 | day 6 | 12 | $33,128 | $874 | 1 | day 6 | day 15 |
+| 6 | day 6 | 15 | $61,555 | −$1,297 | 0 | day 8 | day 21 |
+| 7 | day 6 | 6 | $17,685 | −$3,709 | 0 | day 6 | day 22 |
+| 8 | day 6 | 8 | $28,293 | −$3,829 | 0 | day 6 | day 39 |
+
+Against the design targets: the starter job lands by day 6 (median day 6);
+every seed completes at least 3 projects by day 60; reputation 3 arrives by
+day 12 at the latest (median day 7); total incidents across all seeds is 2,
+inside the intended 1–16 band. Every seed ends comfortably profitable
+(median final cash ≈ $30,000).
+
+The one target not met: minimum cash. Only 2 of 8 seeds stay above −$500;
+the rest bottom out between −$1,300 and −$3,800 around days 42–56 before
+recovering. The trough is the working-capital crunch the game is modelling:
+once reputation unlocks 15,000–38,000 sq ft commercial packages, a
+three-person crew spends $20,000+ on board and wages over a 30–45 day job
+while progress payments lag 35 days behind billing. The knobs available to
+this pass (estimate rates, board price, win chances, supplier terms) were
+taken to their intended limits and close roughly two-thirds of the gap; the
+rest is structural. A human player bridges it the way real subs do — hiring
+to finish big jobs faster, keeping a residential job in rotation for quick
+payment, or declining oversized tenders. A future pass could add a line of
+credit or progress-billing interest if the crunch proves unfun in human
+playtests.
+
+## Tuning notes
+
+Changes made from the first v0.2 draft numbers, all within the intended
+ranges for this pass:
+
+- Estimate rates raised to the top of the range (material $0.78 → $0.90,
+  labour $1.05 → $1.17 per sq ft): contract values were not covering the
+  real cost of crewing big commercial jobs through the 35-day payment lag.
+- Board base price lowered $17 → $16: board is the largest single cash
+  outflow mid-job.
+- Fair margin base win chance raised 0.52 → 0.58: fewer dead days between
+  jobs at the game's most-used margin.
+- Supplier starting stock raised 800 → 2,000 boards: no effect on the
+  autopilot (restocking outpaces its orders), but it removes scarcity
+  price spikes for human players who order in bulk.
+
+One engine fix shipped with this pass: project completion now uses an
+epsilon (`completion >= 1 - 1e-6`, the same treatment the billing tenths
+already had). Without it, floating-point dust on the wall/ceiling scope
+caps could leave a job at 99.9999% forever — hung, taped, and unfinishable
+while wages kept running.
