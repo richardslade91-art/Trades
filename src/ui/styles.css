@@ -315,6 +315,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
 .creation button.primary { min-height: 52px; font-size: 16px; border-radius: 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field input { min-height: 44px; padding: 8px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; margin: 6px 0 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 12px; resize: vertical; }
+textarea:focus { border-color: var(--accent); }
 .field input:focus { border-color: var(--accent); }
 fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 legend { margin-bottom: 8px; font-weight: 600; }
