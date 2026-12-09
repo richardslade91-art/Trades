@@ -1,6 +1,6 @@
 # Trades Idle
 
-A solo, mobile-first idle RPG about life in the skilled trades. You start a small drywall outfit, hang board, pay your crew, keep everyone's cards current, bid on work and grow.
+A solo, mobile-first idle RPG about life in the skilled trades. You start as a labourer with $400 and a gig board, work your way to a sponsor and a registered business, then hang board, pay your crew, keep everyone's cards current, bid on work and grow.
 
 This is the first playable slice of the design doc's build order: the solo core loop, crews with supervision rules, training files and the liability chain.
 
@@ -47,7 +47,9 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | --- | --- | --- |
 | Time | `src/game/clock.ts` | One real second is one game minute. Shifts run 07:00 to 15:00. |
 | Skills | `src/game/skills.ts` | Eleven skills in four groups. Level = from XP, 25 x (level - 1)^2. |
-| Traits | `src/game/content.ts` | Six starting traits with upsides and costs. |
+| Traits | `src/game/content.ts` | Eight traits with upsides and costs. The player picks a primary plus a minor at half strength; every hired worker carries their own. |
+| Career start | `src/game/state.ts`, `actions.ts` | New Career games open as a lone labourer: $400, a gig board of freelance jobs, graded work, an interview, a sponsor, and business registration once hours and savings qualify. |
+| Work record | `src/game/state.ts`, `src/ui/render.ts` | The Record tab: lifetime counters, rival tallies, GC standings, and a permanent history ledger. Entries that record a mistake say whose it was — own fault, employer's mistake, or a company call. Loyalty is tracked per worker; neglected workers quit. |
 | Crew and supervision | `src/game/supervision.ts` | No headcount cap. Each lead runs 4 + 1 per 5 Supervision levels. Over capacity, output drops and incident risk rises. Apprentices need a journeyperson (2 each). |
 | Certifications | `src/game/content.ts`, `actions.ts` | Eight certs with expiry dates. Training takes the worker off the crew. Ceiling work is locked without Working at Heights, and risky on an expired card. A forklift card speeds up stocking; an EWP card makes ceiling work safer. |
 | Materials | `src/game/sim.ts` | Order board and lumber bundles from a supplier with finite stock — standard delivery in about 8 h, or rush it in a quarter of the time for +25% — then labourers stock the floors before crews can use it. |
@@ -78,7 +80,7 @@ Following the design doc's build order:
 3. Factions, reputation per GC, and union and open-shop labour. (Done in v0.6.)
 4. Management tiers and the GC path, with bankruptcy and recovery. (Done in v0.7.)
 5. Learning cards and scenario mode. (Done in v0.8.)
-6. Career start: the labourer opening, permanent work history, crew personalities.
+6. Career start: the labourer opening, permanent work history, crew personalities. (Done in v0.9.)
 7. Isometric city: random plots, excavation, living economy.
 
 Beyond 1.0: liability chains, integrity systems, off-the-clock life, site realities, education depth, supplier events, developer flip and the tech tree.
