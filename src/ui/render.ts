@@ -1,7 +1,7 @@
 import { CERTS, ROLE_INFO, SKILLS, TASKS, TRAITS, certById, traitById } from "../game/content";
 import { formatClock } from "../game/clock";
 import { expiresInDays, hireCost, taskBlocker, winChance } from "../game/actions";
-import { MARGINS, certValid } from "../game/state";
+import { MARGINS, certValid, creditAvailable, creditLimitFor, creditUsed } from "../game/state";
 import { boardPrice, projectCompletion } from "../game/sim";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
@@ -53,7 +53,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     <header class="top">
       <div>
         <span class="eyebrow">${esc(state.companyName)}</span>
-        <h1 class="pixel cash">${money(state.cash)}</h1>
+        <h1 class="pixel cash${state.cash < 0 ? " danger" : ""}">${money(state.cash)}</h1>
         <span class="muted small">${formatClock(state.time)}</span>
       </div>
       <div class="right">
@@ -73,6 +73,7 @@ function site(state: GameState): string {
   const p = state.project;
   const onOrder = state.orders.reduce((s, o) => s + o.boards, 0);
   const price = boardPrice(state);
+  const rushPrice = price * 1.25;
   const materials = `
     <section class="card">
       <h2>Materials</h2>
@@ -82,16 +83,28 @@ function site(state: GameState): string {
         <div><span class="pixel">${onOrder}</span><small>on order</small></div>
       </div>
       <p class="muted small">5/8" board at $${price.toFixed(2)} each · supplier has ${Math.floor(state.supplier.stock)}</p>
+      <p class="muted small">Standard delivery ≈ ${Math.max(4, Math.round(state.supplier.leadHours))}h · Rush ≈ ${Math.max(1, Math.ceil(Math.max(4, state.supplier.leadHours) / 4))}h (+25%)</p>
       <div class="row">
         ${[25, 50, 100].map((n) => `<button data-action="order" data-n="${n}">+${n} (${money(n * price)})</button>`).join("")}
       </div>
+      <div class="row">
+        ${[25, 50, 100].map((n) => `<button data-action="order" data-rush="1" data-n="${n}">Rush +${n} (${money(n * rushPrice)})</button>`).join("")}
+      </div>
+    </section>`;
+  const finances = `
+    <section class="card">
+      <h2>Finances</h2>
+      <div class="line"><span>Line of credit limit</span><span>${money(creditLimitFor(state.reputation))}</span></div>
+      <div class="line"><span>Used</span><span>${money(creditUsed(state))}</span></div>
+      <div class="line"><span>Available</span><span>${money(creditAvailable(state))}</span></div>
+      <p class="muted small">Interest 0.15%/day on what you use. Your limit grows with reputation.</p>
     </section>`;
   const receivables = state.receivables.length
     ? `<section class="card"><h2>Money owed to you</h2>${state.receivables
         .map((r) => `<div class="line"><span>${esc(r.label)}</span><span>${money(r.amount)} · day ${Math.floor(r.dueAt / 1440) + 1}</span></div>`)
         .join("")}</section>`
     : "";
-  if (!p) return materials + receivables;
+  if (!p) return materials + finances + receivables;
   const wallsScope = p.totalSqFt * (1 - p.ceilingShare);
   const ceilScope = p.totalSqFt * p.ceilingShare;
   const stopped = p.stopWorkUntil > state.time;
@@ -107,6 +120,7 @@ function site(state: GameState): string {
       ${hints(state)}
     </section>
     ${materials}
+    ${finances}
     ${receivables}`;
 }
 
