@@ -667,3 +667,98 @@ export const BEV_LINES: string[] = [
   "Everything you do trains something. Sweep like it's beneath you and you'll stay beneath it.",
   "Hours count, grades count, and people remember. Pick your next step like it follows you — because it does.",
 ];
+
+/* ---------- The Live Shift (v1.2) ---------- */
+
+export interface LiveTalkDef {
+  id: string;
+  label: string;
+  desc: string;
+}
+
+/** The morning toolbox talk: three minutes at the trailer door that
+ * set the day's terms. One per Live Shift, chosen before work starts. */
+export const LIVE_TALKS: LiveTalkDef[] = [
+  { id: "safety", label: "Safety talk", desc: "Hazards named out loud. Incident risk ×0.65 for the shift." },
+  { id: "production", label: "Production talk", desc: "Sequence the day, stage the material. Field rates ×1.1 for the shift." },
+  { id: "quality", label: "Quality talk", desc: "Walk the standard before the work. This job's deficiency chance at completion is halved." },
+];
+
+export const liveTalkById = (id: string): LiveTalkDef | undefined => LIVE_TALKS.find((t) => t.id === id);
+
+export interface LivePromptTemplate {
+  id: string;
+  title: string;
+  body: string;
+  options: { id: string; label: string }[];
+  /** Option applied when the prompt expires unanswered. */
+  defaultOption: string;
+}
+
+/**
+ * The live event stream: small, real site moments that want a
+ * decision inside a minute. Outcomes live in applyLivePromptOutcome
+ * (sim.ts); templates cycle in order across a shift, at most six.
+ */
+export const LIVE_PROMPTS: LivePromptTemplate[] = [
+  {
+    id: "delivery",
+    title: "Delivery at the gate",
+    body: "The board truck is at the gate and the driver is on the clock. Sign the slip now, or walk the load first?",
+    options: [
+      { id: "sign", label: "Sign now — keep the day moving" },
+      { id: "inspect", label: "Inspect the load first" },
+    ],
+    defaultOption: "sign",
+  },
+  {
+    id: "walkthrough",
+    title: "GC walkthrough",
+    body: "The GC's super is coming through in ten minutes. The floor is honest work and honest mess in equal parts.",
+    options: [
+      { id: "tidy", label: "Tidy first — lose a little pace" },
+      { id: "work", label: "Keep working — let the pace speak" },
+    ],
+    defaultOption: "work",
+  },
+  {
+    id: "overtime",
+    title: "Crew asks about overtime",
+    body: "The crew can see the finish from here and they're asking: an extra hour today to close the gap?",
+    options: [
+      { id: "approve", label: "Approve it — $120" },
+      { id: "decline", label: "Decline — quitting time is quitting time" },
+    ],
+    defaultOption: "decline",
+  },
+  {
+    id: "weather",
+    title: "Weather turning",
+    body: "The sky to the west has gone the colour of wet concrete. Board in the yard won't survive a soaking.",
+    options: [
+      { id: "stock", label: "Push the stocking now, ahead of it" },
+      { id: "ignore", label: "Ignore it — probably blows over" },
+    ],
+    defaultOption: "ignore",
+  },
+  {
+    id: "question",
+    title: "Apprentice has a question",
+    body: "Your apprentice is holding a square and a doubtful expression. It's a good question, and it will take two minutes to answer properly.",
+    options: [
+      { id: "teach", label: "Teach it properly" },
+      { id: "brush", label: "Brush it off — no time" },
+    ],
+    defaultOption: "brush",
+  },
+  {
+    id: "coffee",
+    title: "Coffee run",
+    body: "The truck just pulled in. A round for the crew is $25 and worth more than $25.",
+    options: [
+      { id: "buy", label: "Buy a round — $25" },
+      { id: "skip", label: "Skip it" },
+    ],
+    defaultOption: "skip",
+  },
+];
