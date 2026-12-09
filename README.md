@@ -46,7 +46,7 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | System | Where | Notes |
 | --- | --- | --- |
 | Time | `src/game/clock.ts` | One real second is one game minute. Shifts run 07:00 to 15:00. |
-| Skills | `src/game/skills.ts` | Eleven skills in four groups. Level = from XP, 25 x (level - 1)^2. |
+| Skills | `src/game/skills.ts` | Fourteen skills in four groups. Level = from XP, 25 x (level - 1)^2. Layout sharpens framing, Negotiation sharpens bids and change orders. |
 | Traits | `src/game/content.ts` | Eight traits with upsides and costs. The player picks a primary plus a minor at half strength; every hired worker carries their own. |
 | Career start | `src/game/state.ts`, `actions.ts` | New Career games open as a lone labourer: $400, a gig board of freelance jobs, graded work, an interview, a sponsor, and business registration once hours and savings qualify. |
 | Work record | `src/game/state.ts`, `src/ui/render.ts` | The Record tab: lifetime counters, rival tallies, GC standings, and a permanent history ledger. Entries that record a mistake say whose it was — own fault, employer's mistake, or a company call. Loyalty is tracked per worker; neglected workers quit. |
@@ -54,6 +54,9 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | Certifications | `src/game/content.ts`, `actions.ts` | Eight certs with expiry dates. Training takes the worker off the crew. Ceiling work is locked without Working at Heights, and risky on an expired card. A forklift card speeds up stocking; an EWP card makes ceiling work safer. |
 | Materials | `src/game/sim.ts` | Order board and lumber bundles from a supplier with finite stock — standard delivery in about 8 h, or rush it in a quarter of the time for +25% — then labourers stock the floors before crews can use it. |
 | Framing & sequencing | `src/game/sim.ts`, `content.ts` | Walls are framed (lumber) before board can hang; taping waits for close-in approval. |
+| Insulation | `src/game/sim.ts`, `content.ts` | Framed cavities are insulated before board goes over them — board waits on insulation. Completion is now the average of four phases: framed, insulated, hung, taped. Older saves treat framed scope as insulated. |
+| Tools & loot | `src/game/content.ts`, `actions.ts`, `sim.ts` | Every hand carries a tool kit: Bargain (×1.0), Trade-grade (×1.2, $600) or Premium (×1.4, $1,800). Kits wear out and get stolen; a quality finish can win salvage cash, GC goodwill, or heirloom tools. Every job is graded a finish level, 0–5. |
+| Difficulty | `src/game/state.ts`, `sim.ts` | Apprentice, Journeyperson or Red Seal, chosen at creation: incident rates, payment grace and bankruptcy stakes change. Red Seal also shaves 5 points off your true win chance — the Bids page shows the standard number. |
 | Factions | `src/game/state.ts`, `content.ts` | Four GCs track your reputation separately; their standing unlocks bigger work and their payment habits differ. |
 | Labour models | `src/game/actions.ts`, `sim.ts` | Union or open shop: wages, dues, safety culture, training and apprentice ratios all change. |
 | Inspections | `src/game/sim.ts` | Framing and close-in inspections at 60% and full scope. Pass rates grow with Quality control and trade skill; failures mean rework. |
@@ -63,7 +66,7 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | Projects and payment | `src/game/sim.ts` | Residential: paid 3 days after completion. Commercial: billed in 10% steps with 10% holdback, paid 35 days later, holdback released 45 days after completion. |
 | Incidents | `src/game/sim.ts` | Risk from the task, supervision, fatigue, traits, safety skill and expired cards. An incident means a stop-work order, a backcharge and lost reputation. |
 | Bidding | `src/game/actions.ts` | Tight, fair or rich margins trade win chance against profit. Random site quirks change stocking speed and delivery times. |
-| Offline progress | `src/game/save.ts` | Up to 14 game days are simulated when you come back. Saves go to the browser's local storage. |
+| Offline progress | `src/game/save.ts` | Up to 14 game days are simulated when you come back. Saves go to the browser's local storage, and the Record tab can export a save code to carry a career to another device. |
 | Random events | `src/game/sim.ts` | Daily site events: inspections, weather, change orders, supplier clearouts and GC walkthroughs. |
 | Deficiencies | `src/game/sim.ts` | At completion the GC may issue a deficiency list; a strong Quality control skill makes it cheaper and rarer. |
 | Learning cards | `src/game/content.ts`, `sim.ts` | Real Ontario construction knowledge unlocked by playing: holdback law, prompt payment, ratios, WSIB. |
