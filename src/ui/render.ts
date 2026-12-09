@@ -17,6 +17,248 @@ const pct = (n: number): string => `${Math.round(Math.min(1, Math.max(0, n)) * 1
 const bar = (fraction: number, colour = "var(--accent)", height = 6): string =>
   `<div class="bar" style="height:${height}px"><div style="width:${pct(fraction)};background:${colour}"></div></div>`;
 
+/* ---------- Original construction-themed SVG artwork ---------- */
+
+const LOGO = `
+<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="1" y="1" width="22" height="22" rx="6" fill="#ff8a1f"/>
+  <path d="M6.2 15.2a5.8 5.8 0 0 1 4.3-5.6V8.2a1.5 1.5 0 0 1 3 0v1.4a5.8 5.8 0 0 1 4.3 5.6Z" fill="#14181d"/>
+  <rect x="4.4" y="15.2" width="15.2" height="2.4" rx="1.2" fill="#14181d"/>
+</svg>`;
+
+const TAB_ICONS: Record<Tab, string> = {
+  site: `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+    <path d="M7 21V5"/><path d="M3 5h18"/><path d="M7 5 3 2.8M7 5l4-2.2"/>
+    <path d="M18 5v5"/><rect x="15.6" y="10" width="4.8" height="4" fill="currentColor" stroke="none"/>
+    <path d="M3 21h18"/>
+  </svg>`,
+  crew: `
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M5.2 14.6a6.8 6.8 0 0 1 5-6.5V6.6a1.8 1.8 0 0 1 3.6 0v1.5a6.8 6.8 0 0 1 5 6.5Z"/>
+    <rect x="3" y="14.6" width="18" height="2.6" rx="1.3"/>
+    <path d="M5 21.5c.6-2.3 3.4-3.6 7-3.6s6.4 1.3 7 3.6Z"/>
+  </svg>`,
+  skills: `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <circle cx="12" cy="9.5" r="5.5"/>
+    <path d="m9.3 13.8-1.6 6 4.3-2.4 4.3 2.4-1.6-6" fill="currentColor" stroke="none"/>
+  </svg>`,
+  bids: `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/>
+    <path d="M4.5 9h15M4.5 14.5h15M9.5 3.5v17M14.5 3.5v17" stroke-width="0.9" opacity="0.65"/>
+    <circle cx="12" cy="11.8" r="2.1" fill="currentColor" stroke="none"/>
+  </svg>`,
+  events: `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <rect x="5.5" y="4" width="13" height="17" rx="2"/>
+    <rect x="9" y="2.2" width="6" height="3.4" rx="1.2" fill="currentColor" stroke="none"/>
+    <path d="M9 11h6M9 14.5h6M9 18h4" stroke-linecap="round"/>
+  </svg>`,
+};
+
+const SKY_DEFS = `
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2b4a73"/>
+    <stop offset="1" stop-color="#1d2f45"/>
+  </linearGradient>
+  <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0.45" stop-color="#0a0e12" stop-opacity="0"/>
+    <stop offset="1" stop-color="#0a0e12" stop-opacity="0.62"/>
+  </linearGradient>
+</defs>`;
+
+const BANNER_SCENES: Record<Tab, string> = {
+  site: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="352" cy="18" r="11" fill="#e8d44d"/>
+    <g fill="#14181d">
+      <rect x="252" y="30" width="96" height="50"/>
+      <rect x="266" y="16" width="68" height="14"/>
+    </g>
+    <g fill="#e8d44d" opacity="0.55">
+      <rect x="262" y="38" width="10" height="8"/><rect x="282" y="38" width="10" height="8"/>
+      <rect x="302" y="38" width="10" height="8"/><rect x="322" y="38" width="10" height="8"/>
+      <rect x="262" y="54" width="10" height="8"/><rect x="302" y="54" width="10" height="8"/>
+    </g>
+    <g stroke="#ff8a1f" stroke-width="3.5" fill="none">
+      <path d="M84 80V14"/><path d="M48 12h176"/><path d="M84 12 58 4M84 12l22-8"/>
+    </g>
+    <path d="M206 12v26" stroke="#a9b0ba" stroke-width="1.6"/>
+    <rect x="192" y="38" width="28" height="9" fill="#e8d44d"/>
+    <rect x="30" y="46" width="52" height="34" fill="#10151b"/>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
+  crew: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="36" cy="16" r="9" fill="#e8d44d" opacity="0.85"/>
+    <g>
+      <circle cx="140" cy="40" r="13" fill="#8fa3b8"/>
+      <path d="M125 38a15 11 0 0 1 30 0Z" fill="#3e7cb1"/>
+      <rect x="121" y="37" width="38" height="4" rx="2" fill="#3e7cb1"/>
+      <path d="M114 80c2-16 12-24 26-24s24 8 26 24Z" fill="#14181d"/>
+      <rect x="136" y="60" width="8" height="20" fill="#e8d44d"/>
+    </g>
+    <g>
+      <circle cx="268" cy="40" r="13" fill="#c8a887"/>
+      <path d="M253 38a15 11 0 0 1 30 0Z" fill="#e8d44d"/>
+      <rect x="249" y="37" width="38" height="4" rx="2" fill="#e8d44d"/>
+      <path d="M242 80c2-16 12-24 26-24s24 8 26 24Z" fill="#14181d"/>
+      <rect x="264" y="60" width="8" height="20" fill="#ff8a1f"/>
+    </g>
+    <g>
+      <circle cx="204" cy="34" r="15" fill="#a8895f"/>
+      <path d="M187 32a17 12 0 0 1 34 0Z" fill="#ff8a1f"/>
+      <rect x="182" y="31" width="44" height="4.6" rx="2.3" fill="#ff8a1f"/>
+      <path d="M176 80c2-18 13-27 28-27s26 9 28 27Z" fill="#10151b"/>
+      <rect x="200" y="58" width="9" height="22" fill="#e8d44d"/>
+    </g>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
+  skills: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="66" cy="40" r="25" fill="#14181d" stroke="#ff8a1f" stroke-width="4"/>
+    <circle cx="66" cy="40" r="18" fill="none" stroke="#8fa3b8" stroke-width="2" stroke-dasharray="3 5"/>
+    <path d="m58 62-4 14 12-7 12 7-4-14Z" fill="#3e7cb1"/>
+    <path d="M66 29l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L66 45.4l-6.5 3.5 1.3-7.2-5.3-5.1 7.3-1Z" fill="#e8d44d"/>
+    <g fill="#ff8a1f">
+      <circle cx="238" cy="40" r="17"/>
+      <rect x="234.5" y="16" width="7" height="10" rx="2"/>
+      <rect x="234.5" y="54" width="7" height="10" rx="2"/>
+      <rect x="214" y="36.5" width="10" height="7" rx="2"/>
+      <rect x="252" y="36.5" width="10" height="7" rx="2"/>
+      <rect x="221" y="21" width="7" height="10" rx="2" transform="rotate(-45 224.5 26)"/>
+      <rect x="248" y="49" width="7" height="10" rx="2" transform="rotate(-45 251.5 54)"/>
+      <rect x="248" y="21" width="7" height="10" rx="2" transform="rotate(45 251.5 26)"/>
+      <rect x="221" y="49" width="7" height="10" rx="2" transform="rotate(45 224.5 54)"/>
+    </g>
+    <circle cx="238" cy="40" r="8" fill="#1d2f45"/>
+    <g fill="#e8d44d">
+      <path d="M322 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+      <path d="M352 48l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6Z"/>
+      <path d="M306 54l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4Z"/>
+    </g>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
+  bids: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <g stroke="#3e7cb1" stroke-width="1" opacity="0.8">
+      <path d="M0 16h400M0 32h400M0 48h400M0 64h400"/>
+      <path d="M50 0v80M100 0v80M150 0v80M200 0v80M250 0v80M300 0v80M350 0v80"/>
+    </g>
+    <g stroke="#8fc1ea" stroke-width="2" fill="none" opacity="0.9">
+      <rect x="36" y="18" width="86" height="46"/>
+      <path d="M36 41h52M88 18v46M52 52h20"/>
+      <circle cx="104" cy="52" r="6"/>
+    </g>
+    <g transform="rotate(-24 268 44)">
+      <rect x="196" y="34" width="138" height="21" rx="10.5" fill="#f2efe8"/>
+      <rect x="196" y="34" width="138" height="21" rx="10.5" fill="none" stroke="#a9b0ba" stroke-width="1.5"/>
+      <path d="M214 34v21M226 34v21" stroke="#a9b0ba" stroke-width="1.5"/>
+      <circle cx="205" cy="44.5" r="6" fill="#d8d2c4"/>
+    </g>
+    <g transform="rotate(28 356 62)">
+      <rect x="330" y="58" width="44" height="7" fill="#ff8a1f"/>
+      <path d="M374 58l12 3.5-12 3.5Z" fill="#e8c39a"/>
+      <path d="M382 60.4l4 1.1-4 1.1Z" fill="#14181d"/>
+    </g>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
+  events: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="364" cy="16" r="9" fill="#e8d44d" opacity="0.85"/>
+    <g>
+      <rect x="52" y="12" width="64" height="62" rx="6" fill="#232931" stroke="#8fa3b8" stroke-width="2"/>
+      <rect x="70" y="6" width="28" height="11" rx="5" fill="#ff8a1f"/>
+      <g fill="#a9b0ba">
+        <rect x="63" y="28" width="42" height="5" rx="2.5"/>
+        <rect x="63" y="39" width="42" height="5" rx="2.5"/>
+        <rect x="63" y="50" width="30" height="5" rx="2.5"/>
+      </g>
+      <path d="m63 64 5 5 9-10" stroke="#7fd8a6" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <g>
+      <path d="M268 14 302 68h-68Z" fill="#e8d44d" stroke="#14181d" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="264.6" y="34" width="6.8" height="18" rx="3" fill="#14181d"/>
+      <circle cx="268" cy="59" r="3.6" fill="#14181d"/>
+    </g>
+    <g stroke="#ff8a1f" stroke-width="3" fill="none" opacity="0.9">
+      <path d="M170 74V30"/><path d="M152 28h92"/><path d="M232 28v14"/>
+    </g>
+    <rect x="218" y="42" width="28" height="8" fill="#3e7cb1"/>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
+};
+
+const BANNERS: Record<Tab, { title: string; sub: string }> = {
+  site: { title: "The job site", sub: "Scope, materials and money." },
+  crew: { title: "Your crew", sub: "Hire, assign and keep the cards current." },
+  skills: { title: "Skills & training", sub: "Levels, bonuses and what unlocks next." },
+  bids: { title: "Plan room", sub: "Price the work. Win the work." },
+  events: { title: "Site log", sub: "Everything the day threw at you." },
+};
+
+const HERO_ART = `
+<svg class="hero-art" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b4a73"/>
+      <stop offset="1" stop-color="#1d2f45"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="120" fill="url(#heroSky)"/>
+  <circle cx="336" cy="26" r="17" fill="#e8d44d"/>
+  <g fill="#35577f">
+    <ellipse cx="70" cy="24" rx="34" ry="8"/>
+    <ellipse cx="196" cy="14" rx="26" ry="6"/>
+    <ellipse cx="286" cy="34" rx="30" ry="7"/>
+  </g>
+  <g stroke="#ff8a1f" stroke-width="4" fill="none">
+    <path d="M96 112V26"/><path d="M58 23h150"/><path d="M96 23 68 12M96 23l26-11"/>
+  </g>
+  <path d="M188 23v30" stroke="#a9b0ba" stroke-width="1.8"/>
+  <rect x="174" y="53" width="28" height="10" fill="#e8d44d"/>
+  <g stroke="#e8d44d" stroke-width="3.4" fill="none">
+    <path d="M292 112V44"/><path d="M264 41h104"/><path d="M292 41l-20-9M292 41l18-9"/>
+  </g>
+  <path d="M352 41v20" stroke="#a9b0ba" stroke-width="1.6"/>
+  <rect x="341" y="61" width="22" height="8" fill="#3e7cb1"/>
+  <g fill="#14181d">
+    <rect x="16" y="66" width="56" height="46"/>
+    <rect x="128" y="48" width="72" height="64"/>
+    <rect x="216" y="76" width="52" height="36"/>
+    <rect x="316" y="58" width="66" height="54"/>
+  </g>
+  <g fill="#e8d44d" opacity="0.6">
+    <rect x="24" y="74" width="9" height="8"/><rect x="42" y="74" width="9" height="8"/><rect x="24" y="90" width="9" height="8"/>
+    <rect x="138" y="58" width="10" height="9"/><rect x="158" y="58" width="10" height="9"/><rect x="178" y="58" width="10" height="9"/>
+    <rect x="138" y="76" width="10" height="9"/><rect x="178" y="76" width="10" height="9"/><rect x="158" y="94" width="10" height="9"/>
+    <rect x="326" y="68" width="10" height="9"/><rect x="346" y="68" width="10" height="9"/><rect x="336" y="86" width="10" height="9"/>
+    <rect x="224" y="84" width="9" height="8"/>
+  </g>
+  <rect x="0" y="110" width="400" height="10" fill="#0d1116"/>
+  <g fill="#e8d44d">
+    <circle cx="86" cy="106" r="3"/><circle cx="248" cy="106" r="3"/><circle cx="306" cy="106" r="3"/>
+  </g>
+</svg>`;
+
 export function renderCreation(): string {
   const traits = TRAITS.map(
     (t, i) => `
@@ -27,6 +269,7 @@ export function renderCreation(): string {
   ).join("");
   return `
   <main class="screen creation">
+    <div class="hero">${HERO_ART}</div>
     <h1 class="pixel">Trades Idle</h1>
     <p class="muted">Start a small drywall outfit. Hang board, pay your crew, keep the cards current, and grow.</p>
     <form id="create">
@@ -46,25 +289,40 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     ["bids", "Bids"],
     ["events", `Events${state.log.some((l) => l.kind === "incident" && state.time - l.time < 1440) ? " (!)" : ""}`],
   ];
-  const body =
-    tab === "site" ? site(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : events(state);
+  const banner = BANNERS[tab];
+  const body = `
+    <section class="banner">
+      ${BANNER_SCENES[tab]}
+      <div class="banner-text">
+        <h2 class="pixel">${banner.title}</h2>
+        <p>${banner.sub}</p>
+      </div>
+    </section>
+    ${tab === "site" ? site(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : events(state)}`;
   return `
   <div class="screen">
     <header class="top">
-      <div>
-        <span class="eyebrow">${esc(state.companyName)}</span>
-        <h1 class="pixel cash${state.cash < 0 ? " danger" : ""}">${money(state.cash)}</h1>
-        <span class="muted small">${formatClock(state.time)}</span>
+      <div class="brand">
+        ${LOGO}
+        <div class="brand-text">
+          <span class="eyebrow">${esc(state.companyName)}</span>
+          <h1 class="pixel cash${state.cash < 0 ? " danger" : ""}">${money(state.cash)}</h1>
+        </div>
       </div>
-      <div class="right">
-        <span class="muted small">Reputation</span>
-        <span class="pixel accent">Lv ${state.reputation}</span>
+      <div class="chips-row">
+        <span class="hchip"><span class="muted small">Reputation</span> <span class="pixel accent">Lv ${state.reputation}</span></span>
+        <span class="hchip">${formatClock(state.time)}</span>
+        <span class="hchip"><span class="muted small">Credit</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
       </div>
     </header>
     ${toast ? `<div class="toast" role="status">${esc(toast)}</div>` : ""}
     <main class="content">${body}</main>
     <nav class="tabs" aria-label="Main">
-      ${tabs.map(([id, label]) => `<button data-action="tab" data-tab="${id}" class="${id === tab ? "active" : ""}">${label}</button>`).join("")}
+      ${tabs
+        .map(
+          ([id, label]) => `<button data-action="tab" data-tab="${id}" class="${id === tab ? "active" : ""}"><span class="tab-icon">${TAB_ICONS[id]}</span><span class="tab-label">${label}</span></button>`,
+        )
+        .join("")}
     </nav>
   </div>`;
 }
@@ -175,15 +433,15 @@ function crew(state: GameState): string {
       const lead = isLead(w, state.time);
       return `
       <article class="card worker">
-        <div class="line">
+        <div class="line sheet-head">
           <div class="avatar ${w.isPlayer ? "you" : ""}">${w.isPlayer ? "YOU" : esc(w.name.slice(0, 2).toUpperCase())}</div>
           <div class="grow">
             <div class="line"><strong>${esc(w.name)}</strong><span class="muted small">${ROLE_INFO[w.role].label}${lead ? ` · leads ${leadCapacity(w)}` : ""}</span></div>
-            <span class="muted small">${traitById(w.trait).label} · ${w.isPlayer ? "owner" : `$${w.wagePerHour}/h`} · fatigue ${Math.round(w.fatigue)}</span>
+            <span class="muted small">${w.isPlayer ? "owner" : `$${w.wagePerHour}/h`} · fatigue ${Math.round(w.fatigue)}</span>
             ${bar(w.fatigue / 100, w.fatigue > 70 ? "var(--red)" : "var(--muted)", 4)}
           </div>
         </div>
-        ${status}
+        <div class="chips"><span class="chip trait-badge">${esc(traitById(w.trait).label)}</span>${status}</div>
         <div class="chips">${certs}</div>
         <div class="tasks">${tasks}</div>
         ${trainable ? `<details><summary>Training</summary><div class="tasks">${trainable}</div></details>` : ""}
@@ -210,14 +468,69 @@ function crew(state: GameState): string {
     ${workers}`;
 }
 
+const TILE_ICONS = {
+  lead: `
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M5.2 14.6a6.8 6.8 0 0 1 5-6.5V6.6a1.8 1.8 0 0 1 3.6 0v1.5a6.8 6.8 0 0 1 5 6.5Z"/>
+    <rect x="3" y="14.6" width="18" height="2.6" rx="1.3"/>
+    <path d="M5 21.5c.6-2.3 3.4-3.6 7-3.6s6.4 1.3 7 3.6Z"/>
+  </svg>`,
+  truck: `
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M2.5 6.5h11V16h-11Z"/><path d="M13.5 10h4.6l3 3.2V16h-7.6Z"/>
+    <circle cx="6.6" cy="18" r="1.9"/><circle cx="16.9" cy="18" r="1.9"/>
+  </svg>`,
+  shield: `
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 2.8 19 5.4v5.4c0 4.9-2.9 8.1-7 10.4C7.9 18.9 5 15.7 5 10.8V5.4Z"/>
+    <path d="m8.8 11.6 2.3 2.3 4.2-4.4" stroke="#14181d" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+};
+
 function skills(state: GameState): string {
   const player = state.workers.find((w) => w.isPlayer)!;
   const groups: SkillGroup[] = ["Procurement", "Field", "Oversight", "Business"];
   const training = player.task !== "idle" ? TASKS.find((t) => t.id === player.task)?.skill : null;
+  const total = totalLevel(player);
+
+  const supLvl = skillLevel(player, "supervision");
+  const nextSupStep = (Math.floor(supLvl / 5) + 1) * 5;
+  const ordLvl = skillLevel(player, "ordering");
+  const stdLead = Math.max(4, state.supplier.leadHours - ordLvl * 0.5);
+  const safLvl = skillLevel(player, "safety");
+  const unlockTiles = [
+    { icon: TILE_ICONS.lead, text: `Supervision ${nextSupStep} → lead capacity +1` },
+    {
+      icon: TILE_ICONS.truck,
+      text: stdLead <= 4 ? "Ordering maxed for this supplier → fastest standard lead" : `Ordering ${ordLvl + 1} → deliveries 0.5 h faster`,
+    },
+    {
+      icon: TILE_ICONS.shield,
+      text: safLvl >= 50 ? "Safety capped → incident risk halved" : `Safety ${safLvl + 1} → incident risk −1%`,
+    },
+  ];
+
   return `
+    <section class="card hero-card">
+      <div class="medallion">
+        <svg viewBox="0 0 96 96" aria-hidden="true">
+          <circle cx="48" cy="48" r="44" fill="#1b1f24" stroke="#ff8a1f" stroke-width="4"/>
+          <circle cx="48" cy="48" r="36.5" fill="none" stroke="#8fa3b8" stroke-width="2" stroke-dasharray="3 5"/>
+          <path d="m40 66-4.5 15L48 73.6 60.5 81 56 66Z" fill="#3e7cb1"/>
+          <text x="48" y="57" text-anchor="middle" font-family="Silkscreen, monospace" font-weight="700" font-size="29" fill="#f2efe8">${total}</text>
+          <text x="48" y="71" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="7.5" letter-spacing="1.6" fill="#a9b0ba">TOTAL</text>
+        </svg>
+      </div>
+      <div class="grow">
+        <div class="line"><h2>${esc(player.name)}</h2><span class="pixel accent">Total ${total}</span></div>
+        <p class="muted small">Skills train while you work, and keep training while you're away.</p>
+      </div>
+    </section>
     <section class="card">
-      <div class="line"><h2>${esc(player.name)}</h2><span class="pixel accent">Total ${totalLevel(player)}</span></div>
-      <p class="muted small">Skills train while you work, and keep training while you're away.</p>
+      <h3 class="eyebrow">Next unlocks</h3>
+      <div class="unlocks">
+        ${unlockTiles.map((t) => `<div class="unlock"><span class="unlock-icon">${t.icon}</span><span class="unlock-text">${esc(t.text)}</span></div>`).join("")}
+      </div>
     </section>
     ${groups
       .map(
@@ -229,7 +542,7 @@ function skills(state: GameState): string {
             (s) => `
           <div class="skill ${training === s.id ? "on" : ""}">
             <span>${s.label}${training === s.id ? " · training" : ""}</span>
-            <span class="pixel">${levelFromXp(player.xp[s.id])}</span>
+            <span class="lvl pixel">${levelFromXp(player.xp[s.id])}</span>
             ${bar(levelProgress(player.xp[s.id]), training === s.id ? "var(--accent)" : "var(--blue)")}
           </div>`,
           )
@@ -294,4 +607,3 @@ function events(state: GameState): string {
     )
     .join("");
 }
-
