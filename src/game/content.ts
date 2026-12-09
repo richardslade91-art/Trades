@@ -21,6 +21,7 @@ export const SKILLS: { id: SkillId; label: string; group: SkillGroup }[] = [
   { id: "estimating", label: "Estimating", group: "Procurement" },
   { id: "ordering", label: "Ordering", group: "Procurement" },
   { id: "logistics", label: "Logistics", group: "Procurement" },
+  { id: "framing", label: "Framing", group: "Field" },
   { id: "boardHanging", label: "Board hanging", group: "Field" },
   { id: "taping", label: "Taping and finishing", group: "Field" },
   { id: "safety", label: "Safety", group: "Oversight" },
@@ -244,6 +245,7 @@ export interface TaskDef {
 export const TASKS: TaskDef[] = [
   { id: "idle", label: "Idle", skill: null, baseRate: 0, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0 },
   { id: "stockFloors", label: "Stock floors", skill: "logistics", baseRate: 24, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1 },
+  { id: "frameWalls", label: "Frame walls", skill: "framing", baseRate: 120, roles: ["apprentice", "journeyperson", "foreman"], risk: 1.2 },
   { id: "hangWalls", label: "Hang walls", skill: "boardHanging", baseRate: 120, roles: ["apprentice", "journeyperson", "foreman"], risk: 1 },
   {
     id: "hangCeilings",
