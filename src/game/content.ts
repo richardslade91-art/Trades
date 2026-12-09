@@ -474,6 +474,13 @@ export const CARDS: CardDef[] = [
     realWorld: "An assignment in bankruptcy lets GCs terminate contracts; owners often restart smaller, with bonding harder to get until a new record is built.",
     hint: "Go bankrupt",
   },
+  {
+    id: "liability",
+    title: "When the Ministry comes",
+    body: "An injury is never just an injury. The claim moves your insurance premium; a pattern of claims brings inspectors; an investigation stops the job and lands on everyone up the chain — the GC, as constructor, wears part of it, and the supervisor who ran the site can be charged personally. The way back is a recovery program: retraining, audits, and weeks of clean work. Prevention is not cheaper than recovery by a little. It is cheaper by an order of magnitude.",
+    realWorld: "Under Ontario's Occupational Health and Safety Act, constructors and supervisors carry personal legal duties for site safety — charges are laid against people, not just companies. WSIB premiums are experience-rated: your claims history moves your rate.",
+    hint: "Face a Ministry investigation",
+  },
 ];
 
 export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);
