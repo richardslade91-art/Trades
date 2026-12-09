@@ -124,6 +124,9 @@ export interface Tender {
   /** The GC offering the work. Absent on pre-v0.6 saves (an independent GC). */
   gcId: GcId;
   gcName: string;
+  /** How hard rival subs are chasing this tender (0 to 0.15, subtracted
+   * from the bid's win chance). Absent on pre-v0.8 saves (no pressure). */
+  rivalPressure?: number;
 }
 
 export interface Order {
@@ -174,6 +177,14 @@ export interface GameState {
   projectCounter?: number;
   /** How many times the firm has gone bankrupt. */
   bankruptcies?: number;
+  /** Learning cards collected so far (card ids). Absent on pre-v0.8 saves. */
+  unlockedCards?: string[];
+  /** The scenario being played, if any. Absent/null in the sandbox. */
+  scenario?: { id: string; startedDay: number; status: "active" | "won" | "lost" } | null;
+  /** Lifetime project completions (survives bankruptcy). */
+  projectsCompletedTotal?: number;
+  /** Bids lost to each rival firm, by name. */
+  rivalWins?: Record<string, number>;
   /** Game day the last office-overhead / bankruptcy daily check ran on. */
   lastOverheadDay?: number;
   tenders: Tender[];
