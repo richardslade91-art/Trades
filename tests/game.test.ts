@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { advance, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion } from "../src/game/sim";
 import { activeProjects, certValid, cityOf, creditLimitFor, estimateCost, gcRepOf, generatePlot, generateTenders, maxProjects, newGame, makeWorker, plotCostFactor, projectFromTender, projectsOf, riskOf, traitModsFor, unlockCard } from "../src/game/state";
-import { INTERVIEW_QUESTIONS, RIVALS, SITE_QUIRKS, TRAITS, cardById, seasonOfDay, traitById } from "../src/game/content";
+import { INTERVIEW_QUESTIONS, LIVE_PROMPTS, RIVALS, SITE_QUIRKS, TRAITS, cardById, seasonOfDay, traitById } from "../src/game/content";
 import { renderGame } from "../src/ui/render";
 import type { Plot, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, hire, hireCost, investigatePlot, orderBoards, orderMaterials, registerBusiness, resolveChoice, setLabourModel, startInterview, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, chooseTalk, endLiveShift, hire, hireCost, investigatePlot, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, resolveChoice, resolveLivePrompt, setLabourModel, startInterview, startLiveShift, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
+import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
@@ -1584,5 +1585,224 @@ describe("v1.1 liability & integrity", () => {
     expect(card!.realWorld).toMatch(/Occupational Health and Safety Act/);
     expect(card!.realWorld).toMatch(/WSIB/);
     expect(card!.realWorld).toMatch(/experience-rated/);
+  });
+});
+
+describe("v1.2 the live shift", () => {
+  it("scores strikes: dead centre perfect, edges worthless", () => {
+    expect(strikeScore(50)).toBe(100);
+    expect(strikeScore(47)).toBe(94);
+    expect(strikeScore(44)).toBe(88);
+    expect(strikeScore(40)).toBe(48);
+    expect(strikeScore(30)).toBe(18);
+    expect(strikeScore(0)).toBe(0);
+    expect(strikeScore(100)).toBe(0);
+    expect(strikeScore(40)).toBeGreaterThan(strikeScore(30));
+  });
+
+  it("grades rounds in bands", () => {
+    expect(roundScore([50, 50, 50, 50, 50])).toBe(100);
+    expect(roundScore([])).toBe(0);
+    expect(roundGrade(39)).toBe("Rough");
+    expect(roundGrade(40)).toBe("Clean");
+    expect(roundGrade(69)).toBe("Clean");
+    expect(roundGrade(70)).toBe("Smooth");
+    expect(roundGrade(89)).toBe("Smooth");
+    expect(roundGrade(90)).toBe("Glass");
+  });
+
+  it("starts a shift with safe + flow + the first applicable work objective", () => {
+    const s = fresh();
+    expect(startLiveShift(s).ok).toBe(true);
+    const live = s.liveShift!;
+    expect(live.flow).toBe(30);
+    expect(live.objectives.map((o) => o.kind)).toEqual(["safe", "flow", "frame"]);
+    expect(live.objectives[2].target).toBe(800); // min(800, 2,400 sq ft starter)
+    expect(startLiveShift(s).ok).toBe(false); // already running
+  });
+
+  it("refuses to start without an active project", () => {
+    const s = fresh();
+    s.projects = [];
+    expect(startLiveShift(s).ok).toBe(false);
+  });
+
+  it("chooseTalk sets the talk once; the quality talk flags the project", () => {
+    const s = fresh();
+    startLiveShift(s);
+    expect(chooseTalk(s, "nonsense").ok).toBe(false);
+    expect(chooseTalk(s, "quality").ok).toBe(true);
+    expect(s.liveShift!.talkId).toBe("quality");
+    expect(projectsOf(s)[0].liveQuality).toBe(true);
+    expect(chooseTalk(s, "safety").ok).toBe(false); // one talk per shift
+  });
+
+  it("production talk lifts field output against a no-talk twin", () => {
+    const plain = fresh(11);
+    const boosted = fresh(11);
+    startLiveShift(plain);
+    startLiveShift(boosted);
+    chooseTalk(boosted, "production");
+    plain.time = 7 * 60;
+    boosted.time = 7 * 60;
+    advance(plain, 30);
+    advance(boosted, 30);
+    expect(framedOf(projectsOf(boosted)[0])).toBeGreaterThan(framedOf(projectsOf(plain)[0]));
+  });
+
+  it("safety talk cuts the incident multiplier by 35% on the focused project", () => {
+    const plain = fresh(11);
+    const talked = fresh(11);
+    startLiveShift(plain);
+    startLiveShift(talked);
+    chooseTalk(talked, "safety");
+    const a = incidentMult(plain, plain.workers[1], 1);
+    const b = incidentMult(talked, talked.workers[1], 1);
+    expect(b).toBeCloseTo(a * 0.65, 10);
+  });
+
+  it("flow rises while the crew makes progress, and peak tracks it", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    startLiveShift(s);
+    chooseTalk(s, "production");
+    advance(s, 60);
+    expect(s.liveShift!.flow).toBeGreaterThan(30);
+    expect(s.liveShift!.flowPeak).toBeGreaterThanOrEqual(s.liveShift!.flow);
+  });
+
+  it("the frame objective latches once the target area is framed", () => {
+    const s = fresh();
+    startLiveShift(s);
+    const p = projectsOf(s)[0];
+    p.framed = s.liveShift!.snapshot.framed + 800;
+    advance(s, 15);
+    expect(s.liveShift!.objectives.find((o) => o.kind === "frame")!.done).toBe(true);
+  });
+
+  it("prompts stream after the talk and expire into their default at a flow cost", () => {
+    const s = fresh();
+    for (const w of s.workers) w.task = "idle"; // no progress: flow moves only via the prompt
+    startLiveShift(s);
+    chooseTalk(s, "production");
+    s.liveShift!.nextPromptAt = s.time;
+    advance(s, 15);
+    const prompt = s.liveShift!.prompt;
+    expect(prompt).not.toBeNull();
+    expect(prompt!.id).toBe(LIVE_PROMPTS[0].id); // templates cycle in order
+    advance(s, 60); // past the 45-minute expiry
+    expect(s.liveShift!.prompt).toBeNull();
+    // Delivery default (sign) is +5 flow; the timeout penalty is −10.
+    expect(s.liveShift!.flow).toBe(25);
+  });
+
+  it("resolving the overtime prompt pays the crew and lifts flow", () => {
+    const s = fresh();
+    startLiveShift(s);
+    chooseTalk(s, "safety");
+    const t = LIVE_PROMPTS.find((x) => x.id === "overtime")!;
+    s.liveShift!.prompt = { id: t.id, title: t.title, body: t.body, options: t.options, expiresAt: s.time + 45 };
+    const cash = s.cash;
+    expect(resolveLivePrompt(s, "approve").ok).toBe(true);
+    expect(s.cash).toBe(cash - 120);
+    expect(s.liveShift!.flow).toBe(42); // 30 + 12
+    expect(s.liveShift!.prompt).toBeNull();
+    expect(resolveLivePrompt(s, "approve").ok).toBe(false); // nothing waiting
+    expect(resolveLivePrompt(s, "bogus").ok).toBe(false);
+  });
+
+  it("mini-game: a perfect round tapes by hand and marks the job hands-on", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.inspectedHung = p.totalSqFt;
+    p.taped = 0;
+    startLiveShift(s);
+    expect(playMiniGameRound(s, [50, 50, 50, 50, 50]).ok).toBe(true);
+    expect(p.taped).toBe(320); // min(gap 2,400, 120 + 100×2)
+    expect(p.handsOn).toBe(true);
+    expect(s.liveShift!.mgRounds).toBe(1);
+    expect(s.liveShift!.mgBest).toBe(100);
+  });
+
+  it("mini-game: a rough round tapes less, is not hands-on, and rounds cap at three", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.inspectedHung = p.totalSqFt;
+    p.taped = 0;
+    expect(playMiniGameRound(s, [50, 50, 50, 50, 50]).ok).toBe(false); // no live shift yet
+    startLiveShift(s);
+    expect(playMiniGameRound(s, [0, 0, 0, 0, 0]).ok).toBe(true);
+    expect(p.taped).toBe(120); // 120 + 0×2
+    expect(p.handsOn).toBeFalsy();
+    expect(playMiniGameRound(s, [50, 50, 50, 50, 50]).ok).toBe(true);
+    expect(playMiniGameRound(s, [50, 50, 50, 50, 50]).ok).toBe(true);
+    expect(playMiniGameRound(s, [50, 50, 50, 50, 50]).ok).toBe(false); // cap
+  });
+
+  it("mini-game refuses when too little inspected board is waiting", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.inspectedHung = 50;
+    p.taped = 0;
+    startLiveShift(s);
+    expect(playMiniGameRound(s, [50, 50, 50, 50, 50]).ok).toBe(false);
+  });
+
+  it("finish level 5 is awarded only to hands-on work", () => {
+    const drive = (handsOn: boolean) => {
+      const s = fresh(3);
+      const p = projectsOf(s)[0];
+      s.workers[0].xp.qualityControl = xpForLevel(50); // raw roll always reaches 5
+      p.framed = p.totalSqFt;
+      p.insulated = p.totalSqFt;
+      p.inspectedFramed = p.totalSqFt;
+      p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+      p.hungCeilings = p.totalSqFt * p.ceilingShare;
+      p.inspectedHung = p.totalSqFt;
+      p.taped = p.totalSqFt - 1;
+      if (handsOn) p.handsOn = true;
+      s.workers[0].task = "tape";
+      s.time = 7 * 60;
+      advance(s, 60);
+      expect(p.completed).toBe(true);
+      return { s, p };
+    };
+    expect(drive(false).p.finishLevel).toBe(4); // capped without hands-on
+    const earned = drive(true);
+    expect(earned.p.finishLevel).toBe(5);
+    expect(earned.s.log[0].body).toContain("glass-smooth, done by hand");
+  });
+
+  it("endLiveShift pays per objective, scores safety at the end, and clears", () => {
+    const s = fresh();
+    startLiveShift(s);
+    s.liveShift!.objectives.find((o) => o.kind === "flow")!.done = true;
+    const cash = s.cash;
+    expect(endLiveShift(s).ok).toBe(true);
+    expect(s.liveShift).toBeNull();
+    // Flow done + safe held (no incidents) = 2 × $150; frame open, so no sweep bonus.
+    expect(s.cash).toBe(cash + 300);
+    expect(endLiveShift(s).ok).toBe(false);
+  });
+
+  it("endLiveShift pays the GC bonus on a clean sweep", () => {
+    const s = fresh();
+    startLiveShift(s);
+    for (const o of s.liveShift!.objectives) o.done = true;
+    const before = gcRepOf(s, "cornerstone");
+    endLiveShift(s);
+    expect(gcRepOf(s, "cornerstone")).toBe(before + 1);
+  });
+
+  it("site tab offers the shift; the live view replaces the tabs while it runs", () => {
+    const s = fresh();
+    expect(renderGame(s, "site", null)).toContain("Start Live Shift");
+    startLiveShift(s);
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("Toolbox talk");
+    expect(html).toContain("Shift objectives");
+    expect(html).not.toContain('data-action="tab"');
+    chooseTalk(s, "production");
+    expect(renderGame(s, "crew", null)).toContain("End shift"); // tab arg ignored mid-shift
   });
 });
