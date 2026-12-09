@@ -4,12 +4,16 @@ import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
 import type { CertId, GameState, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
 
-export const MATERIAL_COST_PER_SQFT = 0.9;
-export const LABOUR_COST_PER_SQFT = 1.17;
+export const MATERIAL_COST_PER_SQFT = 1.4;
+export const LABOUR_COST_PER_SQFT = 1.5;
+
+/** One bundle of framing lumber covers this much wall area. */
+export const SQFT_PER_LUMBER_BUNDLE = 100;
+export const LUMBER_BASE_PRICE = 50;
 
 export const MARGINS: Record<Margin, { label: string; markup: number; winChance: number }> = {
   tight: { label: "Tight (5%)", markup: 0.05, winChance: 0.78 },
-  fair: { label: "Fair (15%)", markup: 0.15, winChance: 0.58 },
+  fair: { label: "Fair (15%)", markup: 0.15, winChance: 0.63 },
   rich: { label: "Rich (32%)", markup: 0.32, winChance: 0.28 },
 };
 
@@ -62,6 +66,7 @@ export function makeWorker(
   const info = ROLE_INFO[role];
   const xp = blankXp(1);
   const lvl = info.baseLevel;
+  xp.framing = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 2));
   xp.boardHanging = xpForLevel(role === "labourer" ? 1 : lvl);
   xp.taping = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
   xp.logistics = xpForLevel(Math.max(1, Math.round(lvl / 2)));
@@ -146,6 +151,10 @@ export function projectFromTender(t: Tender, contractValue: number): Project {
     hungWalls: 0,
     hungCeilings: 0,
     taped: 0,
+    framed: 0,
+    inspectedFramed: 0,
+    inspectedHung: 0,
+    inspectionsFailed: 0,
     contractValue: Math.round(contractValue),
     billedTenths: 0,
     stopWorkUntil: 0,
@@ -160,6 +169,7 @@ export function newGame(opts: NewGameOptions): GameState {
   const rng = createRng(seed);
   const time = 6 * 60 + 30; // Day 1, 06:30
   const player = makeWorker(1, opts.playerName || "You", "foreman", opts.trait, { isPlayer: true, time });
+  player.xp.framing = xpForLevel(10);
   player.xp.boardHanging = xpForLevel(12);
   player.xp.taping = xpForLevel(8);
   player.xp.supervision = xpForLevel(6);
@@ -184,8 +194,10 @@ export function newGame(opts: NewGameOptions): GameState {
     tenders: [],
     boardsYard: 30,
     boardsFloor: 10,
+    lumberYard: 6,
+    lumberFloor: 2,
     orders: [],
-    supplier: { stock: 2000, basePrice: 16, leadHours: 8 },
+    supplier: { stock: 2000, basePrice: 16, leadHours: 8, lumberStock: 300, lumberBasePrice: LUMBER_BASE_PRICE },
     receivables: [],
     log: [],
     nextId: 10,
@@ -203,8 +215,8 @@ export function newGame(opts: NewGameOptions): GameState {
     quirk: SITE_QUIRKS[0],
   };
   state.project = projectFromTender(starter, starter.estimatedCost * 1.15);
-  player.task = "hangWalls";
-  apprentice.task = "tape";
+  player.task = "frameWalls";
+  apprentice.task = "frameWalls";
   labourer.task = "stockFloors";
   state.tenders = generateTenders(state, rng);
   state.rngState = rng.state();
