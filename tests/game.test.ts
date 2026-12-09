@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { advance, framedOf, inspectedFramedOf, inspectedHungOf, projectCompletion } from "../src/game/sim";
+import { advance, driftCheck, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion } from "../src/game/sim";
 import { activeProjects, certValid, creditLimitFor, gcRepOf, generateTenders, maxProjects, newGame, makeWorker, projectFromTender, projectsOf, traitModsFor, unlockCard } from "../src/game/state";
 import { INTERVIEW_QUESTIONS, RIVALS, TRAITS, seasonOfDay, traitById } from "../src/game/content";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, assignProject, assignTask, chooseSponsor, hire, hireCost, orderBoards, orderMaterials, registerBusiness, setLabourModel, startInterview, submitBid, taskBlocker, train } from "../src/game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, hire, hireCost, orderBoards, orderMaterials, registerBusiness, setLabourModel, startInterview, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
 import { supervisionReport } from "../src/game/supervision";
-import { deserialize, serialize } from "../src/game/save";
+import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
 import { daysToMinutes } from "../src/game/clock";
 
@@ -50,18 +50,25 @@ describe("simulation", () => {
     const [player, apprentice, labourer] = s.workers;
     const total = proj().totalSqFt;
     // Drive the job phase by phase, the way the sequencing rules demand:
-    // frame → (framing inspection) → hang → (close-in inspection) → tape.
+    // frame → (framing inspection) → insulate → hang → (close-in) → tape.
     const decide = () => {
       const p = proj();
       const framed = framedOf(p);
       const inspF = inspectedFramedOf(p);
       const inspH = inspectedHungOf(p);
       const hung = p.hungWalls + p.hungCeilings;
-      labourer.task = s.boardsYard > 0 || (s.lumberYard ?? 0) > 0 ? "stockFloors" : "idle";
+      labourer.task =
+        s.boardsYard > 0 || (s.lumberYard ?? 0) > 0
+          ? "stockFloors"
+          : framed >= total * 0.999 && insulatedOf(p) < total * 0.999
+            ? "insulate"
+            : "idle";
       for (const w of [player, apprentice]) {
         if (framed < total * 0.999) {
           // If the floor is bare but the yard has bundles, stock instead.
           w.task = (s.lumberFloor ?? 0) < 0.25 && (s.lumberYard ?? 0) > 0 ? "stockFloors" : "frameWalls";
+        } else if (insulatedOf(p) < total * 0.999) {
+          w.task = "insulate";
         } else if (hung < total * 0.999) {
           if (p.hungWalls < inspF * (1 - p.ceilingShare) * 0.999) w.task = "hangWalls";
           else if (p.hungCeilings < inspF * p.ceilingShare * 0.999)
@@ -100,8 +107,10 @@ describe("simulation", () => {
     const s = fresh();
     const p = projectsOf(s)[0];
     p.kind = "commercial";
-    p.framed = p.totalSqFt * 0.25;
-    p.hungWalls = p.totalSqFt * 0.65;
+    // Four-phase completion: (0.3 framed + 0.3 insulated + 0.6 hung + 0 taped) / 4 = 0.3
+    p.framed = p.totalSqFt * 0.3;
+    p.insulated = p.totalSqFt * 0.3;
+    p.hungWalls = p.totalSqFt * 0.6;
     p.taped = p.totalSqFt * 0.0;
     advance(s, 60);
     const invoice = s.receivables[0];
@@ -338,6 +347,7 @@ describe("v0.6 factions and labour models", () => {
     p.gcName = "Maple City Builders";
     p.payDelta = -3;
     p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
     p.inspectedFramed = p.totalSqFt;
     p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
     p.hungCeilings = p.totalSqFt * p.ceilingShare;
@@ -355,6 +365,34 @@ describe("v0.6 factions and labour models", () => {
       ) / 4,
     );
     expect(s.reputation).toBe(mean);
+  });
+
+  it("word travels: a completion also raises the other three GCs by 1", () => {
+    const s = fresh(3);
+    s.gcRep = { harbourline: 0, mapleCity: 0, trueNorth: 0, cornerstone: 0 };
+    s.reputation = 0;
+    const p = projectsOf(s)[0];
+    p.gcId = "mapleCity";
+    p.gcName = "Maple City Builders";
+    p.payDelta = -3;
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.inspectedHung = p.totalSqFt;
+    p.taped = p.totalSqFt - 1;
+    s.workers[0].task = "tape";
+    s.time = 7 * 60;
+    advance(s, 60);
+    expect(p.completed).toBe(true);
+    // The awarding GC gets its normal clean-completion gain (+2; a
+    // quality-roll reputation bonus could add one more).
+    expect(gcRepOf(s, "mapleCity")).toBeGreaterThanOrEqual(2);
+    // Each of the other three hears about the finished job: exactly +1.
+    expect(gcRepOf(s, "harbourline")).toBe(1);
+    expect(gcRepOf(s, "trueNorth")).toBe(1);
+    expect(gcRepOf(s, "cornerstone")).toBe(1);
   });
 
   it("union hires are paid the union rate, and hire cost follows", () => {
@@ -644,6 +682,7 @@ describe("v0.9 career start", () => {
       const inspH = inspectedHungOf(p);
       const hung = p.hungWalls + p.hungCeilings;
       if (framedOf(p) < total * 0.999) player.task = "frameWalls";
+      else if (insulatedOf(p) < total * 0.999) player.task = "insulate";
       else if (hung < total * 0.999) {
         if (p.hungWalls < inspF * (1 - p.ceilingShare) * 0.999) player.task = "hangWalls";
         else if (p.hungCeilings < inspF * p.ceilingShare * 0.999) player.task = "hangCeilings";
@@ -782,6 +821,243 @@ describe("v0.9 career start", () => {
     const entries = s.history ?? [];
     expect(entries.some((e) => e.kind === "bankruptcy" && e.fault === "employer")).toBe(true);
     expect(entries.some((e) => e.kind === "bankruptcy" && e.fault === "company" && /Skills and credentials carry on/.test(e.text))).toBe(true);
+  });
+});
+
+describe("v0.10 insulation phase", () => {
+  it("board cannot hang over uninsulated framing", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.insulated = 0; // framed and inspected, but the cavities are empty
+    s.boardsFloor = 500;
+    s.time = 7 * 60;
+    s.workers[0].task = "hangWalls";
+    s.workers[1].task = "hangWalls";
+    advance(s, 8 * 60);
+    expect(p.hungWalls).toBe(0);
+    expect(p.hungCeilings).toBe(0);
+  });
+
+  it("completion is the average of the four phases", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt * 0.5;
+    p.hungWalls = 0;
+    p.hungCeilings = 0;
+    p.taped = 0;
+    expect(projectCompletion(p)).toBeCloseTo((1 + 0.5 + 0 + 0) / 4, 6);
+    expect(insulatedOf(p)).toBe(p.totalSqFt * 0.5);
+  });
+
+  it("old projects grandfather insulation from framing", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    delete p.insulated;
+    p.framed = 1200;
+    expect(insulatedOf(p)).toBe(1200);
+  });
+});
+
+describe("v0.10 tool tiers", () => {
+  it("buyTools upgrades a tier at a time for the listed cost", () => {
+    const s = fresh();
+    const lab = s.workers.find((w) => w.role === "labourer")!;
+    expect(lab.toolTier ?? 0).toBe(0);
+    const before = s.cash;
+    expect(buyTools(s, lab.id).ok).toBe(true);
+    expect(lab.toolTier).toBe(1);
+    expect(before - s.cash).toBe(600);
+    expect(buyTools(s, lab.id).ok).toBe(true);
+    expect(lab.toolTier).toBe(2);
+    expect(before - s.cash).toBe(600 + 1800);
+    expect(buyTools(s, lab.id).ok).toBe(false); // already premium
+  });
+
+  it("buyTools refuses when the firm can't afford it", () => {
+    const s = fresh();
+    s.cash = -3900; // $100 of credit headroom at reputation 0
+    const lab = s.workers.find((w) => w.role === "labourer")!;
+    expect(buyTools(s, lab.id).ok).toBe(false);
+    expect(lab.toolTier ?? 0).toBe(0);
+  });
+
+  it("a premium kit frames faster than a bargain kit", () => {
+    const plain = fresh(11);
+    const premium = fresh(11);
+    premium.workers[0].toolTier = 2;
+    for (const s of [plain, premium]) {
+      s.lumberFloor = 30;
+      s.workers[1].task = "idle"; // isolate the player's output
+      s.workers[2].task = "idle";
+      s.time = 7 * 60;
+    }
+    advance(plain, 2 * 60);
+    advance(premium, 2 * 60);
+    expect(framedOf(projectsOf(premium)[0])).toBeGreaterThan(framedOf(projectsOf(plain)[0]));
+  });
+});
+
+describe("v0.10 finish levels and drift", () => {
+  it("completion stores a finish level between 0 and 5", () => {
+    const s = fresh(3);
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.inspectedHung = p.totalSqFt;
+    p.taped = p.totalSqFt - 1;
+    s.workers[0].task = "tape";
+    s.time = 7 * 60;
+    advance(s, 60);
+    expect(p.completed).toBe(true);
+    expect(p.finishLevel).toBeDefined();
+    expect(p.finishLevel!).toBeGreaterThanOrEqual(0);
+    expect(p.finishLevel!).toBeLessThanOrEqual(5);
+    expect(s.log[0].body).toContain("Finish: Level");
+  });
+
+  it("an incident can drift a bull-headed worker to safety-minded", () => {
+    const s = fresh();
+    const w = s.workers.find((x) => x.role === "labourer")!; // starts bullHeaded
+    expect(w.trait).toBe("bullHeaded");
+    for (let i = 0; i < 40 && w.trait === "bullHeaded"; i++) {
+      s.rngState = 1000 + i * 7919;
+      driftCheck(s, w, "incident");
+    }
+    expect(w.trait).toBe("safetyMinded");
+  });
+
+  it("a deficiency list can drift a money-motivated worker to skill-oriented", () => {
+    const s = fresh();
+    const w = makeWorker(77, "Drifter", "journeyperson", "moneyMotivated");
+    s.workers.push(w);
+    for (let i = 0; i < 60 && w.trait === "moneyMotivated"; i++) {
+      s.rngState = 5000 + i * 104729;
+      driftCheck(s, w, "deficiency");
+    }
+    expect(w.trait).toBe("skillOriented");
+  });
+
+  it("the player never drifts", () => {
+    const s = fresh();
+    const p = s.workers[0];
+    p.trait = "bullHeaded";
+    for (let i = 0; i < 10; i++) {
+      s.rngState = 3000 + i * 31;
+      driftCheck(s, p, "incident");
+    }
+    expect(p.trait).toBe("bullHeaded");
+  });
+});
+
+describe("v0.10 difficulty modes", () => {
+  it("red seal shaves five points off the true win chance", () => {
+    const standard = fresh(42);
+    const red = fresh(42);
+    red.difficulty = "redseal";
+    const tender = standard.tenders[0];
+    const diff = bidWinChance(standard, tender, "fair") - bidWinChance(red, tender, "fair");
+    expect(diff).toBeCloseTo(0.05, 6);
+  });
+
+  it("negotiation skill adds to the true win chance", () => {
+    const s = fresh(42);
+    const tender = { ...s.tenders[0], rivalPressure: 0 };
+    const before = bidWinChance(s, tender, "fair");
+    // With no rival pressure, the true chance is the display number plus
+    // the negotiation bonus (the player starts at Negotiation 4).
+    expect(before).toBeCloseTo(winChance(s, "fair") + 4 * 0.002, 6);
+    s.workers[0].xp.negotiation = xpForLevel(30);
+    expect(bidWinChance(s, tender, "fair")).toBeGreaterThan(before);
+    expect(bidWinChance(s, tender, "fair")).toBeGreaterThan(winChance(s, "fair"));
+  });
+
+  it("apprentice bankruptcy restarts with $2,500 instead of $1,500", () => {
+    const s = fresh();
+    s.difficulty = "apprentice";
+    s.cash = -(creditLimitFor(s.reputation) + 100);
+    advance(s, daysToMinutes(2));
+    expect(s.bankruptcies).toBe(1);
+    expect(s.cash).toBe(2500);
+  });
+
+  it("apprentice payers get five extra days of grace", () => {
+    const standard = fresh(3);
+    const gentle = fresh(3);
+    gentle.difficulty = "apprentice";
+    for (const s of [standard, gentle]) {
+      const p = projectsOf(s)[0];
+      p.framed = p.totalSqFt;
+      p.insulated = p.totalSqFt;
+      p.inspectedFramed = p.totalSqFt;
+      p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+      p.hungCeilings = p.totalSqFt * p.ceilingShare;
+      p.inspectedHung = p.totalSqFt;
+      p.taped = p.totalSqFt - 1;
+      s.workers[0].task = "tape";
+      s.time = 7 * 60;
+      advance(s, 60);
+    }
+    const a = standard.receivables[0];
+    const b = gentle.receivables[0];
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    expect(b.dueAt - a.dueAt).toBe(daysToMinutes(5));
+  });
+});
+
+describe("v0.10 save export and import", () => {
+  it("round-trips a career through a portable code", () => {
+    const s = fresh(9);
+    s.cash = 1234;
+    s.workers[0].toolTier = 2;
+    const back = importSave(exportSave(s))!;
+    expect(back).not.toBeNull();
+    expect(back.cash).toBe(1234);
+    expect(back.companyName).toBe(s.companyName);
+    expect(back.workers).toHaveLength(3);
+    expect(back.workers[0].toolTier).toBe(2);
+    expect(back.workers[0].certs.awareness).toBe(Infinity);
+  });
+
+  it("rejects garbage codes", () => {
+    expect(importSave("not a save code")).toBeNull();
+    expect(importSave("")).toBeNull();
+    expect(importSave("aGVsbG8gd29ybGQ=")).toBeNull(); // valid base64, not a save
+  });
+});
+
+describe("v0.10 loyalty distress rule", () => {
+  // An idle firm: no projects, so no wages move — only interest and the
+  // daily loyalty drift touch the state.
+  const idleFirm = (cash: number) => {
+    const s = fresh();
+    s.projects = [];
+    s.cash = cash;
+    for (const w of s.workers) if (!w.isPlayer) w.loyalty = 50;
+    return s;
+  };
+
+  it("holds steady through ordinary negative cash (progress-billing lag)", () => {
+    const s = idleFirm(-1000);
+    expect(creditLimitFor(s.reputation)).toBeGreaterThanOrEqual(4000);
+    advance(s, daysToMinutes(5));
+    for (const w of s.workers) if (!w.isPlayer) expect(w.loyalty).toBe(50);
+    expect(s.workers).toHaveLength(3); // nobody walked
+  });
+
+  it("drains only when the firm is past half its credit line", () => {
+    const s = idleFirm(0);
+    s.cash = -0.9 * creditLimitFor(s.reputation);
+    advance(s, daysToMinutes(3));
+    for (const w of s.workers) if (!w.isPlayer) expect(w.loyalty).toBeLessThan(50);
+    expect(s.bankruptcies ?? 0).toBe(0); // distressed, not bankrupt
+    expect(s.workers).toHaveLength(3); // worn down, not gone
   });
 });
 
