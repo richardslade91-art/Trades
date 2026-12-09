@@ -1074,3 +1074,27 @@ describe("bidding and saves", () => {
     expect(back.cash).toBe(s.cash);
   });
 });
+
+describe("v0.10.1 inspection timing", () => {
+  it("inspects a small gig the same day", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 11, careerStart: true });
+    const gig = s.tenders[0];
+    expect(acceptGig(s, gig.id).ok).toBe(true);
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    advance(s, 300); // 5 game hours: the same-day visit (due +3h) resolves
+    expect(inspectedFramedOf(p) > 0 || (p.inspectionsFailed ?? 0) > 0).toBe(true);
+  });
+
+  it("books a big project for the next shift, not the same afternoon", () => {
+    const s = fresh(11); // starter project is 2,400 sq ft
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    advance(s, 300);
+    expect(p.inspectionDueAt).toBeDefined();
+    expect(inspectedFramedOf(p)).toBe(0);
+    expect(p.inspectionsFailed ?? 0).toBe(0);
+    advance(s, daysToMinutes(2)); // by the next shift it has resolved
+    expect(inspectedFramedOf(p) > 0 || (p.inspectionsFailed ?? 0) > 0).toBe(true);
+  });
+});
