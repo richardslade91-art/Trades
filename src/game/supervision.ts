@@ -1,0 +1,66 @@
+import { skillLevel } from "./skills";
+import { certValid } from "./state";
+import type { GameState, Worker } from "./types";
+
+/** Apprentices each journeyperson or foreman can supervise. */
+export const APPRENTICE_RATIO = 2;
+
+export const isAvailable = (w: Worker, time: number): boolean =>
+  !(w.trainingUntil !== undefined && w.trainingUntil > time) &&
+  !(w.injuredUntil !== undefined && w.injuredUntil > time);
+
+/** A lead is a foreman, or the player once they hold supervisor training. */
+export const isLead = (w: Worker, time: number): boolean =>
+  w.role === "foreman" || (w.isPlayer && certValid(w, "supervisor", time));
+
+/** People one lead can run: 4, plus 1 for every 5 Supervision levels. */
+export const leadCapacity = (w: Worker): number => 4 + Math.floor(skillLevel(w, "supervision") / 5);
+
+export interface SupervisionReport {
+  leads: number;
+  capacity: number;
+  supervised: number;
+  /** Output multiplier for everyone who isn't a lead. */
+  efficiency: number;
+  /** Incident risk multiplier for everyone who isn't a lead. */
+  riskMult: number;
+  apprentices: number;
+  apprenticeLimit: number;
+  /** Extra multiplier for apprentices over the ratio. */
+  apprenticeEfficiency: number;
+}
+
+/**
+ * There's no cap on headcount. What limits a crew is whether someone
+ * qualified is running it. Over the cap, output and safety both drop.
+ */
+export function supervisionReport(state: GameState): SupervisionReport {
+  const present = state.workers.filter((w) => isAvailable(w, state.time));
+  const leads = present.filter((w) => isLead(w, state.time));
+  const supervised = present.filter((w) => !isLead(w, state.time) && w.task !== "idle");
+  const capacity = leads.reduce((sum, w) => sum + leadCapacity(w), 0);
+
+  let efficiency = 1;
+  let riskMult = 1;
+  if (supervised.length > capacity) {
+    efficiency = capacity === 0 ? 0.4 : Math.max(0.4, capacity / supervised.length);
+    riskMult = capacity === 0 ? 3 : 1 + ((supervised.length - capacity) / capacity) * 2;
+  }
+
+  const apprentices = supervised.filter((w) => w.role === "apprentice").length;
+  const mentors = present.filter((w) => w.role === "journeyperson" || w.role === "foreman").length;
+  const apprenticeLimit = mentors * APPRENTICE_RATIO;
+  const apprenticeEfficiency =
+    apprentices > apprenticeLimit ? Math.max(0.5, apprenticeLimit / Math.max(1, apprentices)) : 1;
+
+  return {
+    leads: leads.length,
+    capacity,
+    supervised: supervised.length,
+    efficiency,
+    riskMult,
+    apprentices,
+    apprenticeLimit,
+    apprenticeEfficiency,
+  };
+}
