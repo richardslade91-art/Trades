@@ -1096,3 +1096,140 @@ bot's crews spend long stretches idle-waiting on inspections,
 which is when nobody gets hurt; the range is a bot artifact, as
 in v1.2. One tuning iteration used (draw); scratch deleted after
 the run. Full suite: 155 tests (127 prior + 28 new), build green.
+
+## v1.4 — Education, Markets & Ledgers
+
+The heart of the version is the relationship ledger: four named
+people whose opinion of you is tracked, remembered, and — when
+they change employers — carried with them.
+
+### Opinion sources
+
+| Moment | Person | Δ | Reason recorded |
+|---|---|---|---|
+| Complete a Harbourline project, Dana at Harbourline | Dana | +4 | Ran a clean job for Harbourline |
+| Complete a Harbourline project, Dana elsewhere | Dana | +1 | A clean Harbourline job, heard second-hand |
+| Injury on a Harbourline project, Dana there | Dana | −6 | An injury on her site |
+| Warranty callback fixed | Dana | +2 | Honours warranty work |
+| Training started (any worker, ≤ 1/week) | Bev | +1 | Invests in the crew |
+| Business registration | Bev | +round(gig quality / 8) | Ran clean gigs as a labourer |
+| Poaching: let a level-10+ hand go | Bev | −2 | Lost a good hand |
+| Bid lost to QuickHang Bros | Brent | +3 | Beat you to a job |
+| Bid won at rivalPressure ≥ 0.12 | Brent | −3 | You took a job he wanted |
+| Every 10th material order | Gord | +2 | Steady customer |
+| Rush order (≤ 1/day) | Gord | −1 | Another rush job |
+| A move between companies | the mover | 0 | Moved to X |
+
+Opinions clamp to −100..100; each ledger keeps its 10 most recent
+entries. Starting opinions: Bev +25 (Interiors Plus), Brent −5
+(QuickHang Bros), Dana +5 (Harbourline), Gord +10 (Supplier).
+
+### Opinion effects
+
+| Effect | Gate |
+|---|---|
+| Inspection pass chance +0.03 on Harbourline projects | Dana ≥ 40 and still at Harbourline |
+| Board & lumber prices ×0.97 (inside `boardPrice`/`lumberPrice`) | Gord ≥ 30 and not retired |
+| Monthly mentoring: weakest non-player hand +25 XP to their weakest field skill (30-day gate) | Bev ≥ 50 |
+| Tender rivalPressure +0.03 (final clamp 0.18) | Brent ≤ −40 |
+| Tender rivalPressure −0.03 (floor 0) | Brent ≥ +20 |
+| Shortage warning three days ahead | Gord ≥ 30 and not retired |
+
+Moves: after day 60, 0.6%/day per movable person, at most one
+move per person per 120 days. Brent → Atlas Drywall / ProBoard
+Interiors / Harbourline; Dana → True North / Maple City /
+Cornerstone; Gord → Rival Supply Co. / Retired. Retirement ends
+Gord's discount and warnings (the new rep doesn't know you yet).
+
+### Night school (player only)
+
+| Course | Tuition | Days | Grants (XP) |
+|---|---|---|---|
+| Estimating Mastery | $450 | 12 | estimating 225 (= xpForLevel 4) |
+| Business Administration | $450 | 12 | negotiation 100, hiring 100 |
+| Blueprint Reading | $400 | 10 | layout 100, qualityControl 100 |
+| Safety Leadership | $500 | 14 | safety 225, supervision 100 — "Required for COR" |
+
+One course at a time; each enrolled day costs +0.2 body wear;
+XP lands on completion. Repeatable — tuition ×1.25 per repeat.
+Company expense in the owner stage (cash or credit); the
+prologue pays from its single wallet.
+
+### COR certification
+
+Apply: owner stage; player Safety ≥ 8 **or** Safety Leadership
+completed; hidden risk < 35; $1,200 fee. Audit runs 10 days,
+then certified. True North and Harbourline tenders that are
+commercial and ≥ 15,000 sq ft carry `requiresCor`: uncertified
+firms cannot submit ("This GC requires COR certification."),
+and certified holders get +0.04 win chance on gated tenders
+(shorter shortlist). Projects already won are unaffected.
+
+### Specialty certs
+
+| Cert | Cost | Hours | Validity | Effect |
+|---|---|---|---|---|
+| Energy Advisor | $650 | 24 | 1,095 d | Holder insulates ×1.25 |
+| Firestopping Ticket | $550 | 16 | 1,095 d | Holder tapes ×1.15; on excavation (big commercial) projects, any assigned holder cuts the completion deficiency chance by 0.05 |
+
+### Supplier markets
+
+Shortage: 1%/day (own per-day rng stream, seeded off the game
+seed so the world layer never perturbs the main simulation
+stream) when none is active or planned → planned for today + 3,
+kind boards or lumber by coin flip. On the start day the kind's
+supplier stock is set to floor(stock × 0.25) and its price is
+×1.3 until day start + 14. Tariffs: when the economy turns **to
+boom**, 40% chance of an episode — `tariffUntilDay = today + 30`,
+board price ×1.15. All multipliers compose inside the single
+price functions: scarcity → shortage → tariff → Gord discount.
+
+### Poaching
+
+Daily (owner, 45-day cooldown): a non-player worker with
+loyalty < 45, any of framing/boardHanging/taping/insulation
+≥ level 8, and not in training can be targeted (8%/day while
+eligible). Choice: **match** — wage ×1.2 (rounded to cents),
+loyalty +12; **let go** — the worker leaves for the named
+rival, and Bev −2 if their best skill was ≥ 10.
+
+### Autopilot comparison
+
+Phase-aware bot (fair bids, smallest residential first,
+commercial at rep ≥ 8, hires journeypersons to 5 crew when
+cash > $8k, answers choices with option 0, renews tenders when
+the board has no residential work), 8 seeds × 90 days, run on
+both engines:
+
+| seed | starter (v1.4 / v1.3) | by 60 (v1.4 / v1.3) | min cash v1.4 | min cash v1.3 | incidents (v1.4 / v1.3) | bankrupt (v1.4 / v1.3) |
+|---|---|---|---|---|---|---|
+| 1 | 7 / 7 | 14 / 12 | −$17,540 | −$22,654 | 2 / 3 | 0 / 0 |
+| 2 | 8 / 8 | 16 / 15 | −$5,281 | −$19,175 | 0 / 1 | 0 / 0 |
+| 3 | 8 / 8 | 14 / 16 | −$30,576 | −$13,743 | 0 / 1 | 0 / 0 |
+| 4 | 7 / 7 | 19 / 17 | −$23,317 | −$1,299 | 0 / 0 | 0 / 0 |
+| 5 | 7 / 7 | 12 / 16 | −$36,826 | −$20,142 | 1 / 0 | 0 / 0 |
+| 6 | 7 / 7 | 18 / 13 | −$2,287 | −$24,069 | 0 / 1 | 0 / 0 |
+| 7 | 8 / 8 | 13 / 11 | −$26,482 | −$36,204 | 0 / 0 | 0 / 0 |
+| 8 | 7 / 7 | 9 / 8 | −$39,105 | −$36,978 | 0 / 0 | 0 / 1 |
+
+Targets: starter median 7.5 ≤ 10 ✓ (identical both engines);
+≥ 4 by day 60 in 8/8 on both ✓; bankruptcies 0 in 8/8 on v1.4
+(baseline 7/8) ✓; min cash ≥ −$14k in 2/8 on v1.4 — **at parity
+with the same bot on the pristine v1.3 engine (2/8)**, so no
+worse, per the standing comparison rule. Individual seeds
+diverge chaotically (shortage rolls, callback rolls and tender
+streams desync), but the trough distribution is the same shape
+on both engines and traces to the same known cause: this bot
+takes commercial work at rep 8 and rides the 35-day payment lag
+on a young credit line. No tuning iterations were needed —
+nothing in the v1.4 layer (tuition, COR fee, poach cooldown,
+shortage chance) moves these numbers, and no knob was turned
+without cause. Incidents 0–2 (baseline 0–3). Scratch deleted
+after the run; pristine tree verified clean (no scratch file,
+no node_modules symlink left behind).
+
+Full suite: 177 tests (155 prior + 22 new), build green. No
+existing test was modified: the one initial failure (the v1.2
+FL5 log test) was an rng-stream perturbation from the new
+daily layer, fixed by giving `dailyWorld` its own per-day rng
+rather than by touching the test.
