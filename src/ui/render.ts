@@ -34,6 +34,7 @@ import {
   activeProjects,
   careerStageOf,
   certValid,
+  cityOf,
   creditAvailable,
   creditLimitFor,
   creditUsed,
@@ -43,12 +44,12 @@ import {
   tierOf,
   workerProject,
 } from "../game/state";
-import { boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion } from "../game/sim";
+import { boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion } from "../game/sim";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
 import type { CertId, GameState, Margin, Project, Role, SkillGroup, ToolTier, Worker } from "../game/types";
 
-export type Tab = "site" | "crew" | "skills" | "bids" | "events" | "cards" | "record";
+export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record";
 
 export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -73,6 +74,14 @@ const TAB_ICONS: Record<Tab, string> = {
     <path d="M7 21V5"/><path d="M3 5h18"/><path d="M7 5 3 2.8M7 5l4-2.2"/>
     <path d="M18 5v5"/><rect x="15.6" y="10" width="4.8" height="4" fill="currentColor" stroke="none"/>
     <path d="M3 21h18"/>
+  </svg>`,
+  city: `
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M4 21V8.5L9 5v16Z"/><path d="M11 21V3.8L17 6.5V21Z"/><path d="M17 21v-8.5l3 1.8V21Z"/>
+    <g fill="#14181d">
+      <rect x="13" y="7" width="2" height="2"/><rect x="13" y="11" width="2" height="2"/><rect x="13" y="15" width="2" height="2"/>
+      <rect x="6" y="10" width="1.6" height="1.6"/><rect x="6" y="14" width="1.6" height="1.6"/>
+    </g>
   </svg>`,
   crew: `
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -143,6 +152,29 @@ const BANNER_SCENES: Record<Tab, string> = {
     <path d="M206 12v26" stroke="#a9b0ba" stroke-width="1.6"/>
     <rect x="192" y="38" width="28" height="9" fill="#e8d44d"/>
     <rect x="30" y="46" width="52" height="34" fill="#10151b"/>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
+  city: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="36" cy="15" r="9" fill="#e8d44d" opacity="0.85"/>
+    <g fill="#14181d">
+      <rect x="52" y="34" width="40" height="46"/>
+      <rect x="110" y="20" width="52" height="60"/>
+      <rect x="180" y="42" width="34" height="38"/>
+      <rect x="286" y="28" width="46" height="52"/>
+    </g>
+    <g fill="#e8d44d" opacity="0.55">
+      <rect x="60" y="42" width="8" height="7"/><rect x="76" y="42" width="8" height="7"/><rect x="60" y="56" width="8" height="7"/>
+      <rect x="120" y="30" width="9" height="8"/><rect x="138" y="30" width="9" height="8"/><rect x="120" y="46" width="9" height="8"/><rect x="138" y="62" width="9" height="8"/>
+      <rect x="296" y="38" width="9" height="8"/><rect x="313" y="38" width="9" height="8"/><rect x="296" y="54" width="9" height="8"/>
+    </g>
+    <g fill="#d9b98c">
+      <path d="M232 80v-22l13-8 13 8v22Z"/>
+    </g>
+    <path d="M245 58v22" stroke="#14181d" stroke-width="2"/>
     <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
     <rect width="400" height="80" fill="url(#shade)"/>
   </svg>`,
@@ -308,6 +340,7 @@ const BANNER_SCENES: Record<Tab, string> = {
 
 const BANNERS: Record<Tab, { title: string; sub: string }> = {
   site: { title: "The job site", sub: "Scope, materials and money." },
+  city: { title: "New Halston", sub: "A small town, still finding its feet. It grows as you do." },
   crew: { title: "Your crew", sub: "Hire, assign and keep the cards current." },
   skills: { title: "Skills & training", sub: "Levels, bonuses and what unlocks next." },
   bids: { title: "Plan room", sub: "Price the work. Win the work." },
@@ -427,6 +460,7 @@ export function renderCreation(): string {
 export function renderGame(state: GameState, tab: Tab, toast: string | null): string {
   const tabs: [Tab, string][] = [
     ["site", "Site"],
+    ["city", "City"],
     ["crew", "Crew"],
     ["skills", "Skills"],
     ["bids", "Bids"],
@@ -434,7 +468,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     ["cards", "Cards"],
     ["record", "Record"],
   ];
-  const banner = BANNERS[tab];
+  const banner = tab === "city" ? { title: esc(cityOf(state).name), sub: BANNERS.city.sub } : BANNERS[tab];
   const body = `
     <section class="banner">
       ${BANNER_SCENES[tab]}
@@ -443,7 +477,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
         <p>${banner.sub}</p>
       </div>
     </section>
-    ${tab === "site" ? site(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : events(state)}`;
+    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : events(state)}`;
   return `
   <div class="screen">
     <header class="top">
@@ -699,6 +733,118 @@ function recordPage(state: GameState): string {
   return counters + rivalBlock + standing + ledger + saveCard;
 }
 
+/**
+ * The City tab: the town's needs as meters, and an isometric map where
+ * every finished job stands as a building and every active job shows
+ * its state — a pit while it digs, a crane and half-walls after.
+ * Original SVG, drawn on a 2:1 isometric grid (6 x 5 plots).
+ */
+function cityPage(state: GameState): string {
+  const city = cityOf(state);
+  const needs = `
+    <section class="card">
+      <h2>What ${esc(city.name)} needs</h2>
+      <div class="line"><span>Population</span><span class="pixel">${Math.round(city.population).toLocaleString()}</span></div>
+      <div class="progress"><span>Housing</span>${bar(city.housing / 100, "var(--green)")}<span>${Math.round(city.housing)}%</span></div>
+      <div class="progress"><span>Jobs</span>${bar(city.jobs / 100, "var(--blue)")}<span>${Math.round(city.jobs)}%</span></div>
+      <div class="progress"><span>Power</span>${bar(city.power / 100, "var(--yellow)")}<span>${Math.round(city.power)}%</span></div>
+      <div class="progress"><span>Water</span>${bar(city.water / 100, "var(--steel)")}<span>${Math.round(city.water)}%</span></div>
+      <p class="muted small">Needs steer the plan room: a town short on housing tenders houses; short on jobs, it tenders workplaces. Power and water wear down a little daily, and dip when a big building opens.</p>
+    </section>`;
+
+  const COLS = 6;
+  const ROWS = 5;
+  const OX = 176;
+  const OY = 96;
+  const r1 = (n: number): number => Math.round(n * 10) / 10;
+  const diamond = (cx: number, cyTop: number, scale = 1): string => {
+    const hw = 32 * scale;
+    const hh = 16 * scale;
+    const cy = cyTop + 16;
+    return `${r1(cx)},${r1(cy - hh)} ${r1(cx + hw)},${r1(cy)} ${r1(cx)},${r1(cy + hh)} ${r1(cx - hw)},${r1(cy)}`;
+  };
+  const box = (cx: number, cyTop: number, h: number, top: string, left: string, right: string, extra = ""): string => `
+      <polygon points="${cx},${cyTop + 32} ${cx - 32},${cyTop + 16} ${cx - 32},${cyTop + 16 - h} ${cx},${cyTop + 32 - h}" fill="${left}" ${extra}/>
+      <polygon points="${cx},${cyTop + 32} ${cx},${cyTop + 32 - h} ${cx + 32},${cyTop + 16 - h} ${cx + 32},${cyTop + 16}" fill="${right}" ${extra}/>
+      <polygon points="${diamond(cx, cyTop - h)}" fill="${top}" ${extra}/>`;
+  const heightFor = (sqFt: number): number => Math.round(Math.min(90, Math.max(12, 10 + sqFt / 800)));
+
+  type Cell =
+    | { sort: "empty" }
+    | { sort: "building"; name: string; kind: string; sqFt: number }
+    | { sort: "digging" | "building-up"; name: string; sqFt: number };
+  const cells: Cell[] = Array.from({ length: COLS * ROWS }, () => ({ sort: "empty" }) as Cell);
+  city.buildings.slice(-30).forEach((b, i) => {
+    cells[i] = { sort: "building", name: b.name, kind: b.kind, sqFt: b.sqFt };
+  });
+  let next = city.buildings.slice(-30).length;
+  for (const p of activeProjects(state)) {
+    if (next >= cells.length) break;
+    cells[next++] = {
+      sort: p.requiresDig && dugOf(p) < p.totalSqFt ? "digging" : "building-up",
+      name: p.name,
+      sqFt: p.totalSqFt,
+    };
+  }
+
+  const tiles: string[] = [];
+  const drawOrder = cells
+    .map((cell, i) => ({ cell, col: i % COLS, row: Math.floor(i / COLS) }))
+    .sort((a, b) => a.col + a.row - (b.col + b.row) || a.row - b.row);
+  for (const { cell, col, row } of drawOrder) {
+    const cx = OX + (col - row) * 32;
+    const cyTop = OY + (col + row) * 16;
+    if (cell.sort === "building") {
+      const res = cell.kind === "residential";
+      tiles.push(`
+    <g><title>${esc(cell.name)} — ${esc(cell.kind)}, ${cell.sqFt.toLocaleString()} sq ft</title>
+      <polygon points="${diamond(cx, cyTop)}" fill="#3a4149"/>
+      ${box(cx, cyTop, heightFor(cell.sqFt), res ? "#d9b98c" : "#a9c0d4", res ? "#b8935e" : "#7490aa", res ? "#9c7a49" : "#5d7d99")}
+    </g>`);
+    } else if (cell.sort === "digging") {
+      tiles.push(`
+    <g><title>${esc(cell.name)} — excavation under way</title>
+      <polygon points="${diamond(cx, cyTop)}" fill="#5d4a33"/>
+      <polygon points="${diamond(cx, cyTop, 0.62)}" fill="#241a10"/>
+    </g>`);
+    } else if (cell.sort === "building-up") {
+      tiles.push(`
+    <g><title>${esc(cell.name)} — under construction</title>
+      <polygon points="${diamond(cx, cyTop)}" fill="#5d4a33"/>
+      ${box(cx, cyTop, Math.round(heightFor(cell.sqFt) * 0.4), "#ff8a1f", "#ff8a1f", "#ff8a1f", `fill-opacity="0.22" stroke="#ff8a1f" stroke-width="1.5"`)}
+      <path d="M${cx - 14} ${cyTop + 28} V${cyTop - 34} H${cx + 24}" stroke="#e8d44d" stroke-width="2" fill="none"/>
+      <path d="M${cx + 16} ${cyTop - 34} v14" stroke="#e8d44d" stroke-width="1.4"/>
+      <rect x="${cx + 12}" y="${cyTop - 20}" width="8" height="6" fill="#e8d44d"/>
+    </g>`);
+    } else {
+      tiles.push(`
+    <g><title>Empty plot</title>
+      <polygon points="${diamond(cx, cyTop)}" fill="#2e4a2f" stroke="#223a24"/>
+    </g>`);
+    }
+  }
+
+  const recent = city.buildings.slice(-5).reverse();
+  const map = `
+    <section class="card">
+      <h2>The town so far</h2>
+      <svg class="city-svg" viewBox="0 0 384 272" role="img" aria-label="Isometric map of ${esc(city.name)}">${tiles.join("")}
+      </svg>
+      <p class="muted small">Tan buildings are homes; blue-grey are workplaces. An orange outline with a crane is a job under construction; a dark pit is a hole being dug.</p>
+      ${
+        recent.length
+          ? recent
+              .map(
+                (b) =>
+                  `<div class="line"><span>${esc(b.name)}</span><span class="muted small">${esc(b.kind)} · ${b.sqFt.toLocaleString()} sq ft · day ${b.day}</span></div>`,
+              )
+              .join("")
+          : `<p class="muted small">Nothing built yet. The first building you finish will stand here.</p>`
+      }
+    </section>`;
+  return needs + map;
+}
+
 function scenarioCard(state: GameState): string {
   const sc = state.scenario;
   if (!sc) return "";
@@ -780,6 +926,7 @@ function projectCard(state: GameState, p: Project): string {
       }
       ${stopped ? `<p class="danger">Stop-work order until ${formatClock(p.stopWorkUntil)}</p>` : ""}
       ${p.completed ? `<p class="good">Complete. Pick your next job in Bids.</p>` : ""}
+      ${p.requiresDig ? `<div class="progress"><span>Excavated</span>${bar(dugOf(p) / p.totalSqFt, "#9a7b4f")}<span>${pct(dugOf(p) / p.totalSqFt)}</span></div>` : ""}
       <div class="progress"><span>Framed</span>${bar(framedOf(p) / p.totalSqFt, "var(--yellow)")}<span>${pct(framedOf(p) / p.totalSqFt)}</span></div>
       <div class="progress"><span>Insulated</span>${bar(insulatedOf(p) / p.totalSqFt, "var(--green)")}<span>${pct(insulatedOf(p) / p.totalSqFt)}</span></div>
       <div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
@@ -795,12 +942,30 @@ function hints(state: GameState, p: Project): string {
   const out: string[] = [];
   const hanging = crewW.some((w) => w.task === "hangWalls" || w.task === "hangCeilings");
   const hung = p.hungWalls + p.hungCeilings;
+  if (p.requiresDig && dugOf(p) < p.totalSqFt && framedOf(p) >= dugOf(p) - 1e-9 && crewW.some((w) => w.task === "frameWalls"))
+    out.push("Framing waits on excavation.");
+  if (p.requiresDig && dugOf(p) < p.totalSqFt && !crewW.some((w) => w.task === "excavate"))
+    out.push("This site needs excavating first: Crew tab → Excavate.");
   if (framedOf(p) === 0 && !crewW.some((w) => w.task === "frameWalls"))
     out.push(
       p.solo
         ? "Frame the walls first: Crew tab → Frame walls. The homeowner supplies the material."
         : "Frame the walls first: Crew tab → Frame walls. You will need lumber on the floor.",
     );
+  const away = crewW.filter(
+    (w) =>
+      w.task !== "idle" &&
+      ((w.trainingUntil !== undefined && w.trainingUntil > state.time) ||
+        (w.injuredUntil !== undefined && w.injuredUntil > state.time)),
+  );
+  for (const w of away)
+    out.push(
+      w.trainingUntil !== undefined && w.trainingUntil > state.time
+        ? `${w.name} is away at training — their task waits until they're back.`
+        : `${w.name} is off injured — their task waits until they're back.`,
+    );
+  if (crewW.some((w) => w.task === "insulate") && insulatedOf(p) >= framedOf(p) - 1e-9 && framedOf(p) < p.totalSqFt)
+    out.push("Insulation waits on framing — it can only cover walls that exist.");
   if (hanging && !p.solo && state.boardsFloor < 1) out.push("Hangers are waiting on board. Stock the floors or order more.");
   if (hanging && hung >= insulatedOf(p) - 1e-9 && insulatedOf(p) < framedOf(p))
     out.push("Board waits on insulation.");
@@ -1064,6 +1229,31 @@ function gigBoard(state: GameState): string {
     ${gigs}`;
 }
 
+/** The ground under a tender: a warning and a button before the
+ * boreholes, the full survey after. */
+function plotBlock(t: GameState["tenders"][number]): string {
+  const plot = t.plot;
+  if (!plot) return "";
+  if (!plot.investigated) {
+    return `
+        <p class="muted small">Ground: uninvestigated — surprises possible.</p>
+        <div class="row"><button data-action="investigate" data-id="${t.id}">Investigate the ground · $350</button></div>`;
+  }
+  const pastUseLabel =
+    plot.pastUse === "greenfield"
+      ? "greenfield"
+      : plot.pastUse === "farmland"
+        ? "former farmland"
+        : plot.pastUse === "demolished"
+          ? "demolished structure"
+          : "former gas station";
+  const trees = plot.trees
+    ? `${plot.trees} trees${plot.protectedTrees ? ` (${plot.protectedTrees} protected)` : ""}`
+    : "no trees";
+  return `
+        <p class="muted small">Ground: ${plot.soil} soil · bedrock ${plot.bedrock === "none" ? "none near surface" : plot.bedrock} · ${plot.water === "high" ? "high water table" : "low water table"} · ${trees} · ${pastUseLabel} · ${plot.slope} slope${plot.servicesRisk ? " · buried services possible" : ""}</p>`;
+}
+
 function bids(state: GameState): string {
   if (careerStageOf(state) === "labourer") return gigBoard(state);
   const actCount = activeProjects(state).length;
@@ -1095,6 +1285,7 @@ function bids(state: GameState): string {
         <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span></div>
         <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}
+        ${plotBlock(t)}
         <div class="row wrap">
           ${margins
             .map(
