@@ -10,6 +10,8 @@ import {
   UNION_WAGE_MULT,
   activeProjects,
   addHistory,
+  addRisk,
+  adjustGcRep,
   canAfford,
   careerStageOf,
   certValid,
@@ -23,6 +25,7 @@ import {
   makeWorker,
   maxProjects,
   projectFromTender,
+  projectsOf,
   tierOf,
   traitModsFor,
 } from "./state";
@@ -283,6 +286,77 @@ export function investigatePlot(state: GameState, tenderId: number): ActionResul
   state.cash -= INVESTIGATE_COST;
   tender.plot.investigated = true;
   return { ok: true, message: "Boreholes drilled. The plot has no secrets left." };
+}
+
+/**
+ * Answer a pending integrity choice (v1.1). The clean option is never
+ * punished and the dirty one is never free — it bills later, with
+ * interest, through the hidden risk score and the sim's daily
+ * discovery rolls.
+ */
+export function resolveChoice(state: GameState, choiceId: string, optionId: string): ActionResult {
+  const choice = state.pendingChoice;
+  if (!choice || choice.id !== choiceId) return fail("No decision is waiting.");
+  if (!choice.options.some((o) => o.id === optionId)) return fail("That isn't one of the options.");
+  state.pendingChoice = null;
+  const rng = createRng(state.rngState || state.seed);
+  const finish = (message: string): ActionResult => {
+    state.rngState = rng.state();
+    return { ok: true, message };
+  };
+
+  if (choice.id === "bribe" && optionId === "pay") {
+    state.cash -= 300;
+    addRisk(state, 15);
+    state.bribeRiskDay = dayOf(state.time);
+    // The re-inspection jumps the queue: the earliest booked
+    // inspection is due now and resolves on the next advance.
+    const pending = activeProjects(state)
+      .filter((p) => p.inspectionDueAt !== undefined)
+      .sort((a, b) => (a.inspectionDueAt ?? 0) - (b.inspectionDueAt ?? 0))[0];
+    if (pending) pending.inspectionDueAt = state.time;
+    return finish("Paid. The inspector will be there today — and the receipt, such as it is, exists only in your head.");
+  }
+  if (choice.id === "bribe" && optionId === "refuse") {
+    // A quarter of the time, word of the refusal travels well.
+    const act = activeProjects(state).filter((p) => p.gcId !== undefined);
+    if (act.length > 0 && rng.chance(0.25)) {
+      const p = rng.pick(act);
+      adjustGcRep(state, p.gcId, 1);
+      addLog(state, {
+        kind: "info",
+        title: "A quiet word",
+        body: `You refused the clerk's offer. Word travels: ${p.gcName ?? "the GC"} heard you refused — honesty noticed. Reputation +1.`,
+      });
+      return finish("Refused. The wait stands — and someone noticed.");
+    }
+    addLog(state, {
+      kind: "info",
+      title: "A quiet word",
+      body: "You refused the clerk's offer and kept your place in the queue.",
+    });
+    return finish("Refused. We wait our turn.");
+  }
+  if (choice.id === "dumping" && optionId === "proper") {
+    state.cash -= 450;
+    return finish("Disposed of properly — manifest filed, receipts kept.");
+  }
+  if (choice.id === "dumping" && optionId === "dump") {
+    addRisk(state, 12);
+    state.dumpRiskDay = dayOf(state.time);
+    state.dumpProjectId = choice.projectId;
+    return finish("Dumped in the lot before dawn. Free — for now.");
+  }
+  if (choice.id === "shortcut" && optionId === "accept") {
+    const p = projectsOf(state).find((x) => x.id === choice.projectId);
+    state.cash += 600;
+    addRisk(state, 10);
+    if (p) p.shortcut = true;
+    return finish("$600 saved. The photos that don't exist are nobody's problem — until the walk-through.");
+  }
+  // shortcut / refuse (and any other refusal): nothing happens, which
+  // is exactly the point of refusing.
+  return finish("Refused. Everything gets documented.");
 }
 
 /** Move a worker (or project manager) onto another active project. */
