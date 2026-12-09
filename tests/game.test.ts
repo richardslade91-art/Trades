@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advance, framedOf, inspectedFramedOf, inspectedHungOf, projectCompletion } from "../src/game/sim";
-import { activeProjects, certValid, creditLimitFor, gcRepOf, generateTenders, maxProjects, newGame, makeWorker, projectFromTender, projectsOf } from "../src/game/state";
-import { TRAITS, traitById } from "../src/game/content";
+import { activeProjects, certValid, creditLimitFor, gcRepOf, generateTenders, maxProjects, newGame, makeWorker, projectFromTender, projectsOf, unlockCard } from "../src/game/state";
+import { RIVALS, TRAITS, seasonOfDay, traitById } from "../src/game/content";
 import { createRng } from "../src/game/rng";
 import { assignProject, assignTask, hire, hireCost, orderBoards, orderMaterials, setLabourModel, submitBid, taskBlocker, train } from "../src/game/actions";
 import { supervisionReport } from "../src/game/supervision";
@@ -514,6 +514,118 @@ describe("v0.7 management tiers, multiple projects and bankruptcy", () => {
     advance(s, daysToMinutes(2));
     expect(before - s.cash).toBeGreaterThan(47);
     expect(before - s.cash).toBeLessThan(53);
+  });
+});
+
+describe("v0.8 seasons", () => {
+  it("cycles Spring, Summer, Fall, Winter over 360 days", () => {
+    expect(seasonOfDay(1)).toBe("Spring");
+    expect(seasonOfDay(90)).toBe("Spring");
+    expect(seasonOfDay(100)).toBe("Summer");
+    expect(seasonOfDay(180)).toBe("Summer");
+    expect(seasonOfDay(200)).toBe("Fall");
+    expect(seasonOfDay(270)).toBe("Fall");
+    expect(seasonOfDay(300)).toBe("Winter");
+    expect(seasonOfDay(360)).toBe("Winter");
+    expect(seasonOfDay(361)).toBe("Spring");
+  });
+
+  it("winter adds two hours to a standard delivery lead", () => {
+    const spring = fresh();
+    const winter = fresh();
+    winter.time = 299 * 1440 + 7 * 60; // day 300: Winter
+    expect(orderBoards(spring, 10).ok).toBe(true);
+    expect(orderBoards(winter, 10).ok).toBe(true);
+    const springLead = spring.orders[0].arrivesAt - spring.time;
+    const winterLead = winter.orders[0].arrivesAt - winter.time;
+    expect(winterLead - springLead).toBe(120);
+  });
+});
+
+describe("v0.8 learning cards", () => {
+  it("unlockCard is idempotent", () => {
+    const s = fresh();
+    expect(unlockCard(s, "firstPunch")).toBe(true);
+    expect(unlockCard(s, "firstPunch")).toBe(false);
+    expect(s.unlockedCards).toEqual(["firstPunch"]);
+  });
+
+  it("sending someone to training unlocks the heights card", () => {
+    const s = fresh();
+    const app = s.workers.find((w) => w.role === "apprentice")!;
+    expect(train(s, app.id, "workingAtHeights").ok).toBe(true);
+    expect(s.unlockedCards).toContain("heights");
+  });
+
+  it("changing the labour model unlocks the union card", () => {
+    const s = fresh();
+    s.project = null;
+    s.projects = [];
+    expect(setLabourModel(s, "union").ok).toBe(true);
+    expect(s.unlockedCards).toContain("unionCard");
+  });
+});
+
+describe("v0.8 scenarios", () => {
+  it("the sandbox has no scenario", () => {
+    expect(fresh().scenario).toBeNull();
+  });
+
+  it("comeback starts broke with a goal, and completing 5 projects wins it", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 42, scenarioId: "comeback" });
+    expect(s.cash).toBe(1500);
+    expect(s.reputation).toBe(2);
+    expect(s.scenario).toMatchObject({ id: "comeback", status: "active" });
+    s.projectsCompletedTotal = 5;
+    advance(s, daysToMinutes(2));
+    expect(s.scenario?.status).toBe("won");
+  });
+
+  it("union shop scenario starts union at union wages", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 42, scenarioId: "unionShop" });
+    expect(s.labourModel).toBe("union");
+    expect(s.workers[1].wagePerHour).toBeCloseTo(24 * 1.25, 2);
+    expect(s.scenario?.status).toBe("active");
+  });
+
+  it("a scenario past its deadline is lost, and play continues", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 42, scenarioId: "winterGrind" });
+    s.cash = 3000; // never banks the target
+    advance(s, daysToMinutes(61));
+    expect(s.scenario?.status).toBe("lost");
+  });
+});
+
+describe("v0.8 rival firms", () => {
+  it("every tender carries rival pressure between 0 and 0.15", () => {
+    const s = fresh();
+    const tenders = generateTenders(s, createRng(3), 20);
+    expect(tenders).toHaveLength(20);
+    for (const t of tenders) {
+      expect(t.rivalPressure).toBeDefined();
+      expect(t.rivalPressure!).toBeGreaterThanOrEqual(0);
+      expect(t.rivalPressure!).toBeLessThanOrEqual(0.15);
+    }
+  });
+
+  it("lost bids name the winning rival and are tallied", () => {
+    const s = fresh(42);
+    s.cash = 1e6;
+    s.project = null;
+    s.projects = [];
+    const rivalNames = RIVALS.map((r) => r.name);
+    let lossMessage = "";
+    for (let i = 0; i < 30; i++) {
+      if (!s.tenders.length) s.tenders = generateTenders(s, createRng(500 + i));
+      const res = submitBid(s, s.tenders[0].id, "rich");
+      s.projects = []; // keep the single slot free for the next bid
+      s.project = null;
+      if (res.ok && res.message?.startsWith("Lost to")) lossMessage = res.message;
+    }
+    expect(lossMessage).toMatch(/Lost to (ProBoard Interiors|Atlas Drywall|QuickHang Bros)/);
+    const total = Object.values(s.rivalWins ?? {}).reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThanOrEqual(1);
+    for (const name of Object.keys(s.rivalWins ?? {})) expect(rivalNames).toContain(name);
   });
 });
 
