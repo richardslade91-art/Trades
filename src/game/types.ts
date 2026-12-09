@@ -23,7 +23,7 @@ export type TraitId =
   | "detailOriented"
   | "oldSchool";
 
-export type Role = "labourer" | "apprentice" | "journeyperson" | "foreman";
+export type Role = "labourer" | "apprentice" | "journeyperson" | "foreman" | "pm";
 
 export type CertId =
   | "awareness"
@@ -55,6 +55,8 @@ export interface Worker {
   /** Cert id to the game day it expires on. Infinity never expires. */
   certs: Partial<Record<CertId, number>>;
   task: TaskId;
+  /** Project this worker is assigned to. Absent means the first active project. */
+  projectId?: string;
   wagePerHour: number;
   /** Game minute when current training ends, if training. */
   trainingUntil?: number;
@@ -75,6 +77,8 @@ export interface SiteQuirk {
 }
 
 export interface Project {
+  /** Unique id ("p1", "p2", ...). Assigned on load to pre-v0.7 saves. */
+  id: string;
   name: string;
   kind: ProjectKind;
   totalSqFt: number;
@@ -161,7 +165,17 @@ export interface GameState {
   labourModel?: "open" | "union";
   companyName: string;
   workers: Worker[];
+  /** Legacy single-project field (pre-v0.7 saves). Migrated into `projects`
+   * on load and ignored by the engine afterwards. */
   project: Project | null;
+  /** All projects, active and completed. Absent on pre-v0.7 saves. */
+  projects?: Project[];
+  /** Counter used to mint project ids. Absent on pre-v0.7 saves. */
+  projectCounter?: number;
+  /** How many times the firm has gone bankrupt. */
+  bankruptcies?: number;
+  /** Game day the last office-overhead / bankruptcy daily check ran on. */
+  lastOverheadDay?: number;
   tenders: Tender[];
   boardsYard: number;
   boardsFloor: number;
