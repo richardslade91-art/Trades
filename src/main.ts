@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND } from "./game/content";
-import { assignTask, hire, orderMaterials, refreshTenders, submitBid, train, type ActionResult } from "./game/actions";
+import { assignTask, hire, orderMaterials, refreshTenders, setLabourModel, submitBid, train, type ActionResult } from "./game/actions";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, loadGame, saveGame } from "./game/save";
@@ -86,6 +86,9 @@ app.addEventListener("click", (e) => {
       break;
     case "hire":
       handle(hire(state, d.role as Role));
+      break;
+    case "labour":
+      handle(setLabourModel(state, d.m as "open" | "union"));
       break;
     case "train":
       handle(train(state, Number(d.w), d.c as CertId));
