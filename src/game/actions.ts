@@ -5,13 +5,17 @@ import { skillLevel, xpForLevel } from "./skills";
 import {
   MARGINS,
   UNION_WAGE_MULT,
+  activeProjects,
   canAfford,
   certValid,
+  ensureProjects,
   generateTenders,
   grantCert,
   labourModelOf,
   makeWorker,
+  maxProjects,
   projectFromTender,
+  tierOf,
 } from "./state";
 import { addLog, boardPrice, lumberPrice } from "./sim";
 import { TRAITS } from "./content";
@@ -68,7 +72,7 @@ export function orderMaterials(
     );
   const player = state.workers.find((w) => w.isPlayer);
   const orderingLevel = player ? skillLevel(player, "ordering") : 1;
-  const quirkHours = state.project?.quirk.extraLeadHours ?? 0;
+  const quirkHours = activeProjects(state)[0]?.quirk.extraLeadHours ?? 0;
   const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours;
   const rush = opts?.rush === true;
   const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
@@ -102,6 +106,8 @@ export const hireCost = (role: Role, state?: GameState): number =>
   Math.round(ROLE_INFO[role].wage * (state && labourModelOf(state) === "union" ? UNION_WAGE_MULT : 1) * 8);
 
 export function hire(state: GameState, role: Role): ActionResult {
+  if (role === "pm" && tierOf(state).minRep < 5)
+    return fail("Reach Small contractor (reputation 5) to hire a project manager.");
   const cost = hireCost(role, state);
   if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost} needed to hire)`);
   const rng = createRng(state.rngState || state.seed);
@@ -158,7 +164,12 @@ export function winChance(state: GameState, margin: Margin): number {
 }
 
 export function submitBid(state: GameState, tenderId: number, margin: Margin): ActionResult {
-  if (state.project && !state.project.completed) return fail("Finish the current project first");
+  const running = activeProjects(state).length;
+  const limit = maxProjects(state);
+  if (running >= limit)
+    return fail(
+      `You're running ${running} projects — your limit as ${tierOf(state).name} is ${limit}. Finish one, grow reputation, or hire a project manager.`,
+    );
   const tender = state.tenders.find((t) => t.id === tenderId);
   if (!tender) return fail("That tender has closed");
   const rng = createRng(state.rngState || state.seed);
@@ -176,13 +187,26 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   }
   const marginBonus = player ? traitById(player.trait).marginBonus : 0;
   const value = tender.estimatedCost * (1 + MARGINS[margin].markup + marginBonus);
-  state.project = projectFromTender(tender, value);
+  const project = projectFromTender(state, tender, value);
+  ensureProjects(state).push(project);
+  // The owner personally oversees the newest job; everyone else stays put.
+  if (player) player.projectId = project.id;
   addLog(state, {
     kind: "money",
     title: "Contract won",
-    body: `${tender.name} at $${state.project.contractValue.toLocaleString()}. Site: ${tender.quirk.label.toLowerCase()}.`,
+    body: `${tender.name} at $${project.contractValue.toLocaleString()}. Site: ${tender.quirk.label.toLowerCase()}.`,
   });
   return { ok: true, message: "Contract won!" };
+}
+
+/** Move a worker (or project manager) onto another active project. */
+export function assignProject(state: GameState, workerId: number, projectId: string): ActionResult {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  const p = activeProjects(state).find((x) => x.id === projectId);
+  if (!p) return fail("That project isn't running");
+  w.projectId = projectId;
+  return { ok: true, message: `${w.name} → ${p.name}.` };
 }
 
 /**
@@ -192,7 +216,7 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
  * supervision.ts). The player, as owner, is never paid either way.
  */
 export function setLabourModel(state: GameState, model: "open" | "union"): ActionResult {
-  if (state.project && !state.project.completed)
+  if (activeProjects(state).length > 0)
     return fail("Finish the current project before changing your labour model.");
   const current = labourModelOf(state);
   if (model === current) return fail(model === "union" ? "You're already union." : "You're already open shop.");
