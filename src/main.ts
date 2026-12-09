@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptGig, answerInterview, assignProject, assignTask, buyTools, chooseSponsor, chooseTalk, endLiveShift, hire, investigatePlot, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, resolveChoice, resolveLivePrompt, setLabourModel, startInterview, startLiveShift, submitBid, train, type ActionResult } from "./game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, buyTools, buyTruck, chooseSponsor, chooseTalk, endLiveShift, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, train, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
@@ -123,6 +123,18 @@ app.addEventListener("click", (e) => {
       break;
     case "labour":
       handle(setLabourModel(state, d.m as "open" | "union"));
+      break;
+    case "lifestyle":
+      handle(setLifestyle(state, d.id ?? ""));
+      break;
+    case "truck":
+      handle(buyTruck(state, Number(d.id)));
+      break;
+    case "maintain":
+      handle(maintainTruck(state));
+      break;
+    case "physio":
+      handle(seePhysio(state));
       break;
     case "train":
       handle(train(state, Number(d.w), d.c as CertId));
