@@ -71,6 +71,8 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | Deficiencies | `src/game/sim.ts` | At completion the GC may issue a deficiency list; a strong Quality control skill makes it cheaper and rarer. |
 | Learning cards | `src/game/content.ts`, `sim.ts` | Real Ontario construction knowledge unlocked by playing: holdback law, prompt payment, ratios, WSIB. |
 | Scenarios & seasons | `src/game/content.ts`, `sim.ts` | Goal-driven starts with deadlines, and a 360-day seasonal cycle that slows winter work. |
+| Plots & excavation | `src/game/state.ts`, `sim.ts`, `actions.ts` | Every tender sits on a generated plot — soil, bedrock, water table, trees (some protected), past use, buried services — hidden until you pay $350 for boreholes. The estimate prices the ground either way. Mid/big commercial new-builds (4,500+ sq ft) dig first: excavation is a fifth completion phase, soil sets the pace, and framing can't outrun the hole. Uninvestigated dig sites can hit unforeseen conditions — a $900 lesson, or a paid change order if the risk was documented. Residential work is never gated. |
+| The city | `src/game/state.ts`, `sim.ts`, `src/ui/render.ts` | New Halston: a living town whose housing/jobs/power/water needs steer what comes to tender. Every completion moves the meters, adds people, and stands as a building on the City tab's isometric map — pits and cranes for jobs in progress. |
 
 The engine in `src/game/` has no browser code, so it can be tested and later moved to another front end (a native app or an isometric renderer) unchanged. The UI in `src/ui/` is plain TypeScript and HTML strings, kept simple on purpose.
 
@@ -84,7 +86,7 @@ Following the design doc's build order:
 4. Management tiers and the GC path, with bankruptcy and recovery. (Done in v0.7.)
 5. Learning cards and scenario mode. (Done in v0.8.)
 6. Career start: the labourer opening, permanent work history, crew personalities. (Done in v0.9.)
-7. Isometric city: random plots, excavation, living economy.
+7. Isometric city: random plots, excavation, living economy. (Done in v1.0.)
 
 Beyond 1.0: liability chains, integrity systems, off-the-clock life, site realities, education depth, supplier events, developer flip and the tech tree.
 
