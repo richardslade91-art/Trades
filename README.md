@@ -46,11 +46,13 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | System | Where | Notes |
 | --- | --- | --- |
 | Time | `src/game/clock.ts` | One real second is one game minute. Shifts run 07:00 to 15:00. |
-| Skills | `src/game/skills.ts` | Ten skills in four groups. Level = from XP, 25 x (level - 1)^2. |
+| Skills | `src/game/skills.ts` | Eleven skills in four groups. Level = from XP, 25 x (level - 1)^2. |
 | Traits | `src/game/content.ts` | Six starting traits with upsides and costs. |
 | Crew and supervision | `src/game/supervision.ts` | No headcount cap. Each lead runs 4 + 1 per 5 Supervision levels. Over capacity, output drops and incident risk rises. Apprentices need a journeyperson (2 each). |
 | Certifications | `src/game/content.ts`, `actions.ts` | Eight certs with expiry dates. Training takes the worker off the crew. Ceiling work is locked without Working at Heights, and risky on an expired card. A forklift card speeds up stocking; an EWP card makes ceiling work safer. |
-| Materials | `src/game/sim.ts` | Order board from a supplier with finite stock — standard delivery in about 8 h, or rush it in a quarter of the time for +25% — then labourers stock the floors before hangers can use it. |
+| Materials | `src/game/sim.ts` | Order board and lumber bundles from a supplier with finite stock — standard delivery in about 8 h, or rush it in a quarter of the time for +25% — then labourers stock the floors before crews can use it. |
+| Framing & sequencing | `src/game/sim.ts`, `content.ts` | Walls are framed (lumber) before board can hang; taping waits for close-in approval. |
+| Inspections | `src/game/sim.ts` | Framing and close-in inspections at 60% and full scope. Pass rates grow with Quality control and trade skill; failures mean rework. |
 | Credit | `src/game/state.ts`, `sim.ts` | An operating line of credit derived from reputation ($4,000 + $3,000 per reputation level, cap $40,000). Interest at 0.15%/day on the used balance. |
 | Projects and payment | `src/game/sim.ts` | Residential: paid 3 days after completion. Commercial: billed in 10% steps with 10% holdback, paid 35 days later, holdback released 45 days after completion. |
 | Incidents | `src/game/sim.ts` | Risk from the task, supervision, fatigue, traits, safety skill and expired cards. An incident means a stop-work order, a backcharge and lost reputation. |
@@ -66,7 +68,7 @@ The engine in `src/game/` has no browser code, so it can be tested and later mov
 Following the design doc's build order:
 
 1. Balance pass with a spreadsheet of rates, wages and prices. (Done in v0.2 — see docs/balance.md.)
-2. Second trade and sequencing (framing before board, inspections before close-in).
+2. Second trade and sequencing (framing before board, inspections before close-in). (Done in v0.5.)
 3. Factions, reputation per GC, and union and open-shop labour.
 4. Management tiers and the GC path, with bankruptcy and recovery.
 5. Learning cards and scenario mode.
