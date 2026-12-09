@@ -1,4 +1,4 @@
-import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, TOOL_TIERS, certById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById } from "./content";
+import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
@@ -28,10 +28,12 @@ import {
   projectsOf,
   tierOf,
   traitModsFor,
+  workerProject,
 } from "./state";
-import { addLog, boardPrice, lumberPrice, maybeUnlock } from "./sim";
+import { addLog, applyLivePromptOutcome, boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, maybeUnlock, projectCompletion, projectHung } from "./sim";
+import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
-import type { CertId, GameState, Margin, Role, TaskId, Tender, ToolTier } from "./types";
+import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillId, TaskId, Tender, ToolTier } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -561,3 +563,185 @@ export const expiresInDays = (state: GameState, workerExpiry: number | undefined
   workerExpiry === undefined || workerExpiry === Infinity
     ? null
     : workerExpiry - (Math.floor(state.time / daysToMinutes(1)) + 1);
+
+/* ---------- The Live Shift (v1.2) ---------- */
+
+/**
+ * The three objectives for a Live Shift on this project: safety and
+ * flow always, plus the first applicable piece of real work — frame,
+ * tape, inspect, or raw progress. Deterministic: the same project
+ * state always deals the same objectives.
+ */
+export function generateObjectives(_state: GameState, p: Project): LiveObjective[] {
+  const objectives: LiveObjective[] = [
+    { id: "safe", label: "Zero incidents this shift", kind: "safe", target: 0, done: false },
+    { id: "flow", label: "Reach 70 flow", kind: "flow", target: 70, done: false },
+  ];
+  const framedGap = p.totalSqFt - framedOf(p);
+  const tapeGap = inspectedHungOf(p) - p.taped;
+  if (framedGap > 0) {
+    const n = Math.min(800, Math.round(framedGap));
+    objectives.push({ id: "frame", label: `Frame ${n.toLocaleString()} sq ft this shift`, kind: "frame", target: n, done: false });
+  } else if (tapeGap > 0) {
+    const n = Math.min(600, Math.round(tapeGap));
+    objectives.push({ id: "tape", label: `Tape ${n.toLocaleString()} sq ft this shift`, kind: "tape", target: n, done: false });
+  } else if (
+    p.inspectionDueAt !== undefined ||
+    framedOf(p) > inspectedFramedOf(p) ||
+    projectHung(p) > inspectedHungOf(p)
+  ) {
+    objectives.push({ id: "inspect", label: "Pass an inspection", kind: "inspect", target: 0, done: false });
+  } else {
+    objectives.push({ id: "progress", label: "Gain 15% completion", kind: "progress", target: 0.15, done: false });
+  }
+  return objectives;
+}
+
+/**
+ * Start a Live Shift: a focused, opt-in session on the player's
+ * project (or the first active one). Bonuses only — nothing here,
+ * or anywhere in the mode, punishes ending early or walking away.
+ */
+export function startLiveShift(state: GameState): ActionResult {
+  if (state.liveShift) return fail("A Live Shift is already running.");
+  const player = state.workers.find((w) => w.isPlayer);
+  const p = (player ? workerProject(state, player) : null) ?? activeProjects(state)[0] ?? null;
+  if (!p) return fail("No active project — win a contract first.");
+  state.liveShift = {
+    projectId: p.id,
+    objectives: generateObjectives(state, p),
+    flow: 30,
+    flowPeak: 30,
+    prompt: null,
+    promptCount: 0,
+    nextPromptAt: state.time + 60,
+    mgRounds: 0,
+    mgBest: 0,
+    startedAt: state.time,
+    snapshot: {
+      framed: framedOf(p),
+      taped: p.taped,
+      incidents: p.incidents,
+      completion: projectCompletion(p),
+    },
+  };
+  addLog(state, {
+    kind: "info",
+    title: "Live Shift",
+    body: `You're on site at ${p.name} for this one. Toolbox talk first, then work. Leave whenever — quitting time is respected here.`,
+  });
+  return { ok: true, message: `Live Shift started: ${p.name}.` };
+}
+
+/** Give the morning toolbox talk. One per shift, before the stream starts. */
+export function chooseTalk(state: GameState, talkId: string): ActionResult {
+  const live = state.liveShift;
+  if (!live) return fail("No Live Shift is running.");
+  if (live.talkId) return fail("The talk's already been given.");
+  const talk = liveTalkById(talkId);
+  if (!talk) return fail("Unknown talk.");
+  live.talkId = talkId;
+  if (talkId === "quality") {
+    // The quality talk rides on the project: its deficiency chance
+    // at completion is halved (consumed by the completion roll).
+    const p = projectsOf(state).find((x) => x.id === live.projectId);
+    if (p) p.liveQuality = true;
+  }
+  return { ok: true, message: `${talk.label} given. The day is set.` };
+}
+
+/**
+ * End the Live Shift — at 15:00, or whenever the player says so.
+ * Settlement is identical either way: $150 per objective done, +1
+ * standing with the project's GC for a clean sweep, and +40 XP to
+ * the player's weakest field skill. No objective done still ends
+ * clean: no penalty, ever.
+ */
+export function endLiveShift(state: GameState): ActionResult {
+  const live = state.liveShift;
+  if (!live) return fail("No Live Shift is running.");
+  const p = projectsOf(state).find((x) => x.id === live.projectId) ?? null;
+  // The safety objective is scored now: it held if the project's
+  // incident count never moved from the morning snapshot.
+  const safe = live.objectives.find((o) => o.kind === "safe");
+  if (safe && p && p.incidents === live.snapshot.incidents) safe.done = true;
+  const done = live.objectives.filter((o) => o.done);
+  const earned: string[] = [];
+  if (done.length > 0) {
+    const bonus = done.length * 150;
+    state.cash += bonus;
+    earned.push(`$${bonus.toLocaleString()} in objective bonuses (${done.length} of ${live.objectives.length})`);
+  }
+  if (p && live.objectives.length > 0 && done.length === live.objectives.length) {
+    adjustGcRep(state, p.gcId, 1);
+    earned.push(`a clean sweep — reputation with ${p.gcName ?? "the GC"} +1`);
+  }
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) {
+    const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
+    let weakest: SkillId = fieldSkills[0];
+    for (const s of fieldSkills) if (skillLevel(player, s) < skillLevel(player, weakest)) weakest = s;
+    player.xp[weakest] += 40;
+    earned.push(`+40 XP to ${SKILLS.find((s) => s.id === weakest)?.label ?? weakest}`);
+  }
+  state.liveShift = null;
+  const summary = earned.length
+    ? `Shift over. Earned: ${earned.join("; ")}.`
+    : "Shift over. Quiet day — no bonuses, and no penalties either. That's the deal.";
+  addLog(state, { kind: "info", title: "Live Shift over", body: summary });
+  return { ok: true, message: summary };
+}
+
+/** Answer the waiting Live Shift prompt. */
+export function resolveLivePrompt(state: GameState, optionId: string): ActionResult {
+  const live = state.liveShift;
+  if (!live || !live.prompt) return fail("Nothing is waiting on an answer.");
+  const prompt = live.prompt;
+  if (!prompt.options.some((o) => o.id === optionId)) return fail("That isn't one of the options.");
+  const rng = createRng(state.rngState || state.seed);
+  const message = applyLivePromptOutcome(state, prompt, optionId, rng);
+  state.rngState = rng.state();
+  live.prompt = null;
+  live.nextPromptAt = state.time + 60;
+  return { ok: true, message: message || undefined };
+}
+
+/** Mini-game rounds allowed per Live Shift. */
+export const MG_MAX_ROUNDS = 3;
+/** Inspected-but-untaped board (sq ft) a round of box work needs. */
+export const MG_MIN_GAP = 100;
+
+/**
+ * Play one round of "Run the box" (see minigame.ts): five strikes,
+ * scored and averaged. The hand-worked area goes straight onto the
+ * project's taped total at that quality — and a Clean-or-better
+ * round marks the project hands-on, the only route to Finish
+ * Level 5 at completion.
+ */
+export function playMiniGameRound(state: GameState, positions: number[]): ActionResult {
+  const live = state.liveShift;
+  if (!live) return fail("The box comes out during a Live Shift.");
+  if (live.mgRounds >= MG_MAX_ROUNDS)
+    return fail("That's the box work for this shift — three rounds is a day's worth of mud.");
+  const p = projectsOf(state).find((x) => x.id === live.projectId);
+  if (!p) return fail("The project is gone.");
+  const gap = inspectedHungOf(p) - p.taped;
+  if (gap < MG_MIN_GAP)
+    return fail("Not enough inspected board waiting on tape — the box needs at least 100 sq ft ready.");
+  if (positions.length === 0) return fail("No strikes recorded.");
+  const avg = roundScore(positions);
+  const applied = Math.min(gap, 120 + avg * 2);
+  p.taped += applied;
+  if (state.totals) state.totals.taped += applied;
+  if (avg >= 40) p.handsOn = true;
+  live.mgRounds++;
+  live.mgBest = Math.max(live.mgBest, avg);
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) player.xp.taping += Math.round(12 * (avg / 50));
+  return {
+    ok: true,
+    message: `${roundGrade(avg)} — ${Math.round(applied).toLocaleString()} sq ft taped by hand (round ${live.mgRounds} of ${MG_MAX_ROUNDS}).${
+      avg >= 40 ? " This job counts as hands-on: Finish Level 5 is on the table." : ""
+    }`,
+  };
+}
