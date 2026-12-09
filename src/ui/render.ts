@@ -2,7 +2,7 @@ import { CERTS, ROLE_INFO, SKILLS, TASKS, TRAITS, certById, traitById } from "..
 import { formatClock } from "../game/clock";
 import { expiresInDays, hireCost, taskBlocker, winChance } from "../game/actions";
 import { MARGINS, certValid, creditAvailable, creditLimitFor, creditUsed } from "../game/state";
-import { boardPrice, projectCompletion } from "../game/sim";
+import { boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, projectCompletion } from "../game/sim";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
 import type { CertId, GameState, Margin, Role, SkillGroup, Worker } from "../game/types";
@@ -329,24 +329,40 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
 
 function site(state: GameState): string {
   const p = state.project;
-  const onOrder = state.orders.reduce((s, o) => s + o.boards, 0);
+  const onOrderBoards = state.orders.filter((o) => o.kind !== "lumber").reduce((s, o) => s + o.boards, 0);
+  const onOrderLumber = state.orders.filter((o) => o.kind === "lumber").reduce((s, o) => s + o.boards, 0);
   const price = boardPrice(state);
   const rushPrice = price * 1.25;
+  const lPrice = lumberPrice(state);
+  const lRushPrice = lPrice * 1.25;
+  const leadLine = `<p class="muted small">Standard delivery ≈ ${Math.max(4, Math.round(state.supplier.leadHours))}h · Rush ≈ ${Math.max(1, Math.ceil(Math.max(4, state.supplier.leadHours) / 4))}h (+25%)</p>`;
   const materials = `
     <section class="card">
       <h2>Materials</h2>
       <div class="stats">
         <div><span class="pixel">${Math.floor(state.boardsYard)}</span><small>in the yard</small></div>
         <div><span class="pixel">${Math.floor(state.boardsFloor)}</span><small>on the floor</small></div>
-        <div><span class="pixel">${onOrder}</span><small>on order</small></div>
+        <div><span class="pixel">${onOrderBoards}</span><small>on order</small></div>
       </div>
       <p class="muted small">5/8" board at $${price.toFixed(2)} each · supplier has ${Math.floor(state.supplier.stock)}</p>
-      <p class="muted small">Standard delivery ≈ ${Math.max(4, Math.round(state.supplier.leadHours))}h · Rush ≈ ${Math.max(1, Math.ceil(Math.max(4, state.supplier.leadHours) / 4))}h (+25%)</p>
+      ${leadLine}
       <div class="row">
-        ${[25, 50, 100].map((n) => `<button data-action="order" data-n="${n}">+${n} (${money(n * price)})</button>`).join("")}
+        ${[25, 50, 100].map((n) => `<button data-action="order" data-kind="boards" data-n="${n}">+${n} (${money(n * price)})</button>`).join("")}
       </div>
       <div class="row">
-        ${[25, 50, 100].map((n) => `<button data-action="order" data-rush="1" data-n="${n}">Rush +${n} (${money(n * rushPrice)})</button>`).join("")}
+        ${[25, 50, 100].map((n) => `<button data-action="order" data-kind="boards" data-rush="1" data-n="${n}">Rush +${n} (${money(n * rushPrice)})</button>`).join("")}
+      </div>
+      <div class="stats">
+        <div><span class="pixel">${Math.floor(state.lumberYard ?? 0)}</span><small>bundles in the yard</small></div>
+        <div><span class="pixel">${Math.floor(state.lumberFloor ?? 0)}</span><small>bundles on the floor</small></div>
+        <div><span class="pixel">${onOrderLumber}</span><small>bundles on order</small></div>
+      </div>
+      <p class="muted small">Lumber bundle (frames 100 sq ft) at $${lPrice.toFixed(2)} each · supplier has ${Math.floor(state.supplier.lumberStock ?? 300)}</p>
+      <div class="row">
+        ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-n="${n}">+${n} (${money(n * lPrice)})</button>`).join("")}
+      </div>
+      <div class="row">
+        ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-rush="1" data-n="${n}">Rush +${n} (${money(n * lRushPrice)})</button>`).join("")}
       </div>
     </section>`;
   const finances = `
@@ -370,8 +386,19 @@ function site(state: GameState): string {
     <section class="card site">
       <div class="line"><h2>${esc(p.name)}</h2><span class="pixel accent">${pct(projectCompletion(p))}</span></div>
       <p class="muted small">${p.totalSqFt.toLocaleString()} sq ft · ${money(p.contractValue)} · ${p.kind} · ${esc(p.quirk.label)}</p>
+      ${
+        p.inspectionDueAt !== undefined
+          ? `<p class="warn small">${p.inspectionKind === "framing" ? "Framing" : "Close-in"} inspection booked for ${formatClock(p.inspectionDueAt)}</p>`
+          : ""
+      }
+      ${
+        framedOf(p) > 0
+          ? `<p class="muted small">Inspections passed: framing ${pct(inspectedFramedOf(p) / p.totalSqFt)} · close-in ${pct(inspectedHungOf(p) / p.totalSqFt)} · failed ${p.inspectionsFailed ?? 0}</p>`
+          : ""
+      }
       ${stopped ? `<p class="danger">Stop-work order until ${formatClock(p.stopWorkUntil)}</p>` : ""}
       ${p.completed ? `<p class="good">Complete. Pick your next job in Bids.</p>` : ""}
+      <div class="progress"><span>Framed</span>${bar(framedOf(p) / p.totalSqFt, "var(--yellow)")}<span>${pct(framedOf(p) / p.totalSqFt)}</span></div>
       <div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
       <div class="progress"><span>Ceilings hung</span>${bar(p.hungCeilings / ceilScope)}<span>${pct(p.hungCeilings / ceilScope)}</span></div>
       <div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>
@@ -387,7 +414,14 @@ function hints(state: GameState): string {
   if (!p || p.completed) return "";
   const out: string[] = [];
   const hanging = state.workers.some((w) => w.task === "hangWalls" || w.task === "hangCeilings");
+  const hung = p.hungWalls + p.hungCeilings;
+  if (framedOf(p) === 0 && !state.workers.some((w) => w.task === "frameWalls"))
+    out.push("Frame the walls first: Crew tab → Frame walls. You will need lumber on the floor.");
   if (hanging && state.boardsFloor < 1) out.push("Hangers are waiting on board. Stock the floors or order more.");
+  if (hanging && hung >= inspectedFramedOf(p) - 1e-9 && inspectedFramedOf(p) < framedOf(p))
+    out.push("Hangers are waiting on the framing inspection.");
+  if (state.workers.some((w) => w.task === "tape") && p.taped >= inspectedHungOf(p) - 1e-9 && inspectedHungOf(p) < hung)
+    out.push("Taping waits on the close-in inspection.");
   if (p.hungWalls >= p.totalSqFt * (1 - p.ceilingShare) * 0.999 && p.hungCeilings < p.totalSqFt * p.ceilingShare && !state.workers.some((w) => w.task === "hangCeilings"))
     out.push("Walls are done. Put someone with Working at Heights on ceilings.");
   if (state.workers.every((w) => w.task === "idle")) out.push("Your whole crew is idle. Assign tasks in the Crew tab.");
