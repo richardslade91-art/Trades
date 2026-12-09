@@ -28,6 +28,15 @@ export function deserialize(json: string): GameState | null {
     if (parsed.supplier.lumberBasePrice === undefined) parsed.supplier.lumberBasePrice = 60;
     if (parsed.lumberYard === undefined) parsed.lumberYard = 0;
     if (parsed.lumberFloor === undefined) parsed.lumberFloor = 0;
+    // Pre-v0.6 saves tracked one global reputation: every GC starts there.
+    if (parsed.gcRep === undefined) {
+      parsed.gcRep = {
+        harbourline: parsed.reputation,
+        mapleCity: parsed.reputation,
+        trueNorth: parsed.reputation,
+        cornerstone: parsed.reputation,
+      };
+    }
     return parsed;
   } catch {
     return null;
