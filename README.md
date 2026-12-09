@@ -64,6 +64,8 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | Offline progress | `src/game/save.ts` | Up to 14 game days are simulated when you come back. Saves go to the browser's local storage. |
 | Random events | `src/game/sim.ts` | Daily site events: inspections, weather, change orders, supplier clearouts and GC walkthroughs. |
 | Deficiencies | `src/game/sim.ts` | At completion the GC may issue a deficiency list; a strong Quality control skill makes it cheaper and rarer. |
+| Learning cards | `src/game/content.ts`, `sim.ts` | Real Ontario construction knowledge unlocked by playing: holdback law, prompt payment, ratios, WSIB. |
+| Scenarios & seasons | `src/game/content.ts`, `sim.ts` | Goal-driven starts with deadlines, and a 360-day seasonal cycle that slows winter work. |
 
 The engine in `src/game/` has no browser code, so it can be tested and later moved to another front end (a native app or an isometric renderer) unchanged. The UI in `src/ui/` is plain TypeScript and HTML strings, kept simple on purpose.
 
@@ -75,8 +77,11 @@ Following the design doc's build order:
 2. Second trade and sequencing (framing before board, inspections before close-in). (Done in v0.5.)
 3. Factions, reputation per GC, and union and open-shop labour. (Done in v0.6.)
 4. Management tiers and the GC path, with bankruptcy and recovery. (Done in v0.7.)
-5. Learning cards and scenario mode.
-6. The isometric city, random plots, excavation and the living economy.
+5. Learning cards and scenario mode. (Done in v0.8.)
+6. Career start: the labourer opening, permanent work history, crew personalities.
+7. Isometric city: random plots, excavation, living economy.
+
+Beyond 1.0: liability chains, integrity systems, off-the-clock life, site realities, education depth, supplier events, developer flip and the tech tree.
 
 ## Notes
 
