@@ -46,7 +46,8 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | Traits | `src/game/content.ts` | Six starting traits with upsides and costs. |
 | Crew and supervision | `src/game/supervision.ts` | No headcount cap. Each lead runs 4 + 1 per 5 Supervision levels. Over capacity, output drops and incident risk rises. Apprentices need a journeyperson (2 each). |
 | Certifications | `src/game/content.ts`, `actions.ts` | Eight certs with expiry dates. Training takes the worker off the crew. Ceiling work is locked without Working at Heights, and risky on an expired card. A forklift card speeds up stocking; an EWP card makes ceiling work safer. |
-| Materials | `src/game/sim.ts` | Order board from a supplier with finite stock and lead times, then labourers stock the floors before hangers can use it. |
+| Materials | `src/game/sim.ts` | Order board from a supplier with finite stock — standard delivery in about 8 h, or rush it in a quarter of the time for +25% — then labourers stock the floors before hangers can use it. |
+| Credit | `src/game/state.ts`, `sim.ts` | An operating line of credit derived from reputation ($4,000 + $3,000 per reputation level, cap $40,000). Interest at 0.15%/day on the used balance. |
 | Projects and payment | `src/game/sim.ts` | Residential: paid 3 days after completion. Commercial: billed in 10% steps with 10% holdback, paid 35 days later, holdback released 45 days after completion. |
 | Incidents | `src/game/sim.ts` | Risk from the task, supervision, fatigue, traits, safety skill and expired cards. An incident means a stop-work order, a backcharge and lost reputation. |
 | Bidding | `src/game/actions.ts` | Tight, fair or rich margins trade win chance against profit. Random site quirks change stocking speed and delivery times. |
