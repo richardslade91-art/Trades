@@ -29,27 +29,35 @@ import {
   addHistory,
   addRisk,
   adjustGcRep,
+  bodyOf,
   careerStageOf,
   certExpired,
   certValid,
   cityOf,
   creditLimitFor,
   difficultyOf,
+  economyOf,
   ensureProjects,
   generateGigs,
   generateTenders,
   gcRepOf,
+  homeOf,
+  homeXpMult,
   labourModelOf,
+  personalOf,
   projectsOf,
   riskOf,
   tierIndexOf,
   traitModsFor,
+  truckFatigueMult,
+  truckOf,
+  truckRateMult,
   unlockCard,
   workerProject,
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
-import type { CertId, GameState, GcId, LivePrompt, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
+import type { CertId, EconomyPhase, GameState, GcId, LivePrompt, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -205,6 +213,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       checkScenario(state);
       driftLoyalty(state, rng);
       dailyLiability(state, today, rng);
+      dailyLife(state, today, rng);
       // The town's grid and water system age a little every day;
       // building is what pushes back.
       const city = cityOf(state);
@@ -300,9 +309,10 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
     let weakest: SkillId = fieldSkills[0];
     for (const s of fieldSkills) if (skillLevel(w, s) < skillLevel(w, weakest)) weakest = s;
-    w.xp[weakest] += 6 * hours * mods.xpMult * xpLabourMult;
-    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult;
-    w.fatigue = Math.min(100, w.fatigue + 3 * hours * (w.isPlayer ? 1 : crewFatigueMult));
+    const practiceHomeMult = w.isPlayer ? homeXpMult(state) : 1;
+    w.xp[weakest] += 6 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
+    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
+    w.fatigue = Math.min(100, w.fatigue + 3 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
   }
 
   if (act.length === 0) {
@@ -355,7 +365,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     const lead = isLead(w, state.time);
     const mods = workerTraitMods(state, w);
 
-    if (lead) w.xp.supervision += 4 * hours * mods.xpMult;
+    if (lead) w.xp.supervision += 4 * hours * mods.xpMult * (w.isPlayer ? homeXpMult(state) : 1);
     if (w.task === "idle") {
       w.fatigue = Math.max(0, w.fatigue - 4 * hours);
       continue;
@@ -379,7 +389,13 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       liveShift && liveShift.projectId === p.id
         ? (liveShift.talkId === "production" ? 1.1 : 1) * (liveShift.flow >= 50 ? 1.25 : 1)
         : 1;
-    const rate = task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult * liveMult;
+    // Trades Life (v1.3), player only: the truck lifts field pace
+    // (or strands it while it's in the shop), and a worn body slows.
+    const wear = w.isPlayer ? bodyOf(state) : 0;
+    const wearMult = wear >= 80 ? 0.8 : wear >= 60 ? 0.9 : 1;
+    const rate =
+      task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult * liveMult *
+      (w.isPlayer ? truckRateMult(state) * wearMult : 1);
 
     let did = 0;
     if (w.task === "stockFloors") {
@@ -388,13 +404,17 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       const forkliftMult = certValid(w, "forklift", state.time) ? 1.3 : 1;
       const seasonMult = season === "Winter" ? 0.8 : season === "Spring" ? 0.9 : 1;
       const weatherBlocked = state.weatherUntil !== undefined && state.time < state.weatherUntil;
-      did = weatherBlocked
+      // The hoist line blocks stocking the same way weather does (v1.3):
+      // everyone on a big site waits for the same hoist.
+      const hoistBlocked = state.hoistUntil !== undefined && state.time < state.hoistUntil;
+      const stockBlocked = weatherBlocked || hoistBlocked;
+      did = stockBlocked
         ? 0
         : Math.min(state.boardsYard, rate * p.quirk.stockMult * seasonMult * forkliftMult * hours);
       state.boardsYard -= did;
       state.boardsFloor += did;
       // The same trip moves lumber, a few bundles at a time (no forklift bonus).
-      const didLumber = weatherBlocked
+      const didLumber = stockBlocked
         ? 0
         : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * seasonMult * hours);
       state.lumberYard = (state.lumberYard ?? 0) - didLumber;
@@ -495,11 +515,15 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
 
     if (liveShift && liveShift.projectId === p.id && did > 0) liveProgress += did;
-    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * mods.xpMult * xpLabourMult;
-    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult;
+    const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
+    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
     // Gig hours are apprenticeship hours: logged, and they count.
     if (p.solo && w.isPlayer) state.apprenticeHours = (state.apprenticeHours ?? 0) + hours;
-    w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? 1 : crewFatigueMult));
+    // The daily gate reads this to write the day on the body, the
+    // home front and the truck (v1.3).
+    if (w.isPlayer && did > 0 && FIELD_TASKS.includes(w.task)) state.playerWorkedDay = dayOf(state.time);
+    w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
     state.cash -= w.wagePerHour * hours;
 
     rollIncident(state, w, p, hours, lead ? 1 : report.riskMult, rng, summary);
@@ -817,6 +841,224 @@ function dailyLiability(state: GameState, today: number, rng: Rng): void {
     });
   } else if (risk < 40) {
     state.riskBand = 0;
+  }
+}
+
+/* ---------- Trades Life daily machinery (v1.3) ---------- */
+
+/** Monthly owner draw (company → personal), in dollars. Tuned to
+ * $3,200 in the v1.3 autopilot: at $3,800 the draw stacked on the
+ * commercial payment lag and pushed median troughs ~$7k deeper than
+ * the v1.2 baseline bot; $3,200 keeps the personal economy intact
+ * (standard life still nets +$1,200/mo) with materially less drag. */
+const BUDGET_DRAW = 3200;
+/** Rent and food in the monthly personal budget. */
+const BUDGET_RENT = 1100;
+const BUDGET_FOOD = 550;
+/** Lifestyle line of the monthly budget, by tier. */
+const LIFESTYLE_EXTRA: Record<string, number> = { lean: 0, standard: 350, creep: 1100 };
+/** Monthly truck upkeep, charged while a truck is owned. */
+const TRUCK_UPKEEP = 60;
+
+const moneyStr = (n: number): string =>
+  `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+const ECONOMY_ROTATION: EconomyPhase[] = ["steady", "growth", "boom", "steady", "slowdown"];
+const ECONOMY_NOTES: Record<EconomyPhase, string> = {
+  growth: "Starts are up and the plan room is busy. More work is coming than last quarter, and it shows.",
+  boom: "Everyone is building at once. Tenders flood in, every bid is a knife fight, and material costs climb.",
+  slowdown: "Work is thinning out. Owners get picky, prices soften, and the phone rings less — but the bids you do place land more often.",
+  steady: "Nothing dramatic. The market breathes out and settles back to normal.",
+};
+
+/**
+ * Once a day (v1.3): the person inside the career. Yesterday's field
+ * work is written on the body (+0.55 wear), the home front (−1.6) and
+ * the truck (−0.17 condition); a day off the tools pays all three
+ * back (−2 wear, +5 home). Then, owner stage only: the monthly
+ * budget, warranty callbacks coming due, the economy's slow turn,
+ * and the union world's daily weather.
+ */
+function dailyLife(state: GameState, today: number, rng: Rng): void {
+  // --- The person (both stages: the prologue has a body too) ---
+  const worked = state.playerWorkedDay === today - 1;
+  if (worked) {
+    state.bodyWear = Math.min(100, bodyOf(state) + 0.55);
+    state.homeBalance = Math.max(0, homeOf(state) - 1.6);
+    const truck = truckOf(state);
+    if (truck.tier > 0) truck.condition = Math.max(0, truck.condition - 0.17);
+  } else {
+    state.bodyWear = Math.max(0, bodyOf(state) - 2);
+    state.homeBalance = Math.min(100, homeOf(state) + 5);
+  }
+
+  // A neglected truck eventually strands you: below 35 condition,
+  // a 4% daily chance it spends two days in the shop.
+  const truck = truckOf(state);
+  const truckDown = state.truckDownUntil !== undefined && state.truckDownUntil > state.time;
+  if (truck.tier > 0 && truck.condition < 35 && !truckDown && rng.chance(0.04)) {
+    state.truckDownUntil = state.time + daysToMinutes(2);
+    addLog(state, {
+      kind: "warn",
+      title: "Truck broke down",
+      body: "The truck gave up on the way in — it's in the shop for two days. You're borrowing rides and working at ×0.8 until it's back. Maintenance was the cheaper option.",
+    });
+  }
+
+  if (careerStageOf(state) !== "owner") return;
+
+  // --- Monthly budget: the company pays the person, the person pays
+  // the month. The draw leaves the company even into the red — it's a
+  // draw, and the bankruptcy rules stay exactly as they were. ---
+  const personal = personalOf(state);
+  if (today % 30 === 0 && personal.lastBudgetDay !== today) {
+    personal.lastBudgetDay = today;
+    state.cash -= BUDGET_DRAW;
+    personal.cash += BUDGET_DRAW;
+    const lifestyleExtra = LIFESTYLE_EXTRA[personal.lifestyle] ?? 350;
+    const truckUpkeep = truck.tier > 0 ? TRUCK_UPKEEP : 0;
+    const expenses = BUDGET_RENT + BUDGET_FOOD + lifestyleExtra + truckUpkeep;
+    personal.cash -= expenses;
+    let stress = "";
+    if (personal.cash < 0) {
+      state.bodyWear = Math.min(100, bodyOf(state) + 6);
+      const interest = Math.round(-personal.cash * 0.02);
+      personal.cash -= interest;
+      stress = ` The personal account is overdrawn — $${interest.toLocaleString()} in interest, and money stress wears on you (+6 body wear).`;
+    }
+    state.lastBudgetNote = `Day ${today}: drew ${moneyStr(BUDGET_DRAW)} · bills ${moneyStr(expenses)} · personal balance ${moneyStr(personal.cash)}`;
+    addLog(state, {
+      kind: "money",
+      title: "Paycheque & bills",
+      body: `Payday: a ${moneyStr(BUDGET_DRAW)} draw from ${state.companyName}. Bills came to ${moneyStr(expenses)} (rent $1,100 · food $550 · lifestyle ${moneyStr(lifestyleExtra)}${truckUpkeep ? " · truck $60" : ""}). Personal balance: ${moneyStr(personal.cash)}.${stress}`,
+      realWorld:
+        "Owners pay themselves a draw, not a wage — and blurring personal and company money is how both end up in trouble. Separate accounts are the first thing every bookkeeper insists on.",
+    });
+    if (homeOf(state) <= 30) {
+      addLog(state, {
+        kind: "warn",
+        title: "Home front",
+        body: "Things are tense at home. The hours are noticed, and so is everything they cost. Nobody there is asking for more money — they're asking for some of you back.",
+      });
+    }
+    // Lifestyle creep: success enlarges the life by default, unless
+    // the player has bolted it down with the lean lock.
+    if (!personal.leanLock) {
+      if (state.reputation >= 16 && personal.lifestyle === "standard") {
+        personal.lifestyle = "creep";
+        addLog(state, {
+          kind: "warn",
+          title: "Lifestyle creep",
+          body: "Success has a flavour and you've acquired it: the standard life quietly became a larger one, and it bills $1,100 a month now. The Life tab can set it back — or lock in Lean so it can't creep again.",
+        });
+      } else if (state.reputation >= 8 && personal.lifestyle === "lean") {
+        personal.lifestyle = "standard";
+        addLog(state, {
+          kind: "info",
+          title: "A little more room",
+          body: "Business is steady enough that the lean life loosened into a standard one. Nothing had locked it in, so nothing held it.",
+        });
+      }
+    }
+  }
+
+  // --- Warranty callbacks coming due. A due callback fires as a
+  // choice at 40% a day (retrying while another choice waits), and
+  // expires quietly 30 days past due. ---
+  if (state.callbacks) {
+    for (const cb of state.callbacks) {
+      if (cb.fired) continue;
+      if (today > cb.dueDay + 30) {
+        cb.fired = true;
+        continue;
+      }
+      if (today >= cb.dueDay && !state.pendingChoice && rng.chance(0.4)) {
+        cb.fired = true;
+        state.pendingChoice = {
+          id: "callback",
+          title: "Warranty callback",
+          body: `A year on, the call comes in: nail pops and a cracked seam at ${cb.name}. It's inside the warranty window, and the GC remembers whose board it is. Fixing it costs $260 and an afternoon.`,
+          options: [
+            { id: "fix", label: "Fix it — $260" },
+            { id: "refuse", label: "Refuse — not our problem" },
+          ],
+          gcId: cb.gcId,
+          refName: cb.name,
+        };
+      }
+    }
+  }
+
+  // --- The economy turns, slowly: a new phase every ~150 days,
+  // walking a fixed rotation. Supplier prices move with the turn. ---
+  const eco = economyOf(state);
+  if (today - eco.sinceDay > 150) {
+    eco.turns = (eco.turns ?? 0) + 1;
+    eco.phase = ECONOMY_ROTATION[eco.turns % ECONOMY_ROTATION.length];
+    eco.sinceDay = today;
+    const sp = state.supplier;
+    const lumberBase = sp.lumberBasePrice ?? 50;
+    const clampBoard = (n: number): number => Math.min(22, Math.max(12, n));
+    const clampLumber = (n: number): number => Math.min(66, Math.max(38, n));
+    if (eco.phase === "boom") {
+      sp.basePrice = clampBoard(round2(sp.basePrice * 1.1));
+      sp.lumberBasePrice = clampLumber(round2(lumberBase * 1.1));
+    } else if (eco.phase === "slowdown") {
+      sp.basePrice = clampBoard(round2(sp.basePrice * 0.92));
+      sp.lumberBasePrice = clampLumber(round2(lumberBase * 0.92));
+    } else if (eco.phase === "growth") {
+      sp.basePrice = clampBoard(round2(sp.basePrice * 1.03));
+      sp.lumberBasePrice = clampLumber(round2(lumberBase * 1.03));
+    } else {
+      // Steady: prices drift back toward their long-run anchors.
+      sp.basePrice = clampBoard(round2(sp.basePrice + Math.sign(16 - sp.basePrice) * Math.min(0.5, Math.abs(16 - sp.basePrice))));
+      sp.lumberBasePrice = clampLumber(round2(lumberBase + Math.sign(50 - lumberBase) * Math.min(1.5, Math.abs(50 - lumberBase))));
+    }
+    addLog(state, {
+      kind: "info",
+      title: `The economy turns: ${eco.phase}`,
+      body: ECONOMY_NOTES[eco.phase],
+    });
+  }
+
+  // --- The union world ---
+  if (labourModelOf(state) === "union") {
+    // A new collective agreement lands roughly once a contract
+    // cycle: wages up 3% across the crew, 90-day cooldown.
+    if (
+      (state.lastAgreementDay === undefined || today - state.lastAgreementDay >= 90) &&
+      rng.chance(0.03)
+    ) {
+      state.lastAgreementDay = today;
+      for (const w of state.workers) {
+        if (!w.isPlayer) w.wagePerHour = round2(w.wagePerHour * 1.03);
+      }
+      addLog(state, {
+        kind: "info",
+        title: "New collective agreement",
+        body: "The new collective agreement is ratified: wages up 3% across the crew, dues unchanged. The hall calls it a fair round; the spreadsheet calls it Tuesday.",
+      });
+    }
+  } else if (
+    !state.organizingDone &&
+    today > 30 &&
+    state.workers.filter((w) => !w.isPlayer).length >= 3 &&
+    !state.pendingChoice &&
+    rng.chance(0.03)
+  ) {
+    // The one-shot organizing drive. One shot, whatever happens.
+    state.organizingDone = true;
+    state.pendingChoice = {
+      id: "organizing",
+      title: "An organizing drive",
+      body: "Cards are circulating on your sites. Your crew has been talking to an organizer — polite, prepared, and not going away. How you answer will be remembered either way.",
+      options: [
+        { id: "recognize", label: "Recognize the union voluntarily" },
+        { id: "resist", label: "Resist the drive" },
+      ],
+    };
   }
 }
 
@@ -1256,8 +1498,120 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
     });
   }
 
+  // Site realities (v1.3): the hoist line, other trades' damage, and
+  // RFIs — the daily friction of a shared site. Factored into exported
+  // helpers so tests can invoke them directly.
+  const commercial = activeProjects(state).find((x) => x.kind === "commercial");
+  if (commercial) {
+    pool.push(() => applyHoistLine(state, commercial));
+  }
+  const dmgTarget = activeProjects(state).find(
+    (x) => !x.solo && projectHung(x) > 200 && projectHung(x) - x.taped > 40,
+  );
+  if (dmgTarget) {
+    pool.push(() => {
+      applyOtherTradeDamage(state, dmgTarget);
+    });
+  }
+  const rfiTarget = activeProjects(state).find((x) => !x.solo);
+  if (rfiTarget) {
+    pool.push(() => applyRfi(state, rfiTarget));
+  }
+
   const event = pool[Math.floor(rng.next() * pool.length)];
   event();
+}
+
+/**
+ * The hoist line (v1.3): on a commercial site, every trade needs the
+ * same hoist. Stocking waits for two hours (see stockBlocked in the
+ * worker loop). Factored out for tests.
+ */
+export function applyHoistLine(state: GameState, p: Project): void {
+  state.hoistUntil = state.time + 2 * 60;
+  addLog(state, {
+    kind: "info",
+    title: "Hoist line",
+    body: `Every trade on ${p.name} needs the same hoist this morning, and the line is long. Your material waits its turn — no stocking for a couple of hours.`,
+    realWorld:
+      "On multi-storey sites the hoist is a shared bottleneck: trades book windows, and a missed window can idle a crew for hours.",
+  });
+}
+
+/**
+ * Other-trade damage (v1.3): someone cuts through 120 sq ft of your
+ * finished board. A player with negotiation level 6+ documents it and
+ * backcharges the electrical sub instead (+$180). Factored out for
+ * tests. Returns which branch fired.
+ */
+export function applyOtherTradeDamage(state: GameState, p: Project): "damaged" | "backcharged" {
+  const player = state.workers.find((w) => w.isPlayer);
+  const negLvl = player ? skillLevel(player, "negotiation") : 1;
+  if (negLvl >= 6) {
+    state.cash += 180;
+    addHistory(state, {
+      kind: "milestone",
+      text: `Backcharged the electrical sub $180 for damage at ${p.name} — the paperwork was airtight`,
+    });
+    addLog(state, {
+      kind: "money",
+      title: "Damage billed back",
+      body: `The electrical sub's saw found your finished wall at ${p.name} — but your photos and paperwork were airtight. $180 backcharged to their contract.`,
+    });
+    return "backcharged";
+  }
+  const totalHung = projectHung(p);
+  const cut = Math.min(120, Math.max(0, totalHung - p.taped));
+  if (cut > 0 && totalHung > 0) {
+    p.hungWalls = Math.max(0, p.hungWalls - cut * (p.hungWalls / totalHung));
+    p.hungCeilings = Math.max(0, p.hungCeilings - cut * (p.hungCeilings / totalHung));
+    if (p.inspectedHung !== undefined) {
+      p.inspectedHung = Math.max(p.taped, Math.min(p.inspectedHung, projectHung(p)));
+    }
+  }
+  addHistory(state, {
+    kind: "incident",
+    fault: "employer",
+    text: `Another trade cut through finished board at ${p.name}`,
+  });
+  addLog(state, {
+    kind: "warn",
+    title: "Other trade's damage",
+    body: `Someone — the smart money is on the electricians — cut through ${Math.round(cut)} sq ft of finished board at ${p.name} chasing a missed box. The argument over who pays starts now.`,
+    realWorld:
+      "Damage by other trades is settled by backcharge — if you can prove it. Photos before cover-up are the standard evidence, which is why documentation discipline matters.",
+  });
+  return "damaged";
+}
+
+/**
+ * An RFI (v1.3): a drawing conflict pauses the project for four hours
+ * and teaches supervision (+20 XP). The third RFI on a job, answered
+ * clean, is noticed by the GC (+1 rep). Factored out for tests.
+ */
+export function applyRfi(state: GameState, p: Project): void {
+  p.stopWorkUntil = Math.max(p.stopWorkUntil, state.time + 4 * 60);
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) player.xp.supervision += 20;
+  p.rfiCount = (p.rfiCount ?? 0) + 1;
+  if (p.rfiCount === 3) {
+    adjustGcRep(state, p.gcId, 1);
+    addLog(state, {
+      kind: "info",
+      title: "Paperwork noticed",
+      body: `Three RFIs on ${p.name} — each one documented, dated, and answered clean. "Your paperwork is solid," the super tells you. ${p.gcName ? `Reputation with ${p.gcName} +1.` : "Reputation +1."}`,
+      realWorld:
+        "GCs remember which subs make their paperwork easy. Clean RFI trails win tie-breakers on the next tender list.",
+    });
+  } else {
+    addLog(state, {
+      kind: "info",
+      title: "RFI — drawing unclear",
+      body: `A detail at ${p.name} doesn't match the drawings. Work pauses for four hours while the RFI goes in — guessing wrong would cost more. (RFI ${p.rfiCount} on this job.)`,
+      realWorld:
+        "An RFI (request for information) is how a sub gets a drawing conflict resolved in writing. Working from a guess instead can mean tearing out finished work at your own cost.",
+    });
+  }
 }
 
 /**
@@ -1327,6 +1681,9 @@ export function incidentMult(state: GameState, w: Worker, supervisionRisk: numbe
   // trailer door are hazards reduced — on the focused project only.
   const live = state.liveShift;
   if (live && live.talkId === "safety" && workerProject(state, w)?.id === live.projectId) mult *= 0.65;
+  // A wrecked body is its own hazard (v1.3): at wear 80+ the player's
+  // injury risk climbs by a third.
+  if (w.isPlayer && bodyOf(state) >= 80) mult *= 1.3;
   return mult;
 }
 
@@ -1672,6 +2029,21 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
           title: "Quality bonus",
           body: `${p.gcName ?? "The GC"} noticed the finish. Reputation +1 on top of the completion gain.`,
         });
+      }
+    }
+    // Warranty callbacks (v1.3): most finished jobs leave a fuse
+    // burning. 45–90 days out, there is a good chance the nail pops
+    // find you — see the daily gate in dailyLife.
+    if (rng.chance(0.55)) {
+      if (!state.callbacks) state.callbacks = [];
+      state.callbacks.push({
+        name: p.name,
+        gcId: p.gcId,
+        dueDay: dayOf(state.time) + 45 + rng.int(0, 45),
+        fired: false,
+      });
+      if (state.callbacks.length > 12) {
+        state.callbacks.splice(0, state.callbacks.length - 12);
       }
     }
     state.tenders = generateTenders(state, rng);
