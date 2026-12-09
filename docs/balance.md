@@ -976,3 +976,123 @@ in 8/8; this light bot's ≥4-by-day-60 count is low on *both*
 engines — it never hires and runs one project at a time — which
 confirms the miss is bot strategy, not engine drift). Scratch
 deleted after the run.
+
+## v1.3 — Trades Life
+
+**Shape.** A person layer over the career, all new state optional
+and lazy-backfilled (`personalOf`, `truckOf`, `bodyOf`, `homeOf`,
+`economyOf` in `state.ts`) so pre-v1.3 saves pick it up untouched.
+The daily machinery lives in `dailyLife` (sim.ts), called from the
+same once-a-day gate as the liability machinery. UI: a ninth tab,
+**Life** ("Off the clock"), between Record and the nav's end; the
+economy phase rides as a chip in the top bar beside the season.
+
+**Personal finances** (owner stage only; the prologue keeps its
+single wallet). Every 30 days (guarded by `lastBudgetDay`): draw
+company → personal, expenses out of personal. Draw **$3,200**
+(tuned down from $3,800, see autopilot below). Expenses: rent
+$1,100 + food $550 + lifestyle (lean $0 / standard $350 / creep
+$1,100) + truck upkeep $60 if a truck is owned. The draw leaves the
+company even into the red — bankruptcy rules unchanged. Personal
+cash < 0 at budget: body wear +6 and interest at 2% of the
+overdraft per month. **Lifestyle creep** (at budget, skipped when
+`leanLock`): reputation ≥ 16 and standard → creep (+ warn log);
+reputation ≥ 8 and lean → standard. `setLifestyle` sets the tier
+and locks exactly when the tier is lean. No company→personal
+transfers exist outside the draw, and personal purchases never
+touch the company's credit line.
+
+**Truck** (`truckOf`, tiers in `TRUCK_TIERS`): none / Beater
+$3,500 / Reliable $12,000 / New $30,000, bought with personal money
+(owner) or `state.cash` (prologue); a Beater starts at 70
+condition, the rest at 100. Player only: fatigue gain ×0.85 with
+any truck, ×1.08 with none (`truckFatigueMult`); field rate ×1.05
+at tier ≥ 2 (`truckRateMult`). Condition −0.17 per worked day
+(~1.2/week); `maintainTruck` $180 → 100 and brings a down truck
+home. Condition < 35 → 4%/day breakdown: `truckDownUntil` +2 days,
+player rate ×0.8 while down.
+
+**Body wear** (`bodyOf`, 0–100): +0.55 per day the player did field
+work (the worker loop sets `playerWorkedDay` when the player's
+field `did > 0`); −2 per day with no field work. Rate ×0.9 at
+wear ≥ 60, ×0.8 at ≥ 80, and at ≥ 80 injury risk ×1.3 (folded
+into `incidentMult`). `seePhysio`: $90, wear −16, 7-day cooldown
+(`lastPhysioDay`).
+
+**Home balance** (`homeOf`, 0–100, starts 70): −1.6 per worked
+day, +5 per rest day. `homeXpMult` (player XP awards only): ≥ 65
+"Supported" ×1.05; ≤ 30 "Strained" ×0.92 plus a serious "Home
+front" log on budget day.
+
+**Site realities** (daily event pool, owner stage; factored into
+exported `applyHoistLine` / `applyOtherTradeDamage` / `applyRfi`
+for tests). *Hoist line*: a commercial project is active → pool
+entry sets `hoistUntil` = +2 h; stocking (boards and lumber) is 0
+while active, exactly like weather. *Other-trade damage*: a
+non-solo project with hung > 200 and > 40 untaped → 120 sq ft of
+hung removed proportionally (inspected-hung clamped to match),
+history fault `employer`; if player Negotiation ≥ 6, instead
+cash +$180 (backcharge) and a milestone history line. *RFI*: first
+non-solo project pauses 4 h (`stopWorkUntil`), player Supervision
++20 XP, `Project.rfiCount` +1; at 3, +1 standing with that GC.
+*Warranty callbacks*: on non-solo completion, 55% push
+`{ name, gcId, dueDay = today + 45 + rng 0..45 }` to
+`state.callbacks` (cap 12). Daily gate: due and unfired → 40%/day
+fires a `callback` pendingChoice (only while no other choice
+waits); fix → cash −$260, 50% +1 standing with that GC; refuse →
+−2 standing. Unfired at dueDay + 30 → expires silently.
+
+**Economy** (`economyOf`, starts steady at day 0): when
+`today − sinceDay > 150`, advance one step in the fixed rotation
+[steady, growth, boom, steady, slowdown] (position tracked by
+`turns`, since steady appears twice), `sinceDay = today`, log
+"The economy turns: <phase>". Effects: `generateTenders` count
+boom +1 / slowdown −1 (floor 2, after the winter modifier);
+`economyWinDelta` inside `winChance` (so display and the bid roll
+agree): boom −0.05, slowdown +0.08, growth +0.02. At the turn,
+supplier prices move: board base ×1.10 boom / ×0.92 slowdown /
+×1.03 growth, clamped 12–22; lumber base likewise, clamped 38–66;
+on a steady turn both drift toward their anchors (board → 16 by
+0.5, lumber → 50 by 1.5).
+
+**Union world events.** Union: once the 90-day cooldown
+(`lastAgreementDay`) is clear, 3%/day a new collective agreement
+ratifies: all non-player wages ×1.03 (round2), info log. Open
+shop: a **one-shot** organizing drive (`organizingDone`), day >
+30, ≥ 3 non-player crew, no choice pending, 3%/day → `organizing`
+pendingChoice. Recognize → union imposed via the
+`setLabourModel` wage rescale (×1.25, minus its between-jobs rule
+— certification doesn't wait), loyalty +6 all. Resist → 45% the
+drive fizzles (loyalty −4 all); 55% the union is imposed anyway
+(rescale, global reputation −1, loyalty −2, serious log).
+
+**Autopilot.** Scratch bot (phase driver; fair bids, smallest
+residential tender first with plan-room refresh when the room has
+none; commercial only once reputation ≥ 8; hires journeypersons
+to 5 crew when cash > $8,000; pending choices answered with
+option 0), 8 seeds × 90 days. Same bot run on both engines:
+
+| seed | starter | by 60 | done | rep | min cash (v1.3) | min cash (v1.2) | incidents | bankrupt |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 9 | 6 | 6 | 8 | $79 | −$17,471 | 0 | 0 |
+| 2 | 7 | 2 | 2 | 5 | −$832 | −$34,169 | 0 | 0 (v1.2: 1) |
+| 3 | 9 | 5 | 6 | 10 | −$19,760 | −$2,841 | 0 | 0 |
+| 4 | 12 | 7 | 9 | 13 | −$13,038 | −$5,038 | 0 | 0 |
+| 5 | 7 | 6 | 6 | 7 | −$6,920 | −$14,356 | 3 | 0 |
+| 6 | 9 | 5 | 7 | 10 | −$17,392 | −$5,377 | 1 | 0 |
+| 7 | 8 | 6 | 7 | 9 | −$32,239 | −$7,119 | 1 | 0 |
+| 8 | 10 | 7 | 7 | 11 | −$17,938 | −$17,048 | 0 | 0 |
+
+Targets: starter median 9 ≤ 10 ✓; ≥ 4 by day 60 in 7/8 ✓;
+bankruptcies 0 in 8/8 ✓ (baseline 7/8). Min cash ≥ −$14k in 4/8 —
+**missed, but at parity with the same bot on the v1.2 engine
+(4/8)**: individual seeds diverge chaotically (callback and event
+rolls desync the tender stream), and the deep troughs trace to
+the known commercial payment-lag weakness (35-day terms against a
+young credit line), not to the life layer — after tuning the draw
+$3,800 → $3,200 the aggregate trough distribution matches the
+baseline's. Incidents 0–3 across seeds (five seeds at 0): the
+bot's crews spend long stretches idle-waiting on inspections,
+which is when nobody gets hurt; the range is a bot artifact, as
+in v1.2. One tuning iteration used (draw); scratch deleted after
+the run. Full suite: 155 tests (127 prior + 28 new), build green.
