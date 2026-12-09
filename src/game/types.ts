@@ -88,6 +88,10 @@ export interface Worker {
   trainingCert?: CertId;
   /** Game minute when the worker is back from injury, if injured. */
   injuredUntil?: number;
+  /** Game minute when the worker is back from facing personal charges
+   * after a Ministry investigation (v1.1). Treated like a training
+   * absence: the worker is off the crew until it passes. */
+  chargedUntil?: number;
   /** Permanent employment record lines. */
   record: string[];
 }
@@ -155,6 +159,15 @@ export interface Project {
   inspectionDueAt?: number;
   inspectionKind?: "framing" | "closein";
   inspectionsFailed?: number;
+  /** How hard rivals chased this job at tender (0 to 0.15), copied from
+   * the tender at award. Absent on pre-v1.1 saves (no sabotage risk). */
+  rivalPressure?: number;
+  /** A rival has already hit this job once (v1.1). Sabotage never
+   * strikes the same project twice. */
+  sabotaged?: boolean;
+  /** The crew skipped documentation to save time (v1.1 shortcut
+   * choice): the deficiency roll at completion is doubled. */
+  shortcut?: boolean;
   /** The GC who awarded the job. Absent on pre-v0.6 saves. */
   gcId?: GcId;
   gcName?: string;
@@ -243,6 +256,21 @@ export interface City {
   buildings: CityBuilding[];
 }
 
+/**
+ * A decision the game is waiting on (v1.1 integrity choices). Only one
+ * can be pending at a time; generators skip while one waits, and an
+ * unanswered choice never blocks the sim — the world moves on.
+ */
+export interface PendingChoice {
+  id: string;
+  title: string;
+  body: string;
+  options: { id: string; label: string }[];
+  /** The project the choice is about, when it is about one (dumping,
+   * shortcut). Absent for the bribe. */
+  projectId?: string;
+}
+
 export type LogKind = "info" | "warn" | "incident" | "money";
 
 export interface LogEntry {
@@ -311,6 +339,31 @@ export interface GameState {
   difficulty?: Difficulty;
   /** The living city. Absent on pre-v1.0 saves (see cityOf). */
   city?: City;
+  /** Hidden liability risk score, 0 to 100 (v1.1, see riskOf). Never
+   * rendered as a number; it drives premiums, audits, investigations
+   * and the Record tab's qualitative scrutiny line. */
+  riskScore?: number;
+  /** Game day the last workplace-insurance premium was charged on. */
+  lastPremiumDay?: number;
+  /** Game day the last Ministry investigation began (60-day cooldown). */
+  lastInvestigationDay?: number;
+  /** Game minute the post-investigation recovery program runs until. */
+  recoveryUntil?: number;
+  /** An injury happened during the recovery program: the file does
+   * not close clean. */
+  recoveryInjury?: boolean;
+  /** Highest risk band already telegraphed to the player (40 =
+   * "Watched" logged). Re-arms when risk falls back below the band. */
+  riskBand?: number;
+  /** The integrity decision currently waiting on the player, if any. */
+  pendingChoice?: PendingChoice | null;
+  /** Game day a bribe was paid; the daily gate rolls for discovery
+   * for 20 days afterwards. */
+  bribeRiskDay?: number;
+  /** Game day soil was illegally dumped; discovery rolls for 15 days.
+   * The project it came from rides along for the record. */
+  dumpRiskDay?: number;
+  dumpProjectId?: string;
   /** Game day the last office-overhead / bankruptcy daily check ran on. */
   lastOverheadDay?: number;
   tenders: Tender[];
