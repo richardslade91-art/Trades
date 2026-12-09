@@ -1,11 +1,11 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND } from "./game/content";
-import { acceptGig, answerInterview, assignProject, assignTask, chooseSponsor, hire, orderMaterials, refreshTenders, registerBusiness, setLabourModel, startInterview, submitBid, train, type ActionResult } from "./game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, buyTools, chooseSponsor, hire, orderMaterials, refreshTenders, registerBusiness, setLabourModel, startInterview, submitBid, train, type ActionResult } from "./game/actions";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
-import { catchUpOffline, loadGame, saveGame } from "./game/save";
+import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { CertId, GameState, Margin, Role, TaskId, TraitId } from "./game/types";
+import type { CertId, Difficulty, GameState, Margin, Role, TaskId, TraitId } from "./game/types";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -68,6 +68,7 @@ app.addEventListener("submit", (e) => {
     traitMinor: minor === "none" ? undefined : (minor as TraitId),
     scenarioId: mode === "career" || mode === "quick" ? undefined : mode,
     careerStart: mode === "career",
+    difficulty: String(data.get("difficulty") ?? "journeyperson") as Difficulty,
   });
   saveGame(state);
   draw();
@@ -101,6 +102,33 @@ app.addEventListener("click", (e) => {
     case "train":
       handle(train(state, Number(d.w), d.c as CertId));
       break;
+    case "tools":
+      handle(buyTools(state, Number(d.w)));
+      break;
+    case "export": {
+      const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
+      if (box) {
+        box.value = exportSave(state);
+        box.focus();
+        box.select();
+      }
+      showToast("Save code ready — copy it from the box on the Record tab.");
+      draw();
+      break;
+    }
+    case "import": {
+      const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
+      const imported = box ? importSave(box.value) : null;
+      if (imported) {
+        state = imported;
+        saveGame(state);
+        showToast("Save imported. Welcome to the new device.");
+      } else {
+        showToast("That code didn't parse — your current save is untouched.");
+      }
+      draw();
+      break;
+    }
     case "bid":
       handle(submitBid(state, Number(d.id), d.m as Margin));
       break;
@@ -129,8 +157,8 @@ app.addEventListener("click", (e) => {
 window.setInterval(() => {
   if (!state || document.hidden) return;
   advance(state, GAME_MINUTES_PER_REAL_SECOND * speed);
-  // Don't redraw over an open training menu.
-  if (!app.querySelector("details[open]")) draw();
+  // Don't redraw over an open training menu or a save code being edited.
+  if (!app.querySelector("details[open], textarea:focus")) draw();
 }, 1000);
 
 window.setInterval(() => state && saveGame(state), 10_000);
