@@ -3,7 +3,7 @@ import { daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
 import { MARGINS, canAfford, certValid, generateTenders, grantCert, makeWorker, projectFromTender } from "./state";
-import { addLog, boardPrice } from "./sim";
+import { addLog, boardPrice, lumberPrice } from "./sim";
 import { TRAITS } from "./content";
 import type { CertId, GameState, Margin, Role, TaskId } from "./types";
 
@@ -34,28 +34,55 @@ export function assignTask(state: GameState, workerId: number, taskId: TaskId): 
   return { ok: true };
 }
 
-export function orderBoards(state: GameState, boards: number, opts?: { rush?: boolean }): ActionResult {
-  if (boards <= 0) return fail("Order at least one board");
-  if (state.supplier.stock < boards) return fail(`Supplier only has ${Math.floor(state.supplier.stock)} boards`);
+export type MaterialKind = "boards" | "lumber";
+
+/**
+ * Order boards or lumber from the supplier. The Order.boards field holds the
+ * amount for either material; Order.kind says which. Rush delivery costs
+ * 25% more and lands in a quarter of the standard lead time.
+ */
+export function orderMaterials(
+  state: GameState,
+  kind: MaterialKind,
+  amount: number,
+  opts?: { rush?: boolean },
+): ActionResult {
+  const isLumber = kind === "lumber";
+  const stock = isLumber ? (state.supplier.lumberStock ?? 300) : state.supplier.stock;
+  if (amount <= 0) return fail(isLumber ? "Order at least one bundle" : "Order at least one board");
+  if (stock < amount)
+    return fail(
+      isLumber
+        ? `Supplier only has ${Math.floor(stock)} bundles of lumber`
+        : `Supplier only has ${Math.floor(stock)} boards`,
+    );
   const player = state.workers.find((w) => w.isPlayer);
   const orderingLevel = player ? skillLevel(player, "ordering") : 1;
   const quirkHours = state.project?.quirk.extraLeadHours ?? 0;
   const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours;
   const rush = opts?.rush === true;
   const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
-  const unitPrice = rush ? boardPrice(state) * 1.25 : boardPrice(state);
-  const cost = Math.round(unitPrice * boards);
+  const basePrice = isLumber ? lumberPrice(state) : boardPrice(state);
+  const unitPrice = rush ? basePrice * 1.25 : basePrice;
+  const cost = Math.round(unitPrice * amount);
   if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed)`);
   state.cash -= cost;
-  state.supplier.stock -= boards;
-  state.orders.push({ boards, arrivesAt: state.time + Math.round(leadHours * 60) });
+  if (isLumber) state.supplier.lumberStock = stock - amount;
+  else state.supplier.stock -= amount;
+  state.orders.push({ kind, boards: amount, arrivesAt: state.time + Math.round(leadHours * 60) });
   if (player) player.xp.ordering += 15;
+  const noun = isLumber ? `${amount} bundles of lumber` : `${amount} boards`;
   return {
     ok: true,
     message: rush
-      ? `${boards} boards ordered for $${cost.toLocaleString()}, rush delivery in ~${Math.round(leadHours)} h.`
-      : `${boards} boards ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.`,
+      ? `${noun} ordered for $${cost.toLocaleString()}, rush delivery in ~${Math.round(leadHours)} h.`
+      : `${noun} ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.`,
   };
+}
+
+/** Boards-only wrapper kept for existing callers and tests. */
+export function orderBoards(state: GameState, boards: number, opts?: { rush?: boolean }): ActionResult {
+  return orderMaterials(state, "boards", boards, opts);
 }
 
 export const hireCost = (role: Role): number => ROLE_INFO[role].wage * 8; // one day's pay up front
