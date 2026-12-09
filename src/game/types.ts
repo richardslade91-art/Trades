@@ -2,6 +2,7 @@ export type SkillId =
   | "estimating"
   | "ordering"
   | "logistics"
+  | "framing"
   | "boardHanging"
   | "taping"
   | "safety"
@@ -34,7 +35,7 @@ export type CertId =
   | "tradeCert"
   | "supervisor";
 
-export type TaskId = "idle" | "stockFloors" | "hangWalls" | "hangCeilings" | "tape";
+export type TaskId = "idle" | "stockFloors" | "frameWalls" | "hangWalls" | "hangCeilings" | "tape";
 
 export type ProjectKind = "residential" | "commercial";
 
@@ -79,6 +80,16 @@ export interface Project {
   hungWalls: number;
   hungCeilings: number;
   taped: number;
+  /** Square feet framed so far. Absent on pre-v0.5 saves (grandfathered as fully framed). */
+  framed?: number;
+  /** Square feet of framing that has passed inspection. */
+  inspectedFramed?: number;
+  /** Square feet of hung board that has passed close-in inspection. */
+  inspectedHung?: number;
+  /** Game minute the next booked inspection resolves at, if one is booked. */
+  inspectionDueAt?: number;
+  inspectionKind?: "framing" | "closein";
+  inspectionsFailed?: number;
   contractValue: number;
   /** Progress-billing milestones already invoiced, in tenths. */
   billedTenths: number;
@@ -101,8 +112,11 @@ export interface Tender {
 }
 
 export interface Order {
+  /** Amount ordered: boards for kind "boards", bundles for kind "lumber". */
   boards: number;
   arrivesAt: number;
+  /** Material ordered. Absent on pre-v0.5 saves (means boards). */
+  kind?: "boards" | "lumber";
 }
 
 export interface Receivable {
@@ -135,8 +149,20 @@ export interface GameState {
   tenders: Tender[];
   boardsYard: number;
   boardsFloor: number;
+  /** Bundles of lumber in the yard. Absent on pre-v0.5 saves (means 0). */
+  lumberYard?: number;
+  /** Bundles of lumber stocked on the floor. Absent on pre-v0.5 saves (means 0). */
+  lumberFloor?: number;
   orders: Order[];
-  supplier: { stock: number; basePrice: number; leadHours: number };
+  supplier: {
+    stock: number;
+    basePrice: number;
+    leadHours: number;
+    /** Bundles of lumber in stock. Absent on pre-v0.5 saves (means 300). */
+    lumberStock?: number;
+    /** Base price per lumber bundle. Absent on pre-v0.5 saves (means $60). */
+    lumberBasePrice?: number;
+  };
   receivables: Receivable[];
   log: LogEntry[];
   nextId: number;
