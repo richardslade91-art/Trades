@@ -7,7 +7,10 @@ import {
   SHIFT_START_HOUR,
   SQFT_PER_BOARD,
   WASTE_FACTOR,
+  cardById,
   certById,
+  scenarioById,
+  seasonOfDay,
   taskById,
   traitById,
 } from "./content";
@@ -28,6 +31,7 @@ import {
   generateTenders,
   labourModelOf,
   tierIndexOf,
+  unlockCard,
   workerProject,
 } from "./state";
 import { isAvailable, isLead, supervisionReport } from "./supervision";
@@ -77,6 +81,13 @@ export function addLog(state: GameState, entry: Omit<LogEntry, "time">): void {
   if (state.log.length > MAX_LOG) state.log.length = MAX_LOG;
 }
 
+/** Unlock a learning card and log it the first time it is earned. */
+export function maybeUnlock(state: GameState, id: string): void {
+  if (unlockCard(state, id)) {
+    addLog(state, { kind: "info", title: "Learning card unlocked", body: cardById(id)?.title ?? id });
+  }
+}
+
 /** Advance the world by a number of game minutes. Mutates state. */
 export function advance(state: GameState, minutes: number): AdvanceSummary {
   const rng = createRng(state.rngState || state.seed);
@@ -96,6 +107,7 @@ export function advance(state: GameState, minutes: number): AdvanceSummary {
 
 function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSummary): void {
   const hours = step / 60;
+  const season = seasonOfDay(dayOf(state.time));
 
   // Interest on the operating line of credit. Negative cash is a loan, so
   // it accrues every step — even overnight and between projects — with a
@@ -127,6 +139,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       state.lastOverheadDay = today;
       if (tierIndexOf(state) >= 1) state.cash -= OFFICE_OVERHEAD_PER_DAY;
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
+      checkScenario(state);
     }
   }
 
@@ -154,6 +167,13 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   for (const r of state.receivables.filter((r) => r.dueAt <= state.time)) {
     state.cash += r.amount;
     addLog(state, { kind: "money", title: "Payment received", body: `${r.label}: $${Math.round(r.amount).toLocaleString()}` });
+    // Commercial money teaches its own lessons: prompt payment when an
+    // invoice lands, and holdback law when the holdback finally comes back.
+    if (r.label.includes("progress invoice") || r.label.includes("holdback release")) maybeUnlock(state, "promptPay");
+    if (r.label.includes("holdback release")) {
+      maybeUnlock(state, "holdback");
+      maybeUnlock(state, "lien");
+    }
   }
   state.receivables = state.receivables.filter((r) => r.dueAt > state.time);
 
@@ -184,6 +204,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   const act = activeProjects(state);
   if (!isShiftTime(state.time)) {
     for (const w of state.workers) w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+    if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
   }
   if (act.length === 0) {
@@ -193,10 +214,18 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       if (isAvailable(w, state.time) && w.role === "pm") state.cash -= w.wagePerHour * hours;
       w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     }
+    if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
   }
 
   const reports = new Map(act.map((p) => [p.id, supervisionReport(state, p)]));
+  // Running a crew past its supervision or apprentice limits teaches a lesson.
+  for (const r of reports.values()) {
+    if (r.supervised > r.capacity || r.apprentices > r.apprenticeLimit) {
+      maybeUnlock(state, "supervisionCard");
+      break;
+    }
+  }
   const player = state.workers.find((w) => w.isPlayer);
   const crewFatigueMult = player ? traitById(player.trait).crewFatigueMult : 1;
   // Union training culture: field skills and safety both come 10% faster.
@@ -245,17 +274,19 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     let did = 0;
     if (w.task === "stockFloors") {
       // A current forklift card speeds up stocking; a rain delay stops it cold.
+      // Winter cold and spring mud slow every trip across the yard.
       const forkliftMult = certValid(w, "forklift", state.time) ? 1.3 : 1;
+      const seasonMult = season === "Winter" ? 0.8 : season === "Spring" ? 0.9 : 1;
       const weatherBlocked = state.weatherUntil !== undefined && state.time < state.weatherUntil;
       did = weatherBlocked
         ? 0
-        : Math.min(state.boardsYard, rate * p.quirk.stockMult * forkliftMult * hours);
+        : Math.min(state.boardsYard, rate * p.quirk.stockMult * seasonMult * forkliftMult * hours);
       state.boardsYard -= did;
       state.boardsFloor += did;
       // The same trip moves lumber, a few bundles at a time (no forklift bonus).
       const didLumber = weatherBlocked
         ? 0
-        : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * hours);
+        : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * seasonMult * hours);
       state.lumberYard = (state.lumberYard ?? 0) - didLumber;
       state.lumberFloor = (state.lumberFloor ?? 0) + didLumber;
     } else if (w.task === "frameWalls") {
@@ -299,6 +330,34 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   maybeFireDailyEvent(state, rng);
   for (const p of [...activeProjects(state)]) checkBilling(state, p, rng);
   for (const p of activeProjects(state)) scheduleInspection(state, p);
+
+  // Ending a step in the red means the credit line is doing its job.
+  if (state.cash < 0) maybeUnlock(state, "creditCard");
+}
+
+/** Daily scenario progress check: win on the goal, lose on the deadline. */
+function checkScenario(state: GameState): void {
+  const sc = state.scenario;
+  if (!sc || sc.status !== "active") return;
+  const def = scenarioById(sc.id);
+  if (!def) return;
+  const progress =
+    def.goal.kind === "cash"
+      ? state.cash
+      : def.goal.kind === "projects"
+        ? (state.projectsCompletedTotal ?? 0)
+        : state.reputation;
+  if (progress >= def.goal.target) {
+    sc.status = "won";
+    addLog(state, { kind: "info", title: "Scenario complete", body: `${def.name}: ${def.goalLabel}` });
+  } else if (dayOf(state.time) - sc.startedDay >= def.goal.days) {
+    sc.status = "lost";
+    addLog(state, {
+      kind: "warn",
+      title: "Scenario failed",
+      body: `${def.name} slipped away. The sandbox continues — no shame in it.`,
+    });
+  }
 }
 
 /**
@@ -330,6 +389,7 @@ function runBankruptcy(state: GameState): void {
   for (const w of state.workers) w.projectId = undefined;
   state.cash = 1500;
   state.bankruptcies = (state.bankruptcies ?? 0) + 1;
+  maybeUnlock(state, "bankruptcyCard");
   addLog(state, {
     kind: "incident",
     title: "Bankruptcy",
@@ -398,6 +458,7 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
   );
   const passChance = Math.min(0.95, Math.max(0.5, 0.7 + 0.01 * qc + 0.01 * skillBonus));
   const label = kind === "framing" ? "Framing" : "Close-in";
+  maybeUnlock(state, "inspectionCard");
 
   if (rng.chance(passChance)) {
     if (kind === "framing") p.inspectedFramed = attempted;
@@ -502,15 +563,26 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
 
   if (p.quirk.stockMult >= 0.9) {
     pool.push(() => {
-      // Rain until the start of the next game day.
+      // Precipitation until the start of the next game day: rain in the
+      // warm months, a snow day in winter — either way, no stocking.
       state.weatherUntil = dayOf(state.time) * MINUTES_PER_DAY;
-      addLog(state, {
-        kind: "warn",
-        title: "Rain delay",
-        body: "Rain has the yard a mess. No stocking for the rest of the day.",
-        realWorld:
-          "Weather delays are a fact of site life: wet board is ruined board, so material stays under cover until the rain stops.",
-      });
+      if (seasonOfDay(dayOf(state.time)) === "Winter") {
+        addLog(state, {
+          kind: "warn",
+          title: "Snow day",
+          body: "Snow has the site shut down and the yard buried. No stocking for the rest of the day.",
+          realWorld:
+            "Weather delays are a fact of site life: wet board is ruined board, so material stays under cover until the weather passes.",
+        });
+      } else {
+        addLog(state, {
+          kind: "warn",
+          title: "Rain delay",
+          body: "Rain has the yard a mess. No stocking for the rest of the day.",
+          realWorld:
+            "Weather delays are a fact of site life: wet board is ruined board, so material stays under cover until the rain stops.",
+        });
+      }
     });
   }
 
@@ -550,6 +622,10 @@ function rollIncident(
   let mult = task.risk * supervisionRisk * traitById(w.trait).riskMult;
   // Union safety culture: toolbox talks and enforced breaks cut risk.
   if (labourModelOf(state) === "union") mult *= 0.85;
+  // Seasons bite: winter footing and ice, summer heat.
+  const season = seasonOfDay(dayOf(state.time));
+  if (season === "Winter") mult *= 1.15;
+  else if (season === "Summer") mult *= 1.1;
   if (task.requiresCert && certExpired(w, task.requiresCert, state.time)) mult *= 20;
   // A current EWP card makes ceiling work off a lift meaningfully safer.
   if (w.task === "hangCeilings" && certValid(w, "ewp", state.time)) mult *= 0.7;
@@ -560,6 +636,8 @@ function rollIncident(
   summary.incidents++;
   p.incidents++;
   state.lastIncidentTime = state.time;
+  maybeUnlock(state, "incidentCard");
+  maybeUnlock(state, "wsib");
   const expired = task.requiresCert && certExpired(w, task.requiresCert, state.time);
   const backcharge = Math.max(1500, Math.round(p.contractValue * 0.05));
   state.cash -= backcharge;
@@ -610,6 +688,8 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
   // otherwise leave completion a hair under 1 forever and soft-lock the job.
   if (completion >= 1 - 1e-6) {
     p.completed = true;
+    state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
+    maybeUnlock(state, "firstPunch");
     // The GC's deficiency list: callback repairs cost money unless someone
     // on the crew has a sharp eye for quality control.
     const qcLevel = state.workers.reduce((max, w) => Math.max(max, skillLevel(w, "qualityControl")), 0);
