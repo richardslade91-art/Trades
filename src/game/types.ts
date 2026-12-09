@@ -145,6 +145,8 @@ export interface GameState {
   lastEventDay?: number;
   /** Game minute until which weather blocks stocking, if a rain delay is in effect. */
   weatherUntil?: number;
+  /** Game day the last line-of-credit interest notice was logged on. */
+  lastInterestDay?: number;
   /** Real-world ms timestamp of the last save, for offline progress. */
   lastSavedReal: number;
 }
