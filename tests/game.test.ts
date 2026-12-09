@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { advance, driftCheck, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion } from "../src/game/sim";
-import { activeProjects, certValid, cityOf, creditLimitFor, estimateCost, gcRepOf, generatePlot, generateTenders, maxProjects, newGame, makeWorker, plotCostFactor, projectFromTender, projectsOf, traitModsFor, unlockCard } from "../src/game/state";
-import { INTERVIEW_QUESTIONS, RIVALS, SITE_QUIRKS, TRAITS, seasonOfDay, traitById } from "../src/game/content";
+import { advance, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion } from "../src/game/sim";
+import { activeProjects, certValid, cityOf, creditLimitFor, estimateCost, gcRepOf, generatePlot, generateTenders, maxProjects, newGame, makeWorker, plotCostFactor, projectFromTender, projectsOf, riskOf, traitModsFor, unlockCard } from "../src/game/state";
+import { INTERVIEW_QUESTIONS, RIVALS, SITE_QUIRKS, TRAITS, cardById, seasonOfDay, traitById } from "../src/game/content";
 import { renderGame } from "../src/ui/render";
 import type { Plot, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, hire, hireCost, investigatePlot, orderBoards, orderMaterials, registerBusiness, setLabourModel, startInterview, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
-import { supervisionReport } from "../src/game/supervision";
+import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, hire, hireCost, investigatePlot, orderBoards, orderMaterials, registerBusiness, resolveChoice, setLabourModel, startInterview, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
+import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
-import { daysToMinutes } from "../src/game/clock";
+import { dayOf, daysToMinutes } from "../src/game/clock";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
 
@@ -1304,5 +1304,285 @@ describe("insulation behaviour (v1.0.1)", () => {
     const html = renderGame(s, "site", null);
     expect(html).toContain("away at training");
     expect(html).toContain("Insulation waits on framing");
+  });
+});
+
+describe("v1.1 liability & integrity", () => {
+  /**
+   * Force an incident: put the apprentice on ceiling work with a
+   * long-expired card and total exhaustion (multiplier ≈ ×98/hour),
+   * then scan rng states until the roll lands. Returns true when an
+   * incident has fired.
+   */
+  const forceIncident = (s: ReturnType<typeof fresh>): boolean => {
+    const w = s.workers.find((x) => x.role === "apprentice")!;
+    w.certs.workingAtHeights = 1; // expired from day 1
+    w.task = "hangCeilings";
+    const before = s.totals?.incidents ?? 0;
+    for (let i = 0; i < 6000 && (s.totals?.incidents ?? 0) === before; i++) {
+      s.rngState = 90000 + i * 613;
+      w.fatigue = 100;
+      advance(s, 15);
+    }
+    return (s.totals?.incidents ?? 0) > before;
+  };
+
+  it("risk rises when a worker is injured (+10 injury, +6 stop-work)", () => {
+    const s = fresh();
+    expect(riskOf(s)).toBe(0);
+    expect(forceIncident(s)).toBe(true);
+    expect(riskOf(s)).toBeGreaterThanOrEqual(16);
+  });
+
+  it("risk decays on clean days, and faster inside a recovery program", () => {
+    const s = fresh();
+    s.projects = []; // idle firm: no wages, no incidents, no cert creep
+    for (const w of s.workers) w.task = "idle";
+    s.lastOverheadDay = dayOf(s.time); // pin day 1's gate: count only day changes
+    s.riskScore = 20;
+    advance(s, daysToMinutes(3));
+    expect(riskOf(s)).toBeCloseTo(18.5, 5); // −0.5/day × 3
+    s.recoveryUntil = s.time + daysToMinutes(10);
+    advance(s, daysToMinutes(2));
+    expect(riskOf(s)).toBeCloseTo(15.5, 5); // −1.5/day × 2
+  });
+
+  it("charges the premium once per 30 days at the clean rate", () => {
+    const s = fresh();
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    s.time = 29 * 1440 - 15; // last step of day 29
+    const before = s.cash;
+    advance(s, 30); // crosses into day 30
+    // 2 covered workers (apprentice + labourer; player excluded) × $48 × (1 + 0/60)
+    expect(before - s.cash).toBe(96);
+    advance(s, daysToMinutes(1)); // day 31: no second charge
+    expect(before - s.cash).toBe(96);
+    expect(s.lastPremiumDay).toBe(30);
+  });
+
+  it("scales the premium with the claims record", () => {
+    const s = fresh();
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    s.riskScore = 60;
+    // Pin "yesterday's incident" so the day-29 gate's decay can't move
+    // the score before the day-30 premium is computed.
+    s.lastIncidentTime = 27 * 1440;
+    s.time = 29 * 1440 - 15;
+    const before = s.cash;
+    advance(s, 30);
+    // 2 × $48 × (1 + 60/60) = $192
+    expect(before - s.cash).toBe(192);
+  });
+
+  it("investigation: stops the site, charges the foreman, dings the GC, starts recovery", () => {
+    const s = fresh();
+    s.cash = 1e6;
+    s.gcRep = { harbourline: 10, mapleCity: 10, trueNorth: 10, cornerstone: 10 };
+    s.reputation = 10;
+    expect(hire(s, "foreman").ok).toBe(true);
+    const foreman = s.workers[s.workers.length - 1];
+    const p = projectsOf(s)[0];
+    expect(assignProject(s, foreman.id, p.id).ok).toBe(true);
+    foreman.task = "idle";
+    s.riskScore = 60; // one more injury: 60 + 16 = 76 ≥ 65
+    expect(forceIncident(s)).toBe(true);
+    expect(s.log.some((l) => l.title === "Ministry investigation")).toBe(true);
+    expect(s.riskScore).toBe(45); // post-investigation reset point
+    expect(foreman.chargedUntil).toBeGreaterThan(s.time);
+    expect(isAvailable(foreman, s.time)).toBe(false);
+    expect(p.stopWorkUntil).toBeGreaterThan(s.time);
+    expect(s.recoveryUntil).toBeGreaterThan(s.time);
+    expect(s.unlockedCards).toContain("liability");
+    // Incident -2 and investigation -3 on the awarding GC; no termination.
+    expect(gcRepOf(s, "cornerstone")).toBeLessThanOrEqual(5);
+    expect(gcRepOf(s, "cornerstone")).toBeGreaterThan(0);
+    expect(projectsOf(s)).toContain(p);
+    expect(s.history?.some((e) => /Ministry investigation/.test(e.text) && /charged/.test(e.text))).toBe(true);
+
+    // Cooldown: even at extreme risk there is no second investigation
+    // within 60 days.
+    advance(s, daysToMinutes(11)); // the injured worker returns
+    s.riskScore = 90;
+    expect(forceIncident(s)).toBe(true);
+    expect(s.log.filter((l) => l.title === "Ministry investigation")).toHaveLength(1);
+    expect(s.lastInvestigationDay).not.toBe(dayOf(s.time));
+  });
+
+  it("recovery program cuts the incident multiplier by 40%", () => {
+    const s = fresh();
+    const w = s.workers[1];
+    w.task = "hangCeilings";
+    const base = incidentMult(s, w, 1);
+    expect(base).toBeGreaterThan(0);
+    s.recoveryUntil = s.time + daysToMinutes(14);
+    expect(incidentMult(s, w, 1)).toBeCloseTo(base * 0.6, 10);
+  });
+
+  it("bribe: paying moves the inspection, costs $300, raises risk, arms discovery", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.inspectionDueAt = s.time + 5000;
+    s.pendingChoice = {
+      id: "bribe",
+      title: "A quiet word",
+      body: "...",
+      options: [
+        { id: "refuse", label: "Refuse — we wait our turn" },
+        { id: "pay", label: "Pay the $300" },
+      ],
+    };
+    const before = s.cash;
+    expect(resolveChoice(s, "bribe", "pay").ok).toBe(true);
+    expect(s.cash).toBe(before - 300);
+    expect(riskOf(s)).toBe(15);
+    expect(p.inspectionDueAt).toBe(s.time);
+    expect(s.bribeRiskDay).toBe(dayOf(s.time));
+    expect(s.pendingChoice).toBeNull();
+  });
+
+  it("bribe: refusing clears the choice and costs nothing", () => {
+    const s = fresh();
+    s.pendingChoice = {
+      id: "bribe",
+      title: "A quiet word",
+      body: "...",
+      options: [
+        { id: "refuse", label: "Refuse — we wait our turn" },
+        { id: "pay", label: "Pay the $300" },
+      ],
+    };
+    const before = s.cash;
+    expect(resolveChoice(s, "bribe", "refuse").ok).toBe(true);
+    expect(s.cash).toBe(before);
+    expect(riskOf(s)).toBe(0);
+    expect(s.pendingChoice).toBeNull();
+    expect(resolveChoice(s, "bribe", "refuse").ok).toBe(false); // nothing waiting
+    expect(resolveChoice(s, "bribe", "bogus").ok).toBe(false);
+  });
+
+  it("dumping: proper costs $450; dumping is free, risky, and traceable", () => {
+    const mk = () => {
+      const s = fresh();
+      s.pendingChoice = {
+        id: "dumping",
+        title: "Excess soil",
+        body: "...",
+        options: [
+          { id: "proper", label: "Pay $450 — dispose of it properly" },
+          { id: "dump", label: "Dump it in the lot — free" },
+        ],
+        projectId: "p1",
+      };
+      return s;
+    };
+    const proper = mk();
+    expect(resolveChoice(proper, "dumping", "proper").ok).toBe(true);
+    expect(proper.cash).toBe(6000 - 450);
+    expect(proper.dumpRiskDay).toBeUndefined();
+    expect(riskOf(proper)).toBe(0);
+
+    const dumped = mk();
+    expect(resolveChoice(dumped, "dumping", "dump").ok).toBe(true);
+    expect(dumped.cash).toBe(6000);
+    expect(riskOf(dumped)).toBe(12);
+    expect(dumped.dumpRiskDay).toBe(dayOf(dumped.time));
+    expect(dumped.dumpProjectId).toBe("p1");
+  });
+
+  it("shortcut: accepting banks $600, raises risk, and marks the project", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    s.pendingChoice = {
+      id: "shortcut",
+      title: "The undocumented shortcut",
+      body: "...",
+      options: [
+        { id: "refuse", label: "Refuse — document everything" },
+        { id: "accept", label: "Accept — save the $600" },
+      ],
+      projectId: p.id,
+    };
+    expect(resolveChoice(s, "shortcut", "accept").ok).toBe(true);
+    expect(s.cash).toBe(6000 + 600);
+    expect(riskOf(s)).toBe(10);
+    expect(p.shortcut).toBe(true);
+  });
+
+  it("sabotage hits a chased mid-flight project once, damaging property only", () => {
+    const s = fresh(13);
+    s.cash = 1e6;
+    const tender: Tender = {
+      id: 555,
+      name: "Office floor reno, Testsite",
+      kind: "commercial",
+      totalSqFt: 3000,
+      ceilingShare: 0.3,
+      estimatedCost: estimateCost(3000),
+      quirk: SITE_QUIRKS[0],
+      gcId: "harbourline",
+      gcName: "Harbourline Construction",
+      rivalPressure: 0.15,
+    };
+    const p = projectFromTender(s, tender, 12000);
+    p.framed = p.totalSqFt * 0.5;
+    p.insulated = p.totalSqFt * 0.5; // completion 0.25 — inside the window
+    s.projects = [p];
+    for (const w of s.workers) w.task = "idle";
+    let hit = false;
+    for (let i = 0; i < 400 && !hit; i++) {
+      // Keep the job mid-flight (change orders grow the scope) and
+      // answer any integrity choice the clean way so generation
+      // isn't blocked while one waits.
+      p.framed = p.totalSqFt * 0.5;
+      p.insulated = p.totalSqFt * 0.5;
+      if (s.pendingChoice) resolveChoice(s, s.pendingChoice.id, s.pendingChoice.options[0].id);
+      s.rngState = 777000 + i * 104729;
+      advance(s, daysToMinutes(1));
+      hit = p.sabotaged === true;
+    }
+    expect(hit).toBe(true);
+    expect(p.stopWorkUntil).toBeGreaterThan(s.time - daysToMinutes(1));
+    // Property and schedule only: nobody was hurt, ever.
+    expect(s.totals?.incidents ?? 0).toBe(0);
+    expect(s.workers.every((w) => w.injuredUntil === undefined)).toBe(true);
+    expect(s.history?.some((e) => /Sabotage at/.test(e.text))).toBe(true);
+  });
+
+  it("renders a pending choice on the site tab with its option buttons", () => {
+    const s = fresh();
+    s.pendingChoice = {
+      id: "bribe",
+      title: "A quiet word",
+      body: "For $300, your re-inspection could move up.",
+      options: [
+        { id: "refuse", label: "Refuse — we wait our turn" },
+        { id: "pay", label: "Pay the $300" },
+      ],
+    };
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("A quiet word");
+    expect(html).toContain('data-action="choice"');
+    expect(html).toContain("Pay the $300");
+  });
+
+  it("shows qualitative scrutiny on the record tab once risk is elevated", () => {
+    const s = fresh();
+    expect(renderGame(s, "record", null)).not.toContain("Scrutiny");
+    s.riskScore = 30;
+    expect(renderGame(s, "record", null)).toContain("Elevated");
+    s.riskScore = 60;
+    expect(renderGame(s, "record", null)).toContain("High");
+    s.riskScore = 80;
+    expect(renderGame(s, "record", null)).toContain("Severe");
+  });
+
+  it("has the liability learning card with real Ontario detail", () => {
+    const card = cardById("liability");
+    expect(card).toBeDefined();
+    expect(card!.realWorld).toMatch(/Occupational Health and Safety Act/);
+    expect(card!.realWorld).toMatch(/WSIB/);
+    expect(card!.realWorld).toMatch(/experience-rated/);
   });
 });
