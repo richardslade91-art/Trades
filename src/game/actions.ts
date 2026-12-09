@@ -1,0 +1,147 @@
+import { FIRST_NAMES, ROLE_INFO, certById, taskById, traitById } from "./content";
+import { daysToMinutes } from "./clock";
+import { createRng } from "./rng";
+import { skillLevel } from "./skills";
+import { MARGINS, certValid, generateTenders, grantCert, makeWorker, projectFromTender } from "./state";
+import { addLog, boardPrice } from "./sim";
+import { TRAITS } from "./content";
+import type { CertId, GameState, Margin, Role, TaskId } from "./types";
+
+export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
+
+const fail = (reason: string): ActionResult => ({ ok: false, reason });
+
+/** Why a worker can't take a task, or null if they can. */
+export function taskBlocker(state: GameState, workerId: number, taskId: TaskId): string | null {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return "No such worker";
+  const task = taskById(taskId);
+  if (!task.roles.includes(w.role)) return `${ROLE_INFO[w.role].label}s can't do this`;
+  if (task.requiresCert && w.certs[task.requiresCert] === undefined)
+    return `Locked: needs ${certById(task.requiresCert).name}`;
+  return null;
+}
+
+export function assignTask(state: GameState, workerId: number, taskId: TaskId): ActionResult {
+  const blocker = taskBlocker(state, workerId, taskId);
+  if (blocker) return fail(blocker);
+  const w = state.workers.find((x) => x.id === workerId)!;
+  w.task = taskId;
+  const req = taskById(taskId).requiresCert;
+  if (req && !certValid(w, req, state.time)) {
+    return { ok: true, message: `Warning: ${w.name}'s ${certById(req).name} has expired.` };
+  }
+  return { ok: true };
+}
+
+export function orderBoards(state: GameState, boards: number): ActionResult {
+  if (boards <= 0) return fail("Order at least one board");
+  if (state.supplier.stock < boards) return fail(`Supplier only has ${Math.floor(state.supplier.stock)} boards`);
+  const price = boardPrice(state);
+  const cost = Math.round(price * boards);
+  if (state.cash < cost) return fail(`Not enough cash ($${cost.toLocaleString()} needed)`);
+  const player = state.workers.find((w) => w.isPlayer);
+  const orderingLevel = player ? skillLevel(player, "ordering") : 1;
+  const quirkHours = state.project?.quirk.extraLeadHours ?? 0;
+  const leadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours;
+  state.cash -= cost;
+  state.supplier.stock -= boards;
+  state.orders.push({ boards, arrivesAt: state.time + Math.round(leadHours * 60) });
+  if (player) player.xp.ordering += 15;
+  return { ok: true, message: `${boards} boards ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.` };
+}
+
+export const hireCost = (role: Role): number => ROLE_INFO[role].wage * 8; // one day's pay up front
+
+export function hire(state: GameState, role: Role): ActionResult {
+  const cost = hireCost(role);
+  if (state.cash < cost) return fail(`Hiring costs $${cost} up front`);
+  const rng = createRng(state.rngState || state.seed);
+  const used = new Set(state.workers.map((w) => w.name));
+  const pool = FIRST_NAMES.filter((n) => !used.has(n));
+  const name = pool.length ? rng.pick(pool) : `Worker ${state.nextId}`;
+  const trait = rng.pick(TRAITS).id;
+  const w = makeWorker(state.nextId++, name, role, trait, { time: state.time });
+  // Some hires arrive with a card that's close to expiring. Check their files.
+  if (w.certs.workingAtHeights !== undefined && rng.chance(0.3)) {
+    w.certs.workingAtHeights = Math.ceil(state.time / 1440) + rng.int(2, 20);
+  }
+  state.rngState = rng.state();
+  state.cash -= cost;
+  state.workers.push(w);
+  const player = state.workers.find((x) => x.isPlayer);
+  if (player) player.xp.hiring += 20;
+  addLog(state, {
+    kind: "info",
+    title: "New hire",
+    body: `${w.name} joins as ${ROLE_INFO[role].label.toLowerCase()} (${traitById(trait).label.toLowerCase()}).`,
+  });
+  return { ok: true, message: `${w.name} hired.` };
+}
+
+export function train(state: GameState, workerId: number, certId: CertId): ActionResult {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  if (w.trainingUntil !== undefined && w.trainingUntil > state.time) return fail(`${w.name} is already in training`);
+  const def = certById(certId);
+  if (certValid(w, certId, state.time) && def.validityDays === Infinity) return fail("Already certified");
+  if (certId === "tradeCert" && w.role === "labourer") return fail("Labourers need an apprenticeship first");
+  if (state.cash < def.cost) return fail(`Training costs $${def.cost}`);
+  state.cash -= def.cost;
+  grantCert(w, certId, state.time + Math.round(def.hours * 60));
+  w.trainingUntil = state.time + Math.round(def.hours * 60);
+  w.trainingCert = certId;
+  return { ok: true, message: `${w.name} is off the crew for ${def.hours} h of ${def.name}.` };
+}
+
+export function winChance(state: GameState, margin: Margin): number {
+  const player = state.workers.find((w) => w.isPlayer);
+  const bidding = player ? skillLevel(player, "bidding") : 1;
+  const bonus = player ? traitById(player.trait).bidBonus : 0;
+  const c = MARGINS[margin].winChance + state.reputation * 0.01 + bidding * 0.004 + bonus;
+  return Math.max(0.05, Math.min(0.95, c));
+}
+
+export function submitBid(state: GameState, tenderId: number, margin: Margin): ActionResult {
+  if (state.project && !state.project.completed) return fail("Finish the current project first");
+  const tender = state.tenders.find((t) => t.id === tenderId);
+  if (!tender) return fail("That tender has closed");
+  const rng = createRng(state.rngState || state.seed);
+  const won = rng.chance(winChance(state, margin));
+  state.rngState = rng.state();
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) {
+    player.xp.bidding += 30;
+    player.xp.estimating += 20;
+  }
+  state.tenders = state.tenders.filter((t) => t.id !== tenderId);
+  if (!won) {
+    addLog(state, { kind: "warn", title: "Bid lost", body: `${tender.name} went to a rival sub.` });
+    return { ok: true, message: "Bid lost. Try another tender." };
+  }
+  const marginBonus = player ? traitById(player.trait).marginBonus : 0;
+  const value = tender.estimatedCost * (1 + MARGINS[margin].markup + marginBonus);
+  state.project = projectFromTender(tender, value);
+  addLog(state, {
+    kind: "money",
+    title: "Contract won",
+    body: `${tender.name} at $${state.project.contractValue.toLocaleString()}. Site: ${tender.quirk.label.toLowerCase()}.`,
+  });
+  return { ok: true, message: "Contract won!" };
+}
+
+/** Refresh tenders for a small fee, so a run of lost bids never dead-ends the game. */
+export function refreshTenders(state: GameState): ActionResult {
+  const fee = 150;
+  if (state.cash < fee) return fail(`Plan room access costs $${fee}`);
+  state.cash -= fee;
+  const rng = createRng(state.rngState || state.seed);
+  state.tenders = generateTenders(state, rng);
+  state.rngState = rng.state();
+  return { ok: true, message: "New tenders posted." };
+}
+
+export const expiresInDays = (state: GameState, workerExpiry: number | undefined): number | null =>
+  workerExpiry === undefined || workerExpiry === Infinity
+    ? null
+    : workerExpiry - (Math.floor(state.time / daysToMinutes(1)) + 1);
