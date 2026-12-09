@@ -31,7 +31,12 @@ export const creditUsed = (state: GameState): number => Math.max(0, -state.cash)
 export const creditAvailable = (state: GameState): number =>
   Math.max(0, creditLimitFor(state.reputation) - creditUsed(state));
 export const canAfford = (state: GameState, cost: number): boolean =>
-  state.cash + creditAvailable(state) >= cost;
+  // Spending draws on the line: the constraint is cash − cost ≥ −limit,
+  // the same math the bankruptcy check uses. (The earlier form added
+  // creditAvailable to cash, double-counting the debt — once cash went
+  // negative, the firm was wrongly refused purchases it still had
+  // room for, starving sites mid-trough. Found by the v1.1 autopilot.)
+  state.cash + creditLimitFor(state.reputation) >= cost;
 
 /**
  * Per-GC reputation. state.reputation remains the headline number — it is
@@ -104,6 +109,21 @@ export const workerTraitMods = (state: GameState, w: Worker): TraitMods =>
 
 /** Career stage accessor: anything but an explicit prologue is an owner. */
 export const careerStageOf = (s: GameState): "labourer" | "owner" => s.careerStage ?? "owner";
+
+/**
+ * The hidden liability risk score (v1.1), 0 to 100, lazy-initialized so
+ * pre-v1.1 saves read as a clean 0. It is never shown as a number: the
+ * player feels it through insurance premiums, GC scrutiny, audits and
+ * — at the top of the scale — a Ministry investigation.
+ */
+export const riskOf = (s: GameState): number =>
+  Math.min(100, Math.max(0, s.riskScore ?? 0));
+
+/** Move the risk score, clamped to 0..100. Returns the new value. */
+export function addRisk(s: GameState, delta: number): number {
+  s.riskScore = Math.min(100, Math.max(0, riskOf(s) + delta));
+  return s.riskScore;
+}
 
 /** Append a line to the permanent work record. */
 export function addHistory(state: GameState, entry: Omit<HistoryEntry, "day">): void {
@@ -496,6 +516,7 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
     inspectionsFailed: 0,
     gcId: t.gcId,
     gcName: t.gcName,
+    rivalPressure: t.rivalPressure,
     payDelta: t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0,
     contractValue: Math.round(contractValue),
     billedTenths: 0,
