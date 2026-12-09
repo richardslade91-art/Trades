@@ -710,3 +710,7 @@ then), and solvency was never in question. The two rate targets
 (starter, day-60 count) are within a day / one seed of their marks
 on the reconstructed documented bot; no game numbers were changed
 in this follow-up beyond the loyalty rule itself.
+
+## v0.10.1 — inspection timing fix (Richard's playtest catch)
+
+Two next-day inspection gates were tripling the length of small jobs. Rule change: inspections for solo gigs and any scope under 1,200 sq ft are same-day (due ~3h after booking); larger scopes still book for the next shift start. Framing baseRate 120 → 135 for a snappier early game. Covered by two behavioural tests (same-day gig resolves within 5h; 2,400 sq ft starter does not).
