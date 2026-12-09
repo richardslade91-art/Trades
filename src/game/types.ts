@@ -181,6 +181,9 @@ export interface Project {
   /** Requests for information raised on this job (v1.3). The third
    * one, answered clean, is noticed by the GC. */
   rfiCount?: number;
+  /** The town this job belongs to ("halston" | "portsable", v1.5).
+   * Absent on pre-v1.5 saves (reads as Halston). */
+  town?: string;
   /** The GC who awarded the job. Absent on pre-v0.6 saves. */
   gcId?: GcId;
   gcName?: string;
@@ -215,6 +218,9 @@ export interface Tender {
   requiresCor?: boolean;
   /** The ground under the job. Absent on pre-v1.0 saves and on gigs. */
   plot?: Plot;
+  /** The town offering the work ("halston" | "portsable", v1.5).
+   * Absent on pre-v1.5 saves (reads as Halston). */
+  town?: string;
   /** The GC offering the work. Absent on pre-v0.6 saves (an independent GC). */
   gcId: GcId;
   gcName: string;
@@ -270,6 +276,50 @@ export interface City {
   power: number;
   water: number;
   buildings: CityBuilding[];
+  /** Community amenities standing in the town (v1.5): the legacy
+   * projects funded there — the food bank, the arena changerooms.
+   * The town remembers who built them. Absent on pre-v1.5 saves. */
+  amenities?: string[];
+}
+
+/* ---------- Developing & legacy (v1.5) ---------- */
+
+/** One bid on your own development, seen from the owner's side of
+ * the table: a firm, a fixed price, a promised duration, and a
+ * reliability the UI only ever shows as a word. */
+export interface DevBid {
+  firm: string;
+  /** Fixed price for the whole build. */
+  price: number;
+  /** Promised duration in days. */
+  days: number;
+  /** 0.55–0.97. Hidden: rendered as Proven / Steady / Risky. */
+  reliability: number;
+}
+
+/**
+ * A development the firm owns end to end (rep 20+): buy the land
+ * with cash, judge the builders' bids, pay the daily draws, sell
+ * the finished building. Every backcharge lesson from the way up
+ * becomes a decision here.
+ */
+export interface Development {
+  id: number;
+  name: string;
+  /** Town id the parcel sits in ("halston" | "portsable"). */
+  town: string;
+  landCost: number;
+  buildSqFt: number;
+  kind: string;
+  stage: "land" | "bidding" | "building" | "sold";
+  bids?: DevBid[];
+  /** Index into bids, once a builder is hired. */
+  chosenBid?: number;
+  /** Square feet built so far. */
+  progress: number;
+  daysElapsed: number;
+  salePrice?: number;
+  profit?: number;
 }
 
 /**
@@ -500,6 +550,24 @@ export interface GameState {
   difficulty?: Difficulty;
   /** The living city. Absent on pre-v1.0 saves (see cityOf). */
   city?: City;
+  /* --- Towns, developer flip & legacy (v1.5). All optional; the
+   * lazy accessors in state.ts backfill old saves, Halston first. --- */
+  /** The town the firm is currently working out of. Absent means
+   * Halston — every pre-v1.5 save stays exactly where it was. */
+  activeTown?: "halston" | "portsable";
+  /** The second town, Port Sable. Created lazily by portCityOf. */
+  portCity?: City;
+  /** Developments owned by the firm (rep 20+, the developer flip). */
+  developments?: Development[];
+  /** Legacy score: the career's lasting mark on the towns. Accrues
+   * from finished buildings, honoured callbacks, profitable
+   * developments and funded community projects. Never washes off. */
+  legacyScore?: number;
+  /** Legacy projects funded, recorded per town: each project can
+   * be funded once in each town. */
+  legacyProjects?: { id: string; town: string }[];
+  /** Prestige groundwork: what carries across retirements. */
+  prestige?: { retirements: number; bankedLegacy: number };
   /** Hidden liability risk score, 0 to 100 (v1.1, see riskOf). Never
    * rendered as a number; it drives premiums, audits, investigations
    * and the Record tab's qualitative scrutiny line. */
