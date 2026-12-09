@@ -1,4 +1,4 @@
-import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, certById, seasonOfDay, sponsorById, taskById, traitById } from "./content";
+import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, TOOL_TIERS, certById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
@@ -13,6 +13,7 @@ import {
   canAfford,
   careerStageOf,
   certValid,
+  difficultyOf,
   ensureProjects,
   estimateCost,
   generateGigs,
@@ -27,7 +28,7 @@ import {
 } from "./state";
 import { addLog, boardPrice, lumberPrice, maybeUnlock } from "./sim";
 import { TRAITS } from "./content";
-import type { CertId, GameState, Margin, Role, TaskId, Tender } from "./types";
+import type { CertId, GameState, Margin, Role, TaskId, Tender, ToolTier } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -175,6 +176,46 @@ export function winChance(state: GameState, margin: Margin): number {
   return Math.max(0.05, Math.min(0.95, c));
 }
 
+/**
+ * The true win chance for a specific tender: the display number from
+ * winChance, plus the player's Negotiation skill and the difficulty's
+ * flat adjustment, minus the rival pressure on this tender. This is the
+ * single source submitBid rolls against; the Bids page stays
+ * approximate (it can't know the pressure precisely either).
+ */
+export function bidWinChance(state: GameState, tender: Tender, margin: Margin): number {
+  const player = state.workers.find((w) => w.isPlayer);
+  const negotiation = player ? skillLevel(player, "negotiation") : 1;
+  const c =
+    winChance(state, margin) +
+    negotiation * 0.002 +
+    difficultyOf(state).winChanceDelta -
+    (tender.rivalPressure ?? 0);
+  return Math.max(0.05, Math.min(0.95, c));
+}
+
+/**
+ * Upgrade a worker's tool kit one tier. Tools are bought, never gambled:
+ * the price is the price, and the productivity gain (see TOOL_TIERS)
+ * starts with the next shift.
+ */
+export function buyTools(state: GameState, workerId: number): ActionResult {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  const tier = w.toolTier ?? 0;
+  if (tier >= 2) return fail(`${w.name} already runs a premium kit.`);
+  const cost = toolUpgradeCost(tier);
+  if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed for tools)`);
+  state.cash -= cost;
+  w.toolTier = (tier + 1) as ToolTier;
+  addLog(state, {
+    kind: "info",
+    title: "Tools upgraded",
+    body: `${w.name} is running a ${TOOL_TIERS[tier + 1].name.toLowerCase()} now. Output up, excuses down.`,
+  });
+  return { ok: true, message: `${w.name}: ${TOOL_TIERS[tier + 1].name} ($${cost.toLocaleString()}).` };
+}
+
 export function submitBid(state: GameState, tenderId: number, margin: Margin): ActionResult {
   if (careerStageOf(state) === "labourer")
     return fail("You're freelancing — register a business to bid on tenders.");
@@ -187,8 +228,7 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   const tender = state.tenders.find((t) => t.id === tenderId);
   if (!tender) return fail("That tender has closed");
   const rng = createRng(state.rngState || state.seed);
-  // Rival subs chasing the same tender drag the win chance down.
-  const chance = Math.max(0.05, Math.min(0.95, winChance(state, margin) - (tender.rivalPressure ?? 0)));
+  const chance = bidWinChance(state, tender, margin);
   const won = rng.chance(chance);
   const player = state.workers.find((w) => w.isPlayer);
   if (player) {
@@ -202,7 +242,12 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
     if (!state.rivalWins) state.rivalWins = {};
     state.rivalWins[winner.name] = (state.rivalWins[winner.name] ?? 0) + 1;
     addLog(state, { kind: "warn", title: "Bid lost", body: `${tender.name} went to ${winner.name}.` });
-    return { ok: true, message: `Lost to ${winner.name}. Try another tender.` };
+    return {
+      ok: true,
+      message: winner.taunt
+        ? `Lost to ${winner.name} — ${winner.taunt}. Try another tender.`
+        : `Lost to ${winner.name}. Try another tender.`,
+    };
   }
   state.rngState = rng.state();
   const marginBonus = player ? traitModsFor(player.trait, state.playerTraitMinor).marginBonus : 0;
