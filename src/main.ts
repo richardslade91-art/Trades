@@ -1,6 +1,7 @@
 import "./ui/styles.css";
-import { GAME_MINUTES_PER_REAL_SECOND } from "./game/content";
-import { acceptGig, answerInterview, assignProject, assignTask, buyTools, chooseSponsor, hire, investigatePlot, orderMaterials, refreshTenders, registerBusiness, resolveChoice, setLabourModel, startInterview, submitBid, train, type ActionResult } from "./game/actions";
+import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
+import { acceptGig, answerInterview, assignProject, assignTask, buyTools, chooseSponsor, chooseTalk, endLiveShift, hire, investigatePlot, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, resolveChoice, resolveLivePrompt, setLabourModel, startInterview, startLiveShift, submitBid, train, type ActionResult } from "./game/actions";
+import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
@@ -15,6 +16,27 @@ let state: GameState | null = loadGame();
 let tab: Tab = "site";
 let toast: string | null = null;
 let toastTimer: number | undefined;
+
+/* Live Shift mini-game (v1.2): the marker's current position and the
+ * strikes collected toward a round live here (view state only — the
+ * scoring lives in game/minigame.ts). The rAF loop moves the marker
+ * by style only, so the 1s redraw cycle never fights it; it starts
+ * when a draw leaves a marker in the DOM and stops when it's gone. */
+let mgPos = 0;
+let mgStrikes: number[] = [];
+let mgRaf = 0;
+
+function mgLoop(): void {
+  const marker = document.getElementById("mg-marker");
+  if (!marker || !state?.liveShift) {
+    mgRaf = 0;
+    return;
+  }
+  const t = (performance.now() % 1600) / 1600;
+  mgPos = t < 0.5 ? t * 200 : 200 - t * 200; // triangle wave 0→100→0 over 1.6s
+  marker.style.left = `${mgPos}%`;
+  mgRaf = requestAnimationFrame(mgLoop);
+}
 
 function showToast(message: string): void {
   toast = message;
@@ -31,6 +53,9 @@ function draw(): void {
     return;
   }
   app.innerHTML = renderGame(state, tab, toast);
+  if (state.liveShift && !mgRaf && document.getElementById("mg-marker")) {
+    mgRaf = requestAnimationFrame(mgLoop);
+  }
 }
 
 function handle(result: ActionResult): void {
@@ -156,13 +181,51 @@ app.addEventListener("click", (e) => {
     case "refresh":
       handle(refreshTenders(state));
       break;
+    case "live-start":
+      mgStrikes = [];
+      handle(startLiveShift(state));
+      break;
+    case "live-end":
+      mgStrikes = [];
+      handle(endLiveShift(state));
+      break;
+    case "talk":
+      handle(chooseTalk(state, d.id ?? ""));
+      break;
+    case "live-prompt":
+      handle(resolveLivePrompt(state, d.id ?? ""));
+      break;
+    case "mg-strike": {
+      if (!state.liveShift) break;
+      mgStrikes.push(mgPos);
+      if (mgStrikes.length >= 5) {
+        const positions = mgStrikes;
+        mgStrikes = [];
+        handle(playMiniGameRound(state, positions));
+      } else {
+        showToast(`Strike ${mgStrikes.length} of 5 — keep them in the green.`);
+        draw();
+      }
+      break;
+    }
   }
 });
 
 // The clock: one real second is one game minute (times ?speed).
+// During a Live Shift the clock runs 15× — one shift (07:00–15:00)
+// in about 32 real minutes — and the shift settles itself at 15:00.
 window.setInterval(() => {
   if (!state || document.hidden) return;
-  advance(state, GAME_MINUTES_PER_REAL_SECOND * speed);
+  advance(state, GAME_MINUTES_PER_REAL_SECOND * speed * (state.liveShift ? 15 : 1));
+  if (
+    state.liveShift &&
+    (dayOf(state.time) > dayOf(state.liveShift.startedAt) || state.time % MINUTES_PER_DAY >= 15 * 60)
+  ) {
+    const result = endLiveShift(state);
+    mgStrikes = [];
+    if (result.ok && result.message) showToast(result.message);
+    saveGame(state);
+  }
   // Don't redraw over an open training menu or a save code being edited.
   if (!app.querySelector("details[open], textarea:focus")) draw();
 }, 1000);
