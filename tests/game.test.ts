@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion, projectHung } from "../src/game/sim";
-import { activeProjects, bodyOf, certValid, cityOf, creditLimitFor, economyOf, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, maxProjects, newGame, makeWorker, personalOf, plotCostFactor, projectFromTender, projectsOf, riskOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
-import { INTERVIEW_QUESTIONS, LIVE_PROMPTS, RIVALS, SITE_QUIRKS, TRAITS, cardById, seasonOfDay, traitById } from "../src/game/content";
+import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, tryNpcMove } from "../src/game/sim";
+import { activeProjects, adjustOpinion, bodyOf, certValid, cityOf, creditLimitFor, economyOf, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, plotCostFactor, projectFromTender, projectsOf, riskOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderGame } from "../src/ui/render";
-import type { Plot, Tender } from "../src/game/types";
+import type { GameState, Plot, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, buyTruck, chooseSponsor, chooseTalk, endLiveShift, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyTools, buyTruck, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -2327,5 +2327,469 @@ describe("v1.3 trades life", () => {
     expect(html).toContain("One wallet for now");
     expect(html).toContain("Your body");
     expect(html).toContain("Home front");
+  });
+});
+
+describe("v1.4 education, markets & ledgers", () => {
+  /** Advance across the midnight that starts `day`, firing exactly
+   * that day's gate (the pin keeps teleported time from firing the
+   * previous day's gate too). */
+  const startDay = (s: GameState, day: number): void => {
+    s.time = day * 1440 - 15;
+    s.lastOverheadDay = day - 1;
+    advance(s, 30);
+  };
+  const idleFirm = (s: GameState): void => {
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+  };
+
+  it("people lazy-init with the story spine's starting opinions", () => {
+    const s = fresh();
+    expect(PERSON_INFO.map((p) => p.id)).toEqual(["bev", "brent", "dana", "gord"]);
+    expect(peopleOf(s).bev).toMatchObject({ company: "Interiors Plus", opinion: 25 });
+    expect(peopleOf(s).brent).toMatchObject({ company: "QuickHang Bros", opinion: -5 });
+    expect(peopleOf(s).dana).toMatchObject({ company: "Harbourline", opinion: 5 });
+    expect(peopleOf(s).gord).toMatchObject({ company: "Supplier", opinion: 10 });
+  });
+
+  it("adjustOpinion clamps to ±100 and caps the ledger at 10 entries", () => {
+    const s = fresh();
+    expect(adjustOpinion(s, "bev", 10, "Kind words")).toBe(35);
+    expect(adjustOpinion(s, "bev", -500, "Disaster")).toBe(-100);
+    expect(adjustOpinion(s, "bev", 500, "Redemption")).toBe(100);
+    for (let i = 0; i < 15; i++) adjustOpinion(s, "dana", 1, `Moment ${i}`);
+    const entries = ledgerOf(s).dana;
+    expect(entries).toHaveLength(10);
+    expect(entries[0].reason).toBe("Moment 5"); // the oldest five were dropped
+    expect(entries[9].reason).toBe("Moment 14");
+  });
+
+  it("NPC moves: gated to after day 60, change company, log + ledger, 120-day cooldown", () => {
+    const early = fresh();
+    early.time = 50 * 1440;
+    expect(tryNpcMove(early, createRng(1))).toBe(false);
+
+    let movedState: GameState | undefined;
+    let movedWho = "";
+    for (let seed = 1; seed < 5000 && !movedState; seed++) {
+      const s = fresh();
+      s.time = 99 * 1440 + 7 * 60; // dayOf is 1-based: this is day 100
+      const before = JSON.parse(JSON.stringify(peopleOf(s))) as typeof s.people;
+      if (tryNpcMove(s, createRng(seed))) {
+        movedState = s;
+        for (const who of ["brent", "dana", "gord"]) {
+          if (peopleOf(s)[who].company !== before?.[who].company) movedWho = who;
+        }
+      }
+    }
+    expect(movedState).toBeDefined();
+    expect(movedWho).not.toBe("");
+    const person = peopleOf(movedState!)[movedWho];
+    expect(person.movedDay).toBe(100);
+    expect(ledgerOf(movedState!)[movedWho].some((e) => e.reason.startsWith("Moved to"))).toBe(true);
+    expect(movedState!.log.some((l) => l.title.includes("has moved to"))).toBe(true);
+    // Cooldown: ten days later, no seed moves that person again.
+    movedState!.time = 109 * 1440 + 7 * 60; // day 110
+    const company = person.company;
+    for (let seed = 1; seed < 500; seed++) tryNpcMove(movedState!, createRng(seed * 7));
+    expect(peopleOf(movedState!)[movedWho].company).toBe(company);
+  });
+
+  it("dana's trust adds +0.03 to Harbourline inspection pass chance — only while she's there", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.gcId = "harbourline";
+    const base = inspectionPassChance(s, p, "closein");
+    adjustOpinion(s, "dana", 35, "Earned it"); // 5 + 35 = 40
+    expect(inspectionPassChance(s, p, "closein")).toBeCloseTo(Math.min(0.95, base + 0.03), 5);
+    peopleOf(s).dana.company = "True North";
+    expect(inspectionPassChance(s, p, "closein")).toBeCloseTo(base, 5);
+  });
+
+  it("gord's goodwill takes 3% off prices — until he retires", () => {
+    const s = fresh();
+    s.supplier.stock = 2000; // no scarcity in the way
+    const base = boardPrice(s);
+    expect(base).toBe(s.supplier.basePrice);
+    adjustOpinion(s, "gord", 20, "Good years"); // 10 + 20 = 30
+    expect(boardPrice(s)).toBeCloseTo(base * 0.97, 2);
+    peopleOf(s).gord.company = "Retired";
+    expect(boardPrice(s)).toBe(base);
+  });
+
+  it("orders feed gord's ledger: every tenth +2, a rush day −1", () => {
+    const s = fresh();
+    s.cash = 100000;
+    for (let i = 0; i < 9; i++) expect(orderBoards(s, 5).ok).toBe(true);
+    expect(peopleOf(s).gord.opinion).toBe(10);
+    expect(orderBoards(s, 5).ok).toBe(true); // the tenth order
+    expect(s.orderCount).toBe(10);
+    expect(peopleOf(s).gord.opinion).toBe(12);
+    expect(orderBoards(s, 5, { rush: true }).ok).toBe(true);
+    expect(peopleOf(s).gord.opinion).toBe(11);
+    expect(orderBoards(s, 5, { rush: true }).ok).toBe(true); // same day: capped
+    expect(peopleOf(s).gord.opinion).toBe(11);
+  });
+
+  it("training feeds bev's ledger, at most once a week", () => {
+    const s = fresh();
+    const [, apprentice, labourer] = s.workers;
+    expect(train(s, apprentice.id, "whmis").ok).toBe(true);
+    expect(peopleOf(s).bev.opinion).toBe(26);
+    expect(train(s, labourer.id, "whmis").ok).toBe(true);
+    expect(peopleOf(s).bev.opinion).toBe(26); // same week: no second point
+  });
+
+  it("bev mentors monthly at opinion ≥ 50: +25 XP to a hand's weakest field skill", () => {
+    const s = fresh();
+    idleFirm(s);
+    peopleOf(s).bev.opinion = 60;
+    const field = ["framing", "boardHanging", "taping", "insulation"] as const;
+    const totalXp = (): number =>
+      s.workers.filter((w) => !w.isPlayer).reduce((sum, w) => sum + field.reduce((a, f) => a + w.xp[f], 0), 0);
+    const before = totalXp();
+    startDay(s, 30);
+    expect(totalXp()).toBe(before + 25);
+    expect(s.log.some((l) => l.title === "Bev's advice")).toBe(true);
+    // Below 50 she keeps her evenings.
+    const s2 = fresh();
+    idleFirm(s2);
+    peopleOf(s2).bev.opinion = 49;
+    const before2 = s2.workers.filter((w) => !w.isPlayer).reduce((sum, w) => sum + field.reduce((a, f) => a + w.xp[f], 0), 0);
+    startDay(s2, 30);
+    expect(s2.workers.filter((w) => !w.isPlayer).reduce((sum, w) => sum + field.reduce((a, f) => a + w.xp[f], 0), 0)).toBe(before2);
+  });
+
+  it("brent's mood moves rival pressure on every tender", () => {
+    const meanPressure = (opinion: number): number => {
+      const s = fresh(7);
+      peopleOf(s).brent.opinion = opinion;
+      const rng = createRng(1234);
+      const pressures: number[] = [];
+      for (let i = 0; i < 120; i++) for (const t of generateTenders(s, rng, 3)) pressures.push(t.rivalPressure ?? 0);
+      return pressures.reduce((a, b) => a + b, 0) / pressures.length;
+    };
+    const neutral = meanPressure(-5);
+    expect(meanPressure(-60)).toBeGreaterThan(neutral + 0.015);
+    expect(meanPressure(30)).toBeLessThan(neutral - 0.01);
+  });
+
+  it("brent remembers bids: a pressured win sours him, a QuickHang loss pleases him", () => {
+    let won = false;
+    for (let i = 0; i < 500 && !won; i++) {
+      const s = fresh(42);
+      s.reputation = 5;
+      s.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 };
+      const t = s.tenders[0];
+      t.rivalPressure = 0.15;
+      s.rngState = 5000 + i * 131;
+      const res = submitBid(s, t.id, "tight");
+      if (res.ok && res.message === "Contract won!") {
+        won = true;
+        expect(peopleOf(s).brent.opinion).toBe(-8); // −5 − 3
+      }
+    }
+    expect(won).toBe(true);
+
+    let lost = false;
+    for (let i = 0; i < 2000 && !lost; i++) {
+      const s = fresh(42);
+      s.reputation = 5;
+      s.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 };
+      s.rngState = 9000 + i * 57;
+      const res = submitBid(s, s.tenders[0].id, "rich");
+      if (res.ok && res.message?.includes("QuickHang")) {
+        lost = true;
+        expect(peopleOf(s).brent.opinion).toBe(-2); // −5 + 3
+      }
+    }
+    expect(lost).toBe(true);
+  });
+
+  it("a Harbourline completion lands in dana's ledger", () => {
+    const s = fresh(3);
+    const p = projectsOf(s)[0];
+    p.gcId = "harbourline";
+    p.gcName = "Harbourline";
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.inspectedHung = p.totalSqFt;
+    p.taped = p.totalSqFt - 1;
+    s.workers[0].task = "tape";
+    s.time = 7 * 60;
+    advance(s, 60);
+    expect(p.completed).toBe(true);
+    expect(peopleOf(s).dana.opinion).toBe(9); // 5 + 4
+    expect(ledgerOf(s).dana.some((e) => e.reason === "Ran a clean job for Harbourline")).toBe(true);
+  });
+
+  it("night school: enrol, progress a day at a time, grant XP, tuition scales on repeat", () => {
+    const s = fresh();
+    idleFirm(s);
+    const player = s.workers[0];
+    const cash = s.cash;
+    expect(enrollCourse(s, "estimating").ok).toBe(true);
+    expect(s.cash).toBe(cash - 450);
+    expect(s.course).toMatchObject({ id: "estimating", daysLeft: 12 });
+    expect(enrollCourse(s, "business").ok).toBe(false); // one at a time
+    const xpBefore = player.xp.estimating;
+    for (let day = 1; day <= 12; day++) startDay(s, day);
+    expect(s.course).toBeNull();
+    expect(player.xp.estimating).toBe(xpBefore + xpForLevel(4));
+    expect(s.courseRepeats?.estimating).toBe(1);
+    expect(s.log.some((l) => l.title === "Course complete")).toBe(true);
+    expect(courseTuition(s, courseById("estimating")!)).toBe(563); // 450 × 1.25, rounded
+    const cash2 = s.cash;
+    expect(enrollCourse(s, "estimating").ok).toBe(true);
+    expect(s.cash).toBe(cash2 - 563);
+  });
+
+  it("night school evenings add +0.2 body wear a day", () => {
+    const twin = (enrolled: boolean): number => {
+      const s = fresh(3);
+      if (enrolled) expect(enrollCourse(s, "blueprint").ok).toBe(true);
+      s.workers[0].task = "frameWalls"; // a worked day either way
+      startDay(s, 1);
+      return bodyOf(s);
+    };
+    expect(twin(true)).toBeCloseTo(twin(false) + 0.2, 5);
+  });
+
+  it("COR: safety and scrutiny blockers, fee, audit countdown, certification", () => {
+    const low = fresh();
+    low.workers[0].xp.safety = 0; // no foundation, no course
+    const blocked = applyForCor(low);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.reason).toMatch(/Safety/);
+
+    const dirty = fresh();
+    dirty.riskScore = 40; // a record that won't survive scrutiny
+    expect(riskOf(dirty)).toBeGreaterThanOrEqual(35);
+    const blocked2 = applyForCor(dirty);
+    expect(blocked2.ok).toBe(false);
+    if (!blocked2.ok) expect(blocked2.reason).toMatch(/audit/);
+
+    const s = fresh(); // the owner-start player has Safety 10
+    idleFirm(s);
+    const cash = s.cash;
+    expect(applyForCor(s).ok).toBe(true);
+    expect(s.cash).toBe(cash - 1200);
+    expect(s.corAudit).toMatchObject({ daysLeft: 10 });
+    expect(applyForCor(s).ok).toBe(false); // already auditing
+    for (let day = 1; day <= 10; day++) startDay(s, day);
+    expect(s.corAudit).toBeNull();
+    expect(s.corCertified).toBe(true);
+    expect(s.history?.some((h) => h.text.includes("COR certified"))).toBe(true);
+    expect(applyForCor(s).ok).toBe(false); // already certified
+  });
+
+  it("COR gating: big tenders from True North and Harbourline require it; holders bid stronger", () => {
+    const s = fresh(9);
+    s.reputation = 20;
+    s.gcRep = { harbourline: 20, mapleCity: 20, trueNorth: 20, cornerstone: 20 };
+    const rng = createRng(99);
+    let gated = 0;
+    let ungatedBig = 0;
+    for (let i = 0; i < 200; i++) {
+      for (const t of generateTenders(s, rng, 3)) {
+        if (t.kind === "commercial" && t.totalSqFt >= 15000 && (t.gcId === "trueNorth" || t.gcId === "harbourline")) {
+          expect(t.requiresCor).toBe(true);
+          gated++;
+        } else {
+          expect(t.requiresCor).toBeUndefined();
+          if (t.kind === "commercial" && t.totalSqFt >= 15000) ungatedBig++;
+        }
+      }
+    }
+    expect(gated).toBeGreaterThan(0);
+    expect(ungatedBig).toBeGreaterThan(0);
+
+    const blockedState = fresh();
+    blockedState.reputation = 5; // capacity for a second project, so
+    blockedState.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 }; // the COR gate is what speaks
+    const tender = blockedState.tenders[0];
+    tender.requiresCor = true;
+    const res = submitBid(blockedState, tender.id, "fair");
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toBe("This GC requires COR certification.");
+    const without = bidWinChance(blockedState, tender, "fair");
+    blockedState.corCertified = true;
+    expect(bidWinChance(blockedState, tender, "fair")).toBeCloseTo(Math.min(0.95, without + 0.04), 5);
+  });
+
+  it("specialty certs exist and speed their work: energy advisor insulates, firestopping tapes", () => {
+    expect(CERTS.map((c) => c.id)).toContain("energyAdvisor");
+    expect(CERTS.map((c) => c.id)).toContain("firestopping");
+    expect(certById("energyAdvisor").cost).toBe(650);
+    expect(certById("firestopping").cost).toBe(550);
+
+    const run = (task: "insulate" | "tape", cert?: "energyAdvisor" | "firestopping"): GameState => {
+      const s = fresh(11);
+      const p = projectsOf(s)[0];
+      p.framed = p.totalSqFt;
+      p.inspectedFramed = p.totalSqFt;
+      p.insulated = 0;
+      p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+      p.hungCeilings = p.totalSqFt * p.ceilingShare;
+      p.inspectedHung = p.totalSqFt;
+      p.taped = 0;
+      const [player, apprentice, labourer] = s.workers;
+      player.task = "idle";
+      labourer.task = "idle";
+      apprentice.task = task;
+      if (cert) apprentice.certs[cert] = Infinity;
+      s.time = 7 * 60;
+      advance(s, 120);
+      return s;
+    };
+    const plainIns = projectsOf(run("insulate"))[0];
+    const fastIns = projectsOf(run("insulate", "energyAdvisor"))[0];
+    expect(insulatedOf(fastIns)).toBeGreaterThan(insulatedOf(plainIns));
+    expect(insulatedOf(fastIns) / insulatedOf(plainIns)).toBeCloseTo(1.25, 1);
+    const plainTape = projectsOf(run("tape"))[0];
+    const fastTape = projectsOf(run("tape", "firestopping"))[0];
+    expect(fastTape.taped).toBeGreaterThan(plainTape.taped);
+    expect(fastTape.taped / plainTape.taped).toBeCloseTo(1.15, 1);
+  });
+
+  it("shortage: planned days ahead, gord warns only his friends, prices spike while it bites", () => {
+    // dailyWorld draws from a per-day rng seeded by (seed, day), so
+    // the day a shortage gets planned is a property of the seed:
+    // find it with a probe state, then replay it on real ones.
+    const probe = fresh(42);
+    probe.cash = 1e7;
+    idleFirm(probe);
+    let planDay = -1;
+    for (let day = 1; day <= 1500 && planDay < 0; day++) {
+      startDay(probe, day);
+      if (probe.shortagePlan) planDay = day;
+    }
+    expect(planDay).toBeGreaterThan(0);
+    const kind = probe.shortagePlan!.kind;
+
+    const warned = fresh(42);
+    warned.cash = 1e7;
+    idleFirm(warned);
+    peopleOf(warned).gord.opinion = 30;
+    for (let day = 1; day <= planDay; day++) startDay(warned, day);
+    expect(warned.shortagePlan?.kind).toBe(kind);
+    expect(warned.log.some((l) => l.body.includes("shortage is coming"))).toBe(true);
+
+    const unwarned = fresh(42);
+    unwarned.cash = 1e7;
+    idleFirm(unwarned);
+    for (let day = 1; day <= planDay; day++) startDay(unwarned, day);
+    expect(unwarned.shortagePlan?.kind).toBe(kind);
+    expect(unwarned.log.some((l) => l.body.includes("shortage is coming"))).toBe(false);
+
+    // Three days later it lands: stock quartered, price +30%.
+    startDay(unwarned, planDay + 1);
+    startDay(unwarned, planDay + 2);
+    if (kind === "boards") unwarned.supplier.stock = 1000;
+    else unwarned.supplier.lumberStock = 300;
+    startDay(unwarned, planDay + 3);
+    expect(unwarned.shortage?.kind).toBe(kind);
+    if (kind === "boards") {
+      expect(unwarned.supplier.stock).toBeLessThan(400);
+      unwarned.supplier.stock = 2000;
+      expect(boardPrice(unwarned)).toBeCloseTo(unwarned.supplier.basePrice * 1.3, 2);
+    } else {
+      expect(unwarned.supplier.lumberStock ?? 0).toBeLessThan(120);
+      unwarned.supplier.lumberStock = 300;
+      expect(lumberPrice(unwarned)).toBeCloseTo((unwarned.supplier.lumberBasePrice ?? 60) * 1.3, 2);
+    }
+  });
+
+  it("tariffs raise the board price 15% while the episode lasts", () => {
+    const s = fresh();
+    s.supplier.stock = 2000;
+    s.tariffUntilDay = dayOf(s.time) + 10;
+    expect(boardPrice(s)).toBeCloseTo(s.supplier.basePrice * 1.15, 2);
+    s.tariffUntilDay = dayOf(s.time) - 1; // expired
+    expect(boardPrice(s)).toBe(s.supplier.basePrice);
+  });
+
+  it("poaching: matching costs +20% wage and buys loyalty; letting go loses the hand", () => {
+    const setup = (): GameState => {
+      const s = fresh();
+      const worker = s.workers[1];
+      worker.loyalty = 30;
+      worker.xp.taping = xpForLevel(12);
+      s.pendingChoice = {
+        id: "poach",
+        title: "A headhunter calls",
+        body: "An offer.",
+        options: [
+          { id: "match", label: "Match the offer (+20% wage)" },
+          { id: "letgo", label: "Let them go" },
+        ],
+        workerId: worker.id,
+        refName: "Atlas Drywall",
+      };
+      return s;
+    };
+    const matched = setup();
+    const wage = matched.workers[1].wagePerHour;
+    expect(resolveChoice(matched, "poach", "match").ok).toBe(true);
+    expect(matched.workers[1].wagePerHour).toBeCloseTo(wage * 1.2, 2);
+    expect(matched.workers[1].loyalty).toBe(42);
+    expect(matched.workers).toHaveLength(3);
+
+    const gone = setup();
+    const name = gone.workers[1].name;
+    expect(resolveChoice(gone, "poach", "letgo").ok).toBe(true);
+    expect(gone.workers.map((w) => w.name)).not.toContain(name);
+    expect(gone.log.some((l) => l.body.includes("left for Atlas Drywall"))).toBe(true);
+    expect(peopleOf(gone).bev.opinion).toBe(23); // 25 − 2: a good hand (level 12) was lost
+  });
+
+  it("a fixed callback honours dana and counts toward the record", () => {
+    const s = fresh();
+    s.pendingChoice = {
+      id: "callback",
+      title: "Warranty callback",
+      body: "Nail pops.",
+      options: [
+        { id: "fix", label: "Fix it properly ($260)" },
+        { id: "refuse", label: "Refuse — not our problem" },
+      ],
+      gcId: "harbourline",
+      refName: "Some job",
+    };
+    expect(resolveChoice(s, "callback", "fix").ok).toBe(true);
+    expect(s.callbacksHonoured).toBe(1);
+    expect(peopleOf(s).dana.opinion).toBe(7); // 5 + 2
+  });
+
+  it("Record renders People and What you've learned; Life renders night school and COR", () => {
+    const s = fresh();
+    s.unlockedCards = [CARDS[0].id, CARDS[1].id];
+    adjustOpinion(s, "bev", 5, "A good season");
+    const record = renderGame(s, "record", null);
+    expect(record).toContain("People");
+    expect(record).toContain("Bev");
+    expect(record).toContain("Interiors Plus");
+    expect(record).toContain("A good season");
+    expect(record).toContain("What you've learned");
+    expect(record).toContain(`2 of ${CARDS.length}`);
+    expect(record).toContain(CARDS[0].title);
+
+    const life = renderGame(s, "life", null);
+    expect(life).toContain("Night school");
+    expect(life).toContain("Estimating Mastery");
+    expect(life).toContain('data-action="course"');
+    expect(life).toContain("COR certification");
+    expect(life).toContain('data-action="cor"');
+  });
+
+  it("course catalogue is complete and priced as designed", () => {
+    expect(COURSES.map((c) => c.id)).toEqual(["estimating", "business", "blueprint", "safetyLead"]);
+    expect(courseById("safetyLead")?.note).toBe("Required for COR");
+    expect(courseById("estimating")?.grants.estimating).toBe(xpForLevel(4));
+    expect(courseById("business")?.grants.negotiation).toBe(xpForLevel(3));
   });
 });
