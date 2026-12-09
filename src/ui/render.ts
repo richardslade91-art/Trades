@@ -3,9 +3,11 @@ import {
   CARDS,
   CERTS,
   COMMERCIAL_PAYMENT_DAYS,
+  COURSES,
   GCS,
   INTERVIEW_QUESTIONS,
   LIVE_TALKS,
+  PERSON_INFO,
   RESIDENTIAL_PAYMENT_DAYS,
   ROLE_INFO,
   SCENARIOS,
@@ -25,7 +27,7 @@ import {
   truckTierDef,
 } from "../game/content";
 import { dayOf, formatClock } from "../game/clock";
-import { expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, taskBlocker, winChance } from "../game/actions";
+import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, taskBlocker, winChance } from "../game/actions";
 import {
   INTERVIEW_GIGS,
   MARGINS,
@@ -46,7 +48,9 @@ import {
   gcRepOf,
   homeOf,
   labourModelOf,
+  ledgerOf,
   maxProjects,
+  peopleOf,
   personalOf,
   projectsOf,
   riskOf,
@@ -975,7 +979,53 @@ function lifePage(state: GameState): string {
       <p class="muted small">Worked days cost the home front 1.6; days off the tools give back 5. A supported home (65+) sharpens you — your XP comes ×1.05. A strained one (30 or under) dulls everything to ×0.92, and budget day gets hard.</p>
     </section>`;
 
-  return paycheque + truckCard + bodyCard + homeCard;
+  // Night school (v1.4): the active course's progress, or the
+  // catalogue. Tuition is a company expense in the owner stage
+  // (credit counts); in the prologue it's the single wallet.
+  const courseFunds = stage === "owner" ? state.cash + creditAvailable(state) : state.cash;
+  const schoolCard = state.course
+    ? (() => {
+        const course = COURSES.find((c) => c.id === state.course!.id);
+        const total = course?.days ?? state.course.daysLeft;
+        const done = Math.max(0, total - state.course.daysLeft);
+        return `
+    <section class="card">
+      <h2>Night school</h2>
+      <div class="line"><span>${esc(course?.name ?? "Course in progress")}</span><span class="muted small">${done} of ${total} evenings</span></div>
+      <div class="progress"><span>Progress</span>${bar(total > 0 ? done / total : 0, "var(--blue)")}<span>${total > 0 ? Math.round((done / total) * 100) : 0}%</span></div>
+      <p class="muted small">Evenings in a classroom while the body keeps the day's wear a little longer (+0.2 a day). The skills land when the course completes.</p>
+    </section>`;
+      })()
+    : `
+    <section class="card">
+      <h2>Night school</h2>
+      <p class="muted small">Evening courses for the person holding the tools — the skills the tools alone don't teach. One at a time; tuition rises 25% with each repeat.</p>
+      ${COURSES.map((c) => {
+        const tuition = courseTuition(state, c);
+        const repeats = state.courseRepeats?.[c.id] ?? 0;
+        return `<div class="line"><span>${esc(c.name)}${c.note ? ` <span class="chip warn">${esc(c.note)}</span>` : ""}<br><small class="muted">${c.days} evenings${repeats ? ` · taken ${repeats}×` : ""}</small></span><button data-action="course" data-id="${c.id}" ${courseFunds < tuition ? "disabled" : ""}>Enrol — ${money(tuition)}</button></div>`;
+      }).join("")}
+    </section>`;
+
+  // COR (v1.4): only a company can hold it, so the card only
+  // exists in the owner stage.
+  const corCard =
+    stage === "owner"
+      ? `
+    <section class="card">
+      <h2>COR certification</h2>
+      ${
+        state.corCertified
+          ? `<p>COR certified — the big GCs take your calls now. True North and Harbourline's largest tenders (15,000+ sq ft) are open to your bids, and the shortlist there is short: your win chance on gated work runs +4%.</p>`
+          : state.corAudit
+            ? `<p class="muted small">Application under audit — ${state.corAudit.daysLeft} day${state.corAudit.daysLeft === 1 ? "" : "s"} to go. The auditors are in the paperwork and on the sites.</p>`
+            : `<p class="muted small">An audit-based safety certification. True North and Harbourline only open their biggest tenders (15,000+ sq ft commercial) to COR firms. Applying needs player Safety level 8 — or the Safety Leadership course — and a safety record that can survive scrutiny.</p>
+      <div class="row"><button data-action="cor">Apply for COR — ${money(COR_FEE)}</button></div>`
+      }
+    </section>`
+      : "";
+
+  return paycheque + truckCard + bodyCard + homeCard + schoolCard + corCard;
 }
 
 function recordPage(state: GameState): string {
@@ -1004,6 +1054,53 @@ function recordPage(state: GameState): string {
           : ""
       }
       <div class="line"><span>Bankruptcies</span><span>${state.bankruptcies ?? 0}</span></div>
+    </section>`;
+  // People (v1.4): the relationship ledgers — where each named
+  // person works now, what they think of you, and the last few
+  // moments that decided it.
+  const opinionWord = (op: number): string =>
+    op < -40 ? "Hostile" : op < -10 ? "Cold" : op < 15 ? "Neutral" : op < 45 ? "Warm" : "Loyal";
+  const peopleSection = `
+    <section class="card">
+      <h2>People</h2>
+      <p class="muted small">The named few whose opinion of you is a business asset — or a liability. They move between companies over a career and take what they think of you with them: favours follow the person, not the logo.</p>
+      ${PERSON_INFO.map((info) => {
+        const person = peopleOf(state)[info.id];
+        if (!person) return "";
+        const entries = [...(ledgerOf(state)[info.id] ?? [])].slice(-3).reverse();
+        return `
+      <div class="line"><span>${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
+      <div class="progress"><span>${opinionWord(person.opinion)}</span>${bar((person.opinion + 100) / 200, person.opinion < -10 ? "#e0483e" : person.opinion >= 45 ? "#58b368" : "#e8a33d")}<span>${person.opinion > 0 ? "+" : ""}${person.opinion}</span></div>
+      ${entries.map((e) => `<div class="line"><span class="small muted">Day ${e.day} · ${esc(e.reason)}</span><span class="small">${e.delta > 0 ? `+${e.delta}` : e.delta}</span></div>`).join("")}`;
+      }).join("")}
+    </section>`;
+  // What you've learned (v1.4): the collection so far, in the
+  // player's own record — every unlocked card with its opening
+  // line, and the career's honest counters beside it.
+  const unlockedCards = CARDS.filter((c) => (state.unlockedCards ?? []).includes(c.id));
+  const firstSentence = (body: string): string => {
+    const end = body.indexOf(". ");
+    return end === -1 ? body : body.slice(0, end + 1);
+  };
+  const learnedSection = `
+    <section class="card">
+      <h2>What you've learned</h2>
+      <div class="line"><span>Cards</span><span class="pixel">${unlockedCards.length} of ${CARDS.length}</span></div>
+      ${
+        unlockedCards.length
+          ? unlockedCards.map((c) => `<p class="small"><strong>${esc(c.title)}</strong> — ${esc(firstSentence(c.body))}</p>`).join("")
+          : `<p class="muted small">No cards yet. They unlock the moment the lesson happens on your sites.</p>`
+      }
+      <div class="stats">
+        <div><span class="pixel">${state.projectsCompletedTotal ?? 0}</span><small>projects completed</small></div>
+        <div><span class="pixel">${fmt(t.framed + t.hung + t.taped)}</span><small>sq ft worked</small></div>
+        <div><span class="pixel">${t.incidents}</span><small>incidents survived</small></div>
+      </div>
+      <div class="stats">
+        <div><span class="pixel">${state.callbacksHonoured ?? 0}</span><small>callbacks honoured</small></div>
+        <div><span class="pixel">${state.orderCount ?? 0}</span><small>orders placed</small></div>
+        <div><span class="pixel">${Object.values(state.courseRepeats ?? {}).reduce((a, b) => a + b, 0)}</span><small>courses completed</small></div>
+      </div>
     </section>`;
   const saveCard = `
     <section class="card">
@@ -1046,7 +1143,7 @@ function recordPage(state: GameState): string {
           : `<p class="muted small">Nothing on file yet. History is written by working.</p>`
       }
     </section>`;
-  return counters + rivalBlock + standing + ledger + saveCard;
+  return counters + peopleSection + learnedSection + rivalBlock + standing + ledger + saveCard;
 }
 
 /**
@@ -1603,7 +1700,7 @@ function bids(state: GameState): string {
           return `
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
-        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span></div>
+        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}</div>
         <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}
         ${plotBlock(t)}
