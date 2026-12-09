@@ -1,1 +1,389 @@
-aW1wb3J0IHsKICBDT01NRVJDSUFMX1BBWU1FTlRfREFZUywKICBIT0xEQkFDS19SQVRFLAogIEhPTERCQUNLX1JFTEVBU0VfREFZUywKICBNSU5VVEVTX1BFUl9EQVksCiAgUkVTSURFTlRJQUxfUEFZTUVOVF9EQVlTLAogIFNRRlRfUEVSX0JPQVJELAogIFdBU1RFX0ZBQ1RPUiwKICBjZXJ0QnlJZCwKICB0YXNrQnlJZCwKICB0cmFpdEJ5SWQsCn0gZnJvbSAiLi9jb250ZW50IjsKaW1wb3J0IHsgZGF5T2YsIGRheXNUb01pbnV0ZXMsIGZvcm1hdENsb2NrLCBob3VyT2YsIGlzU2hpZnRUaW1lIH0gZnJvbSAiLi9jbG9jayI7CmltcG9ydCB7IGNyZWF0ZVJuZywgdHlwZSBSbmcgfSBmcm9tICIuL3JuZyI7CmltcG9ydCB7IHNraWxsTGV2ZWwgfSBmcm9tICIuL3NraWxscyI7CmltcG9ydCB7IGNlcnRFeHBpcmVkLCBjZXJ0VmFsaWQsIGdlbmVyYXRlVGVuZGVycyB9IGZyb20gIi4vc3RhdGUiOwppbXBvcnQgeyBpc0F2YWlsYWJsZSwgaXNMZWFkLCBzdXBlcnZpc2lvblJlcG9ydCB9IGZyb20gIi4vc3VwZXJ2aXNpb24iOwppbXBvcnQgdHlwZSB7IEdhbWVTdGF0ZSwgTG9nRW50cnksIFByb2plY3QsIFdvcmtlciB9IGZyb20gIi4vdHlwZXMiOwoKY29uc3QgU1RFUF9NSU5VVEVTID0gMTU7CmNvbnN0IE1BWF9MT0cgPSA2MDsKLyoqIENoYW5jZSBvZiBhbiBpbmNpZGVudCBwZXIgd29ya2VyIHBlciBob3VyIG9mIHdvcmssIGJlZm9yZSBtdWx0aXBsaWVycy4gKi8KY29uc3QgQkFTRV9JTkNJREVOVF9SQVRFID0gMC4wMDA0OwoKZXhwb3J0IGludGVyZmFjZSBBZHZhbmNlU3VtbWFyeSB7CiAgbWludXRlczogbnVtYmVyOwogIGNhc2hEZWx0YTogbnVtYmVyOwogIHNxZnRIdW5nOiBudW1iZXI7CiAgc3FmdFRhcGVkOiBudW1iZXI7CiAgaW5jaWRlbnRzOiBudW1iZXI7Cn0KCmV4cG9ydCBjb25zdCBwcm9qZWN0SHVuZyA9IChwOiBQcm9qZWN0KTogbnVtYmVyID0+IHAuaHVuZ1dhbGxzICsgcC5odW5nQ2VpbGluZ3M7CmV4cG9ydCBjb25zdCBwcm9qZWN0Q29tcGxldGlvbiA9IChwOiBQcm9qZWN0KTogbnVtYmVyID0+CiAgTWF0aC5taW4oMSwgKHByb2plY3RIdW5nKHApICsgcC50YXBlZCkgLyAoMiAqIHAudG90YWxTcUZ0KSk7CgpleHBvcnQgY29uc3QgYm9hcmRQcmljZSA9IChzdGF0ZTogR2FtZVN0YXRlKTogbnVtYmVyID0+IHsKICBjb25zdCBzY2FyY2l0eSA9IE1hdGgubWF4KDAsICg1MDAgLSBzdGF0ZS5zdXBwbGllci5zdG9jaykgLyA1MDApOwogIHJldHVybiBNYXRoLnJvdW5kKHN0YXRlLnN1cHBsaWVyLmJhc2VQcmljZSAqICgxICsgc2NhcmNpdHkgKiAwLjMpICogMTAwKSAvIDEwMDsKfTsKCmV4cG9ydCBmdW5jdGlvbiBhZGRMb2coc3RhdGU6IEdhbWVTdGF0ZSwgZW50cnk6IE9taXQ8TG9nRW50cnksICJ0aW1lIj4pOiB2b2lkIHsKICBzdGF0ZS5sb2cudW5zaGlmdCh7IHRpbWU6IHN0YXRlLnRpbWUsIC4uLmVudHJ5IH0pOwogIGlmIChzdGF0ZS5sb2cubGVuZ3RoID4gTUFYX0xPRykgc3RhdGUubG9nLmxlbmd0aCA9IE1BWF9MT0c7Cn0KCi8qKiBBZHZhbmNlIHRoZSB3b3JsZCBieSBhIG51bWJlciBvZiBnYW1lIG1pbnV0ZXMuIE11dGF0ZXMgc3RhdGUuICovCmV4cG9ydCBmdW5jdGlvbiBhZHZhbmNlKHN0YXRlOiBHYW1lU3RhdGUsIG1pbnV0ZXM6IG51bWJlcik6IEFkdmFuY2VTdW1tYXJ5IHsKICBjb25zdCBybmcgPSBjcmVhdGVSbmcoc3RhdGUucm5nU3RhdGUgfHwgc3RhdGUuc2VlZCk7CiAgY29uc3Qgc3RhcnRDYXNoID0gc3RhdGUuY2FzaDsKICBjb25zdCBzdW1tYXJ5OiBBZHZhbmNlU3VtbWFyeSA9IHsgbWludXRlcywgY2FzaERlbHRhOiAwLCBzcWZ0SHVuZzogMCwgc3FmdFRhcGVkOiAwLCBpbmNpZGVudHM6IDAgfTsKICBsZXQgcmVtYWluaW5nID0gTWF0aC5tYXgoMCwgbWludXRlcyk7CiAgd2hpbGUgKHJlbWFpbmluZyA+IDApIHsKICAgIGNvbnN0IHN0ZXAgPSBNYXRoLm1pbihTVEVQX01JTlVURVMsIHJlbWFpbmluZyk7CiAgICBzdGVwV29ybGQoc3RhdGUsIHN0ZXAsIHJuZywgc3VtbWFyeSk7CiAgICBzdGF0ZS50aW1lICs9IHN0ZXA7CiAgICByZW1haW5pbmcgLT0gc3RlcDsKICB9CiAgc3RhdGUucm5nU3RhdGUgPSBybmcuc3RhdGUoKTsKICBzdW1tYXJ5LmNhc2hEZWx0YSA9IHN0YXRlLmNhc2ggLSBzdGFydENhc2g7CiAgcmV0dXJuIHN1bW1hcnk7Cn0KCmZ1bmN0aW9uIHN0ZXBXb3JsZChzdGF0ZTogR2FtZVN0YXRlLCBzdGVwOiBudW1iZXIsIHJuZzogUm5nLCBzdW1tYXJ5OiBBZHZhbmNlU3VtbWFyeSk6IHZvaWQgewogIGNvbnN0IGhvdXJzID0gc3RlcCAvIDYwOwoKICAvLyBEZWxpdmVyaWVzIGFycml2ZSBpbiB0aGUgeWFyZC4KICBmb3IgKGNvbnN0IG8gb2Ygc3RhdGUub3JkZXJzLmZpbHRlcigobykgPT4gby5hcnJpdmVzQXQgPD0gc3RhdGUudGltZSkpIHsKICAgIHN0YXRlLmJvYXJkc1lhcmQgKz0gby5ib2FyZHM7CiAgICBhZGRMb2coc3RhdGUsIHsga2luZDogImluZm8iLCB0aXRsZTogIkRlbGl2ZXJ5IGFycml2ZWQiLCBib2R5OiBgJHtvLmJvYXJkc30gYm9hcmRzIGRyb3BwZWQgaW4gdGhlIHlhcmQuYCB9KTsKICB9CiAgc3RhdGUub3JkZXJzID0gc3RhdGUub3JkZXJzLmZpbHRlcigobykgPT4gby5hcnJpdmVzQXQgPiBzdGF0ZS50aW1lKTsKCiAgLy8gVGhlIHN1cHBsaWVyIHJlc3RvY2tzIHNsb3dseS4KICBzdGF0ZS5zdXBwbGllci5zdG9jayA9IE1hdGgubWluKDIwMDAsIHN0YXRlLnN1cHBsaWVyLnN0b2NrICsgMzAgKiBob3Vycyk7CgogIC8vIFBheW1lbnRzIGNvbWUgaW4gd2hlbiBkdWUuCiAgZm9yIChjb25zdCByIG9mIHN0YXRlLnJlY2VpdmFibGVzLmZpbHRlcigocikgPT4gci5kdWVBdCA8PSBzdGF0ZS50aW1lKSkgewogICAgc3RhdGUuY2FzaCArPSByLmFtb3VudDsKICAgIGFkZExvZyhzdGF0ZSwgeyBraW5kOiAibW9uZXkiLCB0aXRsZTogIlBheW1lbnQgcmVjZWl2ZWQiLCBib2R5OiBgJHtyLmxhYmVsfTogJCR7TWF0aC5yb3VuZChyLmFtb3VudCkudG9Mb2NhbGVTdHJpbmcoKX1gIH0pOwogIH0KICBzdGF0ZS5yZWNlaXZhYmxlcyA9IHN0YXRlLnJlY2VpdmFibGVzLmZpbHRlcigocikgPT4gci5kdWVBdCA+IHN0YXRlLnRpbWUpOwoKICAvLyBCYWNrIGZyb20gdHJhaW5pbmcgb3IgaW5qdXJ5LgogIGZvciAoY29uc3QgdyBvZiBzdGF0ZS53b3JrZXJzKSB7CiAgICBpZiAody50cmFpbmluZ1VudGlsICE9PSB1bmRlZmluZWQgJiYgdy50cmFpbmluZ1VudGlsIDw9IHN0YXRlLnRpbWUpIHsKICAgICAgY29uc3QgY2VydCA9IHcudHJhaW5pbmdDZXJ0OwogICAgICB3LnRyYWluaW5nVW50aWwgPSB1bmRlZmluZWQ7CiAgICAgIHcudHJhaW5pbmdDZXJ0ID0gdW5kZWZpbmVkOwogICAgICBpZiAoY2VydCkgewogICAgICAgIGFkZExvZyhzdGF0ZSwgeyBraW5kOiAiaW5mbyIsIHRpdGxlOiAiVHJhaW5pbmcgY29tcGxldGUiLCBib2R5OiBgJHt3Lm5hbWV9IGVhcm5lZCAke2NlcnRCeUlkKGNlcnQpLm5hbWV9LmAgfSk7CiAgICAgICAgdy5yZWNvcmQucHVzaChgJHtmb3JtYXRDbG9jayhzdGF0ZS50aW1lKX06IGVhcm5lZCAke2NlcnRCeUlkKGNlcnQpLm5hbWV9YCk7CiAgICAgIH0KICAgIH0KICAgIGlmICh3LmluanVyZWRVbnRpbCAhPT0gdW5kZWZpbmVkICYmIHcuaW5qdXJlZFVudGlsIDw9IHN0YXRlLnRpbWUpIHsKICAgICAgdy5pbmp1cmVkVW50aWwgPSB1bmRlZmluZWQ7CiAgICAgIGFkZExvZyhzdGF0ZSwgeyBraW5kOiAiaW5mbyIsIHRpdGxlOiAiQmFjayBvbiB0aGUgY3JldyIsIGJvZHk6IGAke3cubmFtZX0gaXMgY2xlYXJlZCB0byB3b3JrIGFnYWluLmAgfSk7CiAgICB9CiAgfQoKICBjb25zdCBwID0gc3RhdGUucHJvamVjdDsKICBpZiAoIXAgfHwgcC5jb21wbGV0ZWQgfHwgIWlzU2hpZnRUaW1lKHN0YXRlLnRpbWUpIHx8IHAuc3RvcFdvcmtVbnRpbCA+IHN0YXRlLnRpbWUpIHsKICAgIGZvciAoY29uc3QgdyBvZiBzdGF0ZS53b3JrZXJzKSB3LmZhdGlndWUgPSBNYXRoLm1heCgwLCB3LmZhdGlndWUgLSA5ICogaG91cnMpOwogICAgcmV0dXJuOwogIH0KCiAgY29uc3QgcmVwb3J0ID0gc3VwZXJ2aXNpb25SZXBvcnQoc3RhdGUpOwogIGNvbnN0IHBsYXllciA9IHN0YXRlLndvcmtlcnMuZmluZCgodykgPT4gdy5pc1BsYXllcik7CiAgY29uc3QgY3Jld0ZhdGlndWVNdWx0ID0gcGxheWVyID8gdHJhaXRCeUlkKHBsYXllci50cmFpdCkuY3Jld0ZhdGlndWVNdWx0IDogMTsKCiAgZm9yIChjb25zdCB3IG9mIHN0YXRlLndvcmtlcnMpIHsKICAgIGlmICghaXNBdmFpbGFibGUodywgc3RhdGUudGltZSkpIGNvbnRpbnVlOwogICAgY29uc3QgdGFzayA9IHRhc2tCeUlkKHcudGFzayk7CiAgICBjb25zdCBsZWFkID0gaXNMZWFkKHcsIHN0YXRlLnRpbWUpOwoKICAgIGlmIChsZWFkKSB3LnhwLnN1cGVydmlzaW9uICs9IDQgKiBob3VycyAqIHRyYWl0QnlJZCh3LnRyYWl0KS54cE11bHQ7CiAgICBpZiAody50YXNrID09PSAiaWRsZSIpIHsKICAgICAgdy5mYXRpZ3VlID0gTWF0aC5tYXgoMCwgdy5mYXRpZ3VlIC0gNCAqIGhvdXJzKTsKICAgICAgY29udGludWU7CiAgICB9CgogICAgY29uc3QgdHJhaXQgPSB0cmFpdEJ5SWQody50cmFpdCk7CiAgICBjb25zdCBmYXRpZ3VlTXVsdCA9IE1hdGgubWF4KDAuNiwgMSAtIHcuZmF0aWd1ZSAvIDI1MCk7CiAgICBjb25zdCBzdXBFZmYgPSBsZWFkID8gMSA6IHJlcG9ydC5lZmZpY2llbmN5ICogKHcucm9sZSA9PT0gImFwcHJlbnRpY2UiID8gcmVwb3J0LmFwcHJlbnRpY2VFZmZpY2llbmN5IDogMSk7CiAgICBjb25zdCBsZXZlbCA9IHRhc2suc2tpbGwgPyBza2lsbExldmVsKHcsIHRhc2suc2tpbGwpIDogMTsKICAgIGNvbnN0IHJhdGUgPSB0YXNrLmJhc2VSYXRlICogKDEgKyBsZXZlbCAqIDAuMDIpICogdHJhaXQucmF0ZU11bHQgKiBmYXRpZ3VlTXVsdCAqIHN1cEVmZjsKCiAgICBsZXQgZGlkID0gMDsKICAgIGlmICh3LnRhc2sgPT09ICJzdG9ja0Zsb29ycyIpIHsKICAgICAgLy8gQSBjdXJyZW50IGZvcmtsaWZ0IGNhcmQgc3BlZWRzIHVwIHN0b2NraW5nOyBhIHJhaW4gZGVsYXkgc3RvcHMgaXQgY29sZC4KICAgICAgY29uc3QgZm9ya2xpZnRNdWx0ID0gY2VydFZhbGlkKHcsICJmb3JrbGlmdCIsIHN0YXRlLnRpbWUpID8gMS4zIDogMTsKICAgICAgY29uc3Qgd2VhdGhlckJsb2NrZWQgPSBzdGF0ZS53ZWF0aGVyVW50aWwgIT09IHVuZGVmaW5lZCAmJiBzdGF0ZS50aW1lIDwgc3RhdGUud2VhdGhlclVudGlsOwogICAgICBkaWQgPSB3ZWF0aGVyQmxvY2tlZAogICAgICAgID8gMAogICAgICAgIDogTWF0aC5taW4oc3RhdGUuYm9hcmRzWWFyZCwgcmF0ZSAqIHAucXVpcmsuc3RvY2tNdWx0ICogZm9ya2xpZnRNdWx0ICogaG91cnMpOwogICAgICBzdGF0ZS5ib2FyZHNZYXJkIC09IGRpZDsKICAgICAgc3RhdGUuYm9hcmRzRmxvb3IgKz0gZGlkOwogICAgfSBlbHNlIGlmICh3LnRhc2sgPT09ICJoYW5nV2FsbHMiIHx8IHcudGFzayA9PT0gImhhbmdDZWlsaW5ncyIpIHsKICAgICAgY29uc3QgaXNDZWlsaW5nID0gdy50YXNrID09PSAiaGFuZ0NlaWxpbmdzIjsKICAgICAgY29uc3Qgc2NvcGUgPSBwLnRvdGFsU3FGdCAqIChpc0NlaWxpbmcgPyBwLmNlaWxpbmdTaGFyZSA6IDEgLSBwLmNlaWxpbmdTaGFyZSk7CiAgICAgIGNvbnN0IGRvbmUgPSBpc0NlaWxpbmcgPyBwLmh1bmdDZWlsaW5ncyA6IHAuaHVuZ1dhbGxzOwogICAgICBjb25zdCBib2FyZHNMaW1pdCA9IChzdGF0ZS5ib2FyZHNGbG9vciAqIFNRRlRfUEVSX0JPQVJEKSAvIFdBU1RFX0ZBQ1RPUjsKICAgICAgZGlkID0gTWF0aC5tYXgoMCwgTWF0aC5taW4ocmF0ZSAqIGhvdXJzLCBzY29wZSAtIGRvbmUsIGJvYXJkc0xpbWl0KSk7CiAgICAgIHN0YXRlLmJvYXJkc0Zsb29yIC09IChkaWQgLyBTUUZUX1BFUl9CT0FSRCkgKiBXQVNURV9GQUNUT1I7CiAgICAgIGlmIChpc0NlaWxpbmcpIHAuaHVuZ0NlaWxpbmdzICs9IGRpZDsKICAgICAgZWxzZSBwLmh1bmdXYWxscyArPSBkaWQ7CiAgICAgIHN1bW1hcnkuc3FmdEh1bmcgKz0gZGlkOwogICAgfSBlbHNlIGlmICh3LnRhc2sgPT09ICJ0YXBlIikgewogICAgICBkaWQgPSBNYXRoLm1heCgwLCBNYXRoLm1pbihyYXRlICogaG91cnMsIHByb2plY3RIdW5nKHApIC0gcC50YXBlZCkpOwogICAgICBwLnRhcGVkICs9IGRpZDsKICAgICAgc3VtbWFyeS5zcWZ0VGFwZWQgKz0gZGlkOwogICAgfQoKICAgIGlmIChkaWQgPiAwICYmIHRhc2suc2tpbGwpIHcueHBbdGFzay5za2lsbF0gKz0gMTAgKiBob3VycyAqIHRyYWl0LnhwTXVsdDsKICAgIHcueHAuc2FmZXR5ICs9IDEgKiBob3VycyAqIHRyYWl0LnhwTXVsdDsKICAgIHcuZmF0aWd1ZSA9IE1hdGgubWluKDEwMCwgdy5mYXRpZ3VlICsgNSAqIGhvdXJzICogKHcuaXNQbGF5ZXIgPyAxIDogY3Jld0ZhdGlndWVNdWx0KSk7CiAgICBzdGF0ZS5jYXNoIC09IHcud2FnZVBlckhvdXIgKiBob3VyczsKCiAgICByb2xsSW5jaWRlbnQoc3RhdGUsIHcsIGhvdXJzLCBsZWFkID8gMSA6IHJlcG9ydC5yaXNrTXVsdCwgcm5nLCBzdW1tYXJ5KTsKICAgIGlmIChwLnN0b3BXb3JrVW50aWwgPiBzdGF0ZS50aW1lKSBicmVhazsgLy8gYSBzdG9wLXdvcmsgb3JkZXIgaGFsdHMgdGhlIHNpdGUKICB9CgogIG1heWJlRmlyZURhaWx5RXZlbnQoc3RhdGUsIHJuZyk7CiAgY2hlY2tCaWxsaW5nKHN0YXRlLCBybmcpOwp9CgovKiogQXQgbW9zdCBvbmUgcmFuZG9tIHNpdGUgZXZlbnQgcGVyIGdhbWUgZGF5LCB3aGlsZSBhIHByb2plY3QgaXMgbGl2ZS4gKi8KZnVuY3Rpb24gbWF5YmVGaXJlRGFpbHlFdmVudChzdGF0ZTogR2FtZVN0YXRlLCBybmc6IFJuZyk6IHZvaWQgewogIGNvbnN0IHAgPSBzdGF0ZS5wcm9qZWN0OwogIGlmICghcCB8fCBwLmNvbXBsZXRlZCkgcmV0dXJuOwogIGlmIChob3VyT2Yoc3RhdGUudGltZSkgPCA5KSByZXR1cm47CiAgY29uc3QgdG9kYXkgPSBkYXlPZihzdGF0ZS50aW1lKTsKICBpZiAoc3RhdGUubGFzdEV2ZW50RGF5ID09PSB0b2RheSkgcmV0dXJuOwogIHN0YXRlLmxhc3RFdmVudERheSA9IHRvZGF5OwogIGlmICghcm5nLmNoYW5jZSgwLjQpKSByZXR1cm47CgogIGNvbnN0IGNvbXBsZXRpb24gPSBwcm9qZWN0Q29tcGxldGlvbihwKTsKICBjb25zdCBwb29sOiAoKCkgPT4gdm9pZClbXSA9IFtdOwoKICAvLyBJbnNwZWN0b3I6IGFuIGV4cGlyZWQgY2FyZCBvbiBjZWlsaW5nIHdvcmsgY29zdHMgYSBmaW5lOyBhIGNsZWFuIHNpdGUgZWFybnMgcmVzcGVjdC4KICBwb29sLnB1c2goKCkgPT4gewogICAgY29uc3Qgb2ZmZW5kZXIgPSBzdGF0ZS53b3JrZXJzLmZpbmQoCiAgICAgICh3KSA9PgogICAgICAgIGlzQXZhaWxhYmxlKHcsIHN0YXRlLnRpbWUpICYmCiAgICAgICAgdy50YXNrID09PSAiaGFuZ0NlaWxpbmdzIiAmJgogICAgICAgIGNlcnRFeHBpcmVkKHcsICJ3b3JraW5nQXRIZWlnaHRzIiwgc3RhdGUudGltZSksCiAgICApOwogICAgaWYgKG9mZmVuZGVyKSB7CiAgICAgIHN0YXRlLmNhc2ggLT0gNDAwOwogICAgICBhZGRMb2coc3RhdGUsIHsKICAgICAgICBraW5kOiAid2FybiIsCiAgICAgICAgdGl0bGU6ICJJbnNwZWN0b3IgdmlzaXQiLAogICAgICAgIGJvZHk6IGBUaGUgaW5zcGVjdG9yIGNhdWdodCAke29mZmVuZGVyLm5hbWV9IGhhbmdpbmcgY2VpbGluZ3Mgb24gYW4gZXhwaXJlZCBXb3JraW5nIGF0IEhlaWdodHMgY2FyZC4gJDQwMCBmaW5lLmAsCiAgICAgICAgcmVhbFdvcmxkOiBjZXJ0QnlJZCgid29ya2luZ0F0SGVpZ2h0cyIpLnJlYWxXb3JsZCwKICAgICAgfSk7CiAgICB9IGVsc2UgewogICAgICBzdGF0ZS5yZXB1dGF0aW9uICs9IDE7CiAgICAgIGFkZExvZyhzdGF0ZSwgewogICAgICAgIGtpbmQ6ICJpbmZvIiwKICAgICAgICB0aXRsZTogIkluc3BlY3RvciB2aXNpdCIsCiAgICAgICAgYm9keTogIlRoZSBpbnNwZWN0b3Igd2Fsa2VkIHRoZSBzaXRlIGFuZCBsZWZ0IGhhcHB5LiBSZXB1dGF0aW9uICsxLiIsCiAgICAgIH0pOwogICAgfQogIH0pOwoKICBpZiAoc3RhdGUuY2FzaCA+IDMwMCkgewogICAgcG9vbC5wdXNoKCgpID0+IHsKICAgICAgc3RhdGUuY2FzaCAtPSA2MDsKICAgICAgZm9yIChjb25zdCB3IG9mIHN0YXRlLndvcmtlcnMpIHcuZmF0aWd1ZSA9IE1hdGgubWF4KDAsIHcuZmF0aWd1ZSAtIDI1KTsKICAgICAgYWRkTG9nKHN0YXRlLCB7CiAgICAgICAga2luZDogImluZm8iLAogICAgICAgIHRpdGxlOiAiQ3JldyBsdW5jaCIsCiAgICAgICAgYm9keTogIllvdSBzcHJhbmcgZm9yIGx1bmNoLiBUaGUgY3JldyBjb21lcyBiYWNrIGZyZXNoZXIuIiwKICAgICAgfSk7CiAgICB9KTsKICB9CgogIGlmIChjb21wbGV0aW9uIDwgMC44KSB7CiAgICBwb29sLnB1c2goKCkgPT4gewogICAgICBwLnRvdGFsU3FGdCA9IE1hdGgucm91bmQocC50b3RhbFNxRnQgKiAxLjA1KTsKICAgICAgcC5jb250cmFjdFZhbHVlID0gTWF0aC5yb3VuZChwLmNvbnRyYWN0VmFsdWUgKiAxLjA4KTsKICAgICAgYWRkTG9nKHN0YXRlLCB7CiAgICAgICAga2luZDogIm1vbmV5IiwKICAgICAgICB0aXRsZTogIkNoYW5nZSBvcmRlciIsCiAgICAgICAgYm9keTogIlRoZSBHQyBhZGRlZCBzY29wZTogKzUlIG1vcmUgYm9hcmQsICs4JSBvbiB0aGUgY29udHJhY3QgdmFsdWUuIiwKICAgICAgfSk7CiAgICB9KTsKICB9CgogIGlmIChzdGF0ZS5zdXBwbGllci5zdG9jayA+IDEwMCkgewogICAgcG9vbC5wdXNoKCgpID0+IHsKICAgICAgc3RhdGUuYm9hcmRzWWFyZCArPSAxNTsKICAgICAgYWRkTG9nKHN0YXRlLCB7CiAgICAgICAga2luZDogImluZm8iLAogICAgICAgIHRpdGxlOiAiU3VwcGxpZXIgY2xlYXJvdXQiLAogICAgICAgIGJvZHk6ICJZb3VyIHN1cHBsaWVyIGRyb3BwZWQgMTUgZnJlZSBib2FyZHMgaW4gdGhlIHlhcmQgb24gYSBjbGVhcm91dC4iLAogICAgICB9KTsKICAgIH0pOwogIH0KCiAgaWYgKHAucXVpcmsuc3RvY2tNdWx0ID49IDAuOSkgewogICAgcG9vbC5wdXNoKCgpID0+IHsKICAgICAgLy8gUmFpbiB1bnRpbCB0aGUgc3RhcnQgb2YgdGhlIG5leHQgZ2FtZSBkYXkuCiAgICAgIHN0YXRlLndlYXRoZXJVbnRpbCA9IGRheU9mKHN0YXRlLnRpbWUpICogTUlOVVRFU19QRVJfREFZOwogICAgICBhZGRMb2coc3RhdGUsIHsKICAgICAgICBraW5kOiAid2FybiIsCiAgICAgICAgdGl0bGU6ICJSYWluIGRlbGF5IiwKICAgICAgICBib2R5OiAiUmFpbiBoYXMgdGhlIHlhcmQgYSBtZXNzLiBObyBzdG9ja2luZyBmb3IgdGhlIHJlc3Qgb2YgdGhlIGRheS4iLAogICAgICAgIHJlYWxXb3JsZDoKICAgICAgICAgICJXZWF0aGVyIGRlbGF5cyBhcmUgYSBmYWN0IG9mIHNpdGUgbGlmZTogd2V0IGJvYXJkIGlzIHJ1aW5lZCBib2FyZCwgc28gbWF0ZXJpYWwgc3RheXMgdW5kZXIgY292ZXIgdW50aWwgdGhlIHJhaW4gc3RvcHMuIiwKICAgICAgfSk7CiAgICB9KTsKICB9CgogIGlmIChjb21wbGV0aW9uID4gMC4yNSkgewogICAgcG9vbC5wdXNoKCgpID0+IHsKICAgICAgaWYgKHAuaW5jaWRlbnRzID09PSAwKSB7CiAgICAgICAgc3RhdGUucmVwdXRhdGlvbiArPSAxOwogICAgICAgIGFkZExvZyhzdGF0ZSwgewogICAgICAgICAga2luZDogImluZm8iLAogICAgICAgICAgdGl0bGU6ICJHQyB3YWxrdGhyb3VnaCIsCiAgICAgICAgICBib2R5OiAiVGhlIEdDJ3Mgc3VwZXIgd2Fsa2VkIHRoZSBqb2IgYW5kIGxpa2VkIHdoYXQgaGUgc2F3LiBSZXB1dGF0aW9uICsxLiIsCiAgICAgICAgfSk7CiAgICAgIH0gZWxzZSB7CiAgICAgICAgYWRkTG9nKHN0YXRlLCB7CiAgICAgICAgICBraW5kOiAiaW5mbyIsCiAgICAgICAgICB0aXRsZTogIkdDIHdhbGt0aHJvdWdoIiwKICAgICAgICAgIGJvZHk6ICJUaGUgR0MncyBzdXBlciB3YWxrZWQgdGhlIGpvYi4gTm8gbmV3cyBpcyBnb29kIG5ld3MuIiwKICAgICAgICB9KTsKICAgICAgfQogICAgfSk7CiAgfQoKICBjb25zdCBldmVudCA9IHBvb2xbTWF0aC5mbG9vcihybmcubmV4dCgpICogcG9vbC5sZW5ndGgpXTsKICBldmVudCgpOwp9CgpmdW5jdGlvbiByb2xsSW5jaWRlbnQoCiAgc3RhdGU6IEdhbWVTdGF0ZSwKICB3OiBXb3JrZXIsCiAgaG91cnM6IG51bWJlciwKICBzdXBlcnZpc2lvblJpc2s6IG51bWJlciwKICBybmc6IFJuZywKICBzdW1tYXJ5OiBBZHZhbmNlU3VtbWFyeSwKKTogdm9pZCB7CiAgY29uc3QgcCA9IHN0YXRlLnByb2plY3QhOwogIGNvbnN0IHRhc2sgPSB0YXNrQnlJZCh3LnRhc2spOwogIGxldCBtdWx0ID0gdGFzay5yaXNrICogc3VwZXJ2aXNpb25SaXNrICogdHJhaXRCeUlkKHcudHJhaXQpLnJpc2tNdWx0OwogIGlmICh0YXNrLnJlcXVpcmVzQ2VydCAmJiBjZXJ0RXhwaXJlZCh3LCB0YXNrLnJlcXVpcmVzQ2VydCwgc3RhdGUudGltZSkpIG11bHQgKj0gMjA7CiAgLy8gQSBjdXJyZW50IEVXUCBjYXJkIG1ha2VzIGNlaWxpbmcgd29yayBvZmYgYSBsaWZ0IG1lYW5pbmdmdWxseSBzYWZlci4KICBpZiAody50YXNrID09PSAiaGFuZ0NlaWxpbmdzIiAmJiBjZXJ0VmFsaWQodywgImV3cCIsIHN0YXRlLnRpbWUpKSBtdWx0ICo9IDAuNzsKICBpZiAody5mYXRpZ3VlID4gNzApIG11bHQgKj0gMjsKICBtdWx0ICo9IDEgLSBNYXRoLm1pbigwLjUsIHNraWxsTGV2ZWwodywgInNhZmV0eSIpICogMC4wMSk7CiAgaWYgKCFybmcuY2hhbmNlKEJBU0VfSU5DSURFTlRfUkFURSAqIG11bHQgKiBob3VycykpIHJldHVybjsKCiAgc3VtbWFyeS5pbmNpZGVudHMrKzsKICBwLmluY2lkZW50cysrOwogIHN0YXRlLmxhc3RJbmNpZGVudFRpbWUgPSBzdGF0ZS50aW1lOwogIGNvbnN0IGV4cGlyZWQgPSB0YXNrLnJlcXVpcmVzQ2VydCAmJiBjZXJ0RXhwaXJlZCh3LCB0YXNrLnJlcXVpcmVzQ2VydCwgc3RhdGUudGltZSk7CiAgY29uc3QgYmFja2NoYXJnZSA9IE1hdGgubWF4KDE1MDAsIE1hdGgucm91bmQocC5jb250cmFjdFZhbHVlICogMC4wNSkpOwogIHN0YXRlLmNhc2ggLT0gYmFja2NoYXJnZTsKICBzdGF0ZS5yZXB1dGF0aW9uID0gTWF0aC5tYXgoMCwgc3RhdGUucmVwdXRhdGlvbiAtIDIpOwogIHAuc3RvcFdvcmtVbnRpbCA9IHN0YXRlLnRpbWUgKyBkYXlzVG9NaW51dGVzKDIpOwogIHcuaW5qdXJlZFVudGlsID0gc3RhdGUudGltZSArIGRheXNUb01pbnV0ZXMoMTApOwogIHcudGFzayA9ICJpZGxlIjsKICBjb25zdCBjYXVzZSA9IGV4cGlyZWQKICAgID8gYCR7dy5uYW1lfSdzICR7Y2VydEJ5SWQodGFzay5yZXF1aXJlc0NlcnQhKS5uYW1lfSBjYXJkIGhhZCBleHBpcmVkLmAKICAgIDogdy5mYXRpZ3VlID4gNzAKICAgICAgPyBgJHt3Lm5hbWV9IHdhcyBleGhhdXN0ZWQuYAogICAgICA6ICJBIHNsaXAgb24gYSBidXN5IGZsb29yLiI7CiAgdy5yZWNvcmQucHVzaChgJHtmb3JtYXRDbG9jayhzdGF0ZS50aW1lKX06IGluanVyZWQgZHVyaW5nICR7dGFzay5sYWJlbC50b0xvd2VyQ2FzZSgpfWApOwogIGFkZExvZyhzdGF0ZSwgewogICAga2luZDogImluY2lkZW50IiwKICAgIHRpdGxlOiBgSW5jaWRlbnQ6ICR7dy5uYW1lfSBodXJ0IGR1cmluZyAke3Rhc2subGFiZWwudG9Mb3dlckNhc2UoKX1gLAogICAgYm9keTogYCR7Y2F1c2V9IFN0b3Atd29yayBvcmRlciBmb3IgMiBkYXlzLiBHQyBiYWNrY2hhcmdlICQke2JhY2tjaGFyZ2UudG9Mb2NhbGVTdHJpbmcoKX0uIFJlcHV0YXRpb24gLTIuYCwKICAgIHJlYWxXb3JsZDogZXhwaXJlZCA/IGNlcnRCeUlkKHRhc2sucmVxdWlyZXNDZXJ0ISkucmVhbFdvcmxkIDogY2VydEJ5SWQoImF3YXJlbmVzcyIpLnJlYWxXb3JsZCwKICB9KTsKfQoKZnVuY3Rpb24gY2hlY2tCaWxsaW5nKHN0YXRlOiBHYW1lU3RhdGUsIHJuZzogUm5nKTogdm9pZCB7CiAgY29uc3QgcCA9IHN0YXRlLnByb2plY3Q7CiAgaWYgKCFwIHx8IHAuY29tcGxldGVkKSByZXR1cm47CiAgY29uc3QgY29tcGxldGlvbiA9IHByb2plY3RDb21wbGV0aW9uKHApOwoKICBpZiAocC5raW5kID09PSAiY29tbWVyY2lhbCIpIHsKICAgIGNvbnN0IHRlbnRocyA9IE1hdGguZmxvb3IoY29tcGxldGlvbiAqIDEwICsgMWUtOSk7CiAgICBpZiAodGVudGhzID4gcC5iaWxsZWRUZW50aHMpIHsKICAgICAgY29uc3QgZ3Jvc3MgPSBwLmNvbnRyYWN0VmFsdWUgKiAwLjEgKiAodGVudGhzIC0gcC5iaWxsZWRUZW50aHMpOwogICAgICBwLmJpbGxlZFRlbnRocyA9IHRlbnRoczsKICAgICAgc3RhdGUucmVjZWl2YWJsZXMucHVzaCh7CiAgICAgICAgbGFiZWw6IGAke3AubmFtZX0gcHJvZ3Jlc3MgaW52b2ljZSAoJHt0ZW50aHMgKiAxMH0lKWAsCiAgICAgICAgYW1vdW50OiBncm9zcyAqICgxIC0gSE9MREJBQ0tfUkFURSksCiAgICAgICAgZHVlQXQ6IHN0YXRlLnRpbWUgKyBkYXlzVG9NaW51dGVzKENPTU1FUkNJQUxfUEFZTUVOVF9EQVlTKSwKICAgICAgfSk7CiAgICAgIGFkZExvZyhzdGF0ZSwgewogICAgICAgIGtpbmQ6ICJtb25leSIsCiAgICAgICAgdGl0bGU6ICJJbnZvaWNlIHNlbnQiLAogICAgICAgIGJvZHk6IGAkJHtNYXRoLnJvdW5kKGdyb3NzKS50b0xvY2FsZVN0cmluZygpfSBiaWxsZWQuIDEwJSBob2xkYmFjayBrZXB0IGJhY2s7IHRoZSByZXN0IGlzIGR1ZSBpbiAke0NPTU1FUkNJQUxfUEFZTUVOVF9EQVlTfSBkYXlzLmAsCiAgICAgICAgcmVhbFdvcmxkOiAiT250YXJpbydzIENvbnN0cnVjdGlvbiBBY3QgcmVxdWlyZXMgMTAlIGhvbGRiYWNrIG9uIGVhY2ggcGF5bWVudCwgcmVsZWFzZWQgYWZ0ZXIgdGhlIHdvcmsgaXMgc3Vic3RhbnRpYWxseSBkb25lLiIsCiAgICAgIH0pOwogICAgfQogIH0KCiAgLy8gRXBzaWxvbiwgbGlrZSB0aGUgYmlsbGluZyB0ZW50aHMgYWJvdmU6IGZsb2F0IGR1c3Qgb24gdGhlIHNjb3BlIGNhcHMgY2FuCiAgLy8gb3RoZXJ3aXNlIGxlYXZlIGNvbXBsZXRpb24gYSBoYWlyIHVuZGVyIDEgZm9yZXZlciBhbmQgc29mdC1sb2NrIHRoZSBqb2IuCiAgaWYgKGNvbXBsZXRpb24gPj0gMSAtIDFlLTYpIHsKICAgIHAuY29tcGxldGVkID0gdHJ1ZTsKICAgIC8vIFRoZSBHQydzIGRlZmljaWVuY3kgbGlzdDogY2FsbGJhY2sgcmVwYWlycyBjb3N0IG1vbmV5IHVubGVzcyBzb21lb25lCiAgICAvLyBvbiB0aGUgY3JldyBoYXMgYSBzaGFycCBleWUgZm9yIHF1YWxpdHkgY29udHJvbC4KICAgIGNvbnN0IHFjTGV2ZWwgPSBzdGF0ZS53b3JrZXJzLnJlZHVjZSgobWF4LCB3KSA9PiBNYXRoLm1heChtYXgsIHNraWxsTGV2ZWwodywgInF1YWxpdHlDb250cm9sIikpLCAwKTsKICAgIGNvbnN0IGRlZmljaWVuY3lDaGFuY2UgPSBNYXRoLm1pbigwLjMsIE1hdGgubWF4KDAuMDMsIDAuMyAtIDAuMDIgKiBxY0xldmVsKSk7CiAgICBpZiAocm5nLmNoYW5jZShkZWZpY2llbmN5Q2hhbmNlKSkgewogICAgICBjb25zdCBiYWNrY2hhcmdlID0gTWF0aC5yb3VuZChwLmNvbnRyYWN0VmFsdWUgKiAwLjAzKTsKICAgICAgc3RhdGUuY2FzaCAtPSBiYWNrY2hhcmdlOwogICAgICBhZGRMb2coc3RhdGUsIHsKICAgICAgICBraW5kOiAid2FybiIsCiAgICAgICAgdGl0bGU6ICJEZWZpY2llbmN5IGxpc3QiLAogICAgICAgIGJvZHk6IGBUaGUgR0MncyBkZWZpY2llbmN5IGxpc3Qgb24gJHtwLm5hbWV9IGNvc3QgJCR7YmFja2NoYXJnZS50b0xvY2FsZVN0cmluZygpfSBpbiBjYWxsYmFjayByZXBhaXJzIGJlZm9yZSB0aGUgam9iIGNvdWxkIGNsb3NlIG91dC5gLAogICAgICAgIHJlYWxXb3JsZDoKICAgICAgICAgICJCZWZvcmUgaG9sZGJhY2sgaXMgcmVsZWFzZWQsIHRoZSBHQyB3YWxrcyB0aGUgam9iIGFuZCBpc3N1ZXMgYSBkZWZpY2llbmN5IGxpc3QuIEV2ZXJ5IGl0ZW0gaGFzIHRvIGJlIGZpeGVkIGF0IHRoZSBzdWIncyBjb3N0LCB3aGljaCBpcyB3aHkgY2F0Y2hpbmcgcHJvYmxlbXMgZWFybHkgd2l0aCB5b3VyIG93biBxdWFsaXR5IGNoZWNrcyBpcyBjaGVhcGVyLiIsCiAgICAgIH0pOwogICAgfQogICAgaWYgKHAua2luZCA9PT0gInJlc2lkZW50aWFsIikgewogICAgICBzdGF0ZS5yZWNlaXZhYmxlcy5wdXNoKHsKICAgICAgICBsYWJlbDogYCR7cC5uYW1lfSBmaW5hbCBwYXltZW50YCwKICAgICAgICBhbW91bnQ6IHAuY29udHJhY3RWYWx1ZSwKICAgICAgICBkdWVBdDogc3RhdGUudGltZSArIGRheXNUb01pbnV0ZXMoUkVTSURFTlRJQUxfUEFZTUVOVF9EQVlTKSwKICAgICAgfSk7CiAgICB9IGVsc2UgewogICAgICBzdGF0ZS5yZWNlaXZhYmxlcy5wdXNoKHsKICAgICAgICBsYWJlbDogYCR7cC5uYW1lfSBob2xkYmFjayByZWxlYXNlYCwKICAgICAgICBhbW91bnQ6IHAuY29udHJhY3RWYWx1ZSAqIEhPTERCQUNLX1JBVEUsCiAgICAgICAgZHVlQXQ6IHN0YXRlLnRpbWUgKyBkYXlzVG9NaW51dGVzKEhPTERCQUNLX1JFTEVBU0VfREFZUyksCiAgICAgIH0pOwogICAgfQogICAgY29uc3QgcmVwR2FpbiA9IHAuaW5jaWRlbnRzID09PSAwID8gMiA6IDE7CiAgICBzdGF0ZS5yZXB1dGF0aW9uICs9IHJlcEdhaW47CiAgICBmb3IgKGNvbnN0IHcgb2Ygc3RhdGUud29ya2VycykgewogICAgICB3LnRhc2sgPSAiaWRsZSI7CiAgICAgIHcucmVjb3JkLnB1c2goYCR7Zm9ybWF0Q2xvY2soc3RhdGUudGltZSl9OiBjb21wbGV0ZWQgJHtwLm5hbWV9YCk7CiAgICB9CiAgICBhZGRMb2coc3RhdGUsIHsKICAgICAga2luZDogImluZm8iLAogICAgICB0aXRsZTogIlByb2plY3QgY29tcGxldGUiLAogICAgICBib2R5OiBgJHtwLm5hbWV9IGlzIGRvbmUuIFJlcHV0YXRpb24gKyR7cmVwR2Fpbn0uIFBpY2sgeW91ciBuZXh0IHRlbmRlciBmcm9tIHRoZSBCaWRzIHRhYi5gLAogICAgfSk7CiAgICBzdGF0ZS50ZW5kZXJzID0gZ2VuZXJhdGVUZW5kZXJzKHN0YXRlLCBybmcpOwogIH0KfQo=
+import {
+  COMMERCIAL_PAYMENT_DAYS,
+  HOLDBACK_RATE,
+  HOLDBACK_RELEASE_DAYS,
+  MINUTES_PER_DAY,
+  RESIDENTIAL_PAYMENT_DAYS,
+  SQFT_PER_BOARD,
+  WASTE_FACTOR,
+  certById,
+  taskById,
+  traitById,
+} from "./content";
+import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
+import { createRng, type Rng } from "./rng";
+import { skillLevel } from "./skills";
+import { certExpired, certValid, generateTenders } from "./state";
+import { isAvailable, isLead, supervisionReport } from "./supervision";
+import type { GameState, LogEntry, Project, Worker } from "./types";
+
+const STEP_MINUTES = 15;
+const MAX_LOG = 60;
+/** Chance of an incident per worker per hour of work, before multipliers. */
+const BASE_INCIDENT_RATE = 0.0004;
+
+export interface AdvanceSummary {
+  minutes: number;
+  cashDelta: number;
+  sqftHung: number;
+  sqftTaped: number;
+  incidents: number;
+}
+
+export const projectHung = (p: Project): number => p.hungWalls + p.hungCeilings;
+export const projectCompletion = (p: Project): number =>
+  Math.min(1, (projectHung(p) + p.taped) / (2 * p.totalSqFt));
+
+export const boardPrice = (state: GameState): number => {
+  const scarcity = Math.max(0, (500 - state.supplier.stock) / 500);
+  return Math.round(state.supplier.basePrice * (1 + scarcity * 0.3) * 100) / 100;
+};
+
+export function addLog(state: GameState, entry: Omit<LogEntry, "time">): void {
+  state.log.unshift({ time: state.time, ...entry });
+  if (state.log.length > MAX_LOG) state.log.length = MAX_LOG;
+}
+
+/** Advance the world by a number of game minutes. Mutates state. */
+export function advance(state: GameState, minutes: number): AdvanceSummary {
+  const rng = createRng(state.rngState || state.seed);
+  const startCash = state.cash;
+  const summary: AdvanceSummary = { minutes, cashDelta: 0, sqftHung: 0, sqftTaped: 0, incidents: 0 };
+  let remaining = Math.max(0, minutes);
+  while (remaining > 0) {
+    const step = Math.min(STEP_MINUTES, remaining);
+    stepWorld(state, step, rng, summary);
+    state.time += step;
+    remaining -= step;
+  }
+  state.rngState = rng.state();
+  summary.cashDelta = state.cash - startCash;
+  return summary;
+}
+
+function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSummary): void {
+  const hours = step / 60;
+
+  // Deliveries arrive in the yard.
+  for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {
+    state.boardsYard += o.boards;
+    addLog(state, { kind: "info", title: "Delivery arrived", body: `${o.boards} boards dropped in the yard.` });
+  }
+  state.orders = state.orders.filter((o) => o.arrivesAt > state.time);
+
+  // The supplier restocks slowly.
+  state.supplier.stock = Math.min(2000, state.supplier.stock + 30 * hours);
+
+  // Payments come in when due.
+  for (const r of state.receivables.filter((r) => r.dueAt <= state.time)) {
+    state.cash += r.amount;
+    addLog(state, { kind: "money", title: "Payment received", body: `${r.label}: $${Math.round(r.amount).toLocaleString()}` });
+  }
+  state.receivables = state.receivables.filter((r) => r.dueAt > state.time);
+
+  // Back from training or injury.
+  for (const w of state.workers) {
+    if (w.trainingUntil !== undefined && w.trainingUntil <= state.time) {
+      const cert = w.trainingCert;
+      w.trainingUntil = undefined;
+      w.trainingCert = undefined;
+      if (cert) {
+        addLog(state, { kind: "info", title: "Training complete", body: `${w.name} earned ${certById(cert).name}.` });
+        w.record.push(`${formatClock(state.time)}: earned ${certById(cert).name}`);
+      }
+    }
+    if (w.injuredUntil !== undefined && w.injuredUntil <= state.time) {
+      w.injuredUntil = undefined;
+      addLog(state, { kind: "info", title: "Back on the crew", body: `${w.name} is cleared to work again.` });
+    }
+  }
+
+  const p = state.project;
+  if (!p || p.completed || !isShiftTime(state.time) || p.stopWorkUntil > state.time) {
+    for (const w of state.workers) w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+    return;
+  }
+
+  const report = supervisionReport(state);
+  const player = state.workers.find((w) => w.isPlayer);
+  const crewFatigueMult = player ? traitById(player.trait).crewFatigueMult : 1;
+
+  for (const w of state.workers) {
+    if (!isAvailable(w, state.time)) continue;
+    const task = taskById(w.task);
+    const lead = isLead(w, state.time);
+
+    if (lead) w.xp.supervision += 4 * hours * traitById(w.trait).xpMult;
+    if (w.task === "idle") {
+      w.fatigue = Math.max(0, w.fatigue - 4 * hours);
+      continue;
+    }
+
+    const trait = traitById(w.trait);
+    const fatigueMult = Math.max(0.6, 1 - w.fatigue / 250);
+    const supEff = lead ? 1 : report.efficiency * (w.role === "apprentice" ? report.apprenticeEfficiency : 1);
+    const level = task.skill ? skillLevel(w, task.skill) : 1;
+    const rate = task.baseRate * (1 + level * 0.02) * trait.rateMult * fatigueMult * supEff;
+
+    let did = 0;
+    if (w.task === "stockFloors") {
+      // A current forklift card speeds up stocking; a rain delay stops it cold.
+      const forkliftMult = certValid(w, "forklift", state.time) ? 1.3 : 1;
+      const weatherBlocked = state.weatherUntil !== undefined && state.time < state.weatherUntil;
+      did = weatherBlocked
+        ? 0
+        : Math.min(state.boardsYard, rate * p.quirk.stockMult * forkliftMult * hours);
+      state.boardsYard -= did;
+      state.boardsFloor += did;
+    } else if (w.task === "hangWalls" || w.task === "hangCeilings") {
+      const isCeiling = w.task === "hangCeilings";
+      const scope = p.totalSqFt * (isCeiling ? p.ceilingShare : 1 - p.ceilingShare);
+      const done = isCeiling ? p.hungCeilings : p.hungWalls;
+      const boardsLimit = (state.boardsFloor * SQFT_PER_BOARD) / WASTE_FACTOR;
+      did = Math.max(0, Math.min(rate * hours, scope - done, boardsLimit));
+      state.boardsFloor -= (did / SQFT_PER_BOARD) * WASTE_FACTOR;
+      if (isCeiling) p.hungCeilings += did;
+      else p.hungWalls += did;
+      summary.sqftHung += did;
+    } else if (w.task === "tape") {
+      did = Math.max(0, Math.min(rate * hours, projectHung(p) - p.taped));
+      p.taped += did;
+      summary.sqftTaped += did;
+    }
+
+    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * trait.xpMult;
+    w.xp.safety += 1 * hours * trait.xpMult;
+    w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? 1 : crewFatigueMult));
+    state.cash -= w.wagePerHour * hours;
+
+    rollIncident(state, w, hours, lead ? 1 : report.riskMult, rng, summary);
+    if (p.stopWorkUntil > state.time) break; // a stop-work order halts the site
+  }
+
+  maybeFireDailyEvent(state, rng);
+  checkBilling(state, rng);
+}
+
+/** At most one random site event per game day, while a project is live. */
+function maybeFireDailyEvent(state: GameState, rng: Rng): void {
+  const p = state.project;
+  if (!p || p.completed) return;
+  if (hourOf(state.time) < 9) return;
+  const today = dayOf(state.time);
+  if (state.lastEventDay === today) return;
+  state.lastEventDay = today;
+  if (!rng.chance(0.4)) return;
+
+  const completion = projectCompletion(p);
+  const pool: (() => void)[] = [];
+
+  // Inspector: an expired card on ceiling work costs a fine; a clean site earns respect.
+  pool.push(() => {
+    const offender = state.workers.find(
+      (w) =>
+        isAvailable(w, state.time) &&
+        w.task === "hangCeilings" &&
+        certExpired(w, "workingAtHeights", state.time),
+    );
+    if (offender) {
+      state.cash -= 400;
+      addLog(state, {
+        kind: "warn",
+        title: "Inspector visit",
+        body: `The inspector caught ${offender.name} hanging ceilings on an expired Working at Heights card. $400 fine.`,
+        realWorld: certById("workingAtHeights").realWorld,
+      });
+    } else {
+      state.reputation += 1;
+      addLog(state, {
+        kind: "info",
+        title: "Inspector visit",
+        body: "The inspector walked the site and left happy. Reputation +1.",
+      });
+    }
+  });
+
+  if (state.cash > 300) {
+    pool.push(() => {
+      state.cash -= 60;
+      for (const w of state.workers) w.fatigue = Math.max(0, w.fatigue - 25);
+      addLog(state, {
+        kind: "info",
+        title: "Crew lunch",
+        body: "You sprang for lunch. The crew comes back fresher.",
+      });
+    });
+  }
+
+  if (completion < 0.8) {
+    pool.push(() => {
+      p.totalSqFt = Math.round(p.totalSqFt * 1.05);
+      p.contractValue = Math.round(p.contractValue * 1.08);
+      addLog(state, {
+        kind: "money",
+        title: "Change order",
+        body: "The GC added scope: +5% more board, +8% on the contract value.",
+      });
+    });
+  }
+
+  if (state.supplier.stock > 100) {
+    pool.push(() => {
+      state.boardsYard += 15;
+      addLog(state, {
+        kind: "info",
+        title: "Supplier clearout",
+        body: "Your supplier dropped 15 free boards in the yard on a clearout.",
+      });
+    });
+  }
+
+  if (p.quirk.stockMult >= 0.9) {
+    pool.push(() => {
+      // Rain until the start of the next game day.
+      state.weatherUntil = dayOf(state.time) * MINUTES_PER_DAY;
+      addLog(state, {
+        kind: "warn",
+        title: "Rain delay",
+        body: "Rain has the yard a mess. No stocking for the rest of the day.",
+        realWorld:
+          "Weather delays are a fact of site life: wet board is ruined board, so material stays under cover until the rain stops.",
+      });
+    });
+  }
+
+  if (completion > 0.25) {
+    pool.push(() => {
+      if (p.incidents === 0) {
+        state.reputation += 1;
+        addLog(state, {
+          kind: "info",
+          title: "GC walkthrough",
+          body: "The GC's super walked the job and liked what he saw. Reputation +1.",
+        });
+      } else {
+        addLog(state, {
+          kind: "info",
+          title: "GC walkthrough",
+          body: "The GC's super walked the job. No news is good news.",
+        });
+      }
+    });
+  }
+
+  const event = pool[Math.floor(rng.next() * pool.length)];
+  event();
+}
+
+function rollIncident(
+  state: GameState,
+  w: Worker,
+  hours: number,
+  supervisionRisk: number,
+  rng: Rng,
+  summary: AdvanceSummary,
+): void {
+  const p = state.project!;
+  const task = taskById(w.task);
+  let mult = task.risk * supervisionRisk * traitById(w.trait).riskMult;
+  if (task.requiresCert && certExpired(w, task.requiresCert, state.time)) mult *= 20;
+  // A current EWP card makes ceiling work off a lift meaningfully safer.
+  if (w.task === "hangCeilings" && certValid(w, "ewp", state.time)) mult *= 0.7;
+  if (w.fatigue > 70) mult *= 2;
+  mult *= 1 - Math.min(0.5, skillLevel(w, "safety") * 0.01);
+  if (!rng.chance(BASE_INCIDENT_RATE * mult * hours)) return;
+
+  summary.incidents++;
+  p.incidents++;
+  state.lastIncidentTime = state.time;
+  const expired = task.requiresCert && certExpired(w, task.requiresCert, state.time);
+  const backcharge = Math.max(1500, Math.round(p.contractValue * 0.05));
+  state.cash -= backcharge;
+  state.reputation = Math.max(0, state.reputation - 2);
+  p.stopWorkUntil = state.time + daysToMinutes(2);
+  w.injuredUntil = state.time + daysToMinutes(10);
+  w.task = "idle";
+  const cause = expired
+    ? `${w.name}'s ${certById(task.requiresCert!).name} card had expired.`
+    : w.fatigue > 70
+      ? `${w.name} was exhausted.`
+      : "A slip on a busy floor.";
+  w.record.push(`${formatClock(state.time)}: injured during ${task.label.toLowerCase()}`);
+  addLog(state, {
+    kind: "incident",
+    title: `Incident: ${w.name} hurt during ${task.label.toLowerCase()}`,
+    body: `${cause} Stop-work order for 2 days. GC backcharge $${backcharge.toLocaleString()}. Reputation -2.`,
+    realWorld: expired ? certById(task.requiresCert!).realWorld : certById("awareness").realWorld,
+  });
+}
+
+function checkBilling(state: GameState, rng: Rng): void {
+  const p = state.project;
+  if (!p || p.completed) return;
+  const completion = projectCompletion(p);
+
+  if (p.kind === "commercial") {
+    const tenths = Math.floor(completion * 10 + 1e-9);
+    if (tenths > p.billedTenths) {
+      const gross = p.contractValue * 0.1 * (tenths - p.billedTenths);
+      p.billedTenths = tenths;
+      state.receivables.push({
+        label: `${p.name} progress invoice (${tenths * 10}%)`,
+        amount: gross * (1 - HOLDBACK_RATE),
+        dueAt: state.time + daysToMinutes(COMMERCIAL_PAYMENT_DAYS),
+      });
+      addLog(state, {
+        kind: "money",
+        title: "Invoice sent",
+        body: `$${Math.round(gross).toLocaleString()} billed. 10% holdback kept back; the rest is due in ${COMMERCIAL_PAYMENT_DAYS} days.`,
+        realWorld: "Ontario's Construction Act requires 10% holdback on each payment, released after the work is substantially done.",
+      });
+    }
+  }
+
+  // Epsilon, like the billing tenths above: float dust on the scope caps can
+  // otherwise leave completion a hair under 1 forever and soft-lock the job.
+  if (completion >= 1 - 1e-6) {
+    p.completed = true;
+    // The GC's deficiency list: callback repairs cost money unless someone
+    // on the crew has a sharp eye for quality control.
+    const qcLevel = state.workers.reduce((max, w) => Math.max(max, skillLevel(w, "qualityControl")), 0);
+    const deficiencyChance = Math.min(0.3, Math.max(0.03, 0.3 - 0.02 * qcLevel));
+    if (rng.chance(deficiencyChance)) {
+      const backcharge = Math.round(p.contractValue * 0.03);
+      state.cash -= backcharge;
+      addLog(state, {
+        kind: "warn",
+        title: "Deficiency list",
+        body: `The GC's deficiency list on ${p.name} cost $${backcharge.toLocaleString()} in callback repairs before the job could close out.`,
+        realWorld:
+          "Before holdback is released, the GC walks the job and issues a deficiency list. Every item has to be fixed at the sub's cost, which is why catching problems early with your own quality checks is cheaper.",
+      });
+    }
+    if (p.kind === "residential") {
+      state.receivables.push({
+        label: `${p.name} final payment`,
+        amount: p.contractValue,
+        dueAt: state.time + daysToMinutes(RESIDENTIAL_PAYMENT_DAYS),
+      });
+    } else {
+      state.receivables.push({
+        label: `${p.name} holdback release`,
+        amount: p.contractValue * HOLDBACK_RATE,
+        dueAt: state.time + daysToMinutes(HOLDBACK_RELEASE_DAYS),
+      });
+    }
+    const repGain = p.incidents === 0 ? 2 : 1;
+    state.reputation += repGain;
+    for (const w of state.workers) {
+      w.task = "idle";
+      w.record.push(`${formatClock(state.time)}: completed ${p.name}`);
+    }
+    addLog(state, {
+      kind: "info",
+      title: "Project complete",
+      body: `${p.name} is done. Reputation +${repGain}. Pick your next tender from the Bids tab.`,
+    });
+    state.tenders = generateTenders(state, rng);
+  }
+}
