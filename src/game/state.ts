@@ -16,6 +16,19 @@ export const MARGINS: Record<Margin, { label: string; markup: number; winChance:
 export const estimateCost = (sqft: number): number =>
   Math.round(sqft * (MATERIAL_COST_PER_SQFT + LABOUR_COST_PER_SQFT));
 
+/**
+ * The operating line of credit. There is no separate loan balance: debt is
+ * simply negative cash, and the limit is derived from reputation, so old
+ * saves pick the facility up unchanged.
+ */
+export const CREDIT_DAILY_RATE = 0.0015;
+export const creditLimitFor = (reputation: number): number => Math.min(40000, 4000 + reputation * 3000);
+export const creditUsed = (state: GameState): number => Math.max(0, -state.cash);
+export const creditAvailable = (state: GameState): number =>
+  Math.max(0, creditLimitFor(state.reputation) - creditUsed(state));
+export const canAfford = (state: GameState, cost: number): boolean =>
+  state.cash + creditAvailable(state) >= cost;
+
 export interface NewGameOptions {
   playerName: string;
   companyName: string;
@@ -172,7 +185,7 @@ export function newGame(opts: NewGameOptions): GameState {
     boardsYard: 30,
     boardsFloor: 10,
     orders: [],
-    supplier: { stock: 2000, basePrice: 16, leadHours: 24 },
+    supplier: { stock: 2000, basePrice: 16, leadHours: 8 },
     receivables: [],
     log: [],
     nextId: 10,
