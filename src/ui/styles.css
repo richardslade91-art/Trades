@@ -247,7 +247,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
   width: 100%;
   max-width: 480px;
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   background: var(--bg);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
