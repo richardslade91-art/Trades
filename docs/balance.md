@@ -897,3 +897,82 @@ carries $19–32k of working capital mid-job against $34–40k limits
 Premiums over a run total only ≈$300–900, so no v1.1 knob
 (premium base, fines, decay) can or should chase that bar; none
 were tuned.
+
+## v1.2 — The Live Shift
+
+**Shape.** Opt-in session on one project (the player's assigned job,
+else the first active). State in `GameState.liveShift` (absent/null
+otherwise — old saves unaffected). The engine stays minute-based;
+the 15× speed lives in `main.ts`'s tick (1 real sec = 15 game min
+while a shift runs; a 07:00–15:00 shift ≈ 32 real minutes).
+`main.ts` auto-settles at 15:00 (or if the day rolls over); the
+player can settle any time from the live view. Settlement is
+identical whenever it happens — there are no streaks, no decay, no
+FOMO mechanics anywhere in the mode, by design and by test.
+
+**Toolbox talk** (one per shift, chosen before the event stream
+starts): safety → incident multiplier ×0.65 on the focused project;
+production → field rates ×1.1 on the focused project; quality →
+`Project.liveQuality`, halving that job's deficiency chance at
+completion (consumed by the roll).
+
+**Flow** (starts 30, cap 100): +0.12 per game minute in any step
+where the focused crew made field progress; −25 on an incident on
+the project; −10 when a prompt expires unanswered. Flow ≥ 50 →
+field rates ×1.25 on the focused project (stacks with production
+talk: ×1.375).
+
+**Objectives** (3, deterministic per project state): *Zero
+incidents* (scored at settlement against the start snapshot) and
+*Reach 70 flow* (peak) always; plus the first applicable of *Frame
+min(800, gap) sq ft*, *Tape min(600, gap) sq ft*, *Pass an
+inspection* (latched when one passes), *Gain 15% completion*.
+Payout: $150 per objective done; all three → +1 standing with the
+project's GC; settlement also grants the player +40 XP to their
+weakest field skill (framing/boardHanging/taping).
+
+**Prompts** (after the talk; ~1/hour, max 6, cycle in order;
+45 game minutes to answer; timeout applies the default and −10
+flow): Delivery at the gate (sign: +5 flow / inspect: 30% short
+load → +$120 supplier credit, else +3 flow; default sign) · GC
+walkthrough (tidy: −5 flow, GC +1 / keep working: 50% GC +1;
+default work) · Overtime (approve: −$120, +12 flow / decline:
+−6 flow; default decline) · Weather turning (stock now: move up to
+20 yard boards to the floor, else +4 flow / ignore: 30% stocking
+blocked 2 h; default ignore) · Apprentice question (teach: +30 XP
+to the hand's weakest field skill, +4 flow / brush off: that
+hand's loyalty −3; default brush) · Coffee run (buy: −$25, +8
+flow, crew fatigue −10 / skip: nothing; default skip).
+
+**Mini-game — "Run the box"** (`src/game/minigame.ts`, pure
+scorer). Marker sweeps 0–100 on a 1.6 s triangle wave (UI-side
+rAF). `strikeScore`: |pos−50| ≤ 6 → 100 − 2×distance; beyond →
+max(0, 60 − 3×(distance−6)). Round = 5 strikes, averaged; grades
+Rough <40, Clean 40–69, Smooth 70–89, Glass ≥90. A round tapes
+min(gap, 120 + 2×avg) sq ft of inspected board (gap must be ≥100),
+max 3 rounds/shift; player taping XP += 12×(avg/50). A Clean+
+round sets `Project.handsOn`.
+
+**Finish Level 5 gate.** The v0.10 completion roll is
+`round(2 + 0.08×best QC + (incidents 0 ? 1 : 0) − (deficiency ?
+1.5 : 0) + (rng − 0.5))`, clamped 0–5 — it could deal a 5 to work
+nobody touched. Now: raw 5 without `handsOn` caps to 4; with
+`handsOn` the completion log reads "Finish Level 5 — glass-smooth,
+done by hand." The quality loot roll's top prize (heirloom/premium
+kit) is gated the same way — without hands-on it pays as GC
+goodwill (+1 rep) instead. Salvage and reputation outcomes are
+unchanged at every finish level.
+
+**Testing note.** Live mode is unit-tested (18 tests: scoring,
+bands, objectives, both talk multipliers against twin states, flow,
+prompt stream/expiry/defaults, mini-game application and caps, the
+FL5 gate both ways, settlement) — a bot cannot meaningfully "play"
+a real-time mode, so it is not bot-played. Standard-mode regression:
+full suite green (127 tests), plus the scratch phase-aware bot
+(8 seeds × 90 days, live never engaged) produced **byte-identical
+trajectories on the v1.2 and pristine v1.1 engines** (starter
+median 8.5; min cash ≥ −$14k in 8/8; 5 incidents; 0 bankruptcies
+in 8/8; this light bot's ≥4-by-day-60 count is low on *both*
+engines — it never hires and runs one project at a time — which
+confirms the miss is bot strategy, not engine drift). Scratch
+deleted after the run.
