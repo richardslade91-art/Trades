@@ -8,6 +8,7 @@ import {
   SQFT_PER_BOARD,
   WASTE_FACTOR,
   GCS,
+  LIVE_PROMPTS,
   RIVALS,
   cardById,
   certById,
@@ -48,7 +49,7 @@ import {
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
-import type { CertId, GameState, GcId, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
+import type { CertId, GameState, GcId, LivePrompt, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -284,6 +285,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
 
   if (!isShiftTime(state.time)) {
     for (const w of state.workers) w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+    updateLiveShift(state, step, 0, rng);
     if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
   }
@@ -310,6 +312,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       if (isAvailable(w, state.time) && w.role === "pm") state.cash -= w.wagePerHour * hours;
       if (w.task !== "practice") w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     }
+    updateLiveShift(state, step, 0, rng);
     if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
   }
@@ -326,6 +329,8 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
   }
 
+  const liveShift = state.liveShift ?? null;
+  let liveProgress = 0;
   for (const w of state.workers) {
     if (!isAvailable(w, state.time)) continue;
 
@@ -368,7 +373,13 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     // Good tools are good output: the kit multiplies every field task.
     const FIELD_TASKS = ["stockFloors", "frameWalls", "insulate", "hangWalls", "hangCeilings", "tape"];
     const toolMult = FIELD_TASKS.includes(w.task) ? toolTierOf(w.toolTier).mult : 1;
-    const rate = task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult;
+    // Live Shift (v1.2): on the focused project, the production talk
+    // lifts rates, and a crew in flow (50+) lifts them further.
+    const liveMult =
+      liveShift && liveShift.projectId === p.id
+        ? (liveShift.talkId === "production" ? 1.1 : 1) * (liveShift.flow >= 50 ? 1.25 : 1)
+        : 1;
+    const rate = task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult * liveMult;
 
     let did = 0;
     if (w.task === "stockFloors") {
@@ -483,6 +494,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       bumpTotals(state, "taped", did);
     }
 
+    if (liveShift && liveShift.projectId === p.id && did > 0) liveProgress += did;
     if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * mods.xpMult * xpLabourMult;
     w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult;
     // Gig hours are apprenticeship hours: logged, and they count.
@@ -498,9 +510,177 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   maybeFireDailyEvent(state, rng);
   for (const p of [...activeProjects(state)]) checkBilling(state, p, rng);
   for (const p of activeProjects(state)) scheduleInspection(state, p);
+  updateLiveShift(state, step, liveProgress, rng);
 
   // Ending a step in the red means the credit line is doing its job.
   if (state.cash < 0) maybeUnlock(state, "creditCard");
+}
+
+/**
+ * Apply a Live Shift prompt's outcome (v1.2). Shared by the player's
+ * answer (resolveLivePrompt in actions.ts) and the sim's timeout
+ * path, which applies the template's default option. Returns a short
+ * summary line. Does NOT clear the prompt — callers own the prompt
+ * lifecycle (clearing, rescheduling, the timeout's flow penalty).
+ */
+export function applyLivePromptOutcome(state: GameState, prompt: LivePrompt, optionId: string, rng: Rng): string {
+  const live = state.liveShift;
+  if (!live) return "";
+  const p = projectsOf(state).find((x) => x.id === live.projectId) ?? null;
+  const flow = (delta: number): void => {
+    live.flow = Math.min(100, Math.max(0, live.flow + delta));
+    live.flowPeak = Math.max(live.flowPeak, live.flow);
+  };
+
+  switch (prompt.id) {
+    case "delivery": {
+      if (optionId === "inspect") {
+        if (rng.chance(0.3)) {
+          state.cash += 120;
+          addLog(state, {
+            kind: "money",
+            title: "Short load caught",
+            body: "The count at the gate came up short against the slip. Supplier credit: $120.",
+          });
+          return "Short load caught at the gate — supplier credit $120.";
+        }
+        flow(3);
+        return "Load's clean. Ten minutes well spent.";
+      }
+      flow(5);
+      return "Signed. The day keeps moving.";
+    }
+    case "walkthrough": {
+      if (optionId === "tidy") {
+        flow(-5);
+        if (p) adjustGcRep(state, p.gcId, 1);
+        return `Tidy floor, impressed super.${p?.gcName ? ` Reputation with ${p.gcName} +1.` : " Reputation +1."}`;
+      }
+      if (p && rng.chance(0.5)) {
+        adjustGcRep(state, p.gcId, 1);
+        return `The super watched the pace and nodded.${p.gcName ? ` Reputation with ${p.gcName} +1.` : " Reputation +1."}`;
+      }
+      return "The super walked through. No news is good news.";
+    }
+    case "overtime": {
+      if (optionId === "approve") {
+        state.cash -= 120;
+        flow(12);
+        return "Overtime approved. The crew leans in.";
+      }
+      flow(-6);
+      return "Quitting time stands.";
+    }
+    case "weather": {
+      if (optionId === "stock") {
+        const moved = Math.min(state.boardsYard, 20);
+        if (moved > 0) {
+          state.boardsYard -= moved;
+          state.boardsFloor += moved;
+          return `${Math.floor(moved)} boards under cover before the sky opened.`;
+        }
+        flow(4);
+        return "Nothing left in the yard to save — the crew hustles anyway.";
+      }
+      if (rng.chance(0.3)) {
+        state.weatherUntil = state.time + 2 * 60;
+        addLog(state, {
+          kind: "warn",
+          title: "Weather delay",
+          body: "It didn't blow over. Stocking is shut down for two hours while it passes.",
+          realWorld:
+            "Weather delays are a fact of site life: wet board is ruined board, so material stays under cover until the weather passes.",
+        });
+        return "It didn't blow over. Stocking is shut down for two hours.";
+      }
+      return "It blew over. This time.";
+    }
+    case "question": {
+      const hand = p
+        ? (state.workers.find((w) => !w.isPlayer && w.role === "apprentice" && workerProject(state, w) === p) ??
+          state.workers.find((w) => !w.isPlayer && workerProject(state, w) === p))
+        : undefined;
+      if (optionId === "teach") {
+        if (hand) {
+          const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
+          let weakest: SkillId = fieldSkills[0];
+          for (const s of fieldSkills) if (skillLevel(hand, s) < skillLevel(hand, weakest)) weakest = s;
+          hand.xp[weakest] += 30;
+        }
+        flow(4);
+        return "Answered properly. It'll be done right the first time now.";
+      }
+      if (hand) hand.loyalty = Math.max(0, (hand.loyalty ?? 70) - 3);
+      return "Brushed off. The question comes back later, as a mistake or as a silence.";
+    }
+    case "coffee": {
+      if (optionId === "buy") {
+        state.cash -= 25;
+        flow(8);
+        if (p) {
+          for (const w of state.workers) {
+            if (workerProject(state, w) === p) w.fatigue = Math.max(0, w.fatigue - 10);
+          }
+        }
+        return "Coffee round bought. Shoulders drop an inch all down the line.";
+      }
+      return "No coffee. The day is the day.";
+    }
+  }
+  return "";
+}
+
+/**
+ * Per-step Live Shift bookkeeping (v1.2), called from every exit path
+ * of stepWorld: flow gains while the focused crew makes progress,
+ * prompt expiry (default outcome + flow penalty), prompt generation
+ * (templates cycle, at most one per ~hour, six per shift, and only
+ * after the toolbox talk), and objective scoring against the
+ * snapshot. The "safe" objective is scored in endLiveShift; the
+ * "inspect" objective is latched in resolveInspection.
+ */
+function updateLiveShift(state: GameState, stepMinutes: number, progressSqFt: number, rng: Rng): void {
+  const live = state.liveShift;
+  if (!live) return;
+  const p = projectsOf(state).find((x) => x.id === live.projectId);
+  if (!p) {
+    // The project is gone (terminated mid-shift): the stream stops.
+    live.prompt = null;
+    return;
+  }
+
+  if (progressSqFt > 0) {
+    live.flow = Math.min(100, live.flow + stepMinutes * 0.12);
+    live.flowPeak = Math.max(live.flowPeak, live.flow);
+  }
+
+  if (live.prompt && state.time > live.prompt.expiresAt) {
+    const template = LIVE_PROMPTS.find((t) => t.id === live.prompt!.id);
+    applyLivePromptOutcome(state, live.prompt, template?.defaultOption ?? live.prompt.options[0]?.id ?? "", rng);
+    live.flow = Math.max(0, live.flow - 10);
+    live.prompt = null;
+    live.nextPromptAt = state.time + 60;
+  }
+
+  if (live.talkId && !live.prompt && live.promptCount < LIVE_PROMPTS.length && state.time >= live.nextPromptAt) {
+    const template = LIVE_PROMPTS[live.promptCount % LIVE_PROMPTS.length];
+    live.prompt = {
+      id: template.id,
+      title: template.title,
+      body: template.body,
+      options: template.options.map((o) => ({ ...o })),
+      expiresAt: state.time + 45,
+    };
+    live.promptCount++;
+  }
+
+  for (const o of live.objectives) {
+    if (o.done) continue;
+    if (o.kind === "frame" && framedOf(p) - live.snapshot.framed >= o.target) o.done = true;
+    else if (o.kind === "tape" && p.taped - live.snapshot.taped >= o.target) o.done = true;
+    else if (o.kind === "flow" && live.flowPeak >= o.target) o.done = true;
+    else if (o.kind === "progress" && projectCompletion(p) - live.snapshot.completion >= o.target) o.done = true;
+  }
 }
 
 /**
@@ -792,6 +972,13 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
   if (rng.chance(passChance)) {
     if (kind === "framing") p.inspectedFramed = attempted;
     else p.inspectedHung = attempted;
+    // Live Shift (v1.2): a passed inspection on the focused project
+    // latches the "inspect" objective.
+    const live = state.liveShift;
+    if (live && live.projectId === p.id) {
+      const objective = live.objectives.find((o) => o.kind === "inspect");
+      if (objective) objective.done = true;
+    }
     addLog(state, {
       kind: "info",
       title: `${label} inspection passed`,
@@ -1136,6 +1323,10 @@ export function incidentMult(state: GameState, w: Worker, supervisionRisk: numbe
   // Recovery program: retraining and supervision audits make the same
   // work measurably safer while it runs.
   if (state.recoveryUntil !== undefined && state.time < state.recoveryUntil) mult *= 0.6;
+  // Live Shift safety talk (v1.2): hazards named out loud at the
+  // trailer door are hazards reduced — on the focused project only.
+  const live = state.liveShift;
+  if (live && live.talkId === "safety" && workerProject(state, w)?.id === live.projectId) mult *= 0.65;
   return mult;
 }
 
@@ -1154,6 +1345,10 @@ function rollIncident(
 
   summary.incidents++;
   p.incidents++;
+  // Live Shift (v1.2): an incident on the focused project breaks the
+  // crew's flow hard.
+  const live = state.liveShift;
+  if (live && live.projectId === p.id) live.flow = Math.max(0, live.flow - 25);
   bumpTotals(state, "incidents", 1);
   state.lastIncidentTime = state.time;
   maybeUnlock(state, "incidentCard");
@@ -1368,7 +1563,13 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     const baseDeficiencyChance = Math.min(0.3, Math.max(0.03, 0.3 - 0.02 * qcLevel));
     // A project where documentation was skipped (v1.1 shortcut choice)
     // gets found out at walk-through time twice as often.
-    const deficiencyChance = p.shortcut ? Math.min(0.6, baseDeficiencyChance * 2) : baseDeficiencyChance;
+    let deficiencyChance = p.shortcut ? Math.min(0.6, baseDeficiencyChance * 2) : baseDeficiencyChance;
+    // A quality toolbox talk (v1.2 Live Shift) halves this job's
+    // deficiency chance — once. The flag is consumed here.
+    if (p.liveQuality) {
+      deficiencyChance *= 0.5;
+      p.liveQuality = false;
+    }
     let deficiencyCharged = false;
     if (rng.chance(deficiencyChance)) {
       deficiencyCharged = true;
@@ -1388,8 +1589,11 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     }
     // Every finished job is graded on the industry's finish scale, 0–5.
     // A sharp QC eye and a clean safety record pull it up; a deficiency
-    // list drags it down. Level 5 is the rarest result in the trade.
-    const finishLevel = Math.max(
+    // list drags it down. Level 5 is the rarest result in the trade —
+    // and since v1.2 it is hands-on only: the raw roll can reach 5,
+    // but a job nobody worked by hand (Live Shift mini-game) caps at
+    // Level 4. Glass-smooth is a thing hands do, not a thing dice do.
+    const rawFinishLevel = Math.max(
       0,
       Math.min(
         5,
@@ -1398,6 +1602,7 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
         ),
       ),
     );
+    const finishLevel = rawFinishLevel === 5 && !p.handsOn ? 4 : rawFinishLevel;
     p.finishLevel = finishLevel;
     if (finishLevel === 5) bumpTotals(state, "level5", 1);
     const grace = difficultyOf(state).payGraceDays;
@@ -1433,7 +1638,7 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     addLog(state, {
       kind: "info",
       title: "Project complete",
-      body: `${p.name} is done. Finish: Level ${finishLevel}. ${p.gcName ? `Reputation with ${p.gcName} +${repGain}.` : `Reputation +${repGain}.`} Pick your next tender from the Bids tab.`,
+      body: `${p.name} is done. Finish: Level ${finishLevel}${finishLevel === 5 ? " — glass-smooth, done by hand" : ""}. ${p.gcName ? `Reputation with ${p.gcName} +${repGain}.` : `Reputation +${repGain}.`} Pick your next tender from the Bids tab.`,
     });
     // A genuinely fine finish sometimes pays in more than money: the
     // quality roll is one of the game's five loot sources.
@@ -1442,7 +1647,11 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
       const loot: ("salvage" | "tools" | "reputation")[] = ["salvage", "reputation"];
       if (player && (player.toolTier ?? 0) < 2) loot.push("tools");
       const roll = rng.pick(loot);
-      if (roll === "tools" && player) {
+      // The heirloom is the top of the quality table, and like Level
+      // 5 itself (v1.2) it belongs to hands-on work: without hands-on,
+      // an heirloom roll pays out as goodwill instead.
+      const finalRoll = roll === "tools" && !p.handsOn ? "reputation" : roll;
+      if (finalRoll === "tools" && player) {
         player.toolTier = 2;
         addLog(state, {
           kind: "info",
