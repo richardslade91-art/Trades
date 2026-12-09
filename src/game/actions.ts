@@ -2,7 +2,7 @@ import { FIRST_NAMES, ROLE_INFO, certById, taskById, traitById } from "./content
 import { daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
-import { MARGINS, certValid, generateTenders, grantCert, makeWorker, projectFromTender } from "./state";
+import { MARGINS, canAfford, certValid, generateTenders, grantCert, makeWorker, projectFromTender } from "./state";
 import { addLog, boardPrice } from "./sim";
 import { TRAITS } from "./content";
 import type { CertId, GameState, Margin, Role, TaskId } from "./types";
@@ -34,28 +34,35 @@ export function assignTask(state: GameState, workerId: number, taskId: TaskId): 
   return { ok: true };
 }
 
-export function orderBoards(state: GameState, boards: number): ActionResult {
+export function orderBoards(state: GameState, boards: number, opts?: { rush?: boolean }): ActionResult {
   if (boards <= 0) return fail("Order at least one board");
   if (state.supplier.stock < boards) return fail(`Supplier only has ${Math.floor(state.supplier.stock)} boards`);
-  const price = boardPrice(state);
-  const cost = Math.round(price * boards);
-  if (state.cash < cost) return fail(`Not enough cash ($${cost.toLocaleString()} needed)`);
   const player = state.workers.find((w) => w.isPlayer);
   const orderingLevel = player ? skillLevel(player, "ordering") : 1;
   const quirkHours = state.project?.quirk.extraLeadHours ?? 0;
-  const leadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours;
+  const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours;
+  const rush = opts?.rush === true;
+  const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
+  const unitPrice = rush ? boardPrice(state) * 1.25 : boardPrice(state);
+  const cost = Math.round(unitPrice * boards);
+  if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed)`);
   state.cash -= cost;
   state.supplier.stock -= boards;
   state.orders.push({ boards, arrivesAt: state.time + Math.round(leadHours * 60) });
   if (player) player.xp.ordering += 15;
-  return { ok: true, message: `${boards} boards ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.` };
+  return {
+    ok: true,
+    message: rush
+      ? `${boards} boards ordered for $${cost.toLocaleString()}, rush delivery in ~${Math.round(leadHours)} h.`
+      : `${boards} boards ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.`,
+  };
 }
 
 export const hireCost = (role: Role): number => ROLE_INFO[role].wage * 8; // one day's pay up front
 
 export function hire(state: GameState, role: Role): ActionResult {
   const cost = hireCost(role);
-  if (state.cash < cost) return fail(`Hiring costs $${cost} up front`);
+  if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost} needed to hire)`);
   const rng = createRng(state.rngState || state.seed);
   const used = new Set(state.workers.map((w) => w.name));
   const pool = FIRST_NAMES.filter((n) => !used.has(n));
@@ -91,7 +98,7 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
   const def = certById(certId);
   if (certValid(w, certId, state.time) && def.validityDays === Infinity) return fail("Already certified");
   if (certId === "tradeCert" && w.role === "labourer") return fail("Labourers need an apprenticeship first");
-  if (state.cash < def.cost) return fail(`Training costs $${def.cost}`);
+  if (!canAfford(state, def.cost)) return fail(`Not enough cash or credit ($${def.cost} needed for training)`);
   state.cash -= def.cost;
   grantCert(w, certId, state.time + Math.round(def.hours * 60));
   w.trainingUntil = state.time + Math.round(def.hours * 60);
@@ -138,7 +145,7 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
 /** Refresh tenders for a small fee, so a run of lost bids never dead-ends the game. */
 export function refreshTenders(state: GameState): ActionResult {
   const fee = 150;
-  if (state.cash < fee) return fail(`Plan room access costs $${fee}`);
+  if (!canAfford(state, fee)) return fail(`Not enough cash or credit ($${fee} needed for plan room access)`);
   state.cash -= fee;
   const rng = createRng(state.rngState || state.seed);
   state.tenders = generateTenders(state, rng);
