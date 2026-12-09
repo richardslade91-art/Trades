@@ -1,14 +1,21 @@
-import { FIRST_NAMES, RIVALS, ROLE_INFO, certById, seasonOfDay, taskById, traitById } from "./content";
+import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, certById, seasonOfDay, sponsorById, taskById, traitById } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
 import {
+  INTERVIEW_GIGS,
   MARGINS,
+  REGISTER_CASH,
+  REGISTER_HOURS,
   UNION_WAGE_MULT,
   activeProjects,
+  addHistory,
   canAfford,
+  careerStageOf,
   certValid,
   ensureProjects,
+  estimateCost,
+  generateGigs,
   generateTenders,
   grantCert,
   labourModelOf,
@@ -16,10 +23,11 @@ import {
   maxProjects,
   projectFromTender,
   tierOf,
+  traitModsFor,
 } from "./state";
 import { addLog, boardPrice, lumberPrice, maybeUnlock } from "./sim";
 import { TRAITS } from "./content";
-import type { CertId, GameState, Margin, Role, TaskId } from "./types";
+import type { CertId, GameState, Margin, Role, TaskId, Tender } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -117,7 +125,7 @@ export function hire(state: GameState, role: Role): ActionResult {
   const pool = FIRST_NAMES.filter((n) => !used.has(n));
   const name = pool.length ? rng.pick(pool) : `Worker ${state.nextId}`;
   const trait = rng.pick(TRAITS).id;
-  const w = makeWorker(state.nextId++, name, role, trait, { time: state.time });
+  const w = makeWorker(state.nextId++, name, role, trait, { time: state.time, loyalty: 55 + rng.int(0, 29) });
   // Union shops pay the union rate from day one.
   if (labourModelOf(state) === "union") w.wagePerHour = round2(ROLE_INFO[role].wage * UNION_WAGE_MULT);
   // Better crews join reputable companies: experienced hands come with real field XP.
@@ -132,6 +140,7 @@ export function hire(state: GameState, role: Role): ActionResult {
   state.rngState = rng.state();
   state.cash -= cost;
   state.workers.push(w);
+  addHistory(state, { kind: "hire", text: `${w.name} (${ROLE_INFO[role].label}) joined the crew` });
   const player = state.workers.find((x) => x.isPlayer);
   if (player) player.xp.hiring += 20;
   addLog(state, {
@@ -161,12 +170,14 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
 export function winChance(state: GameState, margin: Margin): number {
   const player = state.workers.find((w) => w.isPlayer);
   const bidding = player ? skillLevel(player, "bidding") : 1;
-  const bonus = player ? traitById(player.trait).bidBonus : 0;
+  const bonus = player ? traitModsFor(player.trait, state.playerTraitMinor).bidBonus : 0;
   const c = MARGINS[margin].winChance + state.reputation * 0.01 + bidding * 0.004 + bonus;
   return Math.max(0.05, Math.min(0.95, c));
 }
 
 export function submitBid(state: GameState, tenderId: number, margin: Margin): ActionResult {
+  if (careerStageOf(state) === "labourer")
+    return fail("You're freelancing — register a business to bid on tenders.");
   const running = activeProjects(state).length;
   const limit = maxProjects(state);
   if (running >= limit)
@@ -194,7 +205,7 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
     return { ok: true, message: `Lost to ${winner.name}. Try another tender.` };
   }
   state.rngState = rng.state();
-  const marginBonus = player ? traitById(player.trait).marginBonus : 0;
+  const marginBonus = player ? traitModsFor(player.trait, state.playerTraitMinor).marginBonus : 0;
   const value = tender.estimatedCost * (1 + MARGINS[margin].markup + marginBonus);
   const project = projectFromTender(state, tender, value);
   ensureProjects(state).push(project);
@@ -248,13 +259,162 @@ export function setLabourModel(state: GameState, model: "open" | "union"): Actio
 
 /** Refresh tenders for a small fee, so a run of lost bids never dead-ends the game. */
 export function refreshTenders(state: GameState): ActionResult {
+  const rng = createRng(state.rngState || state.seed);
+  if (careerStageOf(state) === "labourer") {
+    // The gig board is word of mouth: refreshing it costs nothing.
+    state.tenders = generateGigs(state, rng, 3);
+    state.rngState = rng.state();
+    return { ok: true, message: "New gigs posted." };
+  }
   const fee = 150;
   if (!canAfford(state, fee)) return fail(`Not enough cash or credit ($${fee} needed for plan room access)`);
   state.cash -= fee;
-  const rng = createRng(state.rngState || state.seed);
   state.tenders = generateTenders(state, rng);
   state.rngState = rng.state();
   return { ok: true, message: "New tenders posted." };
+}
+
+/* ---------- The career prologue: gigs, interview, sponsor, register ---------- */
+
+/** Accept a freelance gig. One at a time — it's just you out there. */
+export function acceptGig(state: GameState, tenderId: number): ActionResult {
+  if (careerStageOf(state) !== "labourer") return fail("Gigs are freelance work — you're past that stage.");
+  if (activeProjects(state).length > 0) return fail("Finish the current gig first.");
+  const t = state.tenders.find((x) => x.id === tenderId);
+  if (!t) return fail("That gig is gone.");
+  const p = projectFromTender(state, t, t.estimatedCost * 1.15);
+  p.solo = true;
+  p.gcId = undefined;
+  p.gcName = "Homeowner";
+  ensureProjects(state).push(p);
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) player.projectId = p.id;
+  state.tenders = state.tenders.filter((x) => x.id !== tenderId);
+  addLog(state, {
+    kind: "info",
+    title: "Gig accepted",
+    body: `${p.name}: ${p.totalSqFt.toLocaleString()} sq ft at $${p.contractValue.toLocaleString()}, cash on completion. The homeowner supplies the material.`,
+  });
+  return { ok: true, message: "Gig accepted." };
+}
+
+/** Book the graded interview once the scouts have seen enough gigs. */
+export function startInterview(state: GameState): ActionResult {
+  if (careerStageOf(state) !== "labourer") return fail("Interviews are for the early days.");
+  if (state.sponsorId) return fail("You already have a sponsor.");
+  const gigs = state.gigRecord?.gigs ?? 0;
+  const needed = state.interview?.retryAt ?? INTERVIEW_GIGS;
+  if (gigs < needed) return fail(`The scouts want to see ${needed} completed gigs first (you have ${gigs}).`);
+  const rng = createRng(state.rngState || state.seed);
+  const pool = INTERVIEW_QUESTIONS.map((_, i) => i);
+  const qlist: number[] = [];
+  while (qlist.length < 3) qlist.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
+  state.rngState = rng.state();
+  state.interview = { step: 0, correct: 0, qlist };
+  return { ok: true, message: "Interview booked. Three questions." };
+}
+
+/** Answer one interview question. Two of three right and sponsors call. */
+export function answerInterview(state: GameState, idx: number): ActionResult {
+  const iv = state.interview;
+  if (!iv || iv.step < 0 || iv.step >= 3 || !iv.qlist) return fail("No interview in progress.");
+  const q = INTERVIEW_QUESTIONS[iv.qlist[iv.step]];
+  const right = idx === q.answer;
+  if (right) iv.correct++;
+  iv.step++;
+  if (iv.step >= 3) {
+    if (iv.correct >= 2) return { ok: true, message: `Interview done: ${iv.correct}/3. The sponsors are interested.` };
+    iv.retryAt = (state.gigRecord?.gigs ?? 0) + 2;
+    return { ok: true, message: `Interview done: ${iv.correct}/3. Not yet — more gigs, then try again.` };
+  }
+  return { ok: true, message: right ? "Correct." : `Not quite. ${q.why}` };
+}
+
+/** Sign with a sponsor: signing cash, a little tool knowledge, and a
+ * direction for the career. The union hall's card takes effect at
+ * registration. */
+export function chooseSponsor(state: GameState, id: string): ActionResult {
+  if (careerStageOf(state) !== "labourer") return fail("Sponsors are for the early days.");
+  if (state.sponsorId) return fail("You've already signed with a sponsor.");
+  const iv = state.interview;
+  if (!iv || iv.step < 3 || iv.correct < 2) return fail("Pass an interview first — two of three gets the sponsors calling.");
+  const sp = sponsorById(id);
+  if (!sp) return fail("Unknown sponsor.");
+  state.sponsorId = id;
+  state.cash += sp.bonus;
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) player.xp.boardHanging += 60; // a sponsor's tools and tricks of the trade
+  addHistory(state, { kind: "sponsor", text: `Signed with ${sp.name}` });
+  addLog(state, {
+    kind: "info",
+    title: "Sponsor signed",
+    body: `${sp.name} is backing you: $${sp.bonus.toLocaleString()} signing cash and a head start with the tools.`,
+  });
+  return { ok: true, message: `Signed with ${sp.name}.` };
+}
+
+/**
+ * Register the business: the prologue ends and the owner game begins —
+ * starter crew hired, Cornerstone's first contract awarded, the plan
+ * room open. A union-hall sponsor means the new firm starts union.
+ */
+export function registerBusiness(state: GameState): ActionResult {
+  if (careerStageOf(state) !== "labourer") return fail("You're already running a registered business.");
+  if (!state.sponsorId) return fail("Win a sponsor first — their backing gets the business registered.");
+  if ((state.apprenticeHours ?? 0) < REGISTER_HOURS)
+    return fail(`You need ${REGISTER_HOURS} logged hours to register (you have ${Math.floor(state.apprenticeHours ?? 0)}).`);
+  if (state.cash < REGISTER_CASH)
+    return fail(`Registration takes $${REGISTER_CASH.toLocaleString()} in the bank (you have $${Math.round(state.cash).toLocaleString()}).`);
+  const rng = createRng(state.rngState || state.seed);
+  const player = state.workers.find((w) => w.isPlayer)!;
+  player.role = "foreman";
+  const used = new Set(state.workers.map((w) => w.name));
+  const pool = FIRST_NAMES.filter((n) => !used.has(n));
+  const pickName = (slice: string[]): string => {
+    const local = slice.filter((n) => !used.has(n));
+    const name = local.length ? rng.pick(local) : (pool.shift() ?? `Worker ${state.nextId}`);
+    used.add(name);
+    return name;
+  };
+  const apprentice = makeWorker(state.nextId++, pickName(FIRST_NAMES.slice(0, 10)), "apprentice", "passionate", { time: state.time });
+  // Same trap as the owner start: a card that expires five days in.
+  apprentice.certs.workingAtHeights = dayOf(state.time) + 5;
+  const labourer = makeWorker(state.nextId++, pickName(FIRST_NAMES.slice(10)), "labourer", "bullHeaded", { time: state.time });
+  state.workers.push(apprentice, labourer);
+  if (state.sponsorId === "unionHall") {
+    state.labourModel = "union";
+    for (const w of [apprentice, labourer]) w.wagePerHour = round2(w.wagePerHour * UNION_WAGE_MULT);
+  }
+  state.boardsYard = 30;
+  state.boardsFloor = 10;
+  state.lumberYard = 6;
+  state.lumberFloor = 2;
+  const starter: Tender = {
+    id: state.nextId++,
+    name: "Basement finish, Riverside",
+    kind: "residential",
+    totalSqFt: 2400,
+    ceilingShare: 0.35,
+    estimatedCost: estimateCost(2400),
+    quirk: SITE_QUIRKS[0],
+    gcId: "cornerstone",
+    gcName: "Cornerstone Homes",
+  };
+  const starterProject = projectFromTender(state, starter, starter.estimatedCost * 1.15);
+  ensureProjects(state).push(starterProject);
+  player.task = "frameWalls";
+  apprentice.task = "frameWalls";
+  labourer.task = "stockFloors";
+  state.tenders = generateTenders(state, rng);
+  state.rngState = rng.state();
+  state.careerStage = "owner";
+  addHistory(state, { kind: "milestone", text: "Registered the business" });
+  addLog(state, {
+    kind: "info",
+    title: "Business registered",
+    body: `${state.companyName} is on the books. First contract: ${starterProject.name}, ${starterProject.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}.`,
+  });
+  return { ok: true, message: "Business registered. You're a contractor now." };
 }
 
 export const expiresInDays = (state: GameState, workerExpiry: number | undefined): number | null =>
