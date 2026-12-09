@@ -1,4 +1,5 @@
-import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
+import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
+import type { CourseDef } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
@@ -12,6 +13,7 @@ import {
   addHistory,
   addRisk,
   adjustGcRep,
+  adjustOpinion,
   canAfford,
   careerStageOf,
   certValid,
@@ -23,11 +25,13 @@ import {
   generateTenders,
   grantCert,
   labourModelOf,
+  ledgerOf,
   makeWorker,
   maxProjects,
   personalOf,
   projectFromTender,
   projectsOf,
+  riskOf,
   bodyOf,
   tierOf,
   traitModsFor,
@@ -105,6 +109,18 @@ export function orderMaterials(
   else state.supplier.stock -= amount;
   state.orders.push({ kind, boards: amount, arrivesAt: state.time + Math.round(leadHours * 60) });
   if (player) player.xp.ordering += 15;
+  // Gord's ledger (v1.4): the yard remembers its steady customers —
+  // every tenth order earns a little goodwill. Rush jobs spend a
+  // little of it, at most once a day: the yard runs on planning,
+  // and panic is not a plan.
+  state.orderCount = (state.orderCount ?? 0) + 1;
+  if (state.orderCount % 10 === 0) adjustOpinion(state, "gord", 2, "Steady customer");
+  if (rush) {
+    const lastRush = [...(ledgerOf(state).gord ?? [])].reverse().find((e) => e.reason === "Another rush job");
+    if (!lastRush || lastRush.day < dayOf(state.time)) {
+      adjustOpinion(state, "gord", -1, "Another rush job");
+    }
+  }
   const noun = isLumber ? `${amount} bundles of lumber` : `${amount} boards`;
   return {
     ok: true,
@@ -174,6 +190,12 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
   w.trainingUntil = state.time + Math.round(def.hours * 60);
   w.trainingCert = certId;
   maybeUnlock(state, "heights");
+  // Bev's ledger (v1.4): a mentor notices a firm that trains its
+  // people — at most once a week. She has seen the other kind too.
+  const lastInvest = [...(ledgerOf(state).bev ?? [])].reverse().find((e) => e.reason === "Invests in the crew");
+  if (!lastInvest || dayOf(state.time) - lastInvest.day > 6) {
+    adjustOpinion(state, "bev", 1, "Invests in the crew");
+  }
   return { ok: true, message: `${w.name} is off the crew for ${def.hours} h of ${def.name}.` };
 }
 
@@ -198,11 +220,14 @@ export function winChance(state: GameState, margin: Margin): number {
 export function bidWinChance(state: GameState, tender: Tender, margin: Margin): number {
   const player = state.workers.find((w) => w.isPlayer);
   const negotiation = player ? skillLevel(player, "negotiation") : 1;
-  const c =
+  let c =
     winChance(state, margin) +
     negotiation * 0.002 +
     difficultyOf(state).winChanceDelta -
     (tender.rivalPressure ?? 0);
+  // COR holders (v1.4) bid gated work against a much shorter
+  // shortlist — most firms can't bid it at all.
+  if (tender.requiresCor && state.corCertified) c += 0.04;
   return Math.max(0.05, Math.min(0.95, c));
 }
 
@@ -239,6 +264,10 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
     );
   const tender = state.tenders.find((t) => t.id === tenderId);
   if (!tender) return fail("That tender has closed");
+  // COR gating (v1.4): the gated GCs won't even open an envelope
+  // from an uncertified firm.
+  if (tender.requiresCor && !state.corCertified)
+    return fail("This GC requires COR certification.");
   const rng = createRng(state.rngState || state.seed);
   const chance = bidWinChance(state, tender, margin);
   const won = rng.chance(chance);
@@ -253,6 +282,9 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
     state.rngState = rng.state();
     if (!state.rivalWins) state.rivalWins = {};
     state.rivalWins[winner.name] = (state.rivalWins[winner.name] ?? 0) + 1;
+    // Brent's ledger (v1.4): losing to QuickHang personally is the
+    // one defeat he savours.
+    if (winner.name === "QuickHang Bros") adjustOpinion(state, "brent", 3, "Beat you to a job");
     addLog(state, { kind: "warn", title: "Bid lost", body: `${tender.name} went to ${winner.name}.` });
     return {
       ok: true,
@@ -266,6 +298,9 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   const value = tender.estimatedCost * (1 + MARGINS[margin].markup + marginBonus);
   const project = projectFromTender(state, tender, value);
   ensureProjects(state).push(project);
+  // Brent's ledger (v1.4): taking a job he had circled — a tender
+  // under real rival pressure — is remembered at QuickHang.
+  if ((tender.rivalPressure ?? 0) >= 0.12) adjustOpinion(state, "brent", -3, "You took a job he wanted");
   // The owner personally oversees the newest job; everyone else stays put.
   if (player) player.projectId = project.id;
   addLog(state, {
@@ -367,6 +402,10 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
     // Warranty work is company money (v1.3): $260 and an afternoon.
     // Half the time the GC banks it as goodwill.
     state.cash -= 260;
+    state.callbacksHonoured = (state.callbacksHonoured ?? 0) + 1;
+    // Dana's ledger (v1.4): warranty honoured without a fight is
+    // exactly what a superintendent files away for later.
+    adjustOpinion(state, "dana", 2, "Honours warranty work");
     if (rng.chance(0.5)) {
       adjustGcRep(state, choice.gcId, 1);
       addLog(state, {
@@ -427,6 +466,39 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
       body: "The vote went against you. You're a union shop now — imposed, on worse terms, with the fight on the record. Reputation -1, loyalty -2.",
     });
     return finish("The vote went the other way. You're union now, the hard way.");
+  }
+  if (choice.id === "poach" && optionId === "match") {
+    // Matching costs 20% more on the wage, forever (v1.4) — and
+    // buys loyalty with it. Poaching is a market signal: the hand
+    // was worth more than you were paying.
+    const worker = state.workers.find((w) => w.id === choice.workerId);
+    if (!worker) return finish("They've already moved on.");
+    worker.wagePerHour = round2(worker.wagePerHour * 1.2);
+    worker.loyalty = Math.min(100, (worker.loyalty ?? 70) + 12);
+    addLog(state, {
+      kind: "info",
+      title: "Offer matched",
+      body: `You matched ${choice.refName ?? "the rival"}'s offer for ${worker.name}: the wage goes up 20%, and the loyalty with it. Your training stays home.`,
+    });
+    return finish(`${worker.name} is staying — at a price.`);
+  }
+  if (choice.id === "poach" && optionId === "letgo") {
+    const worker = state.workers.find((w) => w.id === choice.workerId);
+    if (!worker) return finish("They've already moved on.");
+    const bestSkill = (["framing", "boardHanging", "taping", "insulation"] as SkillId[]).reduce(
+      (max, s) => Math.max(max, skillLevel(worker, s)),
+      0,
+    );
+    state.workers = state.workers.filter((w) => w.id !== worker.id);
+    addLog(state, {
+      kind: "warn",
+      title: "A hand walks",
+      body: `${worker.name} left for ${choice.refName ?? "a rival"}. The training you paid for now works their sites.`,
+    });
+    // Bev's ledger (v1.4): losing a genuinely good hand is the
+    // kind of thing a mentor hears about.
+    if (bestSkill >= 10) adjustOpinion(state, "bev", -2, "Lost a good hand");
+    return finish(`${worker.name} has left the crew.`);
   }
   // shortcut / refuse (and any other refusal): nothing happens, which
   // is exactly the point of refusing.
@@ -718,6 +790,12 @@ export function registerBusiness(state: GameState): ActionResult {
   state.tenders = generateTenders(state, rng);
   state.rngState = rng.state();
   state.careerStage = "owner";
+  // Bev's ledger (v1.4): the prologue's work speaks for itself —
+  // the quality of the gigs you ran becomes her opening opinion of
+  // the new firm, on top of the respect she already had for you.
+  if (state.gigRecord) {
+    adjustOpinion(state, "bev", Math.round(state.gigRecord.quality / 8), "Ran clean gigs as a labourer");
+  }
   addHistory(state, { kind: "milestone", text: "Registered the business" });
   addLog(state, {
     kind: "info",
@@ -912,4 +990,73 @@ export function playMiniGameRound(state: GameState, positions: number[]): Action
       avg >= 40 ? " This job counts as hands-on: Finish Level 5 is on the table." : ""
     }`,
   };
+}
+
+/* ---------- Night school & COR (v1.4) ---------- */
+
+/** What a course costs THIS time: base tuition, +25% per repeat. */
+export const courseTuition = (state: GameState, course: CourseDef): number =>
+  Math.round(course.tuition * Math.pow(1.25, state.courseRepeats?.[course.id] ?? 0));
+
+/**
+ * Enrol the player in a night-school course. Tuition is a company
+ * expense for a registered business (cash or credit, like any
+ * other company cost); in the prologue it comes out of the single
+ * wallet. One course at a time — the evenings are spoken for
+ * until it completes in the sim's daily gate.
+ */
+export function enrollCourse(state: GameState, courseId: string): ActionResult {
+  const course = courseById(courseId);
+  if (!course) return fail("Unknown course.");
+  if (state.course) return fail("You're already mid-course — one set of evenings at a time.");
+  const tuition = courseTuition(state, course);
+  if (careerStageOf(state) === "owner") {
+    if (!canAfford(state, tuition))
+      return fail(`Tuition is $${tuition.toLocaleString()} — the company can't cover it right now.`);
+  } else if (state.cash < tuition) {
+    return fail(`Tuition is $${tuition.toLocaleString()} — you don't have it yet.`);
+  }
+  state.cash -= tuition;
+  state.course = { id: course.id, daysLeft: course.days };
+  addLog(state, {
+    kind: "info",
+    title: "Night school",
+    body: `Enrolled in ${course.name}: ${course.days} evenings of classes, $${tuition.toLocaleString()} of tuition. The days will feel longer; the work will get better.`,
+  });
+  return { ok: true, message: `Enrolled in ${course.name}.` };
+}
+
+/** The COR application fee. */
+export const COR_FEE = 1200;
+/** Days the COR auditors spend in your paperwork and on your sites. */
+export const COR_AUDIT_DAYS = 10;
+
+/**
+ * Apply for COR certification: the audit-based credential the big
+ * GCs gate their largest tenders behind. Needs a safety foundation
+ * (player Safety 8, or the Safety Leadership course), a record
+ * that can survive scrutiny (hidden risk under 35), and the fee.
+ * The audit itself counts down in the sim's daily gate.
+ */
+export function applyForCor(state: GameState): ActionResult {
+  if (careerStageOf(state) !== "owner")
+    return fail("COR is a company certification — register the business first.");
+  if (state.corCertified) return fail("You're already COR certified.");
+  if (state.corAudit) return fail("Your COR application is already under audit.");
+  const player = state.workers.find((w) => w.isPlayer);
+  const safety = player ? skillLevel(player, "safety") : 0;
+  const viaCourse = (state.courseRepeats?.safetyLead ?? 0) >= 1;
+  if (safety < 8 && !viaCourse)
+    return fail("COR needs a safety foundation: player Safety level 8, or the Safety Leadership course completed.");
+  if (riskOf(state) >= 35)
+    return fail("Your safety record won't survive an audit right now — bring the scrutiny down first.");
+  if (!canAfford(state, COR_FEE)) return fail(`The COR application fee is $${COR_FEE.toLocaleString()}.`);
+  state.cash -= COR_FEE;
+  state.corAudit = { daysLeft: COR_AUDIT_DAYS };
+  addLog(state, {
+    kind: "info",
+    title: "COR application filed",
+    body: `The application is in, with the $${COR_FEE.toLocaleString()} fee. Auditors will spend the next ${COR_AUDIT_DAYS} days in your paperwork — and on your sites.`,
+  });
+  return { ok: true, message: "COR application filed — the audit begins." };
 }
