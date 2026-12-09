@@ -8,6 +8,7 @@ import {
   SQFT_PER_BOARD,
   WASTE_FACTOR,
   GCS,
+  RIVALS,
   cardById,
   certById,
   scenarioById,
@@ -25,6 +26,7 @@ import {
   UNION_DUES_PER_WORKER_DAY,
   activeProjects,
   addHistory,
+  addRisk,
   adjustGcRep,
   careerStageOf,
   certExpired,
@@ -35,7 +37,10 @@ import {
   ensureProjects,
   generateGigs,
   generateTenders,
+  gcRepOf,
   labourModelOf,
+  projectsOf,
+  riskOf,
   tierIndexOf,
   traitModsFor,
   unlockCard,
@@ -43,12 +48,17 @@ import {
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
-import type { GameState, GcId, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
+import type { CertId, GameState, GcId, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
 /** Chance of an incident per worker per hour of work, before multipliers. */
 const BASE_INCIDENT_RATE = 0.0004;
+/** Workplace-insurance premium (v1.1): dollars per covered worker per
+ * 30 days at a clean record, scaled by the hidden risk score. */
+const PREMIUM_BASE_PER_WORKER = 48;
+/** Certs whose completion counts as safety training for risk purposes. */
+const SAFETY_CERTS: CertId[] = ["awareness", "whmis", "firstAid", "workingAtHeights", "supervisor"];
 
 export interface AdvanceSummary {
   minutes: number;
@@ -193,6 +203,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
       checkScenario(state);
       driftLoyalty(state, rng);
+      dailyLiability(state, today, rng);
       // The town's grid and water system age a little every day;
       // building is what pushes back.
       const city = cityOf(state);
@@ -246,6 +257,10 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
         w.record.push(`${formatClock(state.time)}: earned ${certById(cert).name}`);
         // Investing in people is remembered: trained workers are loyaler.
         if (!w.isPlayer) w.loyalty = Math.min(100, (w.loyalty ?? 70) + 8);
+        // Training is the cheap end of the liability chain: safety
+        // courses pull the hidden risk score down the most, any
+        // completed training helps a little.
+        addRisk(state, SAFETY_CERTS.includes(cert) ? -5 : -2);
       }
     }
     if (w.injuredUntil !== undefined && w.injuredUntil <= state.time) {
@@ -396,6 +411,21 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
         if (p.plot?.soil === "sand") {
           state.cash += 250;
           addLog(state, { kind: "money", title: "Excess fill sold", body: "The clean sand came out easy and sold as fill: +$250." });
+        } else if (!state.pendingChoice) {
+          // Any other dirt has to be disposed of, and disposal is a
+          // decision: the licensed, manifested way costs money; the
+          // empty lot across the road doesn't. (Skipped entirely if
+          // another choice is already waiting on the player.)
+          state.pendingChoice = {
+            id: "dumping",
+            title: "Excess soil",
+            body: `${p.name} has a hole's worth of excess soil. Proper disposal — manifest, licensed carrier, clean-fill site — costs $450. The empty lot across the road costs nothing.`,
+            options: [
+              { id: "proper", label: "Pay $450 — dispose of it properly" },
+              { id: "dump", label: "Dump it in the lot — free" },
+            ],
+            projectId: p.id,
+          };
         }
         if (p.plot?.pastUse === "demolished" && rng.chance(0.3)) {
           state.cash += 300;
@@ -471,6 +501,143 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
 
   // Ending a step in the red means the credit line is doing its job.
   if (state.cash < 0) maybeUnlock(state, "creditCard");
+}
+
+/**
+ * Once a day, owner stage only (v1.1): the liability machinery.
+ * Insurance premiums every 30 days, hidden-risk decay (faster inside a
+ * recovery program), expired-cert risk creep, discovery rolls for past
+ * integrity choices, the recovery program's clean close, and the
+ * "Watched" telegraph when scrutiny crosses into audit territory.
+ */
+function dailyLiability(state: GameState, today: number, rng: Rng): void {
+  if (careerStageOf(state) !== "owner") return;
+
+  // Workplace insurance premium, every 30 days. The rate follows the
+  // record: the hidden risk score drives the experience-rating factor.
+  if (today % 30 === 0 && state.lastPremiumDay !== today) {
+    state.lastPremiumDay = today;
+    const covered = state.workers.filter((w) => !w.isPlayer && w.role !== "pm" && w.wagePerHour > 0);
+    if (covered.length > 0) {
+      const risk = riskOf(state);
+      const premium = Math.round(covered.length * PREMIUM_BASE_PER_WORKER * (1 + risk / 60));
+      state.cash -= premium;
+      addLog(state, {
+        kind: "money",
+        title: "Workplace insurance premium",
+        body: `The Board billed $${premium.toLocaleString()} for ${covered.length} covered workers this month.${
+          risk < 20
+            ? " Your clean record earned the low rate."
+            : risk > 50
+              ? " Your claims record is driving the rate up."
+              : " The rate follows your claims record."
+        }`,
+        realWorld:
+          "WSIB premiums in Ontario are experience-rated: an employer's own injury and claims history moves its rate, in some cases for years.",
+      });
+    }
+  }
+
+  // An expired card held by anyone on an active site creeps the score
+  // up, a point a day — the paperwork is part of the risk.
+  const act = activeProjects(state);
+  if (
+    act.length > 0 &&
+    state.workers.some((w) => {
+      const p = workerProject(state, w);
+      return (
+        p !== null &&
+        act.includes(p) &&
+        (Object.keys(w.certs) as CertId[]).some((c) => certExpired(w, c, state.time))
+      );
+    })
+  ) {
+    addRisk(state, 1);
+  }
+
+  // Decay: a day with no incident yesterday eases the score. Inside a
+  // recovery program the audits and retraining work faster.
+  const inRecovery = state.recoveryUntil !== undefined && state.time < state.recoveryUntil;
+  const incidentYesterday = state.lastIncidentTime > 0 && dayOf(state.lastIncidentTime) === today - 1;
+  if (inRecovery) addRisk(state, -1.5);
+  else if (!incidentYesterday) addRisk(state, -0.5);
+
+  // Discovery rolls for past choices. A paid bribe can surface for 20
+  // days; dumped soil for 15. The odds are the lesson: both are bad
+  // bets, and when they land, the record is permanent.
+  if (state.bribeRiskDay !== undefined) {
+    const age = today - state.bribeRiskDay;
+    if (age > 20) {
+      state.bribeRiskDay = undefined;
+    } else if (age >= 1 && rng.chance(0.2)) {
+      state.bribeRiskDay = undefined;
+      state.cash -= 2000;
+      const gc = rng.pick(GCS);
+      adjustGcRep(state, gc.id, -3);
+      addHistory(state, {
+        kind: "incident",
+        fault: "self",
+        text: "Bribery uncovered — a $300 'facilitation' payment was traced back to the company",
+      });
+      addLog(state, {
+        kind: "incident",
+        title: "Bribery uncovered",
+        body: `The $300 "facilitation" payment came out in an internal review. Fine: $2,000, and word reached ${gc.name}. Reputation -3.`,
+        realWorld:
+          "Bribery in procurement can mean criminal charges, contract termination and debarment. The short queue is never worth it.",
+      });
+    }
+  }
+  if (state.dumpRiskDay !== undefined) {
+    const age = today - state.dumpRiskDay;
+    if (age > 15) {
+      state.dumpRiskDay = undefined;
+      state.dumpProjectId = undefined;
+    } else if (age >= 1 && rng.chance(0.3)) {
+      const name = projectsOf(state).find((x) => x.id === state.dumpProjectId)?.name ?? "a recent project";
+      state.dumpRiskDay = undefined;
+      state.dumpProjectId = undefined;
+      state.cash -= 1800;
+      addHistory(state, { kind: "incident", fault: "self", text: `Illegal dumping traced back to ${name}` });
+      addLog(state, {
+        kind: "incident",
+        title: "Illegal dumping",
+        body: `Hauling records and a neighbour's camera tied the dumped soil to ${name}. Fine: $1,800, plus cleanup — and it stays on the record.`,
+        realWorld:
+          "Ontario's excess-soil rules track where excavated soil goes. Illegal dumping brings fines and cleanup orders, and hauling records are how it gets traced.",
+      });
+    }
+  }
+
+  // The recovery program concludes: a clean run closes the file and
+  // earns real ground back.
+  if (state.recoveryUntil !== undefined && state.time >= state.recoveryUntil) {
+    const clean = !state.recoveryInjury;
+    state.recoveryUntil = undefined;
+    state.recoveryInjury = undefined;
+    if (clean) {
+      addRisk(state, -15);
+      maybeUnlock(state, "liability");
+      addLog(state, {
+        kind: "info",
+        title: "File closed",
+        body: "The recovery program is complete: audits passed, retraining done, no new injuries. The Ministry closes the file, and the GCs hear about that too.",
+      });
+    }
+  }
+
+  // Telegraph: scrutiny crossing 40 is felt before it is understood.
+  const risk = riskOf(state);
+  if (risk >= 40 && (state.riskBand ?? 0) < 40) {
+    state.riskBand = 40;
+    addLog(state, {
+      kind: "warn",
+      title: "Watched",
+      body: "The GC's safety officer has been walking your sites more often lately.",
+    });
+  } else if (risk < 40) {
+    state.riskBand = 0;
+  }
 }
 
 /** Daily scenario progress check: win on the goal, lose on the deadline. */
@@ -557,10 +724,10 @@ const INSPECTION_REAL_WORLD =
   "Ontario Building Code inspections must pass before work is covered up. Failed inspections mean opening the work back up and booking again.";
 
 /**
- * Book the next inspection once a phase crosses 60% of scope (and again at
- * full scope if some of it is still uninspected). At most one is booked at
- * a time; after a failure the same rule naturally rebooks once the rework
- * is redone and progress re-crosses the threshold.
+ * Book the next inspection once a phase crosses 60% of scope, and again
+ * whenever further uninspected work exists past that threshold. At most
+ * one is booked at a time; after a failure the same rule naturally
+ * rebooks once the rework is redone.
  */
 /**
  * When the inspector comes. Small scopes — homeowner gigs and anything under
@@ -577,13 +744,17 @@ function scheduleInspection(state: GameState, p: Project): void {
   if (p.completed || p.inspectionDueAt !== undefined) return;
   const total = p.totalSqFt;
 
-  // The "full scope" comparisons use the same 1e-6 epsilon as completion in
-  // checkBilling: hungWalls + hungCeilings accumulate float dust, so an exact
-  // >= total can stay false forever and the re-inspection never rebooks —
-  // a soft-lock that leaves taping capped while wages keep running.
+  // Book whenever uninspected work exists past the 60% threshold.
+  // An earlier rule only rebooked below 60% inspected or at exact full
+  // scope (the 1e-6 epsilon in checkBilling) — but framing that stalls
+  // a hair under full scope (a lumber delivery short, a crew pulled
+  // away) with 60%+ already inspected fell into the gap: no rebook,
+  // hanging capped at the inspected area forever — a soft-lock that
+  // leaves the job at 89% while wages keep running. Found by the v1.1
+  // autopilot; the close-in gate had the identical gap.
   const framed = framedOf(p);
   const inspFramed = inspectedFramedOf(p);
-  if (inspFramed < framed && framed >= 0.6 * total && (inspFramed < 0.6 * total || framed >= total - 1e-6)) {
+  if (inspFramed < framed && framed >= 0.6 * total) {
     p.inspectionKind = "framing";
     p.inspectionDueAt = inspectionDue(state, p, framed);
     return;
@@ -591,7 +762,7 @@ function scheduleInspection(state: GameState, p: Project): void {
 
   const hung = projectHung(p);
   const inspHung = inspectedHungOf(p);
-  if (inspHung < hung && hung >= 0.6 * total && (inspHung < 0.6 * total || hung >= total - 1e-6)) {
+  if (inspHung < hung && hung >= 0.6 * total) {
     p.inspectionKind = "closein";
     p.inspectionDueAt = inspectionDue(state, p, hung);
   }
@@ -650,6 +821,9 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
   // The prologue is homeowner work: no GC walkthroughs or site inspectors
   // wandering a bathroom reno. Events start with the owner game.
   if (careerStageOf(state) === "labourer") return;
+  // While an integrity choice waits, no new daily events are generated
+  // (the choice was the day's event). The sim never blocks on it.
+  if (state.pendingChoice) return;
   const p = activeProjects(state)[0];
   if (!p) return;
   if (hourOf(state.time) < 9) return;
@@ -657,6 +831,66 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
   if (state.lastEventDay === today) return;
   state.lastEventDay = today;
   if (!rng.chance(0.4)) return;
+
+  // Sabotage (v1.1): a hard-chased job in mid-flight can be hit —
+  // schedule and property damage only, never people, never the same
+  // project twice, and the evidence is always there. Effective rate
+  // ≈ 0.02/day (5% of the days an event fires at all).
+  const target = activeProjects(state).find((x) => {
+    if (x.solo || x.sabotaged || (x.rivalPressure ?? 0) < 0.1) return false;
+    const c = projectCompletion(x);
+    return c >= 0.2 && c <= 0.8;
+  });
+  if (target && rng.chance(0.05)) {
+    const rival = rng.pick(RIVALS);
+    target.sabotaged = true;
+    target.stopWorkUntil = Math.max(target.stopWorkUntil, state.time + daysToMinutes(1));
+    state.cash -= 350;
+    adjustGcRep(state, target.gcId, 1);
+    addHistory(state, {
+      kind: "incident",
+      text: `Sabotage at ${target.name} — a ${rival.name} van was caught on the site camera`,
+    });
+    addLog(state, {
+      kind: "incident",
+      title: "Sabotage",
+      body: `Overnight at ${target.name}: a delivery was cut loose and materials damaged — $350 and a day lost. The site camera caught a ${rival.name} van leaving. You showed ${target.gcName ?? "the GC"} the footage and handled it straight. Reputation +1.`,
+      realWorld:
+        "Site sabotage is a property crime; camera evidence and a paper trail are what turn suspicion into charges — and into a GC's trust.",
+    });
+    return;
+  }
+
+  // Integrity choices (v1.1): occasionally the day's event is a
+  // decision instead of a happening. Low weight, and never generated
+  // while another choice is already waiting.
+  const inspectionPending = activeProjects(state).some((x) => x.inspectionDueAt !== undefined);
+  if ((inspectionPending || riskOf(state) > 30) && rng.chance(0.1)) {
+    state.pendingChoice = {
+      id: "bribe",
+      title: "A quiet word",
+      body: "The clerk at the inspections desk lowers his voice: for $300, your re-inspection could move to the front of the queue. Nobody would know. Probably.",
+      options: [
+        { id: "refuse", label: "Refuse — we wait our turn" },
+        { id: "pay", label: "Pay the $300" },
+      ],
+    };
+    return;
+  }
+  const candidate = activeProjects(state).find((x) => !x.solo);
+  if (candidate && rng.chance(0.1)) {
+    state.pendingChoice = {
+      id: "shortcut",
+      title: "The undocumented shortcut",
+      body: `Your project manager suggests skipping the vapour-barrier photo documentation on ${candidate.name}. Nobody ever asks for the photos, he says, and it saves $600 in time.`,
+      options: [
+        { id: "refuse", label: "Refuse — document everything" },
+        { id: "accept", label: "Accept — save the $600" },
+      ],
+      projectId: candidate.id,
+    };
+    return;
+  }
 
   const completion = projectCompletion(p);
   const pool: (() => void)[] = [];
@@ -877,15 +1111,13 @@ export function driftCheck(
   finish();
 }
 
-function rollIncident(
-  state: GameState,
-  w: Worker,
-  p: Project,
-  hours: number,
-  supervisionRisk: number,
-  rng: Rng,
-  summary: AdvanceSummary,
-): void {
+/**
+ * The full incident-risk multiplier for a worker right now: task,
+ * supervision, traits, difficulty, labour model, season, cert state,
+ * fatigue and safety skill — and, during a post-investigation recovery
+ * program, the ×0.6 of watched, audited work. Exported for tests.
+ */
+export function incidentMult(state: GameState, w: Worker, supervisionRisk: number): number {
   const task = taskById(w.task);
   let mult = task.risk * supervisionRisk * workerTraitMods(state, w).riskMult;
   // Difficulty sets the weather of the whole career.
@@ -901,6 +1133,23 @@ function rollIncident(
   if (w.task === "hangCeilings" && certValid(w, "ewp", state.time)) mult *= 0.7;
   if (w.fatigue > 70) mult *= 2;
   mult *= 1 - Math.min(0.5, skillLevel(w, "safety") * 0.01);
+  // Recovery program: retraining and supervision audits make the same
+  // work measurably safer while it runs.
+  if (state.recoveryUntil !== undefined && state.time < state.recoveryUntil) mult *= 0.6;
+  return mult;
+}
+
+function rollIncident(
+  state: GameState,
+  w: Worker,
+  p: Project,
+  hours: number,
+  supervisionRisk: number,
+  rng: Rng,
+  summary: AdvanceSummary,
+): void {
+  const task = taskById(w.task);
+  const mult = incidentMult(state, w, supervisionRisk);
   if (!rng.chance(BASE_INCIDENT_RATE * mult * hours)) return;
 
   summary.incidents++;
@@ -937,8 +1186,110 @@ function rollIncident(
     body: `${cause} Stop-work order for 2 days. GC backcharge $${backcharge.toLocaleString()}. ${p.gcName ? `Reputation with ${p.gcName} -2.` : "Reputation -2."}`,
     realWorld: expired ? certById(task.requiresCert!).realWorld : certById("awareness").realWorld,
   });
+
+  // The liability chain (v1.1): every injury moves the hidden risk
+  // score — the injury itself, and the stop-work order that follows
+  // it. What happens next depends on where the score stood.
+  const prevRisk = riskOf(state);
+  addRisk(state, 10); // the injury
+  addRisk(state, 6); // the stop-work order
+  if (state.recoveryUntil !== undefined && state.time < state.recoveryUntil) {
+    state.recoveryInjury = true;
+  }
+  const investigationCooldownOk =
+    state.lastInvestigationDay === undefined || dayOf(state.time) - state.lastInvestigationDay >= 60;
+  if (riskOf(state) >= 65 && investigationCooldownOk) {
+    runInvestigation(state, p, w);
+  } else if (prevRisk < 40 && riskOf(state) >= 40) {
+    // Crossing into audit territory: the GC's safety officer comes.
+    state.cash -= 400;
+    adjustGcRep(state, p.gcId, -1);
+    addLog(state, {
+      kind: "warn",
+      title: "Safety audit",
+      body: `After the incident, ${p.gcName ?? "the GC"}'s safety officer audited ${p.name}. Corrective actions cost $400. ${p.gcName ? `Reputation with ${p.gcName} -1.` : "Reputation -1."}`,
+      realWorld:
+        "GCs audit sub-trade safety programs because, as constructors, they share legal exposure for what happens on their sites.",
+    });
+  }
+
   // Getting hurt is exactly the kind of moment that changes a person.
   driftCheck(state, w, "incident", rng);
+}
+
+/**
+ * The top of the liability chain (v1.1): a Ministry investigation.
+ * The site stops, fines and legal costs land, the site lead is charged
+ * personally, and the GC — wearing constructor exposure — either
+ * absorbs the hit to their standing or terminates the contract. The
+ * firm then enters a 14-day recovery program, and the risk score
+ * resets to the post-investigation point (45).
+ */
+function runInvestigation(state: GameState, p: Project, injured: Worker): void {
+  state.lastInvestigationDay = dayOf(state.time);
+  p.stopWorkUntil = state.time + daysToMinutes(2);
+  state.cash -= 1500;
+
+  // The site lead answers for the site: a hired foreman assigned to
+  // this project, else the player themselves.
+  const player = state.workers.find((x) => x.isPlayer);
+  const lead =
+    state.workers.find((x) => !x.isPlayer && x.role === "foreman" && workerProject(state, x) === p) ??
+    player;
+  state.cash -= 800; // legal costs, whoever leads
+  if (lead && !lead.isPlayer) {
+    lead.chargedUntil = state.time + daysToMinutes(3);
+    lead.record.push(`${formatClock(state.time)}: charged after the Ministry investigation at ${p.name}`);
+  }
+  const leadName = lead ? (lead.isPlayer ? `${lead.name} (${state.companyName})` : lead.name) : state.companyName;
+
+  addHistory(state, {
+    kind: "incident",
+    fault: "company",
+    text: `Ministry investigation at ${p.name} after ${injured.name}'s injury — ${lead?.name ?? "the site lead"} charged`,
+  });
+  maybeUnlock(state, "liability");
+  addLog(state, {
+    kind: "incident",
+    title: "Ministry investigation",
+    body: `After ${injured.name}'s injury, Ministry inspectors descended on ${p.name}. Orders were written and the site is stopped for 2 days. ${leadName}, the site supervisor, was charged. Fine $1,500; legal costs $800.`,
+    realWorld:
+      "Under Ontario's Occupational Health and Safety Act, constructors and supervisors carry personal legal duties for site safety. A serious incident can mean stop-work orders, fines, and charges against the supervisor personally — not just the company.",
+  });
+
+  // Constructor exposure: the GC wears part of it too. If their
+  // standing collapses under the hit, they terminate instead.
+  adjustGcRep(state, p.gcId, -3);
+  if (p.gcId !== undefined && gcRepOf(state, p.gcId) < 1) {
+    state.receivables = state.receivables.map((r) =>
+      r.label.startsWith(p.name) ? { ...r, amount: Math.round(r.amount / 2) } : r,
+    );
+    const list = ensureProjects(state);
+    const idx = list.indexOf(p);
+    if (idx >= 0) list.splice(idx, 1);
+    for (const w of state.workers) {
+      if (w.projectId === p.id) {
+        w.projectId = undefined;
+        w.task = "idle";
+      }
+    }
+    addHistory(state, {
+      kind: "incident",
+      fault: "company",
+      text: `${p.gcName ?? "The GC"} terminated the contract for ${p.name} after the Ministry investigation`,
+    });
+    addLog(state, {
+      kind: "incident",
+      title: "Contract terminated",
+      body: `${p.gcName ?? "The GC"} terminated the contract for ${p.name}. As constructor, the investigation lands on their desk too — and their confidence is gone. Outstanding receivables for the job were cut in half.`,
+    });
+  }
+
+  // Recovery program: two weeks of audits, retraining and watched
+  // work — incidents get rarer and the score decays faster inside it.
+  state.recoveryUntil = state.time + daysToMinutes(14);
+  state.recoveryInjury = false;
+  state.riskScore = 45;
 }
 
 /**
@@ -1014,7 +1365,10 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     // The GC's deficiency list: callback repairs cost money unless someone
     // on the crew has a sharp eye for quality control.
     const qcLevel = state.workers.reduce((max, w) => Math.max(max, skillLevel(w, "qualityControl")), 0);
-    const deficiencyChance = Math.min(0.3, Math.max(0.03, 0.3 - 0.02 * qcLevel));
+    const baseDeficiencyChance = Math.min(0.3, Math.max(0.03, 0.3 - 0.02 * qcLevel));
+    // A project where documentation was skipped (v1.1 shortcut choice)
+    // gets found out at walk-through time twice as often.
+    const deficiencyChance = p.shortcut ? Math.min(0.6, baseDeficiencyChance * 2) : baseDeficiencyChance;
     let deficiencyCharged = false;
     if (rng.chance(deficiencyChance)) {
       deficiencyCharged = true;
