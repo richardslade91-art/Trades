@@ -13,7 +13,7 @@ import {
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
 import { createRng, type Rng } from "./rng";
 import { skillLevel } from "./skills";
-import { certExpired, certValid, generateTenders } from "./state";
+import { CREDIT_DAILY_RATE, certExpired, certValid, generateTenders } from "./state";
 import { isAvailable, isLead, supervisionReport } from "./supervision";
 import type { GameState, LogEntry, Project, Worker } from "./types";
 
@@ -63,6 +63,22 @@ export function advance(state: GameState, minutes: number): AdvanceSummary {
 
 function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSummary): void {
   const hours = step / 60;
+
+  // Interest on the operating line of credit. Negative cash is a loan, so
+  // it accrues every step — even overnight and between projects — with a
+  // single reminder in the log per game day.
+  if (state.cash < 0) {
+    state.cash -= -state.cash * CREDIT_DAILY_RATE * (hours / 24);
+    const today = dayOf(state.time);
+    if (state.lastInterestDay !== today) {
+      state.lastInterestDay = today;
+      addLog(state, {
+        kind: "warn",
+        title: "Line of credit",
+        body: `You're carrying a credit balance of $${Math.round(-state.cash).toLocaleString()}. Interest accrues at 0.15% per day.`,
+      });
+    }
+  }
 
   // Deliveries arrive in the yard.
   for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {
