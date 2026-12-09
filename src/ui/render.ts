@@ -41,6 +41,7 @@ import {
   gcRepOf,
   labourModelOf,
   maxProjects,
+  riskOf,
   tierOf,
   workerProject,
 } from "../game/state";
@@ -581,9 +582,26 @@ function site(state: GameState): string {
       <p class="muted small">${esc(tier.name)} · Projects ${act.length}/${maxProjects(state)}${state.bankruptcies ? ` · Bankruptcies: ${state.bankruptcies}` : ""}</p>
     </section>`;
   const scenario = scenarioCard(state);
-  if (!act.length) return scenario + capacity + materials + finances + receivables;
+  const choice = choiceCard(state);
+  if (!act.length) return choice + scenario + capacity + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
-  return scenario + capacity + cards + materials + finances + receivables;
+  return choice + scenario + capacity + cards + materials + finances + receivables;
+}
+
+/** A pending integrity choice renders at the top of the Site tab:
+ * the situation, and one button per option. Answering is optional —
+ * the sim never waits on it. */
+function choiceCard(state: GameState): string {
+  const c = state.pendingChoice;
+  if (!c) return "";
+  return `
+    <section class="card choice">
+      <h2>${esc(c.title)}</h2>
+      <p>${esc(c.body)}</p>
+      <div class="row wrap">
+        ${c.options.map((o) => `<button data-action="choice" data-id="${esc(o.id)}">${esc(o.label)}</button>`).join("")}
+      </div>
+    </section>`;
 }
 
 /** The labourer prologue's home page: progress toward registration,
@@ -687,6 +705,11 @@ function recordPage(state: GameState): string {
       </div>
       <div class="line"><span>Level 5 finishes</span><span>${t.level5 ?? 0}</span></div>
       <div class="line"><span>Incidents</span><span>${t.incidents}</span></div>
+      ${
+        riskOf(state) >= 25
+          ? `<div class="line"><span>Scrutiny</span><span>${riskOf(state) >= 75 ? "Severe" : riskOf(state) >= 50 ? "High" : "Elevated"}</span></div>`
+          : ""
+      }
       <div class="line"><span>Bankruptcies</span><span>${state.bankruptcies ?? 0}</span></div>
     </section>`;
   const saveCard = `
@@ -956,13 +979,16 @@ function hints(state: GameState, p: Project): string {
     (w) =>
       w.task !== "idle" &&
       ((w.trainingUntil !== undefined && w.trainingUntil > state.time) ||
-        (w.injuredUntil !== undefined && w.injuredUntil > state.time)),
+        (w.injuredUntil !== undefined && w.injuredUntil > state.time) ||
+        (w.chargedUntil !== undefined && w.chargedUntil > state.time)),
   );
   for (const w of away)
     out.push(
       w.trainingUntil !== undefined && w.trainingUntil > state.time
         ? `${w.name} is away at training — their task waits until they're back.`
-        : `${w.name} is off injured — their task waits until they're back.`,
+        : w.chargedUntil !== undefined && w.chargedUntil > state.time
+          ? `${w.name} is away facing charges — their task waits until they're back.`
+          : `${w.name} is off injured — their task waits until they're back.`,
     );
   if (crewW.some((w) => w.task === "insulate") && insulatedOf(p) >= framedOf(p) - 1e-9 && framedOf(p) < p.totalSqFt)
     out.push("Insulation waits on framing — it can only cover walls that exist.");
@@ -1038,9 +1064,11 @@ function crew(state: GameState): string {
       const status =
         w.injuredUntil && w.injuredUntil > state.time
           ? `<span class="chip bad">Injured until ${formatClock(w.injuredUntil)}</span>`
-          : w.trainingUntil && w.trainingUntil > state.time
-            ? `<span class="chip">Training: ${certById(w.trainingCert!).name}</span>`
-            : "";
+          : w.chargedUntil && w.chargedUntil > state.time
+            ? `<span class="chip bad">Charged until ${formatClock(w.chargedUntil)}</span>`
+            : w.trainingUntil && w.trainingUntil > state.time
+              ? `<span class="chip">Training: ${certById(w.trainingCert!).name}</span>`
+              : "";
       const tasks = TASKS.map((t) => {
         const blocked = taskBlocker(state, w.id, t.id);
         if (blocked && blocked.includes("can't")) return "";
