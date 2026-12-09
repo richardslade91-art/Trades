@@ -112,3 +112,78 @@ full game day of lead time stalled the early loop — hangers stood idle
 waiting on board — while next-day delivery is slower than the same-day
 and next-morning drops subs actually schedule. The rush premium prices
 urgency instead of making players simply wait longer.
+
+## v0.5 — framing, sequencing & inspections
+
+v0.5 adds a whole phase in front of board work: walls are framed from
+lumber bundles before board can hang, and municipal inspections gate both
+hanging (framing inspection) and taping (close-in inspection).
+
+**Framing.** New Framing skill and Frame walls task (`baseRate` 120 after
+tuning, risk 1.2, in `content.ts`). One lumber bundle frames 100 sq ft
+(`SQFT_PER_LUMBER_BUNDLE` in `state.ts`). Lumber is stocked like board
+but slower — 0.04 bundles per stocking rate-hour — so on big jobs the
+framing crew's real bottleneck is lumber supply, not the framing rate.
+
+**Lumber terms.** Supplier carries 300 bundles (`lumberStock`), restocked
+at 30/h like board. Base price $50/bundle after tuning (`LUMBER_BASE_PRICE`),
+with the same scarcity curve as board (up to +30% when stock runs low).
+Real lumber cost works out to $0.50 per sq ft framed, on top of the
+$0.55/sq ft board cost.
+
+**Estimates.** Because tenders now have to carry framing materials and
+labour, the estimate rates went up: material $0.90 → **$1.40**/sq ft and
+labour $1.17 → **$1.50**/sq ft (`MATERIAL_COST_PER_SQFT`,
+`LABOUR_COST_PER_SQFT` in `state.ts`; total estimate $2.07 → $2.90/sq ft).
+The Fair margin's base win chance also rose 0.58 → 0.63 so the longer
+jobs don't leave the crew idle between bids.
+
+**Inspections.** A framing inspection books for the next shift start once
+framing passes 60% of scope, and again at full scope; close-in works the
+same way on hung area. Pass chance = clamp(0.70 + 0.01 × player Quality
+control level + 0.01 × best crew level in the relevant trade, 0.50, 0.95).
+A failure flags 6% of the attempted area as rework and the inspection
+rebooks automatically once progress re-crosses the gates. Hanging is
+capped by inspected framing and taping by inspected hung area, so an
+unbooked or failed inspection shows up as a crew standing at a cap, not
+a hard stop.
+
+**Autopilot results.** Same safety-minded autopilot style as v0.2,
+extended with lumber ordering (keep 60% of remaining framing bundles on
+hand) and phase-based assignments (frame → hang → tape, respecting the
+inspection caps), deciding four times a game day over 90 days:
+
+| Seed | Starter done | Projects | By day 60 | Final cash | Min cash | Incidents |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 8 | 5 | 5 | $438 | −$17,221 | 1 |
+| 2 | day 10 | 8 | 6 | −$1,914 | −$4,727 | 0 |
+| 3 | day 8 | 8 | 5 | $20,933 | −$9,561 | 0 |
+| 4 | day 8 | 7 | 4 | $11,879 | −$10,253 | 1 |
+| 5 | day 9 | 8 | 5 | $13,769 | −$11,592 | 2 |
+| 6 | day 9 | 5 | 5 | −$1,109 | −$18,162 | 0 |
+| 7 | day 8 | 8 | 6 | $7,227 | −$3,093 | 0 |
+| 8 | day 10 | 10 | 6 | $30,841 | −$6,090 | 0 |
+| **Median / total** | **day 9** | — | **≥3 in 8/8 seeds** | — | **≥ −$12k in 6/8 seeds** | **4 total** |
+
+All four tuning targets were met: starter done by day 9 (median),
+at least 3 projects by day 60 in every seed, min cash no worse than
+−$12,000 in 6 of 8 seeds, and 4 total incidents. The two deep troughs
+(seeds 1 and 6, −$17k and −$18k) are the known v0.2 pattern — a single
+huge commercial job (15,000+ sq ft) burning lumber and wages for weeks
+while progress payments lag 35 days — and both runs recovered to near
+breakeven or better on the strength of the reputation-scaled credit line.
+Real players bridge the same gap by rotating in fast-paying residential
+work, which the autopilot deliberately does not do (it always bids the
+smallest tender at Fair).
+
+**Tuning notes.** Four autopilot iterations. The decisive fix was not a
+price at all: the inspection scheduler's "full scope" check originally
+used an exact comparison, and float dust in `hungWalls + hungCeilings`
+could leave it permanently false — a soft-lock where taping stayed
+capped at 98% while wages kept running (the same class of bug as the
+v0.2 completion fix, so the scheduler now uses the same 1e-6 epsilon).
+Prices then moved to the helpful ends of their allowed ranges: framing
+rate 100 → 120, lumber base $60 → $50, estimates to $1.40/$1.50, Fair
+win chance 0.58 → 0.63. Decision granularity mattered as much as price:
+hourly decisions starved the mid-game, daily decisions starved the
+starter; four decisions a day balanced both.
