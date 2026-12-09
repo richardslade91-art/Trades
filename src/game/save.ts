@@ -1,5 +1,6 @@
-import { GAME_MINUTES_PER_REAL_SECOND, OFFLINE_CAP_MINUTES } from "./content";
+import { GAME_MINUTES_PER_REAL_SECOND, OFFLINE_CAP_MINUTES, SKILLS } from "./content";
 import { advance, type AdvanceSummary } from "./sim";
+import { xpForLevel } from "./skills";
 import type { GameState } from "./types";
 
 const KEY = "trades-idle-save-v1";
@@ -15,6 +16,18 @@ export function deserialize(json: string): GameState | null {
   try {
     const parsed = JSON.parse(json, (_k, v) => (v === INF ? Infinity : v)) as GameState;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.workers)) return null;
+    // Backfill fields introduced after the save was written, so old saves
+    // keep working unchanged. Project framing/inspection fields stay
+    // undefined on purpose: the sim's accessors grandfather them.
+    for (const w of parsed.workers) {
+      for (const s of SKILLS) {
+        if (w.xp[s.id] === undefined) w.xp[s.id] = xpForLevel(1);
+      }
+    }
+    if (parsed.supplier.lumberStock === undefined) parsed.supplier.lumberStock = 300;
+    if (parsed.supplier.lumberBasePrice === undefined) parsed.supplier.lumberBasePrice = 60;
+    if (parsed.lumberYard === undefined) parsed.lumberYard = 0;
+    if (parsed.lumberFloor === undefined) parsed.lumberFloor = 0;
     return parsed;
   } catch {
     return null;
