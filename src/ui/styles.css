@@ -222,6 +222,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
 
 /* ---------- Events ---------- */
 
+.card.choice { border-left: 4px solid var(--yellow); }
 .event.incident { border-left: 4px solid var(--red); }
 .event.money { border-left: 4px solid var(--green); }
 .event.warn { border-left: 4px solid var(--yellow); }
