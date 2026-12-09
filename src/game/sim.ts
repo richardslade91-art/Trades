@@ -10,8 +10,11 @@ import {
   GCS,
   LIVE_PROMPTS,
   RIVALS,
+  SKILLS,
   cardById,
   certById,
+  courseById,
+  personById,
   scenarioById,
   seasonOfDay,
   taskById,
@@ -29,6 +32,7 @@ import {
   addHistory,
   addRisk,
   adjustGcRep,
+  adjustOpinion,
   bodyOf,
   careerStageOf,
   certExpired,
@@ -44,6 +48,7 @@ import {
   homeOf,
   homeXpMult,
   labourModelOf,
+  peopleOf,
   personalOf,
   projectsOf,
   riskOf,
@@ -108,15 +113,36 @@ export const projectCompletion = (p: Project): number =>
     ? Math.min(1, (dugOf(p) + framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (5 * p.totalSqFt))
     : Math.min(1, (framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (4 * p.totalSqFt));
 
+/**
+ * Gord's ledger effect (v1.4): a yard rep who thinks well of you
+ * (opinion ≥ 30) and is still working quietly shaves 3% off every
+ * price. Once he's retired, the favour retires with him.
+ */
+const gordDiscount = (state: GameState): number => {
+  const gord = peopleOf(state).gord;
+  return gord && gord.company !== "Retired" && gord.opinion >= 30 ? 0.97 : 1;
+};
+
+/** Is a shortage of this kind biting right now? (v1.4) */
+const shortageActive = (state: GameState, kind: "boards" | "lumber"): boolean =>
+  state.shortage != null && state.shortage.kind === kind && dayOf(state.time) <= state.shortage.untilDay;
+
 export const boardPrice = (state: GameState): number => {
   const scarcity = Math.max(0, (500 - state.supplier.stock) / 500);
-  return Math.round(state.supplier.basePrice * (1 + scarcity * 0.3) * 100) / 100;
+  let price = state.supplier.basePrice * (1 + scarcity * 0.3);
+  // Supplier markets (v1.4): a board shortage spikes the price 30%;
+  // a tariff episode adds 15% on top. Gord's discount applies last.
+  if (shortageActive(state, "boards")) price *= 1.3;
+  if (state.tariffUntilDay !== undefined && dayOf(state.time) <= state.tariffUntilDay) price *= 1.15;
+  return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
 export const lumberPrice = (state: GameState): number => {
   const stock = state.supplier.lumberStock ?? 300;
   const scarcity = Math.max(0, (300 - stock) / 300);
-  return Math.round((state.supplier.lumberBasePrice ?? 60) * (1 + scarcity * 0.3) * 100) / 100;
+  let price = (state.supplier.lumberBasePrice ?? 60) * (1 + scarcity * 0.3);
+  if (shortageActive(state, "lumber")) price *= 1.3;
+  return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
 export function addLog(state: GameState, entry: Omit<LogEntry, "time">): void {
@@ -214,6 +240,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       driftLoyalty(state, rng);
       dailyLiability(state, today, rng);
       dailyLife(state, today, rng);
+      dailyWorld(state, today);
       // The town's grid and water system age a little every day;
       // building is what pushes back.
       const city = cityOf(state);
@@ -487,8 +514,10 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       // Batt insulation and vapour barrier go in after framing and before
       // board — no separate material stock is tracked for it (the scope
       // abstraction prices it into the estimate), so the only gate is
-      // framed area that isn't insulated yet.
-      did = Math.max(0, Math.min(rate * hours, framedOf(p) - insulatedOf(p)));
+      // framed area that isn't insulated yet. An Energy Advisor ticket
+      // (v1.4) works the cavity 25% faster.
+      const advisorMult = certValid(w, "energyAdvisor", state.time) ? 1.25 : 1;
+      did = Math.max(0, Math.min(rate * advisorMult * hours, framedOf(p) - insulatedOf(p)));
       p.insulated = insulatedOf(p) + did;
     } else if (w.task === "hangWalls" || w.task === "hangCeilings") {
       // Board can only hang on framing that exists, has passed inspection,
@@ -507,8 +536,10 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       bumpTotals(state, "hung", did);
     } else if (w.task === "tape") {
       // Taping waits for the close-in inspection: you can't finish board
-      // the inspector hasn't approved yet.
-      did = Math.max(0, Math.min(rate * hours, inspectedHungOf(p) - p.taped));
+      // the inspector hasn't approved yet. A Firestopping ticket
+      // (v1.4) tapes 15% faster — rated assemblies are home turf.
+      const fireMult = certValid(w, "firestopping", state.time) ? 1.15 : 1;
+      did = Math.max(0, Math.min(rate * fireMult * hours, inspectedHungOf(p) - p.taped));
       p.taped += did;
       summary.sqftTaped += did;
       bumpTotals(state, "taped", did);
@@ -844,6 +875,206 @@ function dailyLiability(state: GameState, today: number, rng: Rng): void {
   }
 }
 
+/* ---------- Education, markets & ledgers daily machinery (v1.4) ---------- */
+
+const NPC_MOVE_DESTINATIONS: Record<string, string[]> = {
+  brent: ["Atlas Drywall", "ProBoard Interiors", "Harbourline"],
+  dana: ["True North", "Maple City", "Cornerstone"],
+  gord: ["Rival Supply Co.", "Retired"],
+};
+
+/**
+ * People move (v1.4): after day 60, each movable person has a
+ * 0.6%/day chance of changing companies, at most once per 120
+ * days. They take their opinion of you with them — and when Gord
+ * retires, his prices and his warnings retire too. Exported so
+ * tests can drive it directly. Returns true if anyone moved.
+ */
+export function tryNpcMove(state: GameState, rng: Rng): boolean {
+  const today = dayOf(state.time);
+  if (today <= 60) return false;
+  const people = peopleOf(state);
+  let moved = false;
+  for (const who of Object.keys(NPC_MOVE_DESTINATIONS)) {
+    const person = people[who];
+    if (!person) continue;
+    if (person.movedDay !== undefined && today - person.movedDay < 120) continue;
+    const destinations = NPC_MOVE_DESTINATIONS[who].filter((c) => c !== person.company);
+    if (destinations.length === 0) continue;
+    if (!rng.chance(0.006)) continue;
+    const company = rng.pick(destinations);
+    person.company = company;
+    person.movedDay = today;
+    adjustOpinion(state, who, 0, `Moved to ${company}`);
+    const name = personById(who)?.name ?? who;
+    addLog(state, {
+      kind: "info",
+      title: `${name} has moved to ${company}`,
+      body:
+        who === "gord" && company === "Retired"
+          ? "Gord has retired from the yard. The new rep will learn your name eventually — but Gord's quiet warnings and friendly prices retired with him."
+          : `${name} has moved to ${company}. Whatever they think of you, they take it with them — people remember, and so do their new employers.`,
+    });
+    moved = true;
+  }
+  return moved;
+}
+
+/**
+ * Once a day (v1.4): the world layer — people moving, Bev's
+ * mentoring, night school, the COR audit, supplier shortages,
+ * and rivals poaching the crew you trained. It draws from its
+ * own per-day rng, seeded off the game seed, so the new systems
+ * never perturb the main simulation stream the established
+ * balance (and its tests) were tuned against.
+ */
+function dailyWorld(state: GameState, today: number): void {
+  const rng = createRng((state.seed ^ (today * 2654435761)) >>> 0);
+  tryNpcMove(state, rng);
+
+  // Bev's mentoring: once a month, a Bev who thinks highly of you
+  // (≥ 50) passes what she knows to your least-seasoned hand —
+  // +25 XP to their weakest field skill.
+  if (today % 30 === 0 && (peopleOf(state).bev?.opinion ?? 0) >= 50) {
+    const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping", "insulation"];
+    let target: Worker | undefined;
+    let targetSkill: SkillId = "framing";
+    let lowest = Infinity;
+    for (const w of state.workers) {
+      if (w.isPlayer) continue;
+      let weakest: SkillId = fieldSkills[0];
+      for (const s of fieldSkills) if (skillLevel(w, s) < skillLevel(w, weakest)) weakest = s;
+      if (skillLevel(w, weakest) < lowest) {
+        lowest = skillLevel(w, weakest);
+        target = w;
+        targetSkill = weakest;
+      }
+    }
+    if (target) {
+      target.xp[targetSkill] += 25;
+      const label = SKILLS.find((s) => s.id === targetSkill)?.label ?? targetSkill;
+      addLog(state, {
+        kind: "info",
+        title: "Bev's advice",
+        body: `Bev spent an evening with ${target.name}, walking through ${label.toLowerCase()} the way thirty years teaches it. It stuck: +25 XP.`,
+      });
+    }
+  }
+
+  // Night school: an evening at a time, and the evenings add up
+  // on the body (+0.2 wear a day) before they pay out in skill.
+  if (state.course) {
+    state.bodyWear = Math.min(100, bodyOf(state) + 0.2);
+    state.course.daysLeft -= 1;
+    if (state.course.daysLeft <= 0) {
+      const course = courseById(state.course.id);
+      const player = state.workers.find((w) => w.isPlayer);
+      state.course = null;
+      if (course && player) {
+        for (const [skill, xp] of Object.entries(course.grants)) {
+          player.xp[skill as SkillId] += xp ?? 0;
+        }
+        if (!state.courseRepeats) state.courseRepeats = {};
+        state.courseRepeats[course.id] = (state.courseRepeats[course.id] ?? 0) + 1;
+        addHistory(state, { kind: "milestone", text: `Completed night school: ${course.name}` });
+        addLog(state, {
+          kind: "info",
+          title: "Course complete",
+          body: `${course.name} is done — evenings well spent. The certificate goes in the file, and the skill goes to work.`,
+        });
+      }
+    }
+  }
+
+  // The COR audit concludes.
+  if (state.corAudit) {
+    state.corAudit.daysLeft -= 1;
+    if (state.corAudit.daysLeft <= 0) {
+      state.corAudit = null;
+      state.corCertified = true;
+      addHistory(state, { kind: "milestone", text: "COR certified — the big GCs take your calls now" });
+      addLog(state, {
+        kind: "info",
+        title: "COR certified",
+        body: "The audit is passed and the certificate is issued. COR certified — the big GCs take your calls now, and their largest tenders are open to your bids.",
+        realWorld:
+          "COR (Certificate of Recognition) is an audit-based certification of a firm's health and safety management system. Many large buyers in Ontario require it before a contractor can bid their work.",
+      });
+    }
+  }
+
+  // Supplier shortages: rumoured days ahead, biting for two
+  // weeks when they land, lifting when the trucks roll again.
+  if (!state.shortagePlan && !state.shortage && rng.chance(0.01)) {
+    const kind: "boards" | "lumber" = rng.chance(0.5) ? "boards" : "lumber";
+    state.shortagePlan = { kind, startDay: today + 3 };
+    const gord = peopleOf(state).gord;
+    if (gord && gord.company !== "Retired" && gord.opinion >= 30) {
+      addLog(state, {
+        kind: "warn",
+        title: "A word from the yard",
+        body: `Gord, quiet: word is a ${kind} shortage is coming in a few days — stock up while the shelves are full.`,
+      });
+    }
+  }
+  if (state.shortagePlan && today >= state.shortagePlan.startDay) {
+    const kind = state.shortagePlan.kind;
+    state.shortagePlan = null;
+    state.shortage = { kind, untilDay: today + 14 };
+    if (kind === "boards") state.supplier.stock = Math.floor(state.supplier.stock * 0.25);
+    else state.supplier.lumberStock = Math.floor((state.supplier.lumberStock ?? 300) * 0.25);
+    addLog(state, {
+      kind: "warn",
+      title: `${kind === "boards" ? "Board" : "Lumber"} shortage`,
+      body: `The ${kind} shortage is here: the supplier's shelves are nearly bare and prices are up 30% until it passes. What's in your yard is what you have.`,
+      realWorld:
+        "Material shortages allocate by relationship and by luck: suppliers ration scarce stock to their steady customers first — one more reason the yard rep's opinion is a business asset.",
+    });
+  }
+  if (state.shortage && today > state.shortage.untilDay) {
+    const kind = state.shortage.kind;
+    state.shortage = null;
+    addLog(state, {
+      kind: "info",
+      title: "Shortage eased",
+      body: `The ${kind} shortage has eased — trucks are rolling and prices are back to normal.`,
+    });
+  }
+
+  // Poaching: rivals come for the people you trained. A certified
+  // hand with one foot out the door (loyalty < 45) is exactly who
+  // they call. 45-day cooldown between attempts.
+  if (
+    careerStageOf(state) === "owner" &&
+    !state.pendingChoice &&
+    (state.lastPoachDay === undefined || today - state.lastPoachDay >= 45)
+  ) {
+    const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping", "insulation"];
+    const target = state.workers.find(
+      (w) =>
+        !w.isPlayer &&
+        (w.loyalty ?? 70) < 45 &&
+        (w.trainingUntil === undefined || w.trainingUntil <= state.time) &&
+        fieldSkills.some((s) => skillLevel(w, s) >= 8),
+    );
+    if (target && rng.chance(0.08)) {
+      state.lastPoachDay = today;
+      const rival = rng.pick(RIVALS);
+      state.pendingChoice = {
+        id: "poach",
+        title: "A headhunter calls",
+        body: `${rival.name} has made ${target.name} an offer — more money, a shorter drive, and your training walking out the door with them. Matching it costs you 20% more on their wage, forever. Letting them go costs you the hand.`,
+        options: [
+          { id: "match", label: "Match the offer (+20% wage)" },
+          { id: "letgo", label: "Let them go" },
+        ],
+        workerId: target.id,
+        refName: rival.name,
+      };
+    }
+  }
+}
+
 /* ---------- Trades Life daily machinery (v1.3) ---------- */
 
 /** Monthly owner draw (company → personal), in dollars. Tuned to
@@ -1021,6 +1252,19 @@ function dailyLife(state: GameState, today: number, rng: Rng): void {
       title: `The economy turns: ${eco.phase}`,
       body: ECONOMY_NOTES[eco.phase],
     });
+    // Tariffs (v1.4): a boom strains supply chains, and 40% of
+    // the time the border answers with a tariff episode —
+    // imported board costs 15% more for a month.
+    if (eco.phase === "boom" && rng.chance(0.4)) {
+      state.tariffUntilDay = today + 30;
+      addLog(state, {
+        kind: "warn",
+        title: "Tariffs",
+        body: "A tariff on imported board just landed: board prices are up 15% for the next 30 days. The yard calls it politics; the estimate calls it a cost.",
+        realWorld:
+          "Tariffs on building materials flow straight into bid prices — which is why contracts signed before an episode carry escalation clauses, and why estimators watch trade policy.",
+      });
+    }
   }
 
   // --- The union world ---
@@ -1191,6 +1435,28 @@ function scheduleInspection(state: GameState, p: Project): void {
 }
 
 /**
+ * The chance a booked inspection passes, before the roll. Grows with
+ * the player's Quality control and the crew's best trade skill — and,
+ * on Harbourline work, with Dana's opinion (v1.4): a superintendent
+ * who trusts you (≥ 40) and is still at Harbourline gives your work
+ * the benefit of the doubt, +0.03. Exported for tests.
+ */
+export function inspectionPassChance(state: GameState, p: Project, kind: "framing" | "closein"): number {
+  const player = state.workers.find((w) => w.isPlayer);
+  const qc = player ? skillLevel(player, "qualityControl") : 0;
+  const skillBonus = state.workers.reduce(
+    (max, w) => Math.max(max, skillLevel(w, kind === "framing" ? "framing" : "boardHanging")),
+    0,
+  );
+  let chance = 0.7 + 0.01 * qc + 0.01 * skillBonus;
+  const dana = peopleOf(state).dana;
+  if (p.gcId === "harbourline" && dana && dana.company === "Harbourline" && dana.opinion >= 40) {
+    chance += 0.03;
+  }
+  return Math.min(0.95, Math.max(0.5, chance));
+}
+
+/**
  * The inspector walks the phase as it stands. Pass chance grows with the
  * player's Quality control and the crew's best trade skill; a failure sends
  * 6% of the attempted scope back as rework.
@@ -1201,13 +1467,7 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
   p.inspectionDueAt = undefined;
   p.inspectionKind = undefined;
 
-  const player = state.workers.find((w) => w.isPlayer);
-  const qc = player ? skillLevel(player, "qualityControl") : 0;
-  const skillBonus = state.workers.reduce(
-    (max, w) => Math.max(max, skillLevel(w, kind === "framing" ? "framing" : "boardHanging")),
-    0,
-  );
-  const passChance = Math.min(0.95, Math.max(0.5, 0.7 + 0.01 * qc + 0.01 * skillBonus));
+  const passChance = inspectionPassChance(state, p, kind);
   const label = kind === "framing" ? "Framing" : "Close-in";
   maybeUnlock(state, "inspectionCard");
 
@@ -1745,6 +2005,11 @@ function rollIncident(
   const prevRisk = riskOf(state);
   addRisk(state, 10); // the injury
   addRisk(state, 6); // the stop-work order
+  // Dana's ledger (v1.4): an injury on a Harbourline site is
+  // remembered by its superintendent personally.
+  if (p.gcId === "harbourline" && peopleOf(state).dana?.company === "Harbourline") {
+    adjustOpinion(state, "dana", -6, "An injury on her site");
+  }
   if (state.recoveryUntil !== undefined && state.time < state.recoveryUntil) {
     state.recoveryInjury = true;
   }
@@ -1927,6 +2192,15 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
       deficiencyChance *= 0.5;
       p.liveQuality = false;
     }
+    // A Firestopping ticket on the crew (v1.4) shortens the list
+    // on big commercial work — rated assemblies done right the
+    // first time leave less for the walk-through to find.
+    if (
+      p.requiresDig &&
+      state.workers.some((w) => workerProject(state, w) === p && certValid(w, "firestopping", state.time))
+    ) {
+      deficiencyChance = Math.max(0.01, deficiencyChance - 0.05);
+    }
     let deficiencyCharged = false;
     if (rng.chance(deficiencyChance)) {
       deficiencyCharged = true;
@@ -1986,6 +2260,17 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     // hired you (see spreadWord). Legacy projects with no recorded GC
     // keep the old single-adjustment behaviour above.
     spreadWord(state, p.gcId);
+    // Dana's ledger (v1.4): a clean Harbourline job lands with the
+    // superintendent personally — more if she's still there to see
+    // it, a little if word has to reach her at her new company.
+    if (p.gcId === "harbourline") {
+      const dana = peopleOf(state).dana;
+      if (dana && dana.company === "Harbourline") {
+        adjustOpinion(state, "dana", 4, "Ran a clean job for Harbourline");
+      } else {
+        adjustOpinion(state, "dana", 1, "A clean Harbourline job, heard second-hand");
+      }
+    }
     for (const w of state.workers) {
       if (workerProject(state, w) !== p) continue;
       w.task = "idle";
