@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND } from "./game/content";
-import { assignTask, hire, orderBoards, refreshTenders, submitBid, train, type ActionResult } from "./game/actions";
+import { assignTask, hire, orderMaterials, refreshTenders, submitBid, train, type ActionResult } from "./game/actions";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, loadGame, saveGame } from "./game/save";
@@ -79,7 +79,7 @@ app.addEventListener("click", (e) => {
       window.scrollTo(0, 0);
       break;
     case "order":
-      handle(orderBoards(state, Number(d.n), { rush: d.rush === "1" }));
+      handle(orderMaterials(state, (d.kind as "boards" | "lumber") ?? "boards", Number(d.n), { rush: d.rush === "1" }));
       break;
     case "task":
       handle(assignTask(state, Number(d.w), d.t as TaskId));
