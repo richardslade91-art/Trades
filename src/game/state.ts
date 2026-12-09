@@ -2,10 +2,10 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAME
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, Difficulty, GameState, GcId, HistoryEntry, Margin, Project, Role, Tender, TraitId, Worker } from "./types";
+import type { CertId, City, Difficulty, GameState, GcId, HistoryEntry, Margin, Plot, Project, Role, Tender, TraitId, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.5;
-export const LABOUR_COST_PER_SQFT = 1.6;
+export const LABOUR_COST_PER_SQFT = 1.65;
 
 /** One bundle of framing lumber covers this much wall area. */
 export const SQFT_PER_LUMBER_BUNDLE = 100;
@@ -308,6 +308,67 @@ const BIG_COMMERCIAL_LABELS = [
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+/* ---------- Plots & the city (v1.0) ---------- */
+
+/**
+ * Roll the ground under a job. Deterministic from the rng stream, so a
+ * seed always digs the same dirt. Distributions lean boring — most
+ * plots are unremarkable — with a long tail of trouble: a former gas
+ * station (8%), shallow bedrock (20%), a high water table (25%).
+ */
+export function generatePlot(rng: Rng, kind: "residential" | "commercial"): Plot {
+  const slopeRoll = rng.next();
+  // House lots sit in treed subdivisions more often than commercial pads.
+  const trees = rng.next() < (kind === "residential" ? 0.25 : 0.35) ? 0 : rng.int(1, 14);
+  const soilRoll = rng.next();
+  const bedrockRoll = rng.next();
+  const useRoll = rng.next();
+  const pastUse: Plot["pastUse"] =
+    useRoll < 0.08 ? "gasStation" : useRoll < 0.45 ? "greenfield" : useRoll < 0.75 ? "farmland" : "demolished";
+  return {
+    seed: Math.floor(rng.next() * 2 ** 31),
+    slope: slopeRoll < 0.5 ? "flat" : slopeRoll < 0.8 ? "gentle" : "steep",
+    trees,
+    protectedTrees: trees > 0 && rng.chance(0.3) ? rng.int(1, Math.min(3, trees)) : 0,
+    soil: soilRoll < 0.3 ? "clay" : soilRoll < 0.55 ? "sand" : soilRoll < 0.8 ? "till" : "silt",
+    bedrock: bedrockRoll < 0.2 ? "shallow" : bedrockRoll < 0.55 ? "deep" : "none",
+    water: rng.chance(0.25) ? "high" : "low",
+    pastUse,
+    servicesRisk: rng.chance(pastUse === "demolished" || pastUse === "gasStation" ? 0.45 : 0.15),
+    investigated: false,
+  };
+}
+
+/**
+ * What the ground does to the price. Difficult dirt costs more to build
+ * on whether or not anyone has looked at it — an uninvestigated plot
+ * carries the same factor, priced blind. That's the gamble.
+ */
+export const plotCostFactor = (plot: Plot | undefined): number => {
+  if (!plot) return 1;
+  return (
+    1 +
+    (plot.slope === "steep" ? 0.06 : plot.slope === "gentle" ? 0.02 : 0) +
+    (plot.bedrock === "shallow" ? 0.05 : 0) +
+    (plot.water === "high" ? 0.04 : 0) +
+    (plot.pastUse === "gasStation" ? 0.07 : plot.pastUse === "demolished" ? 0.03 : 0) +
+    plot.protectedTrees * 0.01
+  );
+};
+
+const defaultCity = (): City => ({
+  name: "New Halston",
+  population: 900,
+  housing: 55,
+  jobs: 50,
+  power: 60,
+  water: 60,
+  buildings: [],
+});
+
+/** The city, created lazily so pre-v1.0 saves grow one on first touch. */
+export const cityOf = (s: GameState): City => (s.city ??= defaultCity());
+
 export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[] {
   // Winter thins the plan room: fewer owners put work out in the slow season.
   if (seasonOfDay(dayOf(state.time)) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
@@ -349,14 +410,34 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
       if (rep >= 8 && roll > 0.55) big();
       else if (rep >= 3 && roll > 0.3) mid();
     }
+    // The city's needs steer the plan room: whichever of housing or
+    // jobs is lagging pulls tenders toward its kind of work. The GC
+    // offering the tender (and its tier gates above) doesn't change —
+    // only the shape of the job does.
+    const city = cityOf(state);
+    if (city.housing <= city.jobs) {
+      if (rng.chance(0.5)) {
+        kind = "residential";
+        sqft = rng.int(8, 26) * 100;
+        label = rng.pick(RESIDENTIAL_LABELS);
+      }
+    } else if (rng.chance(0.4)) {
+      kind = "commercial";
+      sqft = rng.int(45, 95) * 100;
+      label = rng.pick(MID_COMMERCIAL_LABELS);
+    }
+    // Every tender sits on a plot of ground, and the estimate prices
+    // that ground in (see plotCostFactor) — investigated or not.
+    const plot = generatePlot(rng, kind);
     tenders.push({
       id: state.nextId++,
       name: `${label}, ${rng.pick(SITE_NAMES)}`,
       kind,
       totalSqFt: sqft,
       ceilingShare: kind === "residential" ? round2(0.25 + rng.next() * 0.2) : round2(0.25 + rng.next() * 0.15),
-      estimatedCost: estimateCost(sqft),
+      estimatedCost: Math.round(estimateCost(sqft) * plotCostFactor(plot)),
       quirk: rng.pick(SITE_QUIRKS),
+      plot,
       gcId: gc.id,
       gcName: gc.name,
       rivalPressure: round2(rng.next() * 0.15),
@@ -391,6 +472,10 @@ export function generateGigs(state: GameState, rng: Rng, count = 3): Tender[] {
 }
 
 export function projectFromTender(state: GameState, t: Tender, contractValue: number): Project {
+  // Excavation gates only mid/big commercial new-builds. Residential
+  // renos and additions sit on existing foundations — no new hole, no
+  // new waiting gate (v1.0 design constraint from playtest feedback).
+  const requiresDig = t.kind !== "residential" && t.totalSqFt >= 4500;
   return {
     id: `p${(state.projectCounter = (state.projectCounter ?? 0) + 1)}`,
     startedAt: state.time,
@@ -398,6 +483,9 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
     kind: t.kind,
     totalSqFt: t.totalSqFt,
     ceilingShare: t.ceilingShare,
+    plot: t.plot ? { ...t.plot } : undefined,
+    requiresDig,
+    dug: requiresDig ? 0 : undefined,
     hungWalls: 0,
     hungCeilings: 0,
     taped: 0,
@@ -449,6 +537,7 @@ export function newGame(opts: NewGameOptions): GameState {
     reputation: 0,
     difficulty: opts.difficulty ?? "journeyperson",
     companyName: opts.companyName || "Your Drywall Co.",
+    city: defaultCity(),
     workers: [player],
     project: null,
     projects: [],
