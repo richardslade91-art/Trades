@@ -1,9 +1,11 @@
 import { skillLevel } from "./skills";
-import { certValid } from "./state";
+import { certValid, labourModelOf } from "./state";
 import type { GameState, Worker } from "./types";
 
-/** Apprentices each journeyperson or foreman can supervise. */
+/** Apprentices each journeyperson or foreman can supervise, open shop.
+ * Union shops run a wider ratio (3) — see supervisionReport. */
 export const APPRENTICE_RATIO = 2;
+export const UNION_APPRENTICE_RATIO = 3;
 
 export const isAvailable = (w: Worker, time: number): boolean =>
   !(w.trainingUntil !== undefined && w.trainingUntil > time) &&
@@ -49,7 +51,8 @@ export function supervisionReport(state: GameState): SupervisionReport {
 
   const apprentices = supervised.filter((w) => w.role === "apprentice").length;
   const mentors = present.filter((w) => w.role === "journeyperson" || w.role === "foreman").length;
-  const apprenticeLimit = mentors * APPRENTICE_RATIO;
+  const ratio = labourModelOf(state) === "union" ? UNION_APPRENTICE_RATIO : APPRENTICE_RATIO;
+  const apprenticeLimit = mentors * ratio;
   const apprenticeEfficiency =
     apprentices > apprenticeLimit ? Math.max(0.5, apprenticeLimit / Math.max(1, apprentices)) : 1;
 
