@@ -36,7 +36,9 @@ export type CertId =
   | "ewp"
   | "forklift"
   | "tradeCert"
-  | "supervisor";
+  | "supervisor"
+  | "energyAdvisor"
+  | "firestopping";
 
 export type TaskId =
   | "idle"
@@ -208,6 +210,9 @@ export interface Tender {
   ceilingShare: number;
   estimatedCost: number;
   quirk: SiteQuirk;
+  /** Big work for the COR-gated GCs (v1.4): only a COR-certified
+   * firm may bid. Absent on pre-v1.4 saves and smaller tenders. */
+  requiresCor?: boolean;
   /** The ground under the job. Absent on pre-v1.0 saves and on gigs. */
   plot?: Plot;
   /** The GC offering the work. Absent on pre-v0.6 saves (an independent GC). */
@@ -283,8 +288,35 @@ export interface PendingChoice {
   /** The GC the choice is about, when it is about one (warranty
    * callbacks, v1.3). */
   gcId?: GcId;
-  /** A name the choice refers to (the callback's project, v1.3). */
+  /** A name the choice refers to (the callback's project, v1.3;
+   * the poaching rival, v1.4). */
   refName?: string;
+  /** The worker the choice is about, when it is about one
+   * (poaching, v1.4). */
+  workerId?: number;
+}
+
+/* ---------- People & ledgers (v1.4) ---------- */
+
+/**
+ * One named person in the world's relationship ledger: where they
+ * work now, and what they think of you (−100 to 100). People move
+ * between companies and carry their opinion with them — the doors
+ * they open (and close) follow the person, not the logo.
+ */
+export interface PersonState {
+  company: string;
+  opinion: number;
+  /** Game day of their last move between companies (120-day
+   * cooldown between moves). */
+  movedDay?: number;
+}
+
+/** One remembered moment in a person's ledger: what changed, and why. */
+export interface LedgerEntry {
+  day: number;
+  delta: number;
+  reason: string;
 }
 
 /* ---------- Trades Life (v1.3) ---------- */
@@ -517,6 +549,37 @@ export interface GameState {
   riskBand?: number;
   /** The integrity decision currently waiting on the player, if any. */
   pendingChoice?: PendingChoice | null;
+  /* --- Education, markets & ledgers (v1.4). All optional; the
+   * lazy accessors in state.ts backfill old saves. --- */
+  /** Named people (Bev, Brent, Dana, Gord) and their opinion of
+   * you, by person id. Created by peopleOf. */
+  people?: Record<string, PersonState>;
+  /** The remembered moments behind each opinion, by person id,
+   * oldest first, capped at 10 per person. */
+  ledger?: Record<string, LedgerEntry[]>;
+  /** The night-school course the player is currently taking. */
+  course?: { id: string; daysLeft: number } | null;
+  /** Completed enrolments per course id (tuition scales +25%
+   * per repeat). */
+  courseRepeats?: Record<string, number>;
+  /** COR certification held (v1.4): unlocks the gated big tenders
+   * at True North and Harbourline. */
+  corCertified?: boolean;
+  /** A COR application under audit, counting down to a decision. */
+  corAudit?: { daysLeft: number } | null;
+  /** The active supplier shortage, if one is biting. */
+  shortage?: { kind: "boards" | "lumber"; untilDay: number } | null;
+  /** A shortage rumoured to start on a future day — Gord may
+   * warn you before it lands. */
+  shortagePlan?: { kind: "boards" | "lumber"; startDay: number } | null;
+  /** Game day the current tariff episode ends (board +15%). */
+  tariffUntilDay?: number;
+  /** Game day the last poaching attempt was made (45-day cooldown). */
+  lastPoachDay?: number;
+  /** Lifetime material orders placed (drives Gord's ledger). */
+  orderCount?: number;
+  /** Warranty callbacks fixed over the career. */
+  callbacksHonoured?: number;
   /** Game day a bribe was paid; the daily gate rolls for discovery
    * for 20 days afterwards. */
   bribeRiskDay?: number;
