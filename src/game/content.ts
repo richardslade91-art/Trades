@@ -542,6 +542,26 @@ export const seasonOfDay = (day: number): Season => {
   return d <= 90 ? "Spring" : d <= 180 ? "Summer" : d <= 270 ? "Fall" : "Winter";
 };
 
+/* ---------- Trucks (v1.3) ---------- */
+
+export interface TruckTierDef {
+  tier: 0 | 1 | 2 | 3;
+  name: string;
+  price: number;
+}
+
+/** Bought with personal money (the draw pocket in the owner stage,
+ * state.cash in the prologue). Tier 2+ pays back in field pace. */
+export const TRUCK_TIERS: TruckTierDef[] = [
+  { tier: 0, name: "No truck", price: 0 },
+  { tier: 1, name: "Beater", price: 3500 },
+  { tier: 2, name: "Reliable", price: 12000 },
+  { tier: 3, name: "New", price: 30000 },
+];
+
+export const truckTierDef = (tier: number): TruckTierDef =>
+  TRUCK_TIERS.find((t) => t.tier === tier) ?? TRUCK_TIERS[0];
+
 /* ---------- Career prologue: sponsors & interview ---------- */
 
 export interface SponsorDef {
