@@ -12,7 +12,6 @@ import {
   scenarioById,
   seasonOfDay,
   taskById,
-  traitById,
 } from "./content";
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
 import { createRng, type Rng } from "./rng";
@@ -23,19 +22,24 @@ import {
   SQFT_PER_LUMBER_BUNDLE,
   UNION_DUES_PER_WORKER_DAY,
   activeProjects,
+  addHistory,
   adjustGcRep,
+  careerStageOf,
   certExpired,
   certValid,
   creditLimitFor,
   ensureProjects,
+  generateGigs,
   generateTenders,
   labourModelOf,
   tierIndexOf,
+  traitModsFor,
   unlockCard,
   workerProject,
+  workerTraitMods,
 } from "./state";
-import { isAvailable, isLead, supervisionReport } from "./supervision";
-import type { GameState, LogEntry, Project, Worker } from "./types";
+import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
+import type { GameState, LogEntry, Project, SkillId, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -87,6 +91,34 @@ export function maybeUnlock(state: GameState, id: string): void {
     addLog(state, { kind: "info", title: "Learning card unlocked", body: cardById(id)?.title ?? id });
   }
 }
+
+/** Accumulate a lifetime counter for the Record tab. */
+function bumpTotals(
+  state: GameState,
+  key: "framed" | "hung" | "taped" | "billed" | "incidents",
+  v: number,
+): void {
+  if (v === 0) return;
+  if (!state.totals) state.totals = { framed: 0, hung: 0, taped: 0, billed: 0, incidents: 0 };
+  state.totals[key] += v;
+}
+
+/**
+ * A solo gig worker answers to the homeowner, not a supervision chain:
+ * no efficiency penalty, no supervision risk. The prologue player works
+ * alone and shouldn't be punished for having no foreman — they ARE the
+ * crew.
+ */
+const SOLO_REPORT: SupervisionReport = {
+  leads: 1,
+  capacity: 99,
+  supervised: 0,
+  efficiency: 1,
+  riskMult: 1,
+  apprentices: 0,
+  apprenticeLimit: 99,
+  apprenticeEfficiency: 1,
+};
 
 /** Advance the world by a number of game minutes. Mutates state. */
 export function advance(state: GameState, minutes: number): AdvanceSummary {
@@ -140,6 +172,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       if (tierIndexOf(state) >= 1) state.cash -= OFFICE_OVERHEAD_PER_DAY;
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
       checkScenario(state);
+      driftLoyalty(state, rng);
     }
   }
 
@@ -186,6 +219,8 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       if (cert) {
         addLog(state, { kind: "info", title: "Training complete", body: `${w.name} earned ${certById(cert).name}.` });
         w.record.push(`${formatClock(state.time)}: earned ${certById(cert).name}`);
+        // Investing in people is remembered: trained workers are loyaler.
+        if (!w.isPlayer) w.loyalty = Math.min(100, (w.loyalty ?? 70) + 8);
       }
     }
     if (w.injuredUntil !== undefined && w.injuredUntil <= state.time) {
@@ -202,23 +237,47 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   }
 
   const act = activeProjects(state);
+  const player = state.workers.find((w) => w.isPlayer);
+  const crewFatigueMult = player ? traitModsFor(player.trait, state.playerTraitMinor).crewFatigueMult : 1;
+  // Union training culture: field skills and safety both come 10% faster.
+  const xpLabourMult = labourModelOf(state) === "union" ? 1.1 : 1;
+
   if (!isShiftTime(state.time)) {
     for (const w of state.workers) w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
   }
+
+  // Yard practice runs whether or not a contract does: a worker set to
+  // it trains their weakest field skill (framing, hanging, taping) at
+  // 6 XP per hour, wages as usual, lighter fatigue than real work.
+  for (const w of state.workers) {
+    if (!isAvailable(w, state.time) || w.role === "pm" || w.task !== "practice") continue;
+    state.cash -= w.wagePerHour * hours;
+    const mods = workerTraitMods(state, w);
+    const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
+    let weakest: SkillId = fieldSkills[0];
+    for (const s of fieldSkills) if (skillLevel(w, s) < skillLevel(w, weakest)) weakest = s;
+    w.xp[weakest] += 6 * hours * mods.xpMult * xpLabourMult;
+    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult;
+    w.fatigue = Math.min(100, w.fatigue + 3 * hours * (w.isPlayer ? 1 : crewFatigueMult));
+  }
+
   if (act.length === 0) {
     // Nothing to run: the field crew isn't paid, but project managers are
     // salaried — their wages run through shifts regardless.
     for (const w of state.workers) {
       if (isAvailable(w, state.time) && w.role === "pm") state.cash -= w.wagePerHour * hours;
-      w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+      if (w.task !== "practice") w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     }
     if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
   }
 
-  const reports = new Map(act.map((p) => [p.id, supervisionReport(state, p)]));
+  // Solo gigs have no supervision chain to report on (see SOLO_REPORT).
+  const reports = new Map(
+    act.filter((p) => !p.solo).map((p) => [p.id, supervisionReport(state, p)]),
+  );
   // Running a crew past its supervision or apprentice limits teaches a lesson.
   for (const r of reports.values()) {
     if (r.supervised > r.capacity || r.apprentices > r.apprenticeLimit) {
@@ -226,10 +285,6 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       break;
     }
   }
-  const player = state.workers.find((w) => w.isPlayer);
-  const crewFatigueMult = player ? traitById(player.trait).crewFatigueMult : 1;
-  // Union training culture: field skills and safety both come 10% faster.
-  const xpLabourMult = labourModelOf(state) === "union" ? 1.1 : 1;
 
   for (const w of state.workers) {
     if (!isAvailable(w, state.time)) continue;
@@ -240,6 +295,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       w.fatigue = Math.max(0, w.fatigue - 4 * hours);
       continue;
     }
+    if (w.task === "practice") continue; // handled above
 
     const p = workerProject(state, w);
     if (!p) continue;
@@ -249,17 +305,17 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       continue;
     }
 
-    const report = reports.get(p.id)!;
+    const report = p.solo ? SOLO_REPORT : reports.get(p.id)!;
     const task = taskById(w.task);
     const lead = isLead(w, state.time);
+    const mods = workerTraitMods(state, w);
 
-    if (lead) w.xp.supervision += 4 * hours * traitById(w.trait).xpMult;
+    if (lead) w.xp.supervision += 4 * hours * mods.xpMult;
     if (w.task === "idle") {
       w.fatigue = Math.max(0, w.fatigue - 4 * hours);
       continue;
     }
 
-    const trait = traitById(w.trait);
     const fatigueMult = Math.max(0.6, 1 - w.fatigue / 250);
     const supEff = lead ? 1 : report.efficiency * (w.role === "apprentice" ? report.apprenticeEfficiency : 1);
     const level = task.skill ? skillLevel(w, task.skill) : 1;
@@ -269,7 +325,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     )
       ? 1.05
       : 1;
-    const rate = task.baseRate * (1 + level * 0.02) * trait.rateMult * fatigueMult * supEff * pmBonus;
+    const rate = task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus;
 
     let did = 0;
     if (w.task === "stockFloors") {
@@ -291,11 +347,13 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       state.lumberFloor = (state.lumberFloor ?? 0) + didLumber;
     } else if (w.task === "frameWalls") {
       // Framing eats lumber off the floor: one bundle per 100 sq ft.
-      const lumberLimit = (state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE;
+      // On a solo gig the homeowner supplies material, so there's no cap.
+      const lumberLimit = p.solo ? Infinity : (state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE;
       did = Math.max(0, Math.min(rate * hours, p.totalSqFt - framedOf(p), lumberLimit));
       p.framed = framedOf(p) + did;
-      state.lumberFloor = (state.lumberFloor ?? 0) - did / SQFT_PER_LUMBER_BUNDLE;
+      if (!p.solo) state.lumberFloor = (state.lumberFloor ?? 0) - did / SQFT_PER_LUMBER_BUNDLE;
       summary.sqftFramed += did;
+      bumpTotals(state, "framed", did);
     } else if (w.task === "hangWalls" || w.task === "hangCeilings") {
       // Board can only hang on framing that exists AND has passed inspection.
       const isCeiling = w.task === "hangCeilings";
@@ -303,22 +361,26 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       const scope = p.totalSqFt * share;
       const cap = Math.min(scope, framedOf(p) * share, inspectedFramedOf(p) * share);
       const done = isCeiling ? p.hungCeilings : p.hungWalls;
-      const boardsLimit = (state.boardsFloor * SQFT_PER_BOARD) / WASTE_FACTOR;
+      const boardsLimit = p.solo ? Infinity : (state.boardsFloor * SQFT_PER_BOARD) / WASTE_FACTOR;
       did = Math.max(0, Math.min(rate * hours, cap - done, boardsLimit));
-      state.boardsFloor -= (did / SQFT_PER_BOARD) * WASTE_FACTOR;
+      if (!p.solo) state.boardsFloor -= (did / SQFT_PER_BOARD) * WASTE_FACTOR;
       if (isCeiling) p.hungCeilings += did;
       else p.hungWalls += did;
       summary.sqftHung += did;
+      bumpTotals(state, "hung", did);
     } else if (w.task === "tape") {
       // Taping waits for the close-in inspection: you can't finish board
       // the inspector hasn't approved yet.
       did = Math.max(0, Math.min(rate * hours, inspectedHungOf(p) - p.taped));
       p.taped += did;
       summary.sqftTaped += did;
+      bumpTotals(state, "taped", did);
     }
 
-    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * trait.xpMult * xpLabourMult;
-    w.xp.safety += 1 * hours * trait.xpMult * xpLabourMult;
+    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * mods.xpMult * xpLabourMult;
+    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult;
+    // Gig hours are apprenticeship hours: logged, and they count.
+    if (p.solo && w.isPlayer) state.apprenticeHours = (state.apprenticeHours ?? 0) + hours;
     w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? 1 : crewFatigueMult));
     state.cash -= w.wagePerHour * hours;
 
@@ -385,10 +447,16 @@ function runBankruptcy(state: GameState): void {
         totalLevel(a) - totalLevel(b) || (a.role === "pm" ? -1 : b.role === "pm" ? 1 : 0),
     );
   const keep = others.slice(-2);
+  const laidOff = others.filter((w) => !keep.includes(w));
   state.workers = player ? [player, ...keep] : keep;
   for (const w of state.workers) w.projectId = undefined;
   state.cash = 1500;
   state.bankruptcies = (state.bankruptcies ?? 0) + 1;
+  // The crew's records tell the second story: it wasn't their mistake.
+  for (const w of laidOff) {
+    addHistory(state, { kind: "bankruptcy", fault: "employer", text: `${w.name} lost their job when the company folded` });
+  }
+  addHistory(state, { kind: "bankruptcy", fault: "company", text: "The company folded. Skills and credentials carry on." });
   maybeUnlock(state, "bankruptcyCard");
   addLog(state, {
     kind: "incident",
@@ -489,6 +557,9 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
 
 /** At most one random site event per game day, on the first live project. */
 function maybeFireDailyEvent(state: GameState, rng: Rng): void {
+  // The prologue is homeowner work: no GC walkthroughs or site inspectors
+  // wandering a bathroom reno. Events start with the owner game.
+  if (careerStageOf(state) === "labourer") return;
   const p = activeProjects(state)[0];
   if (!p) return;
   if (hourOf(state.time) < 9) return;
@@ -619,7 +690,7 @@ function rollIncident(
   summary: AdvanceSummary,
 ): void {
   const task = taskById(w.task);
-  let mult = task.risk * supervisionRisk * traitById(w.trait).riskMult;
+  let mult = task.risk * supervisionRisk * workerTraitMods(state, w).riskMult;
   // Union safety culture: toolbox talks and enforced breaks cut risk.
   if (labourModelOf(state) === "union") mult *= 0.85;
   // Seasons bite: winter footing and ice, summer heat.
@@ -635,10 +706,20 @@ function rollIncident(
 
   summary.incidents++;
   p.incidents++;
+  bumpTotals(state, "incidents", 1);
   state.lastIncidentTime = state.time;
   maybeUnlock(state, "incidentCard");
   maybeUnlock(state, "wsib");
   const expired = task.requiresCert && certExpired(w, task.requiresCert, state.time);
+  // Being hurt at work is remembered — by the record and by the worker.
+  if (!w.isPlayer) w.loyalty = Math.max(0, (w.loyalty ?? 70) - 10);
+  addHistory(state, {
+    kind: "incident",
+    // The fault story matters: an expired card of your own is your own
+    // mistake; anything else is the company's working conditions.
+    fault: expired ? "self" : "company",
+    text: `${w.name} was injured during ${task.label.toLowerCase()}`,
+  });
   const backcharge = Math.max(1500, Math.round(p.contractValue * 0.05));
   state.cash -= backcharge;
   adjustGcRep(state, p.gcId, -2);
@@ -668,6 +749,7 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     if (tenths > p.billedTenths) {
       const gross = p.contractValue * 0.1 * (tenths - p.billedTenths);
       p.billedTenths = tenths;
+      bumpTotals(state, "billed", gross);
       // Each GC pays on its own schedule around the standard terms.
       const payDays = Math.max(14, COMMERCIAL_PAYMENT_DAYS + (p.payDelta ?? 0));
       state.receivables.push({
@@ -687,6 +769,10 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
   // Epsilon, like the billing tenths above: float dust on the scope caps can
   // otherwise leave completion a hair under 1 forever and soft-lock the job.
   if (completion >= 1 - 1e-6) {
+    if (p.solo) {
+      completeGig(state, p, rng);
+      return;
+    }
     p.completed = true;
     state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
     maybeUnlock(state, "firstPunch");
@@ -706,6 +792,7 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
       });
     }
     if (p.kind === "residential") {
+      bumpTotals(state, "billed", p.contractValue);
       state.receivables.push({
         label: `${p.name} final payment`,
         amount: p.contractValue,
@@ -725,11 +812,92 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
       w.task = "idle";
       w.record.push(`${formatClock(state.time)}: completed ${p.name}`);
     }
+    addHistory(state, { kind: "milestone", text: `Completed ${p.name} for ${p.gcName ?? "an independent GC"}` });
     addLog(state, {
       kind: "info",
       title: "Project complete",
       body: `${p.name} is done. ${p.gcName ? `Reputation with ${p.gcName} +${repGain}.` : `Reputation +${repGain}.`} Pick your next tender from the Bids tab.`,
     });
     state.tenders = generateTenders(state, rng);
+  }
+}
+
+/**
+ * Grade a finished gig on the four measures every tradesperson is
+ * judged on. Quality leans on the player's QC eye and taping hand;
+ * speed compares calendar time against a brisk solo par (250 sq ft of
+ * total scope per day); safety is binary in a homeowner's eyes; waste
+ * is judged by how much rework the inspections forced.
+ */
+function gradeFor(state: GameState, p: Project, rng: Rng): { quality: number; speed: number; safety: number; waste: number } {
+  const clamp100 = (n: number): number => Math.round(Math.max(0, Math.min(100, n)));
+  const player = state.workers.find((w) => w.isPlayer);
+  const qc = player ? skillLevel(player, "qualityControl") : 1;
+  const taping = player ? skillLevel(player, "taping") : 1;
+  const quality = clamp100(70 + (rng.next() * 2 - 1) * 10 + (qc - 3) + (taping - 5));
+  const daysTaken = Math.max(0.25, (state.time - (p.startedAt ?? state.time)) / MINUTES_PER_DAY);
+  const parDays = p.totalSqFt / 250;
+  const speed = clamp100(100 - (daysTaken / parDays - 0.5) * 60);
+  const safety = p.incidents === 0 ? 95 : 45;
+  const waste = clamp100(85 + (rng.next() * 2 - 1) * 5 - (p.inspectionsFailed ?? 0) * 20);
+  return { quality, speed, safety, waste };
+}
+
+/**
+ * A gig closes the way freelance work really closes: cash in hand, no
+ * holdback, no receivables — and a grade that follows you. The visible
+ * record is what the scouts judge at interview time.
+ */
+function completeGig(state: GameState, p: Project, rng: Rng): void {
+  p.completed = true;
+  state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
+  state.cash += p.contractValue;
+  bumpTotals(state, "billed", p.contractValue);
+  maybeUnlock(state, "firstPunch");
+  const g = gradeFor(state, p, rng);
+  if (!state.gigRecord) state.gigRecord = { gigs: 0, quality: 0, speed: 0, safety: 0, waste: 0 };
+  state.gigRecord.gigs++;
+  state.gigRecord.quality += g.quality;
+  state.gigRecord.speed += g.speed;
+  state.gigRecord.safety += g.safety;
+  state.gigRecord.waste += g.waste;
+  for (const w of state.workers) {
+    if (workerProject(state, w) !== p) continue;
+    w.task = "idle";
+    w.record.push(`${formatClock(state.time)}: completed gig ${p.name}`);
+  }
+  addHistory(state, {
+    kind: "milestone",
+    text: `Gig complete: ${p.name} — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}`,
+  });
+  addLog(state, {
+    kind: "money",
+    title: "Gig complete",
+    body: `${p.name}: $${p.contractValue.toLocaleString()} cash on the spot. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.`,
+  });
+  if (careerStageOf(state) === "labourer") state.tenders = generateGigs(state, rng, 3);
+}
+
+/**
+ * Once a day, loyalty drifts: a firm that's paying its way keeps its
+ * people (up to a contented 90); a firm in the red wears them down.
+ * Anyone at rock bottom may walk — 20% per day — and the record says
+ * why. How people are treated is remembered.
+ */
+function driftLoyalty(state: GameState, rng: Rng): void {
+  for (const w of [...state.workers]) {
+    if (w.isPlayer) continue;
+    if (w.loyalty === undefined) w.loyalty = 70;
+    if (state.cash > 0) w.loyalty = Math.min(90, w.loyalty + 1);
+    else w.loyalty = Math.max(0, w.loyalty - 2);
+    if (w.loyalty <= 15 && rng.chance(0.2)) {
+      state.workers = state.workers.filter((x) => x !== w);
+      addHistory(state, { kind: "quit", fault: "company", text: `${w.name} quit — loyalty ran out` });
+      addLog(state, {
+        kind: "warn",
+        title: `${w.name} quit`,
+        body: "Loyalty ran out. How people are treated is remembered.",
+      });
+    }
   }
 }
