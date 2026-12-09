@@ -1,1 +1,150 @@
-ZXhwb3J0IHR5cGUgU2tpbGxJZCA9CiAgfCAiZXN0aW1hdGluZyIKICB8ICJvcmRlcmluZyIKICB8ICJsb2dpc3RpY3MiCiAgfCAiYm9hcmRIYW5naW5nIgogIHwgInRhcGluZyIKICB8ICJzYWZldHkiCiAgfCAicXVhbGl0eUNvbnRyb2wiCiAgfCAic3VwZXJ2aXNpb24iCiAgfCAiYmlkZGluZyIKICB8ICJoaXJpbmciOwoKZXhwb3J0IHR5cGUgU2tpbGxHcm91cCA9ICJQcm9jdXJlbWVudCIgfCAiRmllbGQiIHwgIk92ZXJzaWdodCIgfCAiQnVzaW5lc3MiOwoKZXhwb3J0IHR5cGUgVHJhaXRJZCA9CiAgfCAibW9uZXlNb3RpdmF0ZWQiCiAgfCAic2tpbGxPcmllbnRlZCIKICB8ICJwYXNzaW9uYXRlIgogIHwgImJ1bGxIZWFkZWQiCiAgfCAic2FmZXR5TWluZGVkIgogIHwgIm5ldHdvcmtlciIKICB8ICJkZXRhaWxPcmllbnRlZCIKICB8ICJvbGRTY2hvb2wiOwoKZXhwb3J0IHR5cGUgUm9sZSA9ICJsYWJvdXJlciIgfCAiYXBwcmVudGljZSIgfCAiam91cm5leXBlcnNvbiIgfCAiZm9yZW1hbiI7CgpleHBvcnQgdHlwZSBDZXJ0SWQgPQogIHwgImF3YXJlbmVzcyIKICB8ICJ3aG1pcyIKICB8ICJmaXJzdEFpZCIKICB8ICJ3b3JraW5nQXRIZWlnaHRzIgogIHwgImV3cCIKICB8ICJmb3JrbGlmdCIKICB8ICJ0cmFkZUNlcnQiCiAgfCAic3VwZXJ2aXNvciI7CgpleHBvcnQgdHlwZSBUYXNrSWQgPSAiaWRsZSIgfCAic3RvY2tGbG9vcnMiIHwgImhhbmdXYWxscyIgfCAiaGFuZ0NlaWxpbmdzIiB8ICJ0YXBlIjsKCmV4cG9ydCB0eXBlIFByb2plY3RLaW5kID0gInJlc2lkZW50aWFsIiB8ICJjb21tZXJjaWFsIjsKCmV4cG9ydCBpbnRlcmZhY2UgV29ya2VyIHsKICBpZDogbnVtYmVyOwogIG5hbWU6IHN0cmluZzsKICBpc1BsYXllcjogYm9vbGVhbjsKICByb2xlOiBSb2xlOwogIHRyYWl0OiBUcmFpdElkOwogIC8qKiBFeHBlcmllbmNlIHBvaW50cyBwZXIgc2tpbGwuIExldmVscyBhcmUgZGVyaXZlZCBmcm9tIFhQLiAqLwogIHhwOiBSZWNvcmQ8U2tpbGxJZCwgbnVtYmVyPjsKICAvKiogMCB0byAxMDAuIFJpc2VzIHdoaWxlIHdvcmtpbmcsIGZhbGxzIHdoaWxlIG9mZi4gKi8KICBmYXRpZ3VlOiBudW1iZXI7CiAgLyoqIENlcnQgaWQgdG8gdGhlIGdhbWUgZGF5IGl0IGV4cGlyZXMgb24uIEluZmluaXR5IG5ldmVyIGV4cGlyZXMuICovCiAgY2VydHM6IFBhcnRpYWw8UmVjb3JkPENlcnRJZCwgbnVtYmVyPj47CiAgdGFzazogVGFza0lkOwogIHdhZ2VQZXJIb3VyOiBudW1iZXI7CiAgLyoqIEdhbWUgbWludXRlIHdoZW4gY3VycmVudCB0cmFpbmluZyBlbmRzLCBpZiB0cmFpbmluZy4gKi8KICB0cmFpbmluZ1VudGlsPzogbnVtYmVyOwogIHRyYWluaW5nQ2VydD86IENlcnRJZDsKICAvKiogR2FtZSBtaW51dGUgd2hlbiB0aGUgd29ya2VyIGlzIGJhY2sgZnJvbSBpbmp1cnksIGlmIGluanVyZWQuICovCiAgaW5qdXJlZFVudGlsPzogbnVtYmVyOwogIC8qKiBQZXJtYW5lbnQgZW1wbG95bWVudCByZWNvcmQgbGluZXMuICovCiAgcmVjb3JkOiBzdHJpbmdbXTsKfQoKZXhwb3J0IGludGVyZmFjZSBTaXRlUXVpcmsgewogIGlkOiBzdHJpbmc7CiAgbGFiZWw6IHN0cmluZzsKICAvKiogTXVsdGlwbGllciBvbiBmbG9vciBzdG9ja2luZyBzcGVlZC4gKi8KICBzdG9ja011bHQ6IG51bWJlcjsKICAvKiogRXh0cmEgaG91cnMgYWRkZWQgdG8gZXZlcnkgZGVsaXZlcnkuICovCiAgZXh0cmFMZWFkSG91cnM6IG51bWJlcjsKfQoKZXhwb3J0IGludGVyZmFjZSBQcm9qZWN0IHsKICBuYW1lOiBzdHJpbmc7CiAga2luZDogUHJvamVjdEtpbmQ7CiAgdG90YWxTcUZ0OiBudW1iZXI7CiAgLyoqIFNoYXJlIG9mIHRoZSBzY29wZSB0aGF0IGlzIGNlaWxpbmdzIChuZWVkcyBXb3JraW5nIGF0IEhlaWdodHMpLiAqLwogIGNlaWxpbmdTaGFyZTogbnVtYmVyOwogIGh1bmdXYWxsczogbnVtYmVyOwogIGh1bmdDZWlsaW5nczogbnVtYmVyOwogIHRhcGVkOiBudW1iZXI7CiAgY29udHJhY3RWYWx1ZTogbnVtYmVyOwogIC8qKiBQcm9ncmVzcy1iaWxsaW5nIG1pbGVzdG9uZXMgYWxyZWFkeSBpbnZvaWNlZCwgaW4gdGVudGhzLiAqLwogIGJpbGxlZFRlbnRoczogbnVtYmVyOwogIHN0b3BXb3JrVW50aWw6IG51bWJlcjsKICBxdWlyazogU2l0ZVF1aXJrOwogIGNvbXBsZXRlZDogYm9vbGVhbjsKICBpbmNpZGVudHM6IG51bWJlcjsKfQoKZXhwb3J0IHR5cGUgTWFyZ2luID0gInRpZ2h0IiB8ICJmYWlyIiB8ICJyaWNoIjsKCmV4cG9ydCBpbnRlcmZhY2UgVGVuZGVyIHsKICBpZDogbnVtYmVyOwogIG5hbWU6IHN0cmluZzsKICBraW5kOiBQcm9qZWN0S2luZDsKICB0b3RhbFNxRnQ6IG51bWJlcjsKICBjZWlsaW5nU2hhcmU6IG51bWJlcjsKICBlc3RpbWF0ZWRDb3N0OiBudW1iZXI7CiAgcXVpcms6IFNpdGVRdWlyazsKfQoKZXhwb3J0IGludGVyZmFjZSBPcmRlciB7CiAgYm9hcmRzOiBudW1iZXI7CiAgYXJyaXZlc0F0OiBudW1iZXI7Cn0KCmV4cG9ydCBpbnRlcmZhY2UgUmVjZWl2YWJsZSB7CiAgbGFiZWw6IHN0cmluZzsKICBhbW91bnQ6IG51bWJlcjsKICBkdWVBdDogbnVtYmVyOwp9CgpleHBvcnQgdHlwZSBMb2dLaW5kID0gImluZm8iIHwgIndhcm4iIHwgImluY2lkZW50IiB8ICJtb25leSI7CgpleHBvcnQgaW50ZXJmYWNlIExvZ0VudHJ5IHsKICB0aW1lOiBudW1iZXI7CiAga2luZDogTG9nS2luZDsKICB0aXRsZTogc3RyaW5nOwogIGJvZHk6IHN0cmluZzsKICByZWFsV29ybGQ/OiBzdHJpbmc7Cn0KCmV4cG9ydCBpbnRlcmZhY2UgR2FtZVN0YXRlIHsKICB2ZXJzaW9uOiAxOwogIHNlZWQ6IG51bWJlcjsKICBybmdTdGF0ZTogbnVtYmVyOwogIC8qKiBHYW1lIG1pbnV0ZXMgc2luY2UgdGhlIHN0YXJ0LiBEYXkgMSBzdGFydHMgYXQgbWludXRlIDAgKG1pZG5pZ2h0KS4gKi8KICB0aW1lOiBudW1iZXI7CiAgY2FzaDogbnVtYmVyOwogIHJlcHV0YXRpb246IG51bWJlcjsKICBjb21wYW55TmFtZTogc3RyaW5nOwogIHdvcmtlcnM6IFdvcmtlcltdOwogIHByb2plY3Q6IFByb2plY3QgfCBudWxsOwogIHRlbmRlcnM6IFRlbmRlcltdOwogIGJvYXJkc1lhcmQ6IG51bWJlcjsKICBib2FyZHNGbG9vcjogbnVtYmVyOwogIG9yZGVyczogT3JkZXJbXTsKICBzdXBwbGllcjogeyBzdG9jazogbnVtYmVyOyBiYXNlUHJpY2U6IG51bWJlcjsgbGVhZEhvdXJzOiBudW1iZXIgfTsKICByZWNlaXZhYmxlczogUmVjZWl2YWJsZVtdOwogIGxvZzogTG9nRW50cnlbXTsKICBuZXh0SWQ6IG51bWJlcjsKICBsYXN0SW5jaWRlbnRUaW1lOiBudW1iZXI7CiAgLyoqIEdhbWUgZGF5IHRoZSBsYXN0IGRhaWx5IHNpdGUgZXZlbnQgZmlyZWQgb24sIHNvIGV2ZW50cyBmaXJlIGF0IG1vc3Qgb25jZSBwZXIgZGF5LiAqLwogIGxhc3RFdmVudERheT86IG51bWJlcjsKICAvKiogR2FtZSBtaW51dGUgdW50aWwgd2hpY2ggd2VhdGhlciBibG9ja3Mgc3RvY2tpbmcsIGlmIGEgcmFpbiBkZWxheSBpcyBpbiBlZmZlY3QuICovCiAgd2VhdGhlclVudGlsPzogbnVtYmVyOwogIC8qKiBSZWFsLXdvcmxkIG1zIHRpbWVzdGFtcCBvZiB0aGUgbGFzdCBzYXZlLCBmb3Igb2ZmbGluZSBwcm9ncmVzcy4gKi8KICBsYXN0U2F2ZWRSZWFsOiBudW1iZXI7Cn0K
+export type SkillId =
+  | "estimating"
+  | "ordering"
+  | "logistics"
+  | "boardHanging"
+  | "taping"
+  | "safety"
+  | "qualityControl"
+  | "supervision"
+  | "bidding"
+  | "hiring";
+
+export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
+
+export type TraitId =
+  | "moneyMotivated"
+  | "skillOriented"
+  | "passionate"
+  | "bullHeaded"
+  | "safetyMinded"
+  | "networker"
+  | "detailOriented"
+  | "oldSchool";
+
+export type Role = "labourer" | "apprentice" | "journeyperson" | "foreman";
+
+export type CertId =
+  | "awareness"
+  | "whmis"
+  | "firstAid"
+  | "workingAtHeights"
+  | "ewp"
+  | "forklift"
+  | "tradeCert"
+  | "supervisor";
+
+export type TaskId = "idle" | "stockFloors" | "hangWalls" | "hangCeilings" | "tape";
+
+export type ProjectKind = "residential" | "commercial";
+
+export interface Worker {
+  id: number;
+  name: string;
+  isPlayer: boolean;
+  role: Role;
+  trait: TraitId;
+  /** Experience points per skill. Levels are derived from XP. */
+  xp: Record<SkillId, number>;
+  /** 0 to 100. Rises while working, falls while off. */
+  fatigue: number;
+  /** Cert id to the game day it expires on. Infinity never expires. */
+  certs: Partial<Record<CertId, number>>;
+  task: TaskId;
+  wagePerHour: number;
+  /** Game minute when current training ends, if training. */
+  trainingUntil?: number;
+  trainingCert?: CertId;
+  /** Game minute when the worker is back from injury, if injured. */
+  injuredUntil?: number;
+  /** Permanent employment record lines. */
+  record: string[];
+}
+
+export interface SiteQuirk {
+  id: string;
+  label: string;
+  /** Multiplier on floor stocking speed. */
+  stockMult: number;
+  /** Extra hours added to every delivery. */
+  extraLeadHours: number;
+}
+
+export interface Project {
+  name: string;
+  kind: ProjectKind;
+  totalSqFt: number;
+  /** Share of the scope that is ceilings (needs Working at Heights). */
+  ceilingShare: number;
+  hungWalls: number;
+  hungCeilings: number;
+  taped: number;
+  contractValue: number;
+  /** Progress-billing milestones already invoiced, in tenths. */
+  billedTenths: number;
+  stopWorkUntil: number;
+  quirk: SiteQuirk;
+  completed: boolean;
+  incidents: number;
+}
+
+export type Margin = "tight" | "fair" | "rich";
+
+export interface Tender {
+  id: number;
+  name: string;
+  kind: ProjectKind;
+  totalSqFt: number;
+  ceilingShare: number;
+  estimatedCost: number;
+  quirk: SiteQuirk;
+}
+
+export interface Order {
+  boards: number;
+  arrivesAt: number;
+}
+
+export interface Receivable {
+  label: string;
+  amount: number;
+  dueAt: number;
+}
+
+export type LogKind = "info" | "warn" | "incident" | "money";
+
+export interface LogEntry {
+  time: number;
+  kind: LogKind;
+  title: string;
+  body: string;
+  realWorld?: string;
+}
+
+export interface GameState {
+  version: 1;
+  seed: number;
+  rngState: number;
+  /** Game minutes since the start. Day 1 starts at minute 0 (midnight). */
+  time: number;
+  cash: number;
+  reputation: number;
+  companyName: string;
+  workers: Worker[];
+  project: Project | null;
+  tenders: Tender[];
+  boardsYard: number;
+  boardsFloor: number;
+  orders: Order[];
+  supplier: { stock: number; basePrice: number; leadHours: number };
+  receivables: Receivable[];
+  log: LogEntry[];
+  nextId: number;
+  lastIncidentTime: number;
+  /** Game day the last daily site event fired on, so events fire at most once per day. */
+  lastEventDay?: number;
+  /** Game minute until which weather blocks stocking, if a rain delay is in effect. */
+  weatherUntil?: number;
+  /** Real-world ms timestamp of the last save, for offline progress. */
+  lastSavedReal: number;
+}
