@@ -4,6 +4,7 @@ import {
   HOLDBACK_RELEASE_DAYS,
   MINUTES_PER_DAY,
   RESIDENTIAL_PAYMENT_DAYS,
+  SHIFT_START_HOUR,
   SQFT_PER_BOARD,
   WASTE_FACTOR,
   certById,
@@ -13,7 +14,7 @@ import {
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
 import { createRng, type Rng } from "./rng";
 import { skillLevel } from "./skills";
-import { CREDIT_DAILY_RATE, certExpired, certValid, generateTenders } from "./state";
+import { CREDIT_DAILY_RATE, SQFT_PER_LUMBER_BUNDLE, certExpired, certValid, generateTenders } from "./state";
 import { isAvailable, isLead, supervisionReport } from "./supervision";
 import type { GameState, LogEntry, Project, Worker } from "./types";
 
@@ -27,16 +28,33 @@ export interface AdvanceSummary {
   cashDelta: number;
   sqftHung: number;
   sqftTaped: number;
+  sqftFramed: number;
   incidents: number;
 }
 
 export const projectHung = (p: Project): number => p.hungWalls + p.hungCeilings;
+
+/**
+ * Framing/inspection progress. Projects from pre-v0.5 saves have no framing
+ * fields; they are grandfathered as fully framed and fully inspected so an
+ * in-progress job is never sent backwards.
+ */
+export const framedOf = (p: Project): number => p.framed ?? p.totalSqFt;
+export const inspectedFramedOf = (p: Project): number => p.inspectedFramed ?? framedOf(p);
+export const inspectedHungOf = (p: Project): number => p.inspectedHung ?? projectHung(p);
+
 export const projectCompletion = (p: Project): number =>
-  Math.min(1, (projectHung(p) + p.taped) / (2 * p.totalSqFt));
+  Math.min(1, (framedOf(p) + projectHung(p) + p.taped) / (3 * p.totalSqFt));
 
 export const boardPrice = (state: GameState): number => {
   const scarcity = Math.max(0, (500 - state.supplier.stock) / 500);
   return Math.round(state.supplier.basePrice * (1 + scarcity * 0.3) * 100) / 100;
+};
+
+export const lumberPrice = (state: GameState): number => {
+  const stock = state.supplier.lumberStock ?? 300;
+  const scarcity = Math.max(0, (300 - stock) / 300);
+  return Math.round((state.supplier.lumberBasePrice ?? 60) * (1 + scarcity * 0.3) * 100) / 100;
 };
 
 export function addLog(state: GameState, entry: Omit<LogEntry, "time">): void {
@@ -48,7 +66,7 @@ export function addLog(state: GameState, entry: Omit<LogEntry, "time">): void {
 export function advance(state: GameState, minutes: number): AdvanceSummary {
   const rng = createRng(state.rngState || state.seed);
   const startCash = state.cash;
-  const summary: AdvanceSummary = { minutes, cashDelta: 0, sqftHung: 0, sqftTaped: 0, incidents: 0 };
+  const summary: AdvanceSummary = { minutes, cashDelta: 0, sqftHung: 0, sqftTaped: 0, sqftFramed: 0, incidents: 0 };
   let remaining = Math.max(0, minutes);
   while (remaining > 0) {
     const step = Math.min(STEP_MINUTES, remaining);
@@ -80,15 +98,25 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
   }
 
-  // Deliveries arrive in the yard.
+  // Deliveries arrive in the yard. Orders from old saves have no kind: boards.
   for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {
-    state.boardsYard += o.boards;
-    addLog(state, { kind: "info", title: "Delivery arrived", body: `${o.boards} boards dropped in the yard.` });
+    if (o.kind === "lumber") {
+      state.lumberYard = (state.lumberYard ?? 0) + o.boards;
+      addLog(state, {
+        kind: "info",
+        title: "Delivery arrived",
+        body: `${o.boards} bundles of lumber dropped in the yard.`,
+      });
+    } else {
+      state.boardsYard += o.boards;
+      addLog(state, { kind: "info", title: "Delivery arrived", body: `${o.boards} boards dropped in the yard.` });
+    }
   }
   state.orders = state.orders.filter((o) => o.arrivesAt > state.time);
 
   // The supplier restocks slowly.
   state.supplier.stock = Math.min(2000, state.supplier.stock + 30 * hours);
+  state.supplier.lumberStock = Math.min(300, (state.supplier.lumberStock ?? 300) + 30 * hours);
 
   // Payments come in when due.
   for (const r of state.receivables.filter((r) => r.dueAt <= state.time)) {
@@ -112,6 +140,12 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       w.injuredUntil = undefined;
       addLog(state, { kind: "info", title: "Back on the crew", body: `${w.name} is cleared to work again.` });
     }
+  }
+
+  // A booked inspection resolves when its time comes, before the crew starts.
+  const ip = state.project;
+  if (ip && !ip.completed && ip.inspectionDueAt !== undefined && ip.inspectionDueAt <= state.time) {
+    resolveInspection(state, ip, rng);
   }
 
   const p = state.project;
@@ -151,18 +185,36 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
         : Math.min(state.boardsYard, rate * p.quirk.stockMult * forkliftMult * hours);
       state.boardsYard -= did;
       state.boardsFloor += did;
+      // The same trip moves lumber, a few bundles at a time (no forklift bonus).
+      const didLumber = weatherBlocked
+        ? 0
+        : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * hours);
+      state.lumberYard = (state.lumberYard ?? 0) - didLumber;
+      state.lumberFloor = (state.lumberFloor ?? 0) + didLumber;
+    } else if (w.task === "frameWalls") {
+      // Framing eats lumber off the floor: one bundle per 100 sq ft.
+      const lumberLimit = (state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE;
+      did = Math.max(0, Math.min(rate * hours, p.totalSqFt - framedOf(p), lumberLimit));
+      p.framed = framedOf(p) + did;
+      state.lumberFloor = (state.lumberFloor ?? 0) - did / SQFT_PER_LUMBER_BUNDLE;
+      summary.sqftFramed += did;
     } else if (w.task === "hangWalls" || w.task === "hangCeilings") {
+      // Board can only hang on framing that exists AND has passed inspection.
       const isCeiling = w.task === "hangCeilings";
-      const scope = p.totalSqFt * (isCeiling ? p.ceilingShare : 1 - p.ceilingShare);
+      const share = isCeiling ? p.ceilingShare : 1 - p.ceilingShare;
+      const scope = p.totalSqFt * share;
+      const cap = Math.min(scope, framedOf(p) * share, inspectedFramedOf(p) * share);
       const done = isCeiling ? p.hungCeilings : p.hungWalls;
       const boardsLimit = (state.boardsFloor * SQFT_PER_BOARD) / WASTE_FACTOR;
-      did = Math.max(0, Math.min(rate * hours, scope - done, boardsLimit));
+      did = Math.max(0, Math.min(rate * hours, cap - done, boardsLimit));
       state.boardsFloor -= (did / SQFT_PER_BOARD) * WASTE_FACTOR;
       if (isCeiling) p.hungCeilings += did;
       else p.hungWalls += did;
       summary.sqftHung += did;
     } else if (w.task === "tape") {
-      did = Math.max(0, Math.min(rate * hours, projectHung(p) - p.taped));
+      // Taping waits for the close-in inspection: you can't finish board
+      // the inspector hasn't approved yet.
+      did = Math.max(0, Math.min(rate * hours, inspectedHungOf(p) - p.taped));
       p.taped += did;
       summary.sqftTaped += did;
     }
@@ -178,6 +230,95 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
 
   maybeFireDailyEvent(state, rng);
   checkBilling(state, rng);
+  scheduleInspection(state);
+}
+
+/** 07:00 at or after the given time: inspections resolve at shift start. */
+function nextShiftStart(time: number): number {
+  const dayStart = Math.floor(time / MINUTES_PER_DAY) * MINUTES_PER_DAY;
+  const candidate = dayStart + SHIFT_START_HOUR * 60;
+  return time >= candidate ? candidate + MINUTES_PER_DAY : candidate;
+}
+
+const INSPECTION_REAL_WORLD =
+  "Ontario Building Code inspections must pass before work is covered up. Failed inspections mean opening the work back up and booking again.";
+
+/**
+ * Book the next inspection once a phase crosses 60% of scope (and again at
+ * full scope if some of it is still uninspected). At most one is booked at
+ * a time; after a failure the same rule naturally rebooks once the rework
+ * is redone and progress re-crosses the threshold.
+ */
+function scheduleInspection(state: GameState): void {
+  const p = state.project;
+  if (!p || p.completed || p.inspectionDueAt !== undefined) return;
+  const total = p.totalSqFt;
+
+  // The "full scope" comparisons use the same 1e-6 epsilon as completion in
+  // checkBilling: hungWalls + hungCeilings accumulate float dust, so an exact
+  // >= total can stay false forever and the re-inspection never rebooks —
+  // a soft-lock that leaves taping capped while wages keep running.
+  const framed = framedOf(p);
+  const inspFramed = inspectedFramedOf(p);
+  if (inspFramed < framed && framed >= 0.6 * total && (inspFramed < 0.6 * total || framed >= total - 1e-6)) {
+    p.inspectionKind = "framing";
+    p.inspectionDueAt = nextShiftStart(state.time);
+    return;
+  }
+
+  const hung = projectHung(p);
+  const inspHung = inspectedHungOf(p);
+  if (inspHung < hung && hung >= 0.6 * total && (inspHung < 0.6 * total || hung >= total - 1e-6)) {
+    p.inspectionKind = "closein";
+    p.inspectionDueAt = nextShiftStart(state.time);
+  }
+}
+
+/**
+ * The inspector walks the phase as it stands. Pass chance grows with the
+ * player's Quality control and the crew's best trade skill; a failure sends
+ * 6% of the attempted scope back as rework.
+ */
+function resolveInspection(state: GameState, p: Project, rng: Rng): void {
+  const kind = p.inspectionKind ?? "framing";
+  const attempted = kind === "framing" ? framedOf(p) : projectHung(p);
+  p.inspectionDueAt = undefined;
+  p.inspectionKind = undefined;
+
+  const player = state.workers.find((w) => w.isPlayer);
+  const qc = player ? skillLevel(player, "qualityControl") : 0;
+  const skillBonus = state.workers.reduce(
+    (max, w) => Math.max(max, skillLevel(w, kind === "framing" ? "framing" : "boardHanging")),
+    0,
+  );
+  const passChance = Math.min(0.95, Math.max(0.5, 0.7 + 0.01 * qc + 0.01 * skillBonus));
+  const label = kind === "framing" ? "Framing" : "Close-in";
+
+  if (rng.chance(passChance)) {
+    if (kind === "framing") p.inspectedFramed = attempted;
+    else p.inspectedHung = attempted;
+    addLog(state, {
+      kind: "info",
+      title: `${label} inspection passed`,
+      body: `${Math.round(attempted).toLocaleString()} sq ft approved. Work can proceed.`,
+    });
+    return;
+  }
+
+  p.inspectionsFailed = (p.inspectionsFailed ?? 0) + 1;
+  const rework = Math.round(attempted * 0.06);
+  if (kind === "framing") {
+    p.framed = framedOf(p) - rework;
+  } else {
+    p.hungWalls = Math.max(0, p.hungWalls - rework * (1 - p.ceilingShare));
+    p.hungCeilings = Math.max(0, p.hungCeilings - rework * p.ceilingShare);
+  }
+  addLog(state, {
+    kind: "warn",
+    title: `${label} inspection failed`,
+    body: `The inspector flagged deficiencies: ${rework.toLocaleString()} sq ft must be redone before re-inspection.`,
+    realWorld: INSPECTION_REAL_WORLD,
+  });
 }
 
 /** At most one random site event per game day, while a project is live. */
