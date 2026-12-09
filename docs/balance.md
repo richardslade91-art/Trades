@@ -323,3 +323,86 @@ half-framed job, you can only finish it. Seed 7's −$15,072 trough is
 the familiar big-commercial pattern (deep in the line at day 90 with
 receivables still inbound); seed 5's day-13 starter is an incident
 plus a training absence landing in the same week.
+
+## v0.8 — learning cards, scenarios, seasons & rival firms
+
+v0.8 is a content release: the economy gains weather and competition,
+and the game gains a memory (cards), goals (scenarios) and named
+opponents (rivals). No rates, wages or prices moved.
+
+**Seasons** (`seasonOfDay` in `content.ts`). A 360-day cycle, 90 days
+per season, starting in Spring on day 1:
+
+| Effect | Spring | Summer | Fall | Winter |
+| --- | --- | --- | --- | --- |
+| Stocking speed | × 0.9 (mud) | × 1 | × 1 | × 0.8 |
+| Incident risk | × 1 | × 1.1 (heat) | × 1 | × 1.15 |
+| Supplier lead | — | — | — | +2 h |
+| New tenders per refresh | full | full | full | × 0.75 (min 2) |
+| Rain-delay event | Rain delay | Rain delay | Rain delay | Snow day |
+
+**Scenarios** (`SCENARIOS` in `content.ts`). Goal-driven starts; the
+sandbox continues after a win or a loss:
+
+| Scenario | Start | Goal |
+| --- | --- | --- |
+| Winter Grind | $3,000 cash, rep 1 | Bank $15,000 in 60 days |
+| The Comeback | $1,500 cash, rep 2 | Complete 5 projects in 75 days |
+| Union Shop | $6,000 cash, rep 0, union (union wages) | Reach reputation 10 in 90 days |
+
+**Rival firms** (`RIVALS` in `content.ts`). Every tender carries
+`rivalPressure` of 0–0.15, subtracted from the bid's win chance after
+the usual bonuses (still clamped to 5–95%). Lost bids name the winner
+— ProBoard Interiors, Atlas Drywall or QuickHang Bros — and the losses
+are tallied in `rivalWins`. Tender cards show the pressure as Light /
+Busy / Fierce competition.
+
+**Learning cards.** Twelve cards (`CARDS` in `content.ts`), each
+unlocked by the on-site moment that teaches it: first completion,
+first holdback release, first commercial payment, first training,
+first inspection, first incident (which unlocks both the incident and
+WSIB cards), first labour-model switch, first over-capacity crew,
+first step ending in the red, and bankruptcy.
+
+**Autopilot results.** The v0.7 phase-aware autopilot, sandbox,
+Spring start, smallest tender at Fair, four decisions a day, 90 days.
+No game numbers were tuned — rival pressure (cap 0.15), the season
+multipliers and the Fair win chance all stand as spec'd:
+
+| Seed | Starter done | By day 60 | Final cash | Min cash | Incidents | Bankruptcies |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 10 | 2 | −$10,743 | −$10,743 | 1 | 0 |
+| 2 | day 8 | 2 | −$10,272 | −$10,272 | 0 | 0 |
+| 3 | day 8 | 5 | −$7,837 | −$10,186 | 1 | 0 |
+| 4 | day 10 | 4 | −$8,749 | −$8,749 | 2 | 0 |
+| 5 | day 8 | 6 | −$3,641 | −$6,762 | 4 | 0 |
+| 6 | day 10 | 6 | −$10,452 | −$13,096 | 1 | 0 |
+| 7 | day 9 | 6 | −$19,678 | −$19,678 | 1 | 0 |
+| 8 | day 9 | 5 | −$14,134 | −$14,789 | 0 | 0 |
+| **Median / total** | **day 9** | **≥4 in 6/8 seeds** | — | **≥ −$14k in 6/8 seeds** | **10 total** | **0 in 8/8 seeds** |
+
+All five targets met: starter by day 9 (median), at least 4 projects
+by day 60 in 6 of 8 seeds, min cash no worse than −$14,000 in 6 of 8,
+10 total incidents, and no bankruptcies anywhere. The margins are
+thinner than v0.7, and the table shows why: every seed ends day 90 in
+the red, mid-job. Rival pressure costs roughly one bid in thirteen
+and stretches the gaps between jobs (seeds 1 and 2 manage only two
+completions by day 60 after early bid droughts), while the Spring
+stocking penalty (× 0.9) runs for the entire 90-day window. Seeds 7
+and 8 are the familiar big-commercial trough, deeper than the −$14k
+line but still inside their reputation-grown credit limits, with
+receivables inbound. A human player bridges the same gap the way the
+v0.2 notes described — rotating fast-paying residential work — which
+the autopilot deliberately does not do.
+
+One strategy fix inside the autopilot is worth recording because it
+exposed a real interaction: the bot originally treated a phase as done
+at 99.9% of scope, but a change order can grow a job's scope *after*
+the crew has framed it, leaving hung area capped a few square feet
+below the new total — short of the close-in inspection's full-scope
+rebook threshold, with the crew idled waiting for an inspection that
+could never book. The bot now works to the engine's exact thresholds
+(the same 1e-6 epsilon style as completion). A human player sees the
+same situation as a progress bar at 99% and a framing crew with four
+square feet left to close — annoying, legible, and fixable on site,
+which is the correct simulation of a change order landing late.
