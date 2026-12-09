@@ -1,4 +1,4 @@
-import type { CertId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, TraitId } from "./types";
+import type { CertId, GcId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, TraitId } from "./types";
 
 /** One real second is one game minute, so one real minute is one game hour. */
 export const GAME_MINUTES_PER_REAL_SECOND = 1;
@@ -267,6 +267,53 @@ export const ROLE_INFO: Record<Role, { label: string; wage: number; baseLevel: n
   journeyperson: { label: "Journeyperson", wage: 38, baseLevel: 15 },
   foreman: { label: "Foreman", wage: 46, baseLevel: 20 },
 };
+
+export interface GcDef {
+  id: GcId;
+  name: string;
+  blurb: string;
+  specialty: "commercial" | "mixed" | "residential";
+  /** Days added to the standard payment terms (negative pays faster). */
+  payDelta: number;
+}
+
+/**
+ * The general contractors. Each one tracks your reputation separately,
+ * feeds you work in its specialty as your standing grows, and pays on
+ * its own schedule.
+ */
+export const GCS: GcDef[] = [
+  {
+    id: "harbourline",
+    name: "Harbourline Construction",
+    specialty: "commercial",
+    payDelta: 0,
+    blurb: "Big commercial GC. By the book, pays on standard Ontario terms.",
+  },
+  {
+    id: "mapleCity",
+    name: "Maple City Builders",
+    specialty: "mixed",
+    payDelta: -3,
+    blurb: "Regional builder. Pays three days early and expects the same hustle back.",
+  },
+  {
+    id: "trueNorth",
+    name: "True North Developments",
+    specialty: "commercial",
+    payDelta: 7,
+    blurb: "Prestige developer. Slowest payer in the province, but their name opens doors.",
+  },
+  {
+    id: "cornerstone",
+    name: "Cornerstone Homes",
+    specialty: "residential",
+    payDelta: -1,
+    blurb: "Home builder. Friendly, fast-paying, mostly houses.",
+  },
+];
+
+export const gcById = (id: GcId): GcDef => GCS.find((g) => g.id === id)!;
 
 export const SITE_QUIRKS: SiteQuirk[] = [
   { id: "open", label: "Open site, good access", stockMult: 1, extraLeadHours: 0 },
