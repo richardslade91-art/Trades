@@ -4,6 +4,10 @@ A solo, mobile-first idle RPG about life in the skilled trades. You start a smal
 
 This is the first playable slice of the design doc's build order: the solo core loop, crews with supervision rules, training files and the liability chain.
 
+## Look
+
+The UI takes its layout cues from modern idle RPGs — a persistent top bar, per-page illustrated headers, skill medallions and "next unlock" tiles — with all artwork drawn fresh in a construction theme: cranes, hard hats, blueprints and hi-vis.
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) 20 or newer.
