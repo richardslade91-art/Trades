@@ -3,26 +3,33 @@ import {
   CERTS,
   COMMERCIAL_PAYMENT_DAYS,
   GCS,
+  INTERVIEW_QUESTIONS,
   RESIDENTIAL_PAYMENT_DAYS,
   ROLE_INFO,
   SCENARIOS,
   SKILLS,
+  SPONSORS,
   TASKS,
   TRAITS,
   certById,
   gcById,
   scenarioById,
   seasonOfDay,
+  sponsorById,
   traitById,
 } from "../game/content";
 import { dayOf, formatClock } from "../game/clock";
 import { expiresInDays, hireCost, taskBlocker, winChance } from "../game/actions";
 import {
+  INTERVIEW_GIGS,
   MARGINS,
   OFFICE_OVERHEAD_PER_DAY,
+  REGISTER_CASH,
+  REGISTER_HOURS,
   UNION_DUES_PER_WORKER_DAY,
   UNION_WAGE_MULT,
   activeProjects,
+  careerStageOf,
   certValid,
   creditAvailable,
   creditLimitFor,
@@ -38,7 +45,7 @@ import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skil
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
 import type { CertId, GameState, Margin, Project, Role, SkillGroup, Worker } from "../game/types";
 
-export type Tab = "site" | "crew" | "skills" | "bids" | "events" | "cards";
+export type Tab = "site" | "crew" | "skills" | "bids" | "events" | "cards" | "record";
 
 export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -91,6 +98,12 @@ const TAB_ICONS: Record<Tab, string> = {
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
     <path d="M12 6.2C10 4.4 6.9 3.9 3.8 4.4v13.2c3.1-.5 6.2 0 8.2 1.8 2-1.8 5.1-2.3 8.2-1.8V4.4c-3.1-.5-6.2 0-8.2 1.8Z"/>
     <path d="M12 6.2v13.2" stroke-linecap="round"/>
+  </svg>`,
+  record: `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <rect x="5" y="3.5" width="14" height="17" rx="1.5"/>
+    <path d="M8.5 8h7M8.5 11.5h7M8.5 15h4.5" stroke-linecap="round"/>
+    <path d="m15.6 17.6 1.4 1.4 2.6-2.8" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`,
 };
 
@@ -268,6 +281,26 @@ const BANNER_SCENES: Record<Tab, string> = {
     <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
     <rect width="400" height="80" fill="url(#shade)"/>
   </svg>`,
+  record: `
+  <svg class="art" viewBox="0 0 400 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${SKY_DEFS}
+    <rect width="400" height="80" fill="url(#sky)"/>
+    <circle cx="356" cy="16" r="9" fill="#e8d44d" opacity="0.85"/>
+    <g>
+      <rect x="96" y="10" width="120" height="64" rx="5" fill="#f2efe8"/>
+      <rect x="96" y="10" width="16" height="64" rx="5" fill="#3e7cb1"/>
+      <g stroke="#8fa3b8" stroke-width="2.6" stroke-linecap="round">
+        <path d="M126 26h76M126 38h76M126 50h52"/>
+      </g>
+      <path d="m126 62 6 6 12-13" stroke="#ff8a1f" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="rotate(-12 292 44)">
+      <rect x="248" y="30" width="88" height="28" rx="4" fill="none" stroke="#e8d44d" stroke-width="3"/>
+      <text x="292" y="50" text-anchor="middle" font-family="Silkscreen, monospace" font-size="15" fill="#e8d44d">ON FILE</text>
+    </g>
+    <rect x="0" y="76" width="400" height="4" fill="#0d1116"/>
+    <rect width="400" height="80" fill="url(#shade)"/>
+  </svg>`,
 };
 
 const BANNERS: Record<Tab, { title: string; sub: string }> = {
@@ -277,6 +310,7 @@ const BANNERS: Record<Tab, { title: string; sub: string }> = {
   bids: { title: "Plan room", sub: "Price the work. Win the work." },
   events: { title: "Site log", sub: "Everything the day threw at you." },
   cards: { title: "Learning cards", sub: "Real Ontario construction knowledge, earned on site." },
+  record: { title: "Work record", sub: "Everything counts, and everything is remembered." },
 };
 
 const HERO_ART = `
@@ -331,10 +365,25 @@ export function renderCreation(): string {
       <span><strong>${t.label}</strong><small>${t.upside} · ${t.cost}</small></span>
     </label>`,
   ).join("");
+  const minorTraits = `
+    <label class="trait">
+      <input type="radio" name="traitMinor" value="none" checked />
+      <span><strong>None</strong><small>One strength, plainly.</small></span>
+    </label>${TRAITS.map(
+      (t) => `
+    <label class="trait">
+      <input type="radio" name="traitMinor" value="${t.id}" />
+      <span><strong>${t.label}</strong><small>${t.upside} · ${t.cost} (half strength)</small></span>
+    </label>`,
+    ).join("")}`;
   const modes = `
     <label class="trait">
-      <input type="radio" name="scenario" value="sandbox" checked />
-      <span><strong>Career</strong><small>Open-ended. Build the outfit at your own pace.</small></span>
+      <input type="radio" name="scenario" value="career" checked />
+      <span><strong>Career</strong><small>Start as a labourer with $400. Work gigs, pass the interview, sign a sponsor, register the company.</small></span>
+    </label>
+    <label class="trait">
+      <input type="radio" name="scenario" value="quick" />
+      <span><strong>Quick start</strong><small>Skip the opening: an owner from day one, open-ended.</small></span>
     </label>${SCENARIOS.map(
       (s) => `
     <label class="trait">
@@ -346,11 +395,12 @@ export function renderCreation(): string {
   <main class="screen creation">
     <div class="hero">${HERO_ART}</div>
     <h1 class="pixel">Trades Idle</h1>
-    <p class="muted">Start a small drywall outfit. Hang board, pay your crew, keep the cards current, and grow.</p>
+    <p class="muted">Start with $400 and a tool belt. Hang board, keep your cards current, and grow from labourer to contractor.</p>
     <form id="create">
       <label class="field"><span>Your name</span><input name="playerName" maxlength="24" required placeholder="Your name" /></label>
       <label class="field"><span>Company name</span><input name="companyName" maxlength="32" required placeholder="Northline Drywall" /></label>
       <fieldset><legend>Pick a primary trait</legend>${traits}</fieldset>
+      <fieldset><legend>Pick a minor trait</legend>${minorTraits}</fieldset>
       <fieldset><legend>Play mode</legend>${modes}</fieldset>
       <button class="primary" type="submit">Start work</button>
     </form>
@@ -365,6 +415,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     ["bids", "Bids"],
     ["events", `Events${state.log.some((l) => l.kind === "incident" && state.time - l.time < 1440) ? " (!)" : ""}`],
     ["cards", "Cards"],
+    ["record", "Record"],
   ];
   const banner = BANNERS[tab];
   const body = `
@@ -375,7 +426,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
         <p>${banner.sub}</p>
       </div>
     </section>
-    ${tab === "site" ? site(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : events(state)}`;
+    ${tab === "site" ? site(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : events(state)}`;
   return `
   <div class="screen">
     <header class="top">
@@ -406,6 +457,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
 }
 
 function site(state: GameState): string {
+  if (careerStageOf(state) === "labourer") return prologueSite(state);
   const act = activeProjects(state);
   const onOrderBoards = state.orders.filter((o) => o.kind !== "lumber").reduce((s, o) => s + o.boards, 0);
   const onOrderLumber = state.orders.filter((o) => o.kind === "lumber").reduce((s, o) => s + o.boards, 0);
@@ -481,6 +533,133 @@ function site(state: GameState): string {
   if (!act.length) return scenario + capacity + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
   return scenario + capacity + cards + materials + finances + receivables;
+}
+
+/** The labourer prologue's home page: progress toward registration,
+ * then whichever door is next — interview, sponsors, or the registry. */
+function prologueSite(state: GameState): string {
+  const rec = state.gigRecord ?? { gigs: 0, quality: 0, speed: 0, safety: 0, waste: 0 };
+  const hours = state.apprenticeHours ?? 0;
+  const avg = (sum: number): number => (rec.gigs ? Math.round(sum / rec.gigs) : 0);
+  const status = `
+    <section class="card">
+      <h2>Getting started</h2>
+      <div class="line"><span>Gigs completed</span><span class="pixel">${rec.gigs}</span></div>
+      ${
+        rec.gigs
+          ? `<p class="muted small">Your record — quality ${avg(rec.quality)} · speed ${avg(rec.speed)} · safety ${avg(rec.safety)} · waste ${avg(rec.waste)}. This is what the scouts see.</p>`
+          : `<p class="muted small">Pick a gig from the Bids tab. Every job is graded on quality, speed, safety and waste.</p>`
+      }
+      <div class="progress"><span>Hours</span>${bar(hours / REGISTER_HOURS, "var(--yellow)")}<span>${Math.floor(hours)}/${REGISTER_HOURS}</span></div>
+      <div class="progress"><span>Savings</span>${bar(state.cash / REGISTER_CASH, "var(--green)")}<span>${money(state.cash)}/${money(REGISTER_CASH)}</span></div>
+    </section>`;
+  let next = "";
+  const iv = state.interview;
+  if (!state.sponsorId) {
+    if (iv && iv.step >= 0 && iv.step < 3 && iv.qlist) {
+      const q = INTERVIEW_QUESTIONS[iv.qlist[iv.step]];
+      next = `
+    <section class="card">
+      <h2>Interview — question ${iv.step + 1} of 3</h2>
+      <p>${esc(q.q)}</p>
+      <div class="tasks">${q.options.map((o, i) => `<button data-action="interview-answer" data-a="${i}">${esc(o)}</button>`).join("")}</div>
+    </section>`;
+    } else if (iv && iv.step >= 3 && iv.correct >= 2) {
+      next = `
+    <section class="card">
+      <h2>The sponsors are calling</h2>
+      <p class="muted small">You graded ${iv.correct}/3. Each offer bends the career — choose with your eyes open.</p>
+      ${SPONSORS.map(
+        (s) => `
+      <article class="card">
+        <div class="line"><strong>${esc(s.name)}</strong><span class="pixel accent">+${money(s.bonus)}</span></div>
+        <p class="muted small">${esc(s.desc)}</p>
+        <button data-action="sponsor" data-id="${s.id}">Sign with ${esc(s.name)}</button>
+      </article>`,
+      ).join("")}
+    </section>`;
+    } else {
+      const needed = iv?.retryAt ?? INTERVIEW_GIGS;
+      const ready = rec.gigs >= needed;
+      next = `
+    <section class="card">
+      <h2>${iv && iv.step >= 3 ? "The panel wasn't convinced" : "Getting scouted"}</h2>
+      <p class="muted small">${iv && iv.step >= 3 ? `You graded ${iv.correct}/3 last time. ` : ""}Sponsors interview workers with ${needed} completed gigs on record${ready ? "." : ` — you have ${rec.gigs}.`}</p>
+      <button data-action="interview-start" ${ready ? "" : "disabled"}>Book an interview</button>
+    </section>`;
+    }
+  } else {
+    const sp = sponsorById(state.sponsorId);
+    const canRegister = hours >= REGISTER_HOURS && state.cash >= REGISTER_CASH;
+    next = `
+    <section class="card">
+      <h2>Register the business</h2>
+      <p class="muted small">Backed by ${esc(sp?.name ?? "your sponsor")}. Registration turns gigs into a company: crews, tenders, supplier accounts.</p>
+      <p class="muted small">${hours >= REGISTER_HOURS ? "✓" : "✗"} ${REGISTER_HOURS} logged hours (you have ${Math.floor(hours)})<br/>${state.cash >= REGISTER_CASH ? "✓" : "✗"} ${money(REGISTER_CASH)} in the bank (you have ${money(state.cash)})</p>
+      <button class="primary" data-action="register" ${canRegister ? "" : "disabled"}>Register the business</button>
+    </section>`;
+  }
+  const act = activeProjects(state);
+  const gigCards = act.map((p) => projectCard(state, p)).join("");
+  const noGig = act.length ? "" : `<p class="muted">No gig on the go. The Bids tab is your gig board.</p>`;
+  return status + next + gigCards + noGig;
+}
+
+/** The permanent work record: lifetime counters, rival tallies, GC
+ * standings, and the history ledger with its three fault stories. */
+function recordPage(state: GameState): string {
+  const t = state.totals ?? { framed: 0, hung: 0, taped: 0, billed: 0, incidents: 0 };
+  const fmt = (n: number): string => Math.round(n).toLocaleString();
+  const incidentFree =
+    state.lastIncidentTime > 0 ? dayOf(state.time) - dayOf(state.lastIncidentTime) : dayOf(state.time) - 1;
+  const counters = `
+    <section class="card">
+      <h2>Lifetime counters</h2>
+      <div class="stats">
+        <div><span class="pixel">${fmt(t.framed)}</span><small>sq ft framed</small></div>
+        <div><span class="pixel">${fmt(t.hung)}</span><small>sq ft hung</small></div>
+        <div><span class="pixel">${fmt(t.taped)}</span><small>sq ft taped</small></div>
+      </div>
+      <div class="stats">
+        <div><span class="pixel">${money(t.billed)}</span><small>billed</small></div>
+        <div><span class="pixel">${state.projectsCompletedTotal ?? 0}</span><small>projects done</small></div>
+        <div><span class="pixel">${incidentFree}</span><small>incident-free days</small></div>
+      </div>
+      <div class="line"><span>Incidents</span><span>${t.incidents}</span></div>
+      <div class="line"><span>Bankruptcies</span><span>${state.bankruptcies ?? 0}</span></div>
+    </section>`;
+  const rivals = Object.entries(state.rivalWins ?? {});
+  const rivalBlock = rivals.length
+    ? `
+    <section class="card">
+      <h2>Bids lost to rivals</h2>
+      ${rivals.map(([name, n]) => `<div class="line"><span>${esc(name)}</span><span>${n}</span></div>`).join("")}
+    </section>`
+    : "";
+  const standing = `
+    <section class="card">
+      <h2>Standing with the GCs</h2>
+      ${GCS.map((g) => `<div class="line"><span>${esc(g.name)}</span><span class="pixel">Lv ${gcRepOf(state, g.id)}</span></div>`).join("")}
+    </section>`;
+  const faultChip = (f?: "self" | "employer" | "company"): string =>
+    f === "self"
+      ? `<span class="chip warn">Own fault</span>`
+      : f === "employer"
+        ? `<span class="chip bad">Employer's mistake</span>`
+        : f === "company"
+          ? `<span class="chip">Company call</span>`
+          : "";
+  const entries = [...(state.history ?? [])].reverse();
+  const ledger = `
+    <section class="card">
+      <h2>The ledger</h2>
+      ${
+        entries.length
+          ? entries.map((e) => `<div class="line"><span class="small">Day ${e.day} · ${esc(e.text)}</span>${faultChip(e.fault)}</div>`).join("")
+          : `<p class="muted small">Nothing on file yet. History is written by working.</p>`
+      }
+    </section>`;
+  return counters + rivalBlock + standing + ledger;
 }
 
 function scenarioCard(state: GameState): string {
@@ -579,8 +758,12 @@ function hints(state: GameState, p: Project): string {
   const hanging = crewW.some((w) => w.task === "hangWalls" || w.task === "hangCeilings");
   const hung = p.hungWalls + p.hungCeilings;
   if (framedOf(p) === 0 && !crewW.some((w) => w.task === "frameWalls"))
-    out.push("Frame the walls first: Crew tab → Frame walls. You will need lumber on the floor.");
-  if (hanging && state.boardsFloor < 1) out.push("Hangers are waiting on board. Stock the floors or order more.");
+    out.push(
+      p.solo
+        ? "Frame the walls first: Crew tab → Frame walls. The homeowner supplies the material."
+        : "Frame the walls first: Crew tab → Frame walls. You will need lumber on the floor.",
+    );
+  if (hanging && !p.solo && state.boardsFloor < 1) out.push("Hangers are waiting on board. Stock the floors or order more.");
   if (hanging && hung >= inspectedFramedOf(p) - 1e-9 && inspectedFramedOf(p) < framedOf(p))
     out.push("Hangers are waiting on the framing inspection.");
   if (crewW.some((w) => w.task === "tape") && p.taped >= inspectedHungOf(p) - 1e-9 && inspectedHungOf(p) < hung)
@@ -601,8 +784,14 @@ function certChip(state: GameState, w: Worker, id: CertId): string {
   return `<span class="${cls}">${certById(id).name}${label ? ` · ${label}` : ""}</span>`;
 }
 
+const loyaltyLabel = (w: Worker): string => {
+  const l = w.loyalty ?? 70;
+  return l < 25 ? "Unhappy" : l < 50 ? "Cool" : l < 75 ? "Steady" : "Loyal";
+};
+
 function crew(state: GameState): string {
   const act = activeProjects(state);
+  const labourer = careerStageOf(state) === "labourer";
   const roles: Role[] = ["labourer", "apprentice", "journeyperson", "foreman", "pm"];
   const labour = labourModelOf(state);
   const wageMult = labour === "union" ? UNION_WAGE_MULT : 1;
@@ -679,7 +868,7 @@ function crew(state: GameState): string {
           <div class="avatar ${w.isPlayer ? "you" : ""}">${w.isPlayer ? "YOU" : esc(w.name.slice(0, 2).toUpperCase())}</div>
           <div class="grow">
             <div class="line"><strong>${esc(w.name)}</strong><span class="muted small">${ROLE_INFO[w.role].label}${lead ? ` · leads ${leadCapacity(w)}` : ""}</span></div>
-            <span class="muted small">${w.isPlayer ? "owner" : `$${w.wagePerHour}/h`} · fatigue ${Math.round(w.fatigue)}</span>
+            <span class="muted small">${w.isPlayer ? "owner" : `$${w.wagePerHour}/h`} · fatigue ${Math.round(w.fatigue)}${w.isPlayer ? "" : ` · ${loyaltyLabel(w)}`}</span>
             ${bar(w.fatigue / 100, w.fatigue > 70 ? "var(--red)" : "var(--muted)", 4)}
           </div>
         </div>
@@ -692,6 +881,9 @@ function crew(state: GameState): string {
     })
     .join("");
   const pmLocked = tierOf(state).minRep < 5;
+  // The prologue has no company to hire into and no labour model to
+  // switch: just the worker cards.
+  if (labourer) return workers;
   return `
     ${labourCard}
     ${supervision}
@@ -796,7 +988,33 @@ function skills(state: GameState): string {
     </section>`;
 }
 
+/** The prologue's gig board: homeowner jobs, cash on completion,
+ * materials supplied. One at a time — it's just you out there. */
+function gigBoard(state: GameState): string {
+  const busy = activeProjects(state).length > 0;
+  const gigs = state.tenders.length
+    ? state.tenders
+        .map(
+          (t) => `
+      <article class="card">
+        <div class="line"><h2>${esc(t.name)}</h2><span class="chip">gig</span></div>
+        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · ${money(t.estimatedCost * 1.15)} cash on completion · homeowner supplies the material</p>
+        <button data-action="gig" data-id="${t.id}" ${busy ? "disabled" : ""}>Accept gig</button>
+      </article>`,
+        )
+        .join("")
+    : `<p class="muted">No gigs posted. Check back after the current job.</p>`;
+  return `
+    <section class="card">
+      <h2>Gig board</h2>
+      <p class="muted small">Freelance work: small residential jobs paid in cash the day they're done. Every gig is graded — quality, speed, safety, waste — and your record is what gets you scouted.${busy ? " Finish the current gig to take another." : ""}</p>
+      <button data-action="refresh">Ask around for new gigs</button>
+    </section>
+    ${gigs}`;
+}
+
 function bids(state: GameState): string {
+  if (careerStageOf(state) === "labourer") return gigBoard(state);
   const actCount = activeProjects(state).length;
   const cap = maxProjects(state);
   const atCapacity = actCount >= cap;
