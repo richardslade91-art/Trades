@@ -1,6 +1,6 @@
 {
   "name": "trades-idle",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "description": "A solo, mobile-first idle RPG about life in the skilled trades.",
   "type": "module",
