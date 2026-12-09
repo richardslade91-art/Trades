@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { advance, framedOf, inspectedFramedOf, inspectedHungOf, projectCompletion } from "../src/game/sim";
-import { certValid, creditLimitFor, gcRepOf, generateTenders, newGame, makeWorker } from "../src/game/state";
+import { activeProjects, certValid, creditLimitFor, gcRepOf, generateTenders, maxProjects, newGame, makeWorker, projectFromTender, projectsOf } from "../src/game/state";
 import { TRAITS, traitById } from "../src/game/content";
 import { createRng } from "../src/game/rng";
-import { assignTask, hire, hireCost, orderBoards, orderMaterials, setLabourModel, submitBid, taskBlocker, train } from "../src/game/actions";
+import { assignProject, assignTask, hire, hireCost, orderBoards, orderMaterials, setLabourModel, submitBid, taskBlocker, train } from "../src/game/actions";
 import { supervisionReport } from "../src/game/supervision";
 import { deserialize, serialize } from "../src/game/save";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
@@ -25,7 +25,7 @@ describe("new game", () => {
   it("starts with a crew, a starter project and tenders", () => {
     const s = fresh();
     expect(s.workers).toHaveLength(3);
-    expect(s.project?.kind).toBe("residential");
+    expect(projectsOf(s)[0]?.kind).toBe("residential");
     expect(s.tenders.length).toBeGreaterThan(0);
   });
 });
@@ -34,17 +34,17 @@ describe("simulation", () => {
   it("makes progress during shifts and none overnight", () => {
     const s = fresh();
     advance(s, 60 * 2); // 06:30 to 08:30
-    const after = projectCompletion(s.project!);
+    const after = projectCompletion(projectsOf(s)[0]);
     expect(after).toBeGreaterThan(0);
     const night = fresh();
     night.time = 20 * 60;
     advance(night, 60 * 6);
-    expect(projectCompletion(night.project!)).toBe(0);
+    expect(projectCompletion(projectsOf(night)[0])).toBe(0);
   });
 
   it("finishes the starter basement and gets paid", () => {
     const s = fresh(3);
-    const proj = () => s.project!;
+    const proj = () => projectsOf(s)[0];
     orderBoards(s, 60);
     orderMaterials(s, "lumber", 20);
     const [player, apprentice, labourer] = s.workers;
@@ -98,14 +98,15 @@ describe("simulation", () => {
 
   it("holds back 10% on commercial progress invoices", () => {
     const s = fresh();
-    s.project!.kind = "commercial";
-    s.project!.framed = s.project!.totalSqFt * 0.25;
-    s.project!.hungWalls = s.project!.totalSqFt * 0.65;
-    s.project!.taped = s.project!.totalSqFt * 0.0;
+    const p = projectsOf(s)[0];
+    p.kind = "commercial";
+    p.framed = p.totalSqFt * 0.25;
+    p.hungWalls = p.totalSqFt * 0.65;
+    p.taped = p.totalSqFt * 0.0;
     advance(s, 60);
     const invoice = s.receivables[0];
     expect(invoice).toBeDefined();
-    expect(invoice.amount).toBeCloseTo(s.project!.contractValue * 0.3 * 0.9, 0);
+    expect(invoice.amount).toBeCloseTo(p.contractValue * 0.3 * 0.9, 0);
   });
 });
 
@@ -233,9 +234,13 @@ describe("line of credit", () => {
   it("accrues interest on a credit balance even with no project", () => {
     const s = fresh();
     s.project = null;
-    s.cash = -10000;
+    s.projects = [];
+    // Kept inside the $4,000 limit: past it, v0.7 bankruptcy (not interest)
+    // is what resolves the balance.
+    s.cash = -3000;
     advance(s, daysToMinutes(10));
-    expect(s.cash).toBeLessThan(-10100);
+    expect(s.cash).toBeLessThan(-3030);
+    expect(s.cash).toBeGreaterThan(-creditLimitFor(s.reputation));
   });
 });
 
@@ -264,8 +269,8 @@ describe("v0.5 framing, sequencing and inspections", () => {
     s.time = 7 * 60; // shift start
     for (const w of s.workers) if (w.role !== "labourer") w.task = "hangWalls";
     advance(s, 8 * 60);
-    expect(s.project!.hungWalls).toBe(0);
-    expect(s.project!.hungCeilings).toBe(0);
+    expect(projectsOf(s)[0].hungWalls).toBe(0);
+    expect(projectsOf(s)[0].hungCeilings).toBe(0);
   });
 
   it("framing consumes lumber off the floor", () => {
@@ -275,15 +280,15 @@ describe("v0.5 framing, sequencing and inspections", () => {
     s.workers[0].task = "frameWalls";
     s.workers[1].task = "frameWalls";
     advance(s, 4 * 60);
-    expect(framedOf(s.project!)).toBeGreaterThan(0);
+    expect(framedOf(projectsOf(s)[0])).toBeGreaterThan(0);
     expect(s.lumberFloor!).toBeLessThan(5);
   });
 
   it("a booked framing inspection resolves", () => {
     const s = fresh();
-    s.project!.framed = s.project!.totalSqFt;
+    projectsOf(s)[0].framed = projectsOf(s)[0].totalSqFt;
     const resolved = () =>
-      (s.project!.inspectedFramed ?? 0) > 0 || (s.project!.inspectionsFailed ?? 0) > 0;
+      (projectsOf(s)[0].inspectedFramed ?? 0) > 0 || (projectsOf(s)[0].inspectionsFailed ?? 0) > 0;
     for (let d = 0; d < 3 && !resolved(); d++) advance(s, daysToMinutes(1));
     expect(resolved()).toBe(true);
   });
@@ -328,7 +333,7 @@ describe("v0.6 factions and labour models", () => {
     const s = fresh(3);
     s.gcRep = { harbourline: 0, mapleCity: 0, trueNorth: 0, cornerstone: 0 };
     s.reputation = 0;
-    const p = s.project!;
+    const p = projectsOf(s)[0];
     p.gcId = "mapleCity";
     p.gcName = "Maple City Builders";
     p.payDelta = -3;
@@ -372,6 +377,7 @@ describe("v0.6 factions and labour models", () => {
     const s = fresh();
     expect(setLabourModel(s, "union").ok).toBe(false); // starter project active
     s.project = null;
+    s.projects = [];
     const before = s.workers[1].wagePerHour;
     expect(setLabourModel(s, "union").ok).toBe(true);
     expect(s.labourModel).toBe("union");
@@ -393,14 +399,121 @@ describe("v0.6 factions and labour models", () => {
   it("union dues drain cash daily, project or not", () => {
     const open = fresh();
     open.project = null;
+    open.projects = [];
     const un = fresh();
     un.project = null;
+    un.projects = [];
     un.labourModel = "union";
     advance(open, daysToMinutes(3));
     advance(un, daysToMinutes(3));
     const diff = open.cash - un.cash; // 3 workers × $2/day × 3 days = $18
     expect(diff).toBeGreaterThan(10);
     expect(diff).toBeLessThan(26);
+  });
+});
+
+describe("v0.7 management tiers, multiple projects and bankruptcy", () => {
+  it("migrates a legacy single-project save into the project list", () => {
+    const s = fresh();
+    const legacy = { ...s, projects: undefined, projectCounter: undefined } as Record<string, unknown>;
+    const proj = { ...projectsOf(s)[0] } as Record<string, unknown>;
+    delete proj.id;
+    legacy.project = proj;
+    const back = deserialize(serialize(legacy as never))!;
+    expect(projectsOf(back)).toHaveLength(1);
+    expect(projectsOf(back)[0].id).toBe("p1");
+    expect(back.projectCounter).toBe(1);
+  });
+
+  it("caps simultaneous projects by tier, and reputation raises the cap", () => {
+    const s = fresh(11);
+    s.cash = 1e6;
+    // Owner-operator: 1 slot, and the starter project fills it.
+    const blocked = submitBid(s, s.tenders[0].id, "tight");
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.reason).toMatch(/limit as Owner-operator is 1/);
+    // Small contractor: 2 slots. Seed every GC so the derived average
+    // can't drag the headline reputation back down.
+    s.reputation = 5;
+    s.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 };
+    expect(maxProjects(s)).toBe(2);
+    let won = false;
+    for (let attempt = 0; attempt < 30 && !won; attempt++) {
+      if (!s.tenders.length) {
+        const rng = createRng(100 + attempt);
+        s.tenders = generateTenders(s, rng);
+      }
+      const res = submitBid(s, s.tenders[0].id, "tight");
+      won = res.ok && activeProjects(s).length === 2;
+    }
+    expect(won).toBe(true);
+    expect(activeProjects(s)).toHaveLength(2);
+  });
+
+  it("two projects progress at once with crews split between them", () => {
+    const s = fresh(5);
+    s.reputation = 5;
+    s.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 };
+    const tender = generateTenders(s, createRng(31), 1)[0];
+    const second = projectFromTender(s, tender, tender.estimatedCost * 1.15);
+    s.projects!.push(second);
+    const [a, b] = activeProjects(s);
+    s.lumberFloor = 20; // plenty for both framing crews
+    s.time = 7 * 60;
+    const [player, apprentice, labourer] = s.workers;
+    assignProject(s, player.id, a.id);
+    assignProject(s, apprentice.id, b.id);
+    assignProject(s, labourer.id, a.id);
+    player.task = "frameWalls";
+    apprentice.task = "frameWalls";
+    labourer.task = "stockFloors";
+    advance(s, 2 * 60);
+    expect(framedOf(a)).toBeGreaterThan(0);
+    expect(framedOf(b)).toBeGreaterThan(0);
+  });
+
+  it("project managers need the Small contractor tier and add a slot", () => {
+    const s = fresh();
+    s.cash = 1e6;
+    expect(hire(s, "pm").ok).toBe(false); // reputation 0
+    s.reputation = 5;
+    s.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 };
+    const before = maxProjects(s);
+    expect(hire(s, "pm").ok).toBe(true);
+    const pm = s.workers[s.workers.length - 1];
+    expect(pm.role).toBe("pm");
+    expect(pm.wagePerHour).toBe(52);
+    expect(maxProjects(s)).toBe(before + 1);
+    // A PM counts as a lead for the project they're assigned to.
+    const p = activeProjects(s)[0];
+    s.workers = [pm, makeWorker(50, "A", "labourer", "networker"), makeWorker(51, "B", "labourer", "networker")];
+    expect(supervisionReport(s, p).leads).toBe(1);
+  });
+
+  it("bankruptcy wipes contracts and receivables and restarts the firm", () => {
+    const s = fresh();
+    s.receivables.push({ label: "Owed", amount: 5000, dueAt: s.time + daysToMinutes(30) });
+    s.cash = -(creditLimitFor(s.reputation) + 100);
+    advance(s, daysToMinutes(2));
+    expect(s.bankruptcies).toBe(1);
+    expect(s.cash).toBe(1500);
+    expect(activeProjects(s)).toHaveLength(0);
+    expect(s.receivables).toHaveLength(0);
+    expect(s.workers.length).toBeLessThanOrEqual(3);
+    expect(s.workers.some((w) => w.isPlayer)).toBe(true);
+  });
+
+  it("office overhead runs daily once the firm has an office", () => {
+    const s = fresh();
+    s.reputation = 6;
+    s.gcRep = { harbourline: 6, mapleCity: 6, trueNorth: 6, cornerstone: 6 };
+    s.project = null;
+    s.projects = [];
+    s.time = 0; // start at a day boundary so exactly two daily charges land
+    const before = s.cash;
+    advance(s, daysToMinutes(2));
+    expect(before - s.cash).toBeGreaterThan(47);
+    expect(before - s.cash).toBeLessThan(53);
   });
 });
 
