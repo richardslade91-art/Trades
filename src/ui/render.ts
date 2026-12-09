@@ -15,19 +15,24 @@ import { formatClock } from "../game/clock";
 import { expiresInDays, hireCost, taskBlocker, winChance } from "../game/actions";
 import {
   MARGINS,
+  OFFICE_OVERHEAD_PER_DAY,
   UNION_DUES_PER_WORKER_DAY,
   UNION_WAGE_MULT,
+  activeProjects,
   certValid,
   creditAvailable,
   creditLimitFor,
   creditUsed,
   gcRepOf,
   labourModelOf,
+  maxProjects,
+  tierOf,
+  workerProject,
 } from "../game/state";
 import { boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, projectCompletion } from "../game/sim";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
-import type { CertId, GameState, Margin, Role, SkillGroup, Worker } from "../game/types";
+import type { CertId, GameState, Margin, Project, Role, SkillGroup, Worker } from "../game/types";
 
 export type Tab = "site" | "crew" | "skills" | "bids" | "events";
 
@@ -350,7 +355,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
 }
 
 function site(state: GameState): string {
-  const p = state.project;
+  const act = activeProjects(state);
   const onOrderBoards = state.orders.filter((o) => o.kind !== "lumber").reduce((s, o) => s + o.boards, 0);
   const onOrderLumber = state.orders.filter((o) => o.kind === "lumber").reduce((s, o) => s + o.boards, 0);
   const price = boardPrice(state);
@@ -387,15 +392,27 @@ function site(state: GameState): string {
         ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-rush="1" data-n="${n}">Rush +${n} (${money(n * lRushPrice)})</button>`).join("")}
       </div>
     </section>`;
+  const tier = tierOf(state);
+  const limit = creditLimitFor(state.reputation);
   const finances = `
     <section class="card">
       <h2>Finances</h2>
-      <div class="line"><span>Line of credit limit</span><span>${money(creditLimitFor(state.reputation))}</span></div>
+      <div class="line"><span>Line of credit limit</span><span>${money(limit)}</span></div>
       <div class="line"><span>Used</span><span>${money(creditUsed(state))}</span></div>
       <div class="line"><span>Available</span><span>${money(creditAvailable(state))}</span></div>
       ${
         labourModelOf(state) === "union"
           ? `<div class="line"><span>Union dues</span><span>$${state.workers.length * UNION_DUES_PER_WORKER_DAY}/day</span></div>`
+          : ""
+      }
+      ${
+        tier.minRep >= 5
+          ? `<div class="line"><span>Office overhead</span><span>$${OFFICE_OVERHEAD_PER_DAY}/day</span></div>`
+          : ""
+      }
+      ${
+        state.cash < 0 && creditAvailable(state) < limit * 0.1
+          ? `<p class="danger">Credit nearly exhausted — bankruptcy hits if the line is overrun at day's end.</p>`
           : ""
       }
       <p class="muted small">Interest 0.15%/day on what you use. Your limit grows with reputation.</p>
@@ -405,14 +422,25 @@ function site(state: GameState): string {
         .map((r) => `<div class="line"><span>${esc(r.label)}</span><span>${money(r.amount)} · day ${Math.floor(r.dueAt / 1440) + 1}</span></div>`)
         .join("")}</section>`
     : "";
-  if (!p) return materials + finances + receivables;
+  const capacity = `
+    <section class="card">
+      <p class="muted small">${esc(tier.name)} · Projects ${act.length}/${maxProjects(state)}${state.bankruptcies ? ` · Bankruptcies: ${state.bankruptcies}` : ""}</p>
+    </section>`;
+  if (!act.length) return capacity + materials + finances + receivables;
+  const cards = act.map((p) => projectCard(state, p)).join("");
+  return capacity + cards + materials + finances + receivables;
+}
+
+function projectCard(state: GameState, p: Project): string {
   const wallsScope = p.totalSqFt * (1 - p.ceilingShare);
   const ceilScope = p.totalSqFt * p.ceilingShare;
   const stopped = p.stopWorkUntil > state.time;
+  const assigned = state.workers.filter((w) => workerProject(state, w) === p);
   return `
     <section class="card site">
       <div class="line"><h2>${esc(p.name)}</h2><span class="pixel accent">${pct(projectCompletion(p))}</span></div>
       <p class="muted small">${p.totalSqFt.toLocaleString()} sq ft · ${money(p.contractValue)} · ${p.kind} · ${esc(p.quirk.label)}</p>
+      ${assigned.length ? `<div class="chips">${assigned.map((w) => `<span class="chip">${esc(w.name)}</span>`).join("")}</div>` : ""}
       ${
         p.inspectionDueAt !== undefined
           ? `<p class="warn small">${p.inspectionKind === "framing" ? "Framing" : "Close-in"} inspection booked for ${formatClock(p.inspectionDueAt)}</p>`
@@ -429,29 +457,26 @@ function site(state: GameState): string {
       <div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
       <div class="progress"><span>Ceilings hung</span>${bar(p.hungCeilings / ceilScope)}<span>${pct(p.hungCeilings / ceilScope)}</span></div>
       <div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>
-      ${hints(state)}
-    </section>
-    ${materials}
-    ${finances}
-    ${receivables}`;
+      ${hints(state, p)}
+    </section>`;
 }
 
-function hints(state: GameState): string {
-  const p = state.project;
-  if (!p || p.completed) return "";
+function hints(state: GameState, p: Project): string {
+  if (p.completed) return "";
+  const crewW = state.workers.filter((w) => workerProject(state, w) === p);
   const out: string[] = [];
-  const hanging = state.workers.some((w) => w.task === "hangWalls" || w.task === "hangCeilings");
+  const hanging = crewW.some((w) => w.task === "hangWalls" || w.task === "hangCeilings");
   const hung = p.hungWalls + p.hungCeilings;
-  if (framedOf(p) === 0 && !state.workers.some((w) => w.task === "frameWalls"))
+  if (framedOf(p) === 0 && !crewW.some((w) => w.task === "frameWalls"))
     out.push("Frame the walls first: Crew tab → Frame walls. You will need lumber on the floor.");
   if (hanging && state.boardsFloor < 1) out.push("Hangers are waiting on board. Stock the floors or order more.");
   if (hanging && hung >= inspectedFramedOf(p) - 1e-9 && inspectedFramedOf(p) < framedOf(p))
     out.push("Hangers are waiting on the framing inspection.");
-  if (state.workers.some((w) => w.task === "tape") && p.taped >= inspectedHungOf(p) - 1e-9 && inspectedHungOf(p) < hung)
+  if (crewW.some((w) => w.task === "tape") && p.taped >= inspectedHungOf(p) - 1e-9 && inspectedHungOf(p) < hung)
     out.push("Taping waits on the close-in inspection.");
-  if (p.hungWalls >= p.totalSqFt * (1 - p.ceilingShare) * 0.999 && p.hungCeilings < p.totalSqFt * p.ceilingShare && !state.workers.some((w) => w.task === "hangCeilings"))
+  if (p.hungWalls >= p.totalSqFt * (1 - p.ceilingShare) * 0.999 && p.hungCeilings < p.totalSqFt * p.ceilingShare && !crewW.some((w) => w.task === "hangCeilings"))
     out.push("Walls are done. Put someone with Working at Heights on ceilings.");
-  if (state.workers.every((w) => w.task === "idle")) out.push("Your whole crew is idle. Assign tasks in the Crew tab.");
+  if (crewW.length > 0 && crewW.every((w) => w.task === "idle")) out.push("This crew is idle. Assign tasks in the Crew tab.");
   return out.map((h) => `<p class="warn small">${h}</p>`).join("");
 }
 
@@ -466,14 +491,31 @@ function certChip(state: GameState, w: Worker, id: CertId): string {
 }
 
 function crew(state: GameState): string {
-  const r = supervisionReport(state);
-  const supFrac = r.capacity ? r.supervised / r.capacity : 1;
-  const supColour = r.supervised > r.capacity ? "var(--red)" : supFrac > 0.85 ? "var(--yellow)" : "var(--green)";
-  const roles: Role[] = ["labourer", "apprentice", "journeyperson", "foreman"];
+  const act = activeProjects(state);
+  const roles: Role[] = ["labourer", "apprentice", "journeyperson", "foreman", "pm"];
   const labour = labourModelOf(state);
   const wageMult = labour === "union" ? UNION_WAGE_MULT : 1;
   const fmtWage = (w: number): string => (Number.isInteger(w) ? `${w}` : w.toFixed(2));
-  const busyProject = state.project && !state.project.completed;
+  const busyProject = act.length > 0;
+  const supBlock = (title: string, r: ReturnType<typeof supervisionReport>): string => {
+    const supFrac = r.capacity ? r.supervised / r.capacity : 1;
+    const supColour = r.supervised > r.capacity ? "var(--red)" : supFrac > 0.85 ? "var(--yellow)" : "var(--green)";
+    return `
+    <section class="card">
+      <div class="line"><h2>${esc(title)}</h2><span class="pixel">${r.supervised} / ${r.capacity}</span></div>
+      ${bar(Math.min(1, supFrac), supColour, 8)}
+      <p class="muted small">${r.leads} lead${r.leads === 1 ? "" : "s"} on site. ${
+        r.supervised > r.capacity
+          ? `Over capacity: crew output at ${pct(r.efficiency)} and incident risk up. Hire or train a lead.`
+          : `${r.capacity - r.supervised} spot${r.capacity - r.supervised === 1 ? "" : "s"} left.`
+      }</p>
+      ${r.apprentices > r.apprenticeLimit ? `<p class="warn small">Too many apprentices for your journeypersons (${r.apprentices}/${r.apprenticeLimit}).</p>` : ""}
+    </section>`;
+  };
+  const supervision =
+    act.length > 1
+      ? act.map((p) => supBlock(`Supervision — ${p.name}`, supervisionReport(state, p))).join("")
+      : supBlock("Supervision", supervisionReport(state));
   const labourCard = `
     <section class="card">
       <div class="line"><h2>Labour model</h2><span class="chip">${labour === "union" ? "Union" : "Open shop"}</span></div>
@@ -502,6 +544,19 @@ function crew(state: GameState): string {
         }>${t.label}${blocked ? " (locked)" : ""}</button>`;
       }).join("");
       const certs = CERTS.map((c) => certChip(state, w, c.id)).join("");
+      const assignRow =
+        act.length > 1
+          ? `<div class="row wrap">${act
+              .map((p) => {
+                const current = workerProject(state, w) === p;
+                return `<button data-action="assign" data-w="${w.id}" data-p="${p.id}" ${current ? "disabled" : ""}>${esc(p.name.split(",")[0])}</button>`;
+              })
+              .join("")}</div>`
+          : "";
+      const taskRow =
+        w.role === "pm"
+          ? `<p class="muted small">Coordinates their project (+5% crew output, counts as a lead).</p>`
+          : `<div class="tasks">${tasks}</div>`;
       const trainable = CERTS.filter((c) => c.id !== "awareness" && !(c.id === "tradeCert" && w.role === "labourer"))
         .filter((c) => !certValid(w, c.id, state.time) || (expiresInDays(state, w.certs[c.id]) ?? 999) <= 30)
         .map((c) => `<button class="small" data-action="train" data-w="${w.id}" data-c="${c.id}">${c.name} · ${money(c.cost)} · ${c.hours}h</button>`)
@@ -519,28 +574,22 @@ function crew(state: GameState): string {
         </div>
         <div class="chips"><span class="chip trait-badge">${esc(traitById(w.trait).label)}</span>${status}</div>
         <div class="chips">${certs}</div>
-        <div class="tasks">${tasks}</div>
+        ${taskRow}
+        ${assignRow}
         ${trainable ? `<details><summary>Training</summary><div class="tasks">${trainable}</div></details>` : ""}
       </article>`;
     })
     .join("");
+  const pmLocked = tierOf(state).minRep < 5;
   return `
     ${labourCard}
-    <section class="card">
-      <div class="line"><h2>Supervision</h2><span class="pixel">${r.supervised} / ${r.capacity}</span></div>
-      ${bar(Math.min(1, supFrac), supColour, 8)}
-      <p class="muted small">${r.leads} lead${r.leads === 1 ? "" : "s"} on site. ${
-        r.supervised > r.capacity
-          ? `Over capacity: crew output at ${pct(r.efficiency)} and incident risk up. Hire or train a lead.`
-          : `${r.capacity - r.supervised} spot${r.capacity - r.supervised === 1 ? "" : "s"} left.`
-      }</p>
-      ${r.apprentices > r.apprenticeLimit ? `<p class="warn small">Too many apprentices for your journeypersons (${r.apprentices}/${r.apprenticeLimit}).</p>` : ""}
-    </section>
+    ${supervision}
     <section class="card">
       <h2>Hire</h2>
       <div class="row wrap">
         ${roles.map((role) => `<button data-action="hire" data-role="${role}">${ROLE_INFO[role].label} · $${fmtWage(ROLE_INFO[role].wage * wageMult)}/h (${money(hireCost(role, state))} up front)</button>`).join("")}
       </div>
+      ${pmLocked ? `<p class="muted small">Project managers unlock at Small contractor (reputation 5). Each one adds a project slot (max +2) and boosts their crew's output 5%.</p>` : ""}
     </section>
     ${workers}`;
 }
@@ -637,7 +686,9 @@ function skills(state: GameState): string {
 }
 
 function bids(state: GameState): string {
-  const busy = state.project && !state.project.completed;
+  const actCount = activeProjects(state).length;
+  const cap = maxProjects(state);
+  const atCapacity = actCount >= cap;
   const margins: Margin[] = ["tight", "fair", "rich"];
   const standing = `
     <section class="card">
@@ -666,7 +717,7 @@ function bids(state: GameState): string {
         <div class="row wrap">
           ${margins
             .map(
-              (m) => `<button data-action="bid" data-id="${t.id}" data-m="${m}" ${busy ? "disabled" : ""}>${MARGINS[m].label}: ${money(
+              (m) => `<button data-action="bid" data-id="${t.id}" data-m="${m}" ${atCapacity ? "disabled" : ""}>${MARGINS[m].label}: ${money(
                 t.estimatedCost * (1 + MARGINS[m].markup),
               )} · ${pct(winChance(state, m))} win</button>`,
             )
@@ -679,8 +730,8 @@ function bids(state: GameState): string {
   return `
     <section class="card">
       <h2>Tenders</h2>
-      <p class="muted small">${
-        busy ? "Finish the current project before bidding again." : "Tighter bids win more often but leave less margin for surprises."
+      <p class="muted small">Project capacity ${actCount}/${cap} — win bids only up to your limit. ${
+        atCapacity ? "Finish a project, grow reputation, or hire a project manager to take on more." : "Tighter bids win more often but leave less margin for surprises."
       } Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule.</p>
       <button data-action="refresh">Check the plan room for new tenders ($150)</button>
     </section>
