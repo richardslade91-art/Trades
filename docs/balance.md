@@ -714,3 +714,81 @@ in this follow-up beyond the loyalty rule itself.
 ## v0.10.1 — inspection timing fix (Richard's playtest catch)
 
 Two next-day inspection gates were tripling the length of small jobs. Rule change: inspections for solo gigs and any scope under 1,200 sq ft are same-day (due ~3h after booking); larger scopes still book for the next shift start. Framing baseRate 120 → 135 for a snappier early game. Covered by two behavioural tests (same-day gig resolves within 5h; 2,400 sq ft starter does not).
+
+## v1.0 — The Living City
+
+**Plots.** Every tender now sits on a generated plot (seeded, so a seed
+always digs the same dirt): slope, trees (some protected), soil
+(clay/sand/till/silt), bedrock, water table, past use, buried-services
+risk. Distributions lean boring with a long tail: former gas station
+8%, shallow bedrock 20%, high water table 25%.
+
+**Plot cost factor** (`plotCostFactor` in `src/game/state.ts`), folded
+into the tender's estimated cost at generation — investigated or not.
+The risk is priced blind if you gamble; the boreholes ($350,
+`investigatePlot`) only tell you WHY, and disarm the event below.
+
+| Ground | Factor |
+| --- | --- |
+| Slope gentle / steep | +0.02 / +0.06 |
+| Shallow bedrock | +0.05 |
+| High water table | +0.04 |
+| Past use demolished / gas station | +0.03 / +0.07 |
+| Each protected tree | +0.01 |
+
+**Excavation.** Only mid/big commercial new-builds dig
+(`kind !== "residential" && totalSqFt >= 4500`) — residential work and
+gigs gained NO new gate, per the v0.10.1 playtest lesson. Dig projects
+complete in five phases (dug + framed + insulated + hung + taped over
+5 × scope); framing is capped at the dug area. The excavate task runs
+on the Logistics skill (an abstraction — heavy-equipment operation is
+its own trade in real life) at base rate 110 sq ft/h, adjusted by the
+dirt: sand ×1.1, silt ×1.0, till ×0.95, clay ×0.85, shallow bedrock
+×0.7, high water ×0.85, multiplicative. Finishing a dig disposes of
+the excess soil: clean sand sells as fill (+$250); a demolished site
+has a 30% chance of salvage (+$300).
+
+**Unforeseen conditions** (daily event, dig projects with
+uninvestigated plots only): bad ground (shallow bedrock, high water,
+or services risk) costs $900 out of margin; benign ground becomes a
+paid change order at +6% contract value, because the risk was
+documented in the tender. Investigated plots never fire it.
+
+**City needs** (`cityOf` in `src/game/state.ts`). New Halston starts
+at population 900, housing 55, jobs 50, power 60, water 60. Whichever
+of housing/jobs is lower steers tender generation toward its kind
+(housing: 50% pull to the residential pool; jobs: 40% pull to mid
+commercial). Completions: residential → housing +4, population
++sqft/300; commercial → jobs +4, population +sqft/600; big commercial
+(4,500+) also power −2, water −2 (new demand). Power and water decay
+−0.2/day, floored at 10. Buildings persist on the City tab's
+isometric map (last 60 kept in state, latest 30 drawn).
+
+**Tuning (2 autopilot iterations).** LABOUR_COST_PER_SQFT 1.60 →
+1.65 (the +0.05 estimate step) and excavate baseRate 90 → 110.
+Iteration 1 (rate 90, labour 1.60) missed one target: ≥4 projects by
+day 60 in 5/8 seeds, with seed 2 bankrupt. Iteration 2 below meets
+all five.
+
+**Autopilot (owner start, phase-aware bot — excavates first on dig
+projects, investigates commercial plots when cash > $5,000; 8 seeds
+× 90 days):**
+
+| Seed | Starter done | By day 60 | Final cash | Min cash | Incidents | Bankruptcies |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | day 7 | 4 | −$458 | −$7,139 | 0 | 0 |
+| 2 | day 10 | 2 | $4,908 | −$15,532 | 0 | 0 |
+| 3 | day 8 | 4 | $6,762 | −$11,763 | 1 | 0 |
+| 4 | day 8 | 3 | −$676 | −$5,978 | 2 | 0 |
+| 5 | day 7 | 5 | $1,983 | −$3,261 | 1 | 0 |
+| 6 | day 9 | 4 | $25,360 | −$7,671 | 0 | 0 |
+| 7 | day 12 | 4 | −$16,402 | −$16,647 | 0 | 0 |
+| 8 | day 8 | 4 | $10,952 | −$3,736 | 0 | 0 |
+| **Median / total** | **day 8** | **≥4 in 6/8 seeds** | — | **≥ −$14k in 6/8 seeds** | **4 total** | **0 in 8/8 seeds** |
+
+All targets met: starter median day 8 (≤10), ≥4 by day 60 in 6/8,
+min cash inside −$14k in 6/8 (seeds 2 and 7 are the standing
+big-job payment-lag trough pattern, inside their grown credit
+limits — seed 7 ends deep in the red mid-job at rep 9 with a $31k
+limit, not insolvent), 4 incidents, no bankruptcies. Each seed also
+built 2–7 city buildings over the run.
