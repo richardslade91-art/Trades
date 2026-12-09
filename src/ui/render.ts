@@ -5,6 +5,7 @@ import {
   COMMERCIAL_PAYMENT_DAYS,
   GCS,
   INTERVIEW_QUESTIONS,
+  LIVE_TALKS,
   RESIDENTIAL_PAYMENT_DAYS,
   ROLE_INFO,
   SCENARIOS,
@@ -22,7 +23,7 @@ import {
   traitById,
 } from "../game/content";
 import { dayOf, formatClock } from "../game/clock";
-import { expiresInDays, hireCost, taskBlocker, winChance } from "../game/actions";
+import { expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, taskBlocker, winChance } from "../game/actions";
 import {
   INTERVIEW_GIGS,
   MARGINS,
@@ -41,14 +42,16 @@ import {
   gcRepOf,
   labourModelOf,
   maxProjects,
+  projectsOf,
   riskOf,
   tierOf,
   workerProject,
 } from "../game/state";
 import { boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion } from "../game/sim";
+import { roundGrade } from "../game/minigame";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
-import type { CertId, GameState, Margin, Project, Role, SkillGroup, ToolTier, Worker } from "../game/types";
+import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillGroup, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record";
 
@@ -469,18 +472,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     ["cards", "Cards"],
     ["record", "Record"],
   ];
-  const banner = tab === "city" ? { title: esc(cityOf(state).name), sub: BANNERS.city.sub } : BANNERS[tab];
-  const body = `
-    <section class="banner">
-      ${BANNER_SCENES[tab]}
-      <div class="banner-text">
-        <h2 class="pixel">${banner.title}</h2>
-        <p>${banner.sub}</p>
-      </div>
-    </section>
-    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : events(state)}`;
-  return `
-  <div class="screen">
+  const header = `
     <header class="top">
       <div class="brand">
         ${LOGO}
@@ -496,7 +488,29 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
         <span class="hchip"><span class="muted small">Credit</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
       </div>
     </header>
-    ${toast ? `<div class="toast" role="status">${esc(toast)}</div>` : ""}
+    ${toast ? `<div class="toast" role="status">${esc(toast)}</div>` : ""}`;
+  // Live Shift (v1.2): the focused view replaces the tab body and
+  // nav entirely — top bar stays, everything else is the shift.
+  if (state.liveShift) {
+    return `
+  <div class="screen">
+    ${header}
+    <main class="content">${liveView(state)}</main>
+  </div>`;
+  }
+  const banner = tab === "city" ? { title: esc(cityOf(state).name), sub: BANNERS.city.sub } : BANNERS[tab];
+  const body = `
+    <section class="banner">
+      ${BANNER_SCENES[tab]}
+      <div class="banner-text">
+        <h2 class="pixel">${banner.title}</h2>
+        <p>${banner.sub}</p>
+      </div>
+    </section>
+    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : events(state)}`;
+  return `
+  <div class="screen">
+    ${header}
     <main class="content">${body}</main>
     <nav class="tabs" aria-label="Main">
       ${tabs
@@ -583,9 +597,167 @@ function site(state: GameState): string {
     </section>`;
   const scenario = scenarioCard(state);
   const choice = choiceCard(state);
-  if (!act.length) return choice + scenario + capacity + materials + finances + receivables;
+  const live = liveShiftCard(state);
+  if (!act.length) return live + choice + scenario + capacity + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
-  return choice + scenario + capacity + cards + materials + finances + receivables;
+  return live + choice + scenario + capacity + cards + materials + finances + receivables;
+}
+
+/** The Live Shift entry card (v1.2): what it is, what it costs
+ * (nothing), and the button. Shown on the Site tab whenever no
+ * shift is running. */
+function liveShiftCard(state: GameState): string {
+  const hasJob = activeProjects(state).length > 0;
+  return `
+    <section class="card">
+      <h2>The Live Shift</h2>
+      <p class="muted small">Work one shift in real time — about 32 minutes at 15× clock. A toolbox talk, three objectives, a live event stream, and the taping box: hands-on work is the only way a finish reaches Level 5. Bonuses only — leave any time, lose nothing.</p>
+      ${
+        hasJob
+          ? `<button class="primary" data-action="live-start">Start Live Shift</button>`
+          : `<p class="muted small">Win a contract first — a live shift needs a job to stand on.</p>`
+      }
+    </section>`;
+}
+
+/**
+ * The Live Shift view (v1.2): replaces the whole tab body while a
+ * shift runs. Header with flow, the toolbox talk, the waiting
+ * prompt, objectives, the mini-game, compact crew task controls,
+ * the project card, and the settle button.
+ */
+function liveView(state: GameState): string {
+  const live = state.liveShift!;
+  const p = projectsOf(state).find((x) => x.id === live.projectId) ?? null;
+  const head = `
+    <section class="card">
+      <div class="line"><h2>Live Shift</h2><span class="pixel accent">${formatClock(state.time)}</span></div>
+      <p class="muted small">${p ? esc(p.name) : "Project wrapped up"} · clock ×15 · ends at 15:00, or whenever you say so</p>
+      <div class="progress"><span>Flow</span>${bar(live.flow / 100, live.flow >= 50 ? "var(--green)" : "var(--yellow)")}<span>${Math.round(live.flow)}</span></div>
+      <p class="muted small">Peak flow ${Math.round(live.flowPeak)}${live.flow >= 50 ? " · crew in flow: field rates ×1.25" : " · flow 50+ lifts field rates ×1.25"}</p>
+    </section>`;
+  if (!p) {
+    return (
+      head +
+      `
+    <section class="card">
+      <p>The job's done. Settle the shift and collect what's earned.</p>
+      <button class="primary" data-action="live-end">End shift &amp; settle</button>
+    </section>`
+    );
+  }
+  const talk = live.talkId
+    ? ""
+    : `
+    <section class="card">
+      <h2>Toolbox talk</h2>
+      <p class="muted small">Three minutes at the trailer door sets the day's terms. The event stream starts once the talk is given.</p>
+      ${LIVE_TALKS.map(
+        (t) => `
+      <div class="line"><span><strong>${esc(t.label)}</strong><br/><span class="muted small">${esc(t.desc)}</span></span><button data-action="talk" data-id="${t.id}">Give it</button></div>`,
+      ).join("")}
+    </section>`;
+  const prompt = live.prompt
+    ? `
+    <section class="card choice">
+      <h2>${esc(live.prompt.title)}</h2>
+      <p>${esc(live.prompt.body)}</p>
+      <p class="warn small">Answer within ${Math.max(0, Math.ceil(live.prompt.expiresAt - state.time))} min — unanswered, the day decides for you.</p>
+      <div class="row wrap">
+        ${live.prompt.options.map((o) => `<button data-action="live-prompt" data-id="${esc(o.id)}">${esc(o.label)}</button>`).join("")}
+      </div>
+    </section>`
+    : "";
+  const objProgress = (o: LiveObjective): string => {
+    switch (o.kind) {
+      case "frame":
+        return `${Math.max(0, Math.round(framedOf(p) - live.snapshot.framed))}/${o.target} sq ft`;
+      case "tape":
+        return `${Math.max(0, Math.round(p.taped - live.snapshot.taped))}/${o.target} sq ft`;
+      case "flow":
+        return `peak ${Math.round(live.flowPeak)}/${o.target}`;
+      case "progress":
+        return `${Math.max(0, Math.round((projectCompletion(p) - live.snapshot.completion) * 100))}%/15%`;
+      case "safe":
+        return p.incidents === live.snapshot.incidents ? "holding" : "broken";
+      case "inspect":
+        return o.done ? "passed" : "waiting";
+    }
+  };
+  const objectives = `
+    <section class="card">
+      <h2>Shift objectives</h2>
+      ${live.objectives.map((o) => `<div class="line"><span>${o.done ? "✓ " : ""}${esc(o.label)}</span><span class="muted small">${objProgress(o)}</span></div>`).join("")}
+      <p class="muted small">$150 per objective. All three: +1 reputation with ${esc(p.gcName ?? "the GC")}.</p>
+    </section>`;
+  const crewRows = state.workers
+    .filter((w) => workerProject(state, w) === p)
+    .map((w) => {
+      if (w.role === "pm")
+        return `
+      <div class="line"><span><strong>${esc(w.name)}</strong> <span class="muted small">Project manager</span></span><span class="muted small">coordinating (+5%)</span></div>`;
+      const available = isAvailable(w, state.time);
+      const tasks = TASKS.map((t) => {
+        const blocked = taskBlocker(state, w.id, t.id);
+        if (blocked && blocked.includes("can't")) return "";
+        return `<button class="task ${w.task === t.id ? "on" : ""}" data-action="task" data-w="${w.id}" data-t="${t.id}" ${blocked || !available ? "disabled" : ""}>${t.label}</button>`;
+      }).join("");
+      return `
+      <div>
+        <div class="line"><strong>${esc(w.name)}</strong><span class="muted small">${ROLE_INFO[w.role].label} · fatigue ${Math.round(w.fatigue)}${available ? "" : " · away"}</span></div>
+        <div class="tasks">${tasks}</div>
+      </div>`;
+    })
+    .join("");
+  const crewCard = `
+    <section class="card">
+      <h2>Crew on this job</h2>
+      ${crewRows || `<p class="muted">Nobody assigned to this job.</p>`}
+    </section>`;
+  return (
+    head +
+    talk +
+    prompt +
+    objectives +
+    mgPanel(state, p) +
+    crewCard +
+    projectCard(state, p) +
+    `
+    <section class="card">
+      <button class="primary" data-action="live-end">End shift &amp; settle</button>
+      <p class="muted small">Ending early pays the same per objective earned. No streaks, no decay, no penalties — quitting time is quitting time.</p>
+    </section>`
+  );
+}
+
+/** "Run the box": the hands-on taping mini-game panel (v1.2). The
+ * marker's sweep is animated by main.ts (rAF, style only); strikes
+ * are collected there and scored by playMiniGameRound. */
+function mgPanel(state: GameState, p: Project): string {
+  const live = state.liveShift!;
+  const gap = inspectedHungOf(p) - p.taped;
+  if (live.mgRounds >= MG_MAX_ROUNDS) {
+    return `
+    <section class="card">
+      <h2>Run the box</h2>
+      <p class="muted small">Box work's done for this shift — three rounds is a day's worth of mud. Best round: ${roundGrade(live.mgBest)}.</p>
+    </section>`;
+  }
+  if (gap < MG_MIN_GAP) {
+    return `
+    <section class="card">
+      <h2>Run the box</h2>
+      <p class="muted small">The box comes out when at least ${MG_MIN_GAP} sq ft of inspected board is waiting on tape. Ready now: ${Math.max(0, Math.floor(gap))} sq ft.</p>
+    </section>`;
+  }
+  const left = MG_MAX_ROUNDS - live.mgRounds;
+  return `
+    <section class="card">
+      <h2>Run the box</h2>
+      <p class="muted small">Strike as the marker crosses the green — dead centre lays it glass-smooth. Five strikes a round, ${left} round${left === 1 ? "" : "s"} left.${live.mgRounds ? ` Best so far: ${roundGrade(live.mgBest)}.` : ""} A Clean round or better makes this job hands-on — the only route to Finish Level 5.</p>
+      <div class="mg-track"><div class="mg-zone"></div><div class="mg-marker" id="mg-marker"></div></div>
+      <button class="primary" data-action="mg-strike">Strike</button>
+    </section>`;
 }
 
 /** A pending integrity choice renders at the top of the Site tab:
