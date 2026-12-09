@@ -7,11 +7,13 @@ import {
   SHIFT_START_HOUR,
   SQFT_PER_BOARD,
   WASTE_FACTOR,
+  GCS,
   cardById,
   certById,
   scenarioById,
   seasonOfDay,
   taskById,
+  toolTierOf,
 } from "./content";
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
 import { createRng, type Rng } from "./rng";
@@ -28,6 +30,7 @@ import {
   certExpired,
   certValid,
   creditLimitFor,
+  difficultyOf,
   ensureProjects,
   generateGigs,
   generateTenders,
@@ -39,7 +42,7 @@ import {
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
-import type { GameState, LogEntry, Project, SkillId, Worker } from "./types";
+import type { GameState, GcId, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -63,11 +66,14 @@ export const projectHung = (p: Project): number => p.hungWalls + p.hungCeilings;
  * in-progress job is never sent backwards.
  */
 export const framedOf = (p: Project): number => p.framed ?? p.totalSqFt;
+/** Insulation progress. Pre-v0.10 saves have no insulation field; like
+ * framing, they are grandfathered (already-framed counts as insulated). */
+export const insulatedOf = (p: Project): number => p.insulated ?? framedOf(p);
 export const inspectedFramedOf = (p: Project): number => p.inspectedFramed ?? framedOf(p);
 export const inspectedHungOf = (p: Project): number => p.inspectedHung ?? projectHung(p);
 
 export const projectCompletion = (p: Project): number =>
-  Math.min(1, (framedOf(p) + projectHung(p) + p.taped) / (3 * p.totalSqFt));
+  Math.min(1, (framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (4 * p.totalSqFt));
 
 export const boardPrice = (state: GameState): number => {
   const scarcity = Math.max(0, (500 - state.supplier.stock) / 500);
@@ -95,12 +101,12 @@ export function maybeUnlock(state: GameState, id: string): void {
 /** Accumulate a lifetime counter for the Record tab. */
 function bumpTotals(
   state: GameState,
-  key: "framed" | "hung" | "taped" | "billed" | "incidents",
+  key: "framed" | "hung" | "taped" | "billed" | "incidents" | "level5",
   v: number,
 ): void {
   if (v === 0) return;
   if (!state.totals) state.totals = { framed: 0, hung: 0, taped: 0, billed: 0, incidents: 0 };
-  state.totals[key] += v;
+  state.totals[key] = (state.totals[key] ?? 0) + v;
 }
 
 /**
@@ -325,7 +331,10 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     )
       ? 1.05
       : 1;
-    const rate = task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus;
+    // Good tools are good output: the kit multiplies every field task.
+    const FIELD_TASKS = ["stockFloors", "frameWalls", "insulate", "hangWalls", "hangCeilings", "tape"];
+    const toolMult = FIELD_TASKS.includes(w.task) ? toolTierOf(w.toolTier).mult : 1;
+    const rate = task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult;
 
     let did = 0;
     if (w.task === "stockFloors") {
@@ -348,18 +357,31 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     } else if (w.task === "frameWalls") {
       // Framing eats lumber off the floor: one bundle per 100 sq ft.
       // On a solo gig the homeowner supplies material, so there's no cap.
+      // A framer who can lay out well works faster and wastes less lumber.
+      const layoutLvl = skillLevel(w, "layout");
       const lumberLimit = p.solo ? Infinity : (state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE;
-      did = Math.max(0, Math.min(rate * hours, p.totalSqFt - framedOf(p), lumberLimit));
+      did = Math.max(0, Math.min(rate * (1 + layoutLvl * 0.01) * hours, p.totalSqFt - framedOf(p), lumberLimit));
       p.framed = framedOf(p) + did;
-      if (!p.solo) state.lumberFloor = (state.lumberFloor ?? 0) - did / SQFT_PER_LUMBER_BUNDLE;
+      if (!p.solo) {
+        const wasteMult = 1 - Math.min(0.3, layoutLvl * 0.01);
+        state.lumberFloor = (state.lumberFloor ?? 0) - (did / SQFT_PER_LUMBER_BUNDLE) * wasteMult;
+      }
       summary.sqftFramed += did;
       bumpTotals(state, "framed", did);
+    } else if (w.task === "insulate") {
+      // Batt insulation and vapour barrier go in after framing and before
+      // board — no separate material stock is tracked for it (the scope
+      // abstraction prices it into the estimate), so the only gate is
+      // framed area that isn't insulated yet.
+      did = Math.max(0, Math.min(rate * hours, framedOf(p) - insulatedOf(p)));
+      p.insulated = insulatedOf(p) + did;
     } else if (w.task === "hangWalls" || w.task === "hangCeilings") {
-      // Board can only hang on framing that exists AND has passed inspection.
+      // Board can only hang on framing that exists, has passed inspection,
+      // AND is insulated — drywall over an empty cavity is a callback.
       const isCeiling = w.task === "hangCeilings";
       const share = isCeiling ? p.ceilingShare : 1 - p.ceilingShare;
       const scope = p.totalSqFt * share;
-      const cap = Math.min(scope, framedOf(p) * share, inspectedFramedOf(p) * share);
+      const cap = Math.min(scope, framedOf(p) * share, inspectedFramedOf(p) * share, insulatedOf(p) * share);
       const done = isCeiling ? p.hungCeilings : p.hungWalls;
       const boardsLimit = p.solo ? Infinity : (state.boardsFloor * SQFT_PER_BOARD) / WASTE_FACTOR;
       did = Math.max(0, Math.min(rate * hours, cap - done, boardsLimit));
@@ -450,7 +472,10 @@ function runBankruptcy(state: GameState): void {
   const laidOff = others.filter((w) => !keep.includes(w));
   state.workers = player ? [player, ...keep] : keep;
   for (const w of state.workers) w.projectId = undefined;
-  state.cash = 1500;
+  // On Apprentice difficulty the fresh-start loan is bigger: bankruptcy
+  // there can't wipe the owner's restart stake entirely.
+  const restartCash = difficultyOf(state).bankruptcyCash;
+  state.cash = restartCash;
   state.bankruptcies = (state.bankruptcies ?? 0) + 1;
   // The crew's records tell the second story: it wasn't their mistake.
   for (const w of laidOff) {
@@ -461,7 +486,7 @@ function runBankruptcy(state: GameState): void {
   addLog(state, {
     kind: "incident",
     title: "Bankruptcy",
-    body: "The line of credit ran dry. Contracts were terminated, materials seized, and most of the crew laid off. A $1,500 fresh-start loan keeps the doors open.",
+    body: `The line of credit ran dry. Contracts were terminated, materials seized, and most of the crew laid off. A $${restartCash.toLocaleString()} fresh-start loan keeps the doors open.`,
     realWorld:
       "When a contractor assigns into bankruptcy in Ontario, GCs can terminate contracts and bonding companies step in. Rebuilding starts with reputation.",
   });
@@ -611,12 +636,16 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
 
   if (completion < 0.8) {
     pool.push(() => {
+      // A negotiator documents the extra work and gets paid for all of it.
+      const player = state.workers.find((w) => w.isPlayer);
+      const negLvl = player ? skillLevel(player, "negotiation") : 1;
+      const valuePct = 8 + negLvl * 0.5;
       p.totalSqFt = Math.round(p.totalSqFt * 1.05);
-      p.contractValue = Math.round(p.contractValue * 1.08);
+      p.contractValue = Math.round(p.contractValue * (1 + valuePct / 100));
       addLog(state, {
         kind: "money",
         title: "Change order",
-        body: "The GC added scope: +5% more board, +8% on the contract value.",
+        body: `The GC added scope: +5% more board, +${Math.round(valuePct)}% on the contract value.`,
       });
     });
   }
@@ -676,8 +705,74 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
     });
   }
 
+  // Tools live a hard life: they wear out, and the good ones walk away.
+  const tiered = state.workers.filter((w) => (w.toolTier ?? 0) >= 1);
+  if (tiered.length) {
+    pool.push(() => {
+      const w = rng.pick(tiered);
+      w.toolTier = ((w.toolTier ?? 1) - 1) as ToolTier;
+      addLog(state, {
+        kind: "warn",
+        title: "Tool breakdown",
+        body: `${w.name}'s kit gave up mid-job — a drill burned out and the backup was worse. They're back to ${toolTierOf(w.toolTier).name.toLowerCase()} until it's replaced.`,
+        realWorld: "Tool downtime is a real productivity cost: crews budget for replacement and keep critical tools duplicated.",
+      });
+    });
+  }
+  const premium = state.workers.filter((w) => (w.toolTier ?? 0) === 2);
+  if (premium.length) {
+    pool.push(() => {
+      const w = rng.pick(premium);
+      w.toolTier = 1;
+      addLog(state, {
+        kind: "warn",
+        title: "Tool theft",
+        body: `${w.name}'s premium kit was lifted from the site overnight. The lockup gets a new chain, and the loss goes on the record.`,
+        realWorld: "Tool theft is one of the most common site crimes; engraving, tracking and locked storage are the standard defences.",
+      });
+    });
+  }
+
   const event = pool[Math.floor(rng.next() * pool.length)];
   event();
+}
+
+/**
+ * Defining moments change people. A bull-headed hand who gets hurt may
+ * come back safety-minded; a money-chaser burned by a deficiency list
+ * may start caring about the work itself. Factored out of the trigger
+ * points so tests can invoke it directly. When no rng is passed, one is
+ * drawn from (and written back to) the state's stream.
+ */
+export function driftCheck(
+  state: GameState,
+  w: Worker,
+  trigger: "incident" | "deficiency",
+  rngArg?: Rng,
+): void {
+  if (w.isPlayer) return;
+  const rng = rngArg ?? createRng(state.rngState || state.seed);
+  const finish = (): void => {
+    if (!rngArg) state.rngState = rng.state();
+  };
+  if (trigger === "incident" && w.trait === "bullHeaded" && rng.chance(0.5)) {
+    w.trait = "safetyMinded";
+    addHistory(state, { kind: "milestone", text: `${w.name} has been different since the incident — safety-minded now` });
+    addLog(state, {
+      kind: "info",
+      title: "A change of heart",
+      body: `${w.name} has been different since the incident. (Trait: Safety-minded)`,
+    });
+  } else if (trigger === "deficiency" && w.trait === "moneyMotivated" && rng.chance(0.25)) {
+    w.trait = "skillOriented";
+    addHistory(state, { kind: "milestone", text: `${w.name} started sweating the details after a deficiency list — skill-oriented now` });
+    addLog(state, {
+      kind: "info",
+      title: "A change of heart",
+      body: `${w.name} took the deficiency list personally — in the good way. (Trait: Skill-oriented)`,
+    });
+  }
+  finish();
 }
 
 function rollIncident(
@@ -691,6 +786,8 @@ function rollIncident(
 ): void {
   const task = taskById(w.task);
   let mult = task.risk * supervisionRisk * workerTraitMods(state, w).riskMult;
+  // Difficulty sets the weather of the whole career.
+  mult *= difficultyOf(state).incidentMult;
   // Union safety culture: toolbox talks and enforced breaks cut risk.
   if (labourModelOf(state) === "union") mult *= 0.85;
   // Seasons bite: winter footing and ice, summer heat.
@@ -738,7 +835,23 @@ function rollIncident(
     body: `${cause} Stop-work order for 2 days. GC backcharge $${backcharge.toLocaleString()}. ${p.gcName ? `Reputation with ${p.gcName} -2.` : "Reputation -2."}`,
     realWorld: expired ? certById(task.requiresCert!).realWorld : certById("awareness").realWorld,
   });
+  // Getting hurt is exactly the kind of moment that changes a person.
+  driftCheck(state, w, "incident", rng);
 }
+
+/**
+ * Word travels: word of good work reaches beyond the GC involved —
+ * every OTHER GC's standing rises by 1 as well. Global reputation is
+ * the mean of the four standings, so a spread event grows it by
+ * roughly the full point instead of a quarter of one. Legacy projects
+ * with no recorded GC spread nothing.
+ */
+const spreadWord = (state: GameState, id: GcId | undefined): void => {
+  if (id === undefined) return;
+  for (const g of GCS) {
+    if (g.id !== id) adjustGcRep(state, g.id, 1);
+  }
+};
 
 function checkBilling(state: GameState, p: Project, rng: Rng): void {
   if (p.completed) return;
@@ -750,8 +863,9 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
       const gross = p.contractValue * 0.1 * (tenths - p.billedTenths);
       p.billedTenths = tenths;
       bumpTotals(state, "billed", gross);
-      // Each GC pays on its own schedule around the standard terms.
-      const payDays = Math.max(14, COMMERCIAL_PAYMENT_DAYS + (p.payDelta ?? 0));
+      // Each GC pays on its own schedule around the standard terms, and
+      // difficulty shifts every payer's clock by the same grace.
+      const payDays = Math.max(14, COMMERCIAL_PAYMENT_DAYS + (p.payDelta ?? 0) + difficultyOf(state).payGraceDays);
       state.receivables.push({
         label: `${p.name} progress invoice (${tenths * 10}%)`,
         amount: gross * (1 - HOLDBACK_RATE),
@@ -780,7 +894,9 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     // on the crew has a sharp eye for quality control.
     const qcLevel = state.workers.reduce((max, w) => Math.max(max, skillLevel(w, "qualityControl")), 0);
     const deficiencyChance = Math.min(0.3, Math.max(0.03, 0.3 - 0.02 * qcLevel));
+    let deficiencyCharged = false;
     if (rng.chance(deficiencyChance)) {
+      deficiencyCharged = true;
       const backcharge = Math.round(p.contractValue * 0.03);
       state.cash -= backcharge;
       addLog(state, {
@@ -790,34 +906,90 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
         realWorld:
           "Before holdback is released, the GC walks the job and issues a deficiency list. Every item has to be fixed at the sub's cost, which is why catching problems early with your own quality checks is cheaper.",
       });
+      // Paying for your own mistakes is a teacher too.
+      for (const w of state.workers) {
+        if (workerProject(state, w) === p) driftCheck(state, w, "deficiency", rng);
+      }
     }
+    // Every finished job is graded on the industry's finish scale, 0–5.
+    // A sharp QC eye and a clean safety record pull it up; a deficiency
+    // list drags it down. Level 5 is the rarest result in the trade.
+    const finishLevel = Math.max(
+      0,
+      Math.min(
+        5,
+        Math.round(
+          2 + qcLevel * 0.08 + (p.incidents === 0 ? 1 : 0) - (deficiencyCharged ? 1.5 : 0) + (rng.next() - 0.5),
+        ),
+      ),
+    );
+    p.finishLevel = finishLevel;
+    if (finishLevel === 5) bumpTotals(state, "level5", 1);
+    const grace = difficultyOf(state).payGraceDays;
     if (p.kind === "residential") {
       bumpTotals(state, "billed", p.contractValue);
       state.receivables.push({
         label: `${p.name} final payment`,
         amount: p.contractValue,
-        dueAt: state.time + daysToMinutes(Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (p.payDelta ?? 0))),
+        dueAt: state.time + daysToMinutes(Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (p.payDelta ?? 0) + grace)),
       });
     } else {
       state.receivables.push({
         label: `${p.name} holdback release`,
         amount: p.contractValue * HOLDBACK_RATE,
-        dueAt: state.time + daysToMinutes(HOLDBACK_RELEASE_DAYS),
+        dueAt: state.time + daysToMinutes(Math.max(1, HOLDBACK_RELEASE_DAYS + grace)),
       });
     }
-    const repGain = p.incidents === 0 ? 2 : 1;
+    // v0.10 pacing knob: a clean BIG commercial completion (15,000+ sq ft)
+    // carries +3 — the road to reputation 20 runs through big clean work.
+    const bigCommercial = p.kind === "commercial" && p.totalSqFt >= 15000;
+    const repGain = p.incidents === 0 ? (bigCommercial ? 3 : 2) : 1;
     adjustGcRep(state, p.gcId, repGain);
+    // Word travels: a finished job is talked about beyond the GC who
+    // hired you (see spreadWord). Legacy projects with no recorded GC
+    // keep the old single-adjustment behaviour above.
+    spreadWord(state, p.gcId);
     for (const w of state.workers) {
       if (workerProject(state, w) !== p) continue;
       w.task = "idle";
       w.record.push(`${formatClock(state.time)}: completed ${p.name}`);
     }
-    addHistory(state, { kind: "milestone", text: `Completed ${p.name} for ${p.gcName ?? "an independent GC"}` });
+    addHistory(state, { kind: "milestone", text: `Completed ${p.name} for ${p.gcName ?? "an independent GC"} — Level ${finishLevel} finish` });
     addLog(state, {
       kind: "info",
       title: "Project complete",
-      body: `${p.name} is done. ${p.gcName ? `Reputation with ${p.gcName} +${repGain}.` : `Reputation +${repGain}.`} Pick your next tender from the Bids tab.`,
+      body: `${p.name} is done. Finish: Level ${finishLevel}. ${p.gcName ? `Reputation with ${p.gcName} +${repGain}.` : `Reputation +${repGain}.`} Pick your next tender from the Bids tab.`,
     });
+    // A genuinely fine finish sometimes pays in more than money: the
+    // quality roll is one of the game's five loot sources.
+    if (finishLevel >= 4 && rng.chance(0.35)) {
+      const player = state.workers.find((w) => w.isPlayer);
+      const loot: ("salvage" | "tools" | "reputation")[] = ["salvage", "reputation"];
+      if (player && (player.toolTier ?? 0) < 2) loot.push("tools");
+      const roll = rng.pick(loot);
+      if (roll === "tools" && player) {
+        player.toolTier = 2;
+        addLog(state, {
+          kind: "info",
+          title: "Heirloom tools",
+          body: `The GC's retiring foreman pressed his premium kit into ${player.name}'s hands: "Take care of them and they'll take care of you." (Premium kit equipped)`,
+        });
+      } else if (roll === "salvage") {
+        state.cash += 400;
+        addLog(state, {
+          kind: "info",
+          title: "Quality bonus",
+          body: "Salvage sold: the clean offcuts and surplus from a tidy job fetched $400.",
+        });
+      } else {
+        adjustGcRep(state, p.gcId, 1);
+        addLog(state, {
+          kind: "info",
+          title: "Quality bonus",
+          body: `${p.gcName ?? "The GC"} noticed the finish. Reputation +1 on top of the completion gain.`,
+        });
+      }
+    }
     state.tenders = generateTenders(state, rng);
   }
 }
@@ -880,16 +1052,20 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
 
 /**
  * Once a day, loyalty drifts: a firm that's paying its way keeps its
- * people (up to a contented 90); a firm in the red wears them down.
- * Anyone at rock bottom may walk — 20% per day — and the record says
- * why. How people are treated is remembered.
+ * people (up to a contented 90); a firm in real distress — past half
+ * its credit line — wears them down. Merely running negative is the
+ * normal progress-billing lag of commercial work, and crews know it:
+ * loyalty holds steady there. Anyone at rock bottom may walk — 20%
+ * per day — and the record says why. How people are treated is
+ * remembered.
  */
 function driftLoyalty(state: GameState, rng: Rng): void {
   for (const w of [...state.workers]) {
     if (w.isPlayer) continue;
     if (w.loyalty === undefined) w.loyalty = 70;
     if (state.cash > 0) w.loyalty = Math.min(90, w.loyalty + 1);
-    else w.loyalty = Math.max(0, w.loyalty - 2);
+    else if (state.cash < -0.5 * creditLimitFor(state.reputation))
+      w.loyalty = Math.max(0, w.loyalty - 2);
     if (w.loyalty <= 15 && rng.chance(0.2)) {
       state.workers = state.workers.filter((x) => x !== w);
       addHistory(state, { kind: "quit", fault: "company", text: `${w.name} quit — loyalty ran out` });
