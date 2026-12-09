@@ -1,4 +1,4 @@
-import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById, gcById } from "./content";
+import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById, gcById, scenarioById, seasonOfDay } from "./content";
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
@@ -62,6 +62,14 @@ export const adjustGcRep = (state: GameState, id: GcId | undefined, delta: numbe
   state.gcRep[id] = Math.max(0, cur + delta);
   syncReputation(state);
 };
+
+/** Unlock a learning card. Returns true only the first time. */
+export function unlockCard(state: GameState, id: string): boolean {
+  if (!state.unlockedCards) state.unlockedCards = [];
+  if (state.unlockedCards.includes(id)) return false;
+  state.unlockedCards.push(id);
+  return true;
+}
 
 /** Union labour costs more and trains better; open shop is the baseline. */
 export const UNION_WAGE_MULT = 1.25;
@@ -129,6 +137,8 @@ export interface NewGameOptions {
   companyName: string;
   trait: TraitId;
   seed?: number;
+  /** Scenario id to start in, or undefined for the open-ended sandbox. */
+  scenarioId?: string;
 }
 
 /** Valid if the cert exists and its expiry day is still ahead. */
@@ -205,6 +215,8 @@ const BIG_COMMERCIAL_LABELS = [
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[] {
+  // Winter thins the plan room: fewer owners put work out in the slow season.
+  if (seasonOfDay(dayOf(state.time)) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
   const tenders: Tender[] = [];
   for (let i = 0; i < count; i++) {
     // Every tender comes from a GC, and the size of the work it offers is
@@ -253,6 +265,7 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
       quirk: rng.pick(SITE_QUIRKS),
       gcId: gc.id,
       gcName: gc.name,
+      rivalPressure: round2(rng.next() * 0.15),
     });
   }
   return tenders;
@@ -341,6 +354,31 @@ export function newGame(opts: NewGameOptions): GameState {
   };
   const starterProject = projectFromTender(state, starter, starter.estimatedCost * 1.15);
   state.projects = [starterProject];
+
+  // Scenario starts override the sandbox's opening position: cash, standing
+  // with every GC, and sometimes the labour model from day one.
+  const scenario = opts.scenarioId ? scenarioById(opts.scenarioId) : undefined;
+  state.scenario = null;
+  if (scenario) {
+    state.cash = scenario.startCash;
+    state.reputation = scenario.startRep;
+    state.gcRep = {
+      harbourline: scenario.startRep,
+      mapleCity: scenario.startRep,
+      trueNorth: scenario.startRep,
+      cornerstone: scenario.startRep,
+    };
+    if (scenario.labourModel) {
+      state.labourModel = scenario.labourModel;
+      if (scenario.labourModel === "union") {
+        // Union wages from day one, matching setLabourModel's rescale.
+        for (const w of state.workers) {
+          if (!w.isPlayer) w.wagePerHour = round2(w.wagePerHour * UNION_WAGE_MULT);
+        }
+      }
+    }
+    state.scenario = { id: scenario.id, startedDay: dayOf(time), status: "active" };
+  }
   player.task = "frameWalls";
   apprentice.task = "frameWalls";
   labourer.task = "stockFloors";
