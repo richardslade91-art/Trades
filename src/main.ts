@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptGig, answerInterview, assignProject, assignTask, buyTools, buyTruck, chooseSponsor, chooseTalk, endLiveShift, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, train, type ActionResult } from "./game/actions";
+import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, buyTools, buyTruck, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, train, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
@@ -135,6 +135,12 @@ app.addEventListener("click", (e) => {
       break;
     case "physio":
       handle(seePhysio(state));
+      break;
+    case "course":
+      handle(enrollCourse(state, d.id ?? ""));
+      break;
+    case "cor":
+      handle(applyForCor(state));
       break;
     case "train":
       handle(train(state, Number(d.w), d.c as CertId));
