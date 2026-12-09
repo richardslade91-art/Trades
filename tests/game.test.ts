@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { advance, framedOf, inspectedFramedOf, inspectedHungOf, projectCompletion } from "../src/game/sim";
-import { activeProjects, certValid, creditLimitFor, gcRepOf, generateTenders, maxProjects, newGame, makeWorker, projectFromTender, projectsOf, unlockCard } from "../src/game/state";
-import { RIVALS, TRAITS, seasonOfDay, traitById } from "../src/game/content";
+import { activeProjects, certValid, creditLimitFor, gcRepOf, generateTenders, maxProjects, newGame, makeWorker, projectFromTender, projectsOf, traitModsFor, unlockCard } from "../src/game/state";
+import { INTERVIEW_QUESTIONS, RIVALS, TRAITS, seasonOfDay, traitById } from "../src/game/content";
 import { createRng } from "../src/game/rng";
-import { assignProject, assignTask, hire, hireCost, orderBoards, orderMaterials, setLabourModel, submitBid, taskBlocker, train } from "../src/game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, chooseSponsor, hire, hireCost, orderBoards, orderMaterials, registerBusiness, setLabourModel, startInterview, submitBid, taskBlocker, train } from "../src/game/actions";
 import { supervisionReport } from "../src/game/supervision";
 import { deserialize, serialize } from "../src/game/save";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
@@ -626,6 +626,162 @@ describe("v0.8 rival firms", () => {
     const total = Object.values(s.rivalWins ?? {}).reduce((a, b) => a + b, 0);
     expect(total).toBeGreaterThanOrEqual(1);
     for (const name of Object.keys(s.rivalWins ?? {})) expect(rivalNames).toContain(name);
+  });
+});
+
+describe("v0.9 career start", () => {
+  const career = (seed = 42) =>
+    newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed, careerStart: true });
+
+  /** Drive the active solo gig phase by phase until it completes. */
+  const driveGig = (s: ReturnType<typeof career>): void => {
+    const player = s.workers[0];
+    for (let i = 0; i < 240; i++) {
+      const p = activeProjects(s)[0];
+      if (!p || p.completed) return;
+      const total = p.totalSqFt;
+      const inspF = inspectedFramedOf(p);
+      const inspH = inspectedHungOf(p);
+      const hung = p.hungWalls + p.hungCeilings;
+      if (framedOf(p) < total * 0.999) player.task = "frameWalls";
+      else if (hung < total * 0.999) {
+        if (p.hungWalls < inspF * (1 - p.ceilingShare) * 0.999) player.task = "hangWalls";
+        else if (p.hungCeilings < inspF * p.ceilingShare * 0.999) player.task = "hangCeilings";
+        else if (p.taped < inspH * 0.999) player.task = "tape";
+        else player.task = "idle"; // waiting on an inspection
+      } else if (p.taped < total * 0.999) player.task = "tape";
+      else player.task = "idle";
+      advance(s, 60);
+    }
+  };
+
+  it("starts as a lone labourer with $400 and no company", () => {
+    const s = career();
+    expect(s.careerStage).toBe("labourer");
+    expect(s.cash).toBe(400);
+    expect(s.workers).toHaveLength(1);
+    expect(activeProjects(s)).toHaveLength(0);
+    expect(s.tenders).toHaveLength(3);
+    expect(submitBid(s, s.tenders[0].id, "fair").ok).toBe(false); // no bidding while freelancing
+  });
+
+  it("a gig is worked solo, pays cash on completion, and is graded", () => {
+    const s = career(7);
+    const gig = s.tenders.reduce((a, b) => (a.totalSqFt <= b.totalSqFt ? a : b));
+    expect(acceptGig(s, gig.id).ok).toBe(true);
+    const p = activeProjects(s)[0];
+    expect(p.solo).toBe(true);
+    driveGig(s);
+    expect(p.completed).toBe(true);
+    expect(s.gigRecord?.gigs).toBe(1);
+    expect(s.cash).toBeCloseTo(400 + p.contractValue, 0);
+    expect(s.apprenticeHours).toBeGreaterThan(0);
+    expect(s.receivables).toHaveLength(0); // cash, not a receivable
+    expect(s.tenders).toHaveLength(3); // the board refills
+  });
+
+  it("three gigs earn an interview; a pass brings sponsors and signing cash", () => {
+    const s = career(5);
+    s.gigRecord = { gigs: 3, quality: 240, speed: 230, safety: 285, waste: 250 };
+    expect(startInterview(s).ok).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      const iv = s.interview!;
+      const q = INTERVIEW_QUESTIONS[iv.qlist![iv.step]];
+      expect(answerInterview(s, q.answer).ok).toBe(true);
+    }
+    expect(s.interview?.correct).toBe(3);
+    const before = s.cash;
+    expect(chooseSponsor(s, "unionHall").ok).toBe(true);
+    expect(s.sponsorId).toBe("unionHall");
+    expect(s.cash).toBe(before + 750);
+    expect(s.history?.some((e) => e.kind === "sponsor")).toBe(true);
+  });
+
+  it("a failed interview costs two more gigs before a retry", () => {
+    const s = career(5);
+    s.gigRecord = { gigs: 3, quality: 0, speed: 0, safety: 0, waste: 0 };
+    startInterview(s);
+    for (let i = 0; i < 3; i++) {
+      const iv = s.interview!;
+      const q = INTERVIEW_QUESTIONS[iv.qlist![iv.step]];
+      answerInterview(s, (q.answer + 1) % 3); // deliberately wrong
+    }
+    expect(s.interview?.correct).toBe(0);
+    expect(startInterview(s).ok).toBe(false);
+    s.gigRecord.gigs = 5;
+    expect(startInterview(s).ok).toBe(true);
+  });
+
+  it("registration ends the prologue: crew, starter project, owner stage", () => {
+    const s = career(5);
+    s.gigRecord = { gigs: 3, quality: 240, speed: 230, safety: 285, waste: 250 };
+    startInterview(s);
+    for (let i = 0; i < 3; i++) {
+      const iv = s.interview!;
+      answerInterview(s, INTERVIEW_QUESTIONS[iv.qlist![iv.step]].answer);
+    }
+    chooseSponsor(s, "unionHall");
+    s.apprenticeHours = 40;
+    s.cash = 1300;
+    expect(registerBusiness(s).ok).toBe(true);
+    expect(s.careerStage).toBe("owner");
+    expect(s.workers).toHaveLength(3);
+    expect(s.workers[0].role).toBe("foreman");
+    expect(activeProjects(s)).toHaveLength(1);
+    expect(s.labourModel).toBe("union"); // the hall's card takes effect
+    expect(s.workers[1].wagePerHour).toBeCloseTo(24 * 1.25, 2);
+    expect(s.history?.some((e) => e.kind === "milestone" && /Registered/.test(e.text))).toBe(true);
+  });
+
+  it("minor trait applies at half strength on top of the primary", () => {
+    const primaryOnly = traitModsFor("safetyMinded");
+    expect(primaryOnly.riskMult).toBeCloseTo(0.6);
+    expect(primaryOnly.rateMult).toBeCloseTo(0.95);
+    const combo = traitModsFor("safetyMinded", "bullHeaded");
+    expect(combo.riskMult).toBeCloseTo(0.6 * (1 + (1.4 - 1) * 0.5)); // 0.72
+    expect(combo.rateMult).toBeCloseTo(0.95 * (1 + (1.1 - 1) * 0.5)); // 0.9975
+    // Flat bonuses add at half.
+    expect(traitModsFor("networker", "safetyMinded").bidBonus).toBeCloseTo(0.1 + 0.03 * 0.5);
+    expect(traitModsFor("networker", "moneyMotivated").marginBonus).toBeCloseTo(0.05 * 0.5);
+    // No minor: identical to the primary alone.
+    expect(traitModsFor("bullHeaded")).toEqual(traitModsFor("bullHeaded", undefined));
+  });
+
+  it("yard practice trains the weakest field skill with no project running", () => {
+    const s = fresh();
+    s.project = null;
+    s.projects = [];
+    const lab = s.workers.find((w) => w.role === "labourer")!;
+    lab.task = "practice";
+    s.time = 7 * 60; // shift start
+    const before = lab.xp.framing;
+    advance(s, 2 * 60);
+    // All three field skills start at level 1 for a labourer; framing is
+    // first in the tie-break order.
+    expect(lab.xp.framing).toBeGreaterThan(before);
+    expect(lab.xp.framing - before).toBeCloseTo(12, 0); // 6 XP/h × 2 h × xpMult 1
+  });
+
+  it("totals accumulate as the crew works", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    advance(s, 2 * 60);
+    expect(s.totals?.framed).toBeGreaterThan(0);
+  });
+
+  it("history records hires, and bankruptcy writes the employer's-mistake story", () => {
+    const s = fresh();
+    s.cash = 1e6;
+    hire(s, "labourer");
+    hire(s, "labourer");
+    hire(s, "labourer");
+    expect(s.history?.some((e) => e.kind === "hire")).toBe(true);
+    s.cash = -(creditLimitFor(s.reputation) + 100);
+    advance(s, daysToMinutes(2));
+    expect(s.bankruptcies).toBe(1);
+    const entries = s.history ?? [];
+    expect(entries.some((e) => e.kind === "bankruptcy" && e.fault === "employer")).toBe(true);
+    expect(entries.some((e) => e.kind === "bankruptcy" && e.fault === "company" && /Skills and credentials carry on/.test(e.text))).toBe(true);
   });
 });
 
