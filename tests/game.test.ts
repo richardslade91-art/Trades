@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { advance, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion } from "../src/game/sim";
-import { activeProjects, certValid, cityOf, creditLimitFor, estimateCost, gcRepOf, generatePlot, generateTenders, maxProjects, newGame, makeWorker, plotCostFactor, projectFromTender, projectsOf, riskOf, traitModsFor, unlockCard } from "../src/game/state";
+import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, insulatedOf, projectCompletion, projectHung } from "../src/game/sim";
+import { activeProjects, bodyOf, certValid, cityOf, creditLimitFor, economyOf, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, maxProjects, newGame, makeWorker, personalOf, plotCostFactor, projectFromTender, projectsOf, riskOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { INTERVIEW_QUESTIONS, LIVE_PROMPTS, RIVALS, SITE_QUIRKS, TRAITS, cardById, seasonOfDay, traitById } from "../src/game/content";
 import { renderGame } from "../src/ui/render";
 import type { Plot, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, chooseSponsor, chooseTalk, endLiveShift, hire, hireCost, investigatePlot, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, resolveChoice, resolveLivePrompt, setLabourModel, startInterview, startLiveShift, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, answerInterview, assignProject, assignTask, bidWinChance, buyTools, buyTruck, chooseSponsor, chooseTalk, endLiveShift, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -1352,6 +1352,9 @@ describe("v1.1 liability & integrity", () => {
     const s = fresh();
     s.projects = [];
     for (const w of s.workers) w.task = "idle";
+    // v1.3: the monthly owner draw also lands on day 30; pin it so
+    // this test counts the premium alone.
+    personalOf(s).lastBudgetDay = 30;
     s.time = 29 * 1440 - 15; // last step of day 29
     const before = s.cash;
     advance(s, 30); // crosses into day 30
@@ -1366,6 +1369,7 @@ describe("v1.1 liability & integrity", () => {
     const s = fresh();
     s.projects = [];
     for (const w of s.workers) w.task = "idle";
+    personalOf(s).lastBudgetDay = 30; // v1.3: pin the day-30 owner draw
     s.riskScore = 60;
     // Pin "yesterday's incident" so the day-29 gate's decay can't move
     // the score before the day-30 premium is computed.
@@ -1804,5 +1808,524 @@ describe("v1.2 the live shift", () => {
     expect(html).not.toContain('data-action="tab"');
     chooseTalk(s, "production");
     expect(renderGame(s, "crew", null)).toContain("End shift"); // tab arg ignored mid-shift
+  });
+});
+
+describe("v1.3 trades life", () => {
+  /** An idle firm at the last step of day 29, one advance from the
+   * day-30 monthly machinery (premium + budget). */
+  const idleToDay30 = () => {
+    const s = fresh();
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    s.time = 29 * 1440 - 15;
+    return s;
+  };
+
+  it("monthly budget: the draw moves, the bills land, the note is kept", () => {
+    const s = idleToDay30();
+    advance(s, 30); // crosses into day 30
+    // Company: premium $96 (2 covered × $48) + the $3,200 draw.
+    expect(s.cash).toBe(6000 - 96 - 3200);
+    // Personal: $800 start + $3,200 draw − ($1,100 rent + $550 food + $350 standard).
+    expect(personalOf(s).cash).toBe(2000);
+    expect(personalOf(s).lastBudgetDay).toBe(30);
+    expect(s.lastBudgetNote).toContain("drew $3,200");
+    expect(s.log.some((l) => l.title === "Paycheque & bills")).toBe(true);
+  });
+
+  it("lifestyle creep arrives at reputation 16 and bills at the creep rate next month", () => {
+    const s = idleToDay30();
+    s.reputation = 16;
+    advance(s, 30);
+    expect(personalOf(s).lifestyle).toBe("creep");
+    expect(personalOf(s).cash).toBe(2000); // this month still billed standard
+    expect(s.log.some((l) => l.title === "Lifestyle creep")).toBe(true);
+    advance(s, daysToMinutes(30)); // to the day-60 budget
+    // $2,000 + $3,200 − ($1,100 + $550 + $1,100 creep)
+    expect(personalOf(s).cash).toBe(2450);
+  });
+
+  it("the lean lock prevents creep at any reputation", () => {
+    const s = idleToDay30();
+    expect(setLifestyle(s, "lean").ok).toBe(true);
+    expect(personalOf(s).leanLock).toBe(true);
+    s.reputation = 20;
+    advance(s, 30);
+    expect(personalOf(s).lifestyle).toBe("lean");
+    // $800 + $3,200 − ($1,100 + $550 + $0 lean)
+    expect(personalOf(s).cash).toBe(2350);
+    expect(setLifestyle(s, "bogus").ok).toBe(false);
+  });
+
+  it("personal debt stress: interest lands and the worry wears", () => {
+    const s = idleToDay30();
+    personalOf(s).cash = -5000;
+    s.bodyWear = 10;
+    advance(s, 30);
+    // Both gates are rest days (−2 wear each); day 30: −5,000 + 3,200
+    // − 2,000 = −3,800, then interest round(3,800 × 0.02) = 76 and
+    // the money-stress +6: wear 10 − 2 − 2 + 6 = 12.
+    expect(personalOf(s).cash).toBe(-3876);
+    expect(bodyOf(s)).toBe(12);
+  });
+
+  it("truck purchases draw on the right wallet in both stages", () => {
+    const s = fresh(); // owner stage: personal pocket
+    expect(buyTruck(s, 1).ok).toBe(false); // $800 personal < $3,500
+    personalOf(s).cash = 5000;
+    expect(buyTruck(s, 1).ok).toBe(true);
+    expect(personalOf(s).cash).toBe(1500);
+    expect(truckOf(s)).toEqual({ tier: 1, condition: 70 }); // a beater is a beater
+    expect(buyTruck(s, 1).ok).toBe(false); // must beat the current tier
+    expect(buyTruck(s, 2).ok).toBe(false); // $1,500 < $12,000
+
+    const p = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 5, careerStart: true });
+    expect(buyTruck(p, 1).ok).toBe(false); // $400 gig cash < $3,500
+    p.cash = 4000;
+    expect(buyTruck(p, 1).ok).toBe(true); // prologue: the single wallet pays
+    expect(p.cash).toBe(500);
+    expect(truckOf(p).tier).toBe(1);
+  });
+
+  it("truck multipliers: reliable wheels pay, a truck in the shop costs", () => {
+    const s = fresh();
+    expect(truckRateMult(s)).toBe(1);
+    expect(truckFatigueMult(s)).toBe(1.08); // no truck: the commute grinds
+    truckOf(s).tier = 2;
+    expect(truckRateMult(s)).toBe(1.05);
+    expect(truckFatigueMult(s)).toBe(0.85);
+    s.truckDownUntil = s.time + daysToMinutes(2);
+    expect(truckRateMult(s)).toBe(0.8);
+  });
+
+  it("twin states: a tier-2 truck frames more and tires less than no truck", () => {
+    const twin = (tier: 0 | 2) => {
+      const s = fresh(42);
+      if (tier > 0) truckOf(s).tier = tier;
+      const [player, apprentice, labourer] = s.workers;
+      player.task = "frameWalls";
+      apprentice.task = "idle";
+      labourer.task = "idle";
+      s.lumberFloor = 100;
+      return s;
+    };
+    const none = twin(0);
+    const reliable = twin(2);
+    advance(none, 120);
+    advance(reliable, 120);
+    expect(framedOf(projectsOf(reliable)[0])).toBeGreaterThan(framedOf(projectsOf(none)[0]));
+    expect(reliable.workers[0].fatigue).toBeLessThan(none.workers[0].fatigue);
+  });
+
+  it("twin states: a truck in the shop slows the player", () => {
+    const twin = (down: boolean) => {
+      const s = fresh(42);
+      truckOf(s).tier = 2;
+      if (down) s.truckDownUntil = s.time + daysToMinutes(2);
+      const [player, apprentice, labourer] = s.workers;
+      player.task = "frameWalls";
+      apprentice.task = "idle";
+      labourer.task = "idle";
+      s.lumberFloor = 100;
+      return s;
+    };
+    const up = twin(false);
+    const down = twin(true);
+    advance(up, 120);
+    advance(down, 120);
+    expect(framedOf(projectsOf(down)[0])).toBeLessThan(framedOf(projectsOf(up)[0]));
+  });
+
+  it("maintenance restores the truck and brings a down truck home", () => {
+    const s = fresh();
+    truckOf(s).tier = 1;
+    truckOf(s).condition = 40;
+    expect(maintainTruck(s).ok).toBe(true);
+    expect(personalOf(s).cash).toBe(800 - 180);
+    expect(truckOf(s).condition).toBe(100);
+    expect(maintainTruck(s).ok).toBe(false); // nothing to fix
+    truckOf(s).condition = 30;
+    s.truckDownUntil = s.time + 5000;
+    personalOf(s).cash = 800;
+    expect(maintainTruck(s).ok).toBe(true);
+    expect(s.truckDownUntil).toBeUndefined();
+  });
+
+  it("wear rises on worked days, decays on rest days; home moves the other way", () => {
+    const worked = fresh();
+    worked.playerWorkedDay = dayOf(worked.time); // day 1
+    worked.lastOverheadDay = dayOf(worked.time); // pin day 1's gate
+    worked.time = 23 * 60; // 23:00 on day 1
+    advance(worked, 120); // the day-2 gate reads yesterday
+    expect(bodyOf(worked)).toBeCloseTo(0.55);
+    expect(homeOf(worked)).toBeCloseTo(68.4);
+
+    const rested = fresh();
+    rested.bodyWear = 10;
+    rested.homeBalance = 50;
+    rested.lastOverheadDay = dayOf(rested.time);
+    rested.time = 23 * 60;
+    advance(rested, 120);
+    expect(bodyOf(rested)).toBe(8);
+    expect(homeOf(rested)).toBe(55);
+  });
+
+  it("twin states: a wrecked body (wear 85) frames less than a fresh one", () => {
+    const twin = (wear: number) => {
+      const s = fresh(42);
+      s.bodyWear = wear;
+      const [player, apprentice, labourer] = s.workers;
+      player.task = "frameWalls";
+      apprentice.task = "idle";
+      labourer.task = "idle";
+      s.lumberFloor = 100;
+      return s;
+    };
+    const fit = twin(0);
+    const wrecked = twin(85);
+    advance(fit, 120);
+    advance(wrecked, 120);
+    expect(framedOf(projectsOf(wrecked)[0])).toBeLessThan(framedOf(projectsOf(fit)[0]));
+    // …and the injury-risk fold agrees.
+    expect(incidentMult(wrecked, wrecked.workers[0], 1)).toBeGreaterThan(
+      incidentMult(fit, fit.workers[0], 1),
+    );
+  });
+
+  it("physio takes wear off, costs personal money, and keeps a 7-day cooldown", () => {
+    const s = fresh();
+    s.bodyWear = 50;
+    expect(seePhysio(s).ok).toBe(true);
+    expect(bodyOf(s)).toBe(34);
+    expect(personalOf(s).cash).toBe(800 - 90);
+    expect(seePhysio(s).ok).toBe(false); // cooldown
+    s.lastPhysioDay = dayOf(s.time) - 7;
+    expect(seePhysio(s).ok).toBe(true);
+    expect(bodyOf(s)).toBe(18);
+
+    const p = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 5, careerStart: true });
+    p.bodyWear = 20;
+    expect(seePhysio(p).ok).toBe(true); // prologue: the single wallet pays
+    expect(p.cash).toBe(400 - 90);
+    expect(bodyOf(p)).toBe(4);
+  });
+
+  it("home balance drives the player's XP multiplier", () => {
+    const s = fresh();
+    s.homeBalance = 70;
+    expect(homeXpMult(s)).toBe(1.05);
+    s.homeBalance = 50;
+    expect(homeXpMult(s)).toBe(1);
+    s.homeBalance = 20;
+    expect(homeXpMult(s)).toBe(0.92);
+  });
+
+  it("the hoist line stops stocking cold while it lasts", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    applyHoistLine(s, p);
+    expect(s.hoistUntil).toBe(s.time + 120);
+    expect(s.log.some((l) => l.title === "Hoist line")).toBe(true);
+    const [player, apprentice, labourer] = s.workers;
+    player.task = "idle";
+    apprentice.task = "idle";
+    labourer.task = "stockFloors";
+    const boards = s.boardsFloor;
+    const lumber = s.lumberFloor ?? 0;
+    advance(s, 60); // 06:30–07:30: inside the hoist window, before events wake
+    expect(s.boardsFloor).toBe(boards);
+    expect(s.lumberFloor ?? 0).toBe(lumber);
+  });
+
+  it("the hoist line fires as a daily event on commercial sites", () => {
+    const s = fresh(9);
+    s.cash = 1_000_000;
+    const p = projectsOf(s)[0];
+    p.kind = "commercial";
+    p.totalSqFt = 3000;
+    p.requiresDig = false;
+    p.plot = undefined;
+    p.quirk = SITE_QUIRKS.find((q) => q.id === "muddy")!; // stockMult < 0.9: no rain event
+    for (const w of s.workers) w.task = "idle";
+    let fired = false;
+    for (let i = 0; i < 300 && !fired; i++) {
+      s.rngState = 1234567 + i * 104729;
+      if (s.pendingChoice) resolveChoice(s, s.pendingChoice.id, s.pendingChoice.options[0].id);
+      advance(s, daysToMinutes(1));
+      fired = s.log.some((l) => l.title === "Hoist line");
+    }
+    expect(fired).toBe(true);
+  });
+
+  it("other-trade damage cuts finished board; a negotiator backcharges instead", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.hungWalls = 350;
+    p.hungCeilings = 150;
+    p.taped = 100;
+    p.inspectedHung = 500;
+    expect(applyOtherTradeDamage(s, p)).toBe("damaged"); // player negotiation is level 4
+    expect(projectHung(p)).toBeCloseTo(380);
+    expect(p.inspectedHung).toBeCloseTo(380);
+    expect(s.history!.some((h) => h.fault === "employer")).toBe(true);
+
+    const s2 = fresh();
+    const p2 = projectsOf(s2)[0];
+    p2.hungWalls = 350;
+    p2.hungCeilings = 150;
+    s2.workers[0].xp.negotiation = xpForLevel(7);
+    const cash = s2.cash;
+    expect(applyOtherTradeDamage(s2, p2)).toBe("backcharged");
+    expect(s2.cash).toBe(cash + 180);
+    expect(projectHung(p2)).toBe(500);
+  });
+
+  it("RFIs pause the job, teach supervision, and the third one earns GC rep", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    const supXp = s.workers[0].xp.supervision;
+    applyRfi(s, p);
+    expect(p.rfiCount).toBe(1);
+    expect(p.stopWorkUntil).toBe(s.time + 240);
+    expect(s.workers[0].xp.supervision).toBe(supXp + 20);
+    const rep = gcRepOf(s, p.gcId!);
+    applyRfi(s, p);
+    applyRfi(s, p);
+    expect(p.rfiCount).toBe(3);
+    expect(gcRepOf(s, p.gcId!)).toBe(rep + 1);
+    expect(s.log.some((l) => l.title === "Paperwork noticed")).toBe(true);
+  });
+
+  it("completion leaves a warranty callback ticking in the pool", () => {
+    let found: ReturnType<typeof fresh> | undefined;
+    for (let seed = 1; seed <= 40 && !found; seed++) {
+      const s = fresh(seed);
+      const p = projectsOf(s)[0];
+      p.framed = p.totalSqFt;
+      p.insulated = p.totalSqFt;
+      p.hungWalls = p.totalSqFt * 0.75;
+      p.hungCeilings = p.totalSqFt * 0.25;
+      p.taped = p.totalSqFt;
+      advance(s, 60); // past 07:00: billing only runs inside shift time
+      if (p.completed && (s.callbacks?.length ?? 0) > 0) found = s;
+    }
+    expect(found).toBeDefined();
+    const cb = found!.callbacks![0];
+    expect(cb.name).toBe(projectsOf(found!)[0].name);
+    expect(cb.dueDay - dayOf(found!.time)).toBeGreaterThanOrEqual(45);
+    expect(cb.dueDay - dayOf(found!.time)).toBeLessThanOrEqual(90);
+    expect(cb.fired).toBe(false);
+  });
+
+  it("a due callback fires as a choice carrying its GC and job name", () => {
+    const s = fresh();
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    s.callbacks = [{ name: "Maple St", gcId: "cornerstone", dueDay: dayOf(s.time), fired: false }];
+    let seen = false;
+    for (let i = 0; i < 60 && !seen; i++) {
+      s.rngState = 777000 + i * 31337;
+      advance(s, daysToMinutes(1));
+      seen = s.pendingChoice?.id === "callback";
+    }
+    expect(seen).toBe(true);
+    expect(s.pendingChoice!.gcId).toBe("cornerstone");
+    expect(s.pendingChoice!.refName).toBe("Maple St");
+    expect(s.callbacks[0].fired).toBe(true);
+  });
+
+  it("an unfired callback expires quietly 30 days past due", () => {
+    const s = fresh();
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    s.callbacks = [{ name: "Old Job", dueDay: dayOf(s.time) - 31, fired: false }];
+    s.lastOverheadDay = dayOf(s.time);
+    s.time = 23 * 60;
+    advance(s, 120);
+    expect(s.callbacks[0].fired).toBe(true);
+    expect(s.pendingChoice ?? null).toBeNull();
+  });
+
+  it("callback answers: refuse costs the GC 2 rep; fixing costs $260 and can earn 1 back", () => {
+    const choice = {
+      id: "callback",
+      title: "Warranty callback",
+      body: "Nail pops.",
+      options: [
+        { id: "fix", label: "Fix it — $260" },
+        { id: "refuse", label: "Refuse — not our problem" },
+      ],
+      gcId: "cornerstone" as const,
+      refName: "Maple St",
+    };
+    const s = fresh();
+    s.reputation = 10; // room for the standings to move (they clamp at 0)
+    s.pendingChoice = { ...choice };
+    const rep = gcRepOf(s, "cornerstone");
+    const cash = s.cash;
+    expect(resolveChoice(s, "callback", "refuse").ok).toBe(true);
+    expect(gcRepOf(s, "cornerstone")).toBe(rep - 2);
+    expect(s.cash).toBe(cash);
+
+    let honoured = false;
+    for (let seed = 1; seed <= 60 && !honoured; seed++) {
+      const s2 = fresh();
+      s2.reputation = 10;
+      s2.pendingChoice = { ...choice };
+      s2.rngState = seed * 7919 + 13;
+      const c2 = s2.cash;
+      const r2 = gcRepOf(s2, "cornerstone");
+      expect(resolveChoice(s2, "callback", "fix").ok).toBe(true);
+      expect(s2.cash).toBe(c2 - 260); // the fix always bills
+      honoured = gcRepOf(s2, "cornerstone") === r2 + 1; // the goodwill is a coin flip
+    }
+    expect(honoured).toBe(true);
+  });
+
+  it("the economy rotates on schedule and drags supplier prices with it", () => {
+    const toDay152 = (setup: (s: ReturnType<typeof fresh>) => void) => {
+      const s = fresh();
+      s.projects = [];
+      for (const w of s.workers) w.task = "idle";
+      setup(s);
+      s.lastOverheadDay = 151;
+      s.time = 151 * 1440; // first step lands in day 152
+      advance(s, 15);
+      return s;
+    };
+    const grown = toDay152((s) => {
+      s.economy = { phase: "steady", sinceDay: 1, turns: 0 };
+    });
+    expect(economyOf(grown).phase).toBe("growth");
+    expect(economyOf(grown).sinceDay).toBe(152);
+    expect(grown.supplier.basePrice).toBeCloseTo(16 * 1.03);
+    expect(grown.supplier.lumberBasePrice).toBeCloseTo(50 * 1.03);
+    expect(grown.log.some((l) => l.title === "The economy turns: growth")).toBe(true);
+
+    const steadied = toDay152((s) => {
+      s.economy = { phase: "slowdown", sinceDay: 1, turns: 4 };
+      s.supplier.basePrice = 20;
+      s.supplier.lumberBasePrice = 60;
+    });
+    expect(economyOf(steadied).phase).toBe("steady");
+    expect(steadied.supplier.basePrice).toBeCloseTo(19.5); // drifts toward 16
+    expect(steadied.supplier.lumberBasePrice).toBeCloseTo(58.5); // drifts toward 50
+  });
+
+  it("the economy moves tender counts and bid win chances", () => {
+    const s = fresh();
+    expect(generateTenders(s, createRng(5), 3)).toHaveLength(3);
+    economyOf(s).phase = "boom";
+    expect(generateTenders(s, createRng(5), 3)).toHaveLength(4);
+    economyOf(s).phase = "slowdown";
+    expect(generateTenders(s, createRng(5), 3)).toHaveLength(2);
+
+    economyOf(s).phase = "steady";
+    const base = winChance(s, "fair");
+    economyOf(s).phase = "boom";
+    expect(winChance(s, "fair")).toBeCloseTo(base - 0.05);
+    economyOf(s).phase = "slowdown";
+    expect(winChance(s, "fair")).toBeCloseTo(base + 0.08);
+  });
+
+  it("union shops get a new collective agreement: wages up 3%, on a 90-day cooldown", () => {
+    const s = fresh();
+    s.cash = 1_000_000;
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    s.labourModel = "union";
+    const labourer = s.workers.find((w) => w.role === "labourer")!;
+    labourer.wagePerHour = 20;
+    let fired = false;
+    for (let i = 0; i < 500 && !fired; i++) {
+      s.rngState = 500001 + i * 7919;
+      advance(s, daysToMinutes(1));
+      fired = s.log.some((l) => l.title === "New collective agreement");
+    }
+    expect(fired).toBe(true);
+    expect(labourer.wagePerHour).toBeCloseTo(20.6);
+    expect(s.lastAgreementDay).toBeDefined();
+  });
+
+  it("the organizing drive fires once in an open shop; recognizing brings the union in kindly", () => {
+    const s = fresh();
+    s.cash = 100_000;
+    expect(hire(s, "labourer").ok).toBe(true); // 3 non-player workers now
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    const labourer = s.workers.find((w) => w.role === "labourer")!;
+    const wage = labourer.wagePerHour;
+    s.time = 30 * 1440 + 390; // day 31, 06:30
+    s.lastOverheadDay = 30;
+    let fired = false;
+    for (let i = 0; i < 500 && !fired; i++) {
+      s.rngState = 900001 + i * 104729;
+      advance(s, daysToMinutes(1));
+      fired = s.pendingChoice?.id === "organizing";
+    }
+    expect(fired).toBe(true);
+    expect(s.organizingDone).toBe(true);
+    const loyalty = labourer.loyalty ?? 70; // captured late: loyalty drifts during the scan
+    expect(resolveChoice(s, "organizing", "recognize").ok).toBe(true);
+    expect(labourModelOf(s)).toBe("union");
+    expect(labourer.wagePerHour).toBeCloseTo(wage * 1.25);
+    expect(labourer.loyalty).toBe(Math.min(100, loyalty + 6));
+  });
+
+  it("resisting the drive: sometimes it fizzles, sometimes the union is imposed", () => {
+    const choice = {
+      id: "organizing",
+      title: "An organizing drive",
+      body: "Cards are circulating.",
+      options: [
+        { id: "recognize", label: "Recognize the union voluntarily" },
+        { id: "resist", label: "Resist the drive" },
+      ],
+    };
+    let fizzled = false;
+    let imposed = false;
+    for (let seed = 1; seed <= 200 && !(fizzled && imposed); seed++) {
+      const s = fresh();
+      s.reputation = 10;
+      s.pendingChoice = { ...choice };
+      s.rngState = seed * 104729 + 7;
+      const labourer = s.workers.find((w) => w.role === "labourer")!;
+      const wage = labourer.wagePerHour;
+      const loyalty = labourer.loyalty ?? 70;
+      expect(resolveChoice(s, "organizing", "resist").ok).toBe(true);
+      if (labourModelOf(s) === "union") {
+        imposed = true;
+        expect(s.reputation).toBe(9); // the fight cost standing
+        expect(labourer.wagePerHour).toBeCloseTo(wage * 1.25);
+        expect(labourer.loyalty).toBe(loyalty - 2);
+      } else {
+        fizzled = true;
+        expect(labourer.wagePerHour).toBe(wage);
+        expect(labourer.loyalty).toBe(loyalty - 4);
+      }
+    }
+    expect(fizzled).toBe(true);
+    expect(imposed).toBe(true);
+  });
+
+  it("Life tab renders the paycheque, truck, body and home cards for an owner", () => {
+    const s = fresh();
+    const html = renderGame(s, "life", null);
+    expect(html).toContain("Off the clock");
+    expect(html).toContain("$800"); // starting personal cash
+    expect(html).toContain("Beater"); // first truck buy button
+    expect(html).toContain("Your body");
+    expect(html).toContain("Home front");
+    expect(html).toContain("Steady"); // economy chip in the top bar
+    expect(html).toContain('data-tab="life"');
+  });
+
+  it("Life tab renders in the prologue on the single-wallet note", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 5, careerStart: true });
+    const html = renderGame(s, "life", null);
+    expect(html).toContain("One wallet for now");
+    expect(html).toContain("Your body");
+    expect(html).toContain("Home front");
   });
 });
