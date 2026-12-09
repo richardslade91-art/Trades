@@ -355,3 +355,35 @@ legend { margin-bottom: 8px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---------- Live Shift mini-game (v1.2) ---------- */
+
+.mg-track {
+  position: relative;
+  height: 28px;
+  margin: 10px 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.mg-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 44%;
+  width: 12%;
+  background: rgba(127, 216, 166, 0.3);
+  border-left: 1px solid var(--green);
+  border-right: 1px solid var(--green);
+}
+.mg-marker {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
