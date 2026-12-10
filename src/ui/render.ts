@@ -1237,10 +1237,10 @@ function cityPage(state: GameState): string {
 
 
 /**
- * The subdivision (v1.18–v1.19): eight lots advancing through the
- * order of operations, each house-to-be carrying its build log.
- * The sellable/livable gate is shown as the terminus it is —
- * Slice 2 ends at a cured, backfilled foundation, and the panel
+ * The subdivision (v1.18–v1.20): eight lots advancing through the
+ * order of operations, each house carrying its build log from
+ * survey pin to final inspection. Slice 3 climbs the house to
+ * Complete — awaiting sale; selling is Slice 4, and the panel
  * says so plainly.
  */
 function subdivisionPanel(state: GameState): string {
@@ -1251,7 +1251,7 @@ function subdivisionPanel(state: GameState): string {
     return `
     <section class="card">
       <h2>Build from the ground up</h2>
-      <p class="muted small">A small subdivision — ${SUBDIVISION_LOTS} raw lots that need surveying, clearing, digging, underground services and a poured foundation, in that order, every task logged on the house-to-be. A house is not sellable and not livable until every task is complete and in order; this is where that road starts.</p>
+      <p class="muted small">A small subdivision — ${SUBDIVISION_LOTS} raw lots built from the ground up: surveyed, cleared, dug, serviced, poured, framed, roughed in, insulated, boarded, painted and finished, in that order, every task logged on the house. A house is not sellable and not livable until every task is complete and in order; this is where that road starts.</p>
       <p class="muted small">Unlocks at Small contractor (reputation ${SUBDIVISION_MIN_REP}) · land ${money(SUBDIVISION_LAND_COST)} cash · carrying ${money(LOT_CARRY_PER_DAY)}/lot/day once owned.</p>
       <div class="row"><button data-action="sub-buy" ${ready && state.cash >= SUBDIVISION_LAND_COST ? "" : "disabled"}>Buy the subdivision — ${money(SUBDIVISION_LAND_COST)}</button></div>
       ${!owner ? `<p class="warn small">Register the business first — land is an owner's decision.</p>` : !ready ? `<p class="warn small">Reputation ${state.reputation} of ${SUBDIVISION_MIN_REP} — keep finishing work.</p>` : state.cash < SUBDIVISION_LAND_COST ? `<p class="warn small">Land is cash only — you have ${money(state.cash)} in the bank.</p>` : ""}
@@ -1262,7 +1262,7 @@ function subdivisionPanel(state: GameState): string {
       const next = nextGroundTask(lot);
       const crew = lotCrew(state, lot.id);
       const checklist = BUILD_ORDER.map((row) => {
-        if (row.slice > 2)
+        if (row.slice > 3)
           return `<div class="line"><span class="muted small">🔒 ${esc(row.label)}</span><span class="muted small">later slice</span></div>`;
         const task = row.id as (typeof GROUND_ORDER)[number];
         const doneTask = lotTaskDone(lot, task);
@@ -1277,7 +1277,7 @@ function subdivisionPanel(state: GameState): string {
         return `<div class="line"><span class="small">${doneTask ? "✓" : next === task ? "▸" : "·"} ${esc(row.label)}</span><span class="muted small">${stateLabel}</span></div>${next === task && lot.done[task] > 0 && !doneTask ? bar(frac, "var(--accent)", 4) : ""}`;
       }).join("");
       const logLines = lot.log.length
-        ? lot.log.slice(-4).map((e) => `<p class="muted small">Day ${e.day} · ${esc(GROUND_TASK_INFO[e.task].label)} — ${esc(e.result)} <span class="muted">(${esc(e.workers.join(", "))})</span></p>`).join("")
+        ? lot.log.slice(-6).map((e) => `<p class="muted small">Day ${e.day} · ${esc(GROUND_TASK_INFO[e.task].label)} — ${esc(e.result)} <span class="muted">(${esc(e.workers.join(", "))})</span></p>`).join("")
         : `<p class="muted small">Build log is blank. The first entry is the survey.</p>`;
       const assignButtons = next
         ? state.workers
@@ -1294,20 +1294,29 @@ function subdivisionPanel(state: GameState): string {
       const leadTrade: Partial<Record<string, string>> = {
         survey: "surveyor", excavate: "operator", plumbing: "plumber",
         electrical: "electrician", forming: "concrete hand or framer", pouring: "concrete hand",
+        framing: "framer", roughPlumbing: "plumber", roughElectrical: "electrician",
+        cabinetry: "cabinetmaker or framer", appliances: "plumber or electrician",
+        finalInspection: "foreman",
       };
       const leadNote =
         next && taskNeedsLead(next) && crew.length > 0 && !lotHasLead(state, lot)
           ? `<p class="warn small">No lead on this lot — ${esc(GROUND_TASK_INFO[next].label.toLowerCase())} needs you, or a journeyperson ${leadTrade[next] ?? "of the trade"}, before progress accrues. Apprentices assist a lead; they don't sign off the work.</p>`
           : next === "backfill" && lotCuring(lot, state.time)
             ? `<p class="warn small">Foundation curing — backfill waits until the concrete can take the load. The crew is free; the lot is not.</p>`
-            : "";
+            : next === "framing" && (state.lumberYard ?? 0) + (state.lumberFloor ?? 0) < 5
+              ? `<p class="warn small">Framing draws lumber bundles from the yard — only ${Math.floor((state.lumberYard ?? 0) + (state.lumberFloor ?? 0))} on hand. Order ahead or the frame stalls.</p>`
+              : next === "drywall" && state.boardsYard + state.boardsFloor < 20
+                ? `<p class="warn small">Drywall draws boards from the yard — only ${Math.floor(state.boardsYard + state.boardsFloor)} on hand. Order ahead or the boarding stalls.</p>`
+                : next === "deficiencies" && lot.deficiencies?.length
+                  ? `<p class="warn small">Open deficiencies: ${esc(lot.deficiencies.join("; "))}.</p>`
+                  : "";
       return `
       <article class="card">
         <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lotStageLabel(lot, state.time))}</span></div>
         <p class="muted small">${lot.footprintSqFt.toLocaleString()} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}</p>
         ${checklist}
         ${leadNote}
-        ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>` : `<p class="muted small">Foundation in and verified. Framing is the next slice — this house is not sellable and not livable until every task above is done, in order.</p>`}
+        ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>` : `<p class="muted small">Complete — awaiting sale${lot.completeDay ? ` since day ${lot.completeDay}` : ""}. Every task in order, final inspection walked, deficiencies closed, Finish Level ${lot.finishLevel ?? 2}. Selling comes next; until then it carries.</p>`}
         <details><summary>Build log</summary>${logLines}</details>
       </article>`;
     })
@@ -1315,7 +1324,7 @@ function subdivisionPanel(state: GameState): string {
   return `
     <section class="card">
       <h2>${esc(sub.name)}</h2>
-      <p class="muted small">Your subdivision in ${sub.town === "portsable" ? "Port Sable" : "New Halston"} — bought day ${sub.boughtDay} for ${money(sub.landCost)}. Carrying ${money(sub.lots.length * LOT_CARRY_PER_DAY)}/day. Survey, clear, excavate, pipe, conduit, form, pour, cure, backfill — in order, logged, inspected before anything is covered. Equipment rents by the day worked and materials bill as they're buried. No house here is sellable and livable — it is not sellable and not livable until every task in its log is complete and in order.</p>
+      <p class="muted small">Your subdivision in ${sub.town === "portsable" ? "Port Sable" : "New Halston"} — bought day ${sub.boughtDay} for ${money(sub.landCost)}. Carrying ${money(sub.lots.length * LOT_CARRY_PER_DAY)}/day. Survey to final inspection — in order, logged, inspected before anything is covered. Framing draws lumber and drywall draws boards from the yard; the rest bills as it goes in. An open frame in winter storms bills too — close the house in. A house is not sellable and not livable until every task in its log is complete and in order.</p>
     </section>
     ${lots}`;
 }

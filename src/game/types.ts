@@ -18,7 +18,11 @@ export type SkillId =
   | "plumbing"
   | "electrical"
   | "forming"
-  | "pouring";
+  | "pouring"
+  | "painting"
+  | "cabinetry"
+  | "appliances"
+  | "finishing";
 
 export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
 
@@ -62,6 +66,8 @@ export type TradeId =
   | "excavation"
   | "surveying"
   | "concrete"
+  | "painting"
+  | "cabinetry"
   | "general";
 
 /** The body under the skills (v1.16). Four attributes, no hard cap:
@@ -104,7 +110,18 @@ export type TaskId =
   | "wireLot"
   | "formLot"
   | "pourLot"
-  | "backfillLot";
+  | "backfillLot"
+  | "frameLot"
+  | "roughPipeLot"
+  | "roughWireLot"
+  | "insulateLot"
+  | "boardLot"
+  | "paintLot"
+  | "cabinetLot"
+  | "applianceLot"
+  | "finishLot"
+  | "finalLot"
+  | "deficiencyLot";
 
 /** Groundwork tasks on a subdivision lot, in order. Slice 1 (v1.18)
  * surveyed, cleared and dug; Slice 2 (v1.19) runs the underground
@@ -119,7 +136,18 @@ export type GroundTaskId =
   | "electrical"
   | "forming"
   | "pouring"
-  | "backfill";
+  | "backfill"
+  | "framing"
+  | "roughPlumbing"
+  | "roughElectrical"
+  | "insulation"
+  | "drywall"
+  | "painting"
+  | "cabinetry"
+  | "appliances"
+  | "finishing"
+  | "finalInspection"
+  | "deficiencies";
 
 /** Tool kit quality: 0 bargain, 1 trade grade, 2 premium. Better tools
  * are the game's loot — they multiply a worker's field output. */
@@ -681,6 +709,15 @@ export interface Lot {
    * Backfill cannot accrue before it; crew are free meanwhile.
    * Cleared (and logged) once the cure completes. */
   cureUntil?: number;
+  /** Deficiency items named at final inspection (v1.20), closed by
+   * the deficiencies task. Absent until the final walk. */
+  deficiencies?: string[];
+  /** Drywall finish level the house was boarded to (v1.20), 2–4.
+   * Level 5 is glass-smooth by hand — Live Shift territory, not a
+   * subdivision spec house. */
+  finishLevel?: number;
+  /** Game day the house reached Complete — awaiting sale (v1.20). */
+  completeDay?: number;
   log: BuildLogEntry[];
   /** Cash sunk into this lot beyond land share (equipment, fixes). */
   invested: number;

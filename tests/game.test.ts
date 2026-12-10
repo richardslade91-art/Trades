@@ -5206,8 +5206,9 @@ describe("v1.19 Underground — services, forming, pouring, cure", () => {
       if (!player.lotId && (lot.check?.backfill as string | undefined) !== "passed") assignGroundwork(s, player.id, lot.id);
     }
     expect(lot.check?.backfill).toBe("passed");
-    expect(nextGroundTask(lot)).toBeNull();
-    expect(lotStageLabel(lot, s.time)).toContain("ready to frame");
+    // v1.20: the climb continues — framing is next, not the terminus.
+    expect(nextGroundTask(lot)).toBe("framing");
+    expect(lotStageLabel(lot, s.time)).toMatch(/ready to frame|Framing/);
   });
 
   it("winter stretches the cure", () => {
@@ -5256,14 +5257,14 @@ describe("v1.19 Underground — services, forming, pouring, cure", () => {
     const lot = s.subdivision!.lots[0];
     const player = s.workers.find((w) => w.isPlayer)!;
     assignGroundwork(s, player.id, lot.id);
-    for (let day = 0; day < 90 && nextGroundTask(lot); day++) {
+    for (let day = 0; day < 90 && (lot.check?.backfill as string | undefined) !== "passed"; day++) {
       advance(s, 8 * 60);
       advance(s, 16 * 60);
-      if (!player.lotId && nextGroundTask(lot)) assignGroundwork(s, player.id, lot.id);
+      if (!player.lotId && (lot.check?.backfill as string | undefined) !== "passed") assignGroundwork(s, player.id, lot.id);
     }
-    expect(nextGroundTask(lot)).toBeNull();
+    expect(lot.check?.backfill).toBe("passed");
     const passed = lot.log.filter((e) => !e.fault && !e.result.includes("Cured")).map((e) => e.task);
-    expect(passed).toEqual(["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill"]);
+    expect(passed.slice(0, 8)).toEqual(["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill"]);
   });
 
   it("v1.18 saves backfill the Slice 2 checklist and skills", () => {
@@ -5297,7 +5298,7 @@ describe("v1.19 Underground — services, forming, pouring, cure", () => {
     }
   });
 
-  it("city tab shows underground work and the locked framing row", () => {
+  it("city tab shows underground work and the climb rows", () => {
     const s = withSubdivision();
     const lot = s.subdivision!.lots[0];
     advanceLotTo(lot, "plumbing");
@@ -5305,7 +5306,270 @@ describe("v1.19 Underground — services, forming, pouring, cure", () => {
     expect(html).toContain("Underground plumbing");
     expect(html).toContain("Backfill &amp; grade");
     expect(html).toContain("Framing");
-    expect(html).toContain("later slice");
+    // v1.20: the climb rows are workable, not locked later slices.
+    expect(html).toContain("Rough-in plumbing");
+    expect(html).toContain("Deficiencies closed");
+    expect(html).not.toContain("later slice");
     expect(html).toContain("not sellable and not livable");
+  });
+});
+
+describe("v1.20 Climb the House — framing to final inspection", () => {
+  const withSubdivision = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 5;
+    s.cash = 200000;
+    s.time = 7 * 60; // shift start, spring
+    expect(buySubdivision(s).ok).toBe(true);
+    return s;
+  };
+  const ORDER = [
+    "survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill",
+    "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
+    "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
+  ] as const;
+  const advanceLotTo = (lot: NonNullable<ReturnType<typeof fresh>["subdivision"]>["lots"][number], upto: string) => {
+    lot.check = { ...(lot.check ?? {}) };
+    for (const t of ORDER) {
+      if (t === upto) break;
+      lot.done[t] = lot.required[t];
+      lot.check[t] = "passed";
+    }
+    lot.plot.investigated = true;
+  };
+
+  it("framing draws lumber from yard stock and stalls without it", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "framing");
+    expect(nextGroundTask(lot)).toBe("framing");
+    expect(lotStageLabel(lot, s.time)).toMatch(/ready to frame|Framing/);
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(assignGroundwork(s, player.id, lot.id).ok).toBe(true);
+    expect(player.task).toBe("frameLot");
+    s.lumberYard = 0;
+    s.lumberFloor = 0;
+    advance(s, 4 * 60);
+    expect(lot.done.framing).toBe(0); // no lumber, no frame
+    s.lumberYard = 40;
+    advance(s, 4 * 60);
+    expect(lot.done.framing).toBeGreaterThan(0);
+    expect(s.lumberYard).toBeLessThan(40); // bundles consumed
+  });
+
+  it("rough-ins are inspected before cover: fault blocks insulation, licence gate holds", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "roughPlumbing");
+    expect(nextGroundTask(lot)).toBe("roughPlumbing");
+    // A rough-in fault keeps the order at rough-in — insulation
+    // is never offered over uninspected pipe (covered-work rule).
+    lot.done.roughPlumbing = lot.required.roughPlumbing - 100;
+    lot.check = { ...lot.check, roughPlumbing: "fault" };
+    expect(nextGroundTask(lot)).toBe("roughPlumbing");
+    const apprentice = s.workers.find((w) => !w.isPlayer)!;
+    apprentice.trade = "plumbing";
+    apprentice.role = "apprentice";
+    expect(assignGroundwork(s, apprentice.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.roughPlumbing).toBe(lot.required.roughPlumbing - 100); // no lead, no rough-in
+    const lead = s.workers.find((w) => !w.isPlayer && w.id !== apprentice.id)!;
+    lead.trade = "plumbing";
+    lead.role = "journeyperson";
+    expect(assignGroundwork(s, lead.id, lot.id).ok).toBe(true);
+    advance(s, 60);
+    expect(lot.done.roughPlumbing).toBeGreaterThan(lot.required.roughPlumbing - 100);
+    expect(nextGroundTask(lot)).toBe("roughPlumbing");
+    // Specialists stay specialists above ground too.
+    const painter = s.workers.find((w) => w.isPlayer)!;
+    painter.isPlayer = false;
+    painter.trade = "painting";
+    painter.role = "journeyperson";
+    const refused = assignGroundwork(s, painter.id, lot.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("plumbers' work");
+  });
+
+  it("cabinetry and appliance leads: apprentice assists, matching journeyperson signs", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "cabinetry");
+    const apprentice = s.workers.find((w) => !w.isPlayer)!;
+    apprentice.trade = "cabinetry";
+    apprentice.role = "apprentice";
+    expect(assignGroundwork(s, apprentice.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.cabinetry).toBe(0);
+    // Cabinetry is carpentry-adjacent: a journeyperson framer leads.
+    const framer = s.workers.find((w) => !w.isPlayer && w.id !== apprentice.id)!;
+    framer.trade = "framing";
+    framer.role = "journeyperson";
+    expect(assignGroundwork(s, framer.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.cabinetry).toBeGreaterThan(0);
+    // Appliances: connections are plumber/electrician work.
+    advanceLotTo(lot, "appliances");
+    const refused = assignGroundwork(s, framer.id, lot.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("appliance hookups");
+    const electrician = s.workers.find((w) => w.isPlayer)!;
+    electrician.isPlayer = false;
+    electrician.trade = "electrical";
+    electrician.role = "journeyperson";
+    expect(assignGroundwork(s, electrician.id, lot.id).ok).toBe(true);
+    s.time += 16 * 60; // next shift — the day's hours are spent
+    advance(s, 4 * 60);
+    expect(lot.done.appliances).toBeGreaterThan(0);
+  });
+
+  it("drywall draws boards from stock and sets the finish level", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "drywall");
+    const player = s.workers.find((w) => w.isPlayer)!;
+    assignGroundwork(s, player.id, lot.id);
+    s.boardsYard = 0;
+    s.boardsFloor = 0;
+    advance(s, 4 * 60);
+    expect(lot.done.drywall).toBe(0);
+    s.boardsYard = 200;
+    lot.done.drywall = lot.required.drywall;
+    // Verification may fault; rework and retry until it passes.
+    for (let i = 0; i < 30 && lot.check?.drywall !== "passed"; i++) {
+      lot.done.drywall = lot.required.drywall;
+      advance(s, 15);
+    }
+    expect(lot.check?.drywall).toBe("passed");
+    expect(lot.finishLevel).toBeGreaterThanOrEqual(2);
+    expect(lot.finishLevel).toBeLessThanOrEqual(4);
+    expect(lot.log.some((e) => e.task === "drywall" && e.result.includes("Finish Level"))).toBe(true);
+  });
+
+  it("insulation fault is a tear-out: a quarter of the task comes back out", () => {
+    let torn = false;
+    for (let seed = 1; seed < 200 && !torn; seed++) {
+      const s = withSubdivision(seed);
+      const lot = s.subdivision!.lots[0];
+      advanceLotTo(lot, "insulation");
+      lot.done.insulation = lot.required.insulation;
+      const player = s.workers.find((w) => w.isPlayer)!;
+      assignGroundwork(s, player.id, lot.id);
+      advance(s, 15);
+      if (lot.check?.insulation === "fault") {
+        torn = true;
+        expect(lot.done.insulation).toBe(lot.required.insulation - Math.round(lot.required.insulation * 0.25));
+        expect(nextGroundTask(lot)).toBe("insulation"); // board never covers it
+      }
+    }
+    expect(torn).toBe(true);
+  });
+
+  it("final inspection writes the deficiency list; closing it completes the house", () => {
+    let s = withSubdivision(1);
+    let lot = s.subdivision!.lots[0];
+    for (let seed = 1; seed < 200; seed++) {
+      s = withSubdivision(seed);
+      lot = s.subdivision!.lots[0];
+      advanceLotTo(lot, "finalInspection");
+      lot.done.finalInspection = lot.required.finalInspection;
+      const player = s.workers.find((w) => w.isPlayer)!;
+      assignGroundwork(s, player.id, lot.id);
+      advance(s, 15);
+      if (lot.check?.finalInspection === "passed" && (lot.deficiencies?.length ?? 0) > 0) break;
+    }
+    expect(lot.check?.finalInspection).toBe("passed");
+    expect(lot.deficiencies!.length).toBeGreaterThan(0);
+    expect(lot.required.deficiencies).toBe(lot.deficiencies!.length * 15);
+    expect(nextGroundTask(lot)).toBe("deficiencies");
+    expect(lot.log.some((e) => e.result.includes("Deficiency list"))).toBe(true);
+    const player = s.workers.find((w) => w.isPlayer)!;
+    if (!player.lotId) assignGroundwork(s, player.id, lot.id);
+    for (let i = 0; i < 30 && lot.check?.deficiencies !== "passed"; i++) {
+      lot.done.deficiencies = lot.required.deficiencies;
+      advance(s, 15);
+    }
+    expect(lot.check?.deficiencies).toBe("passed");
+    expect(nextGroundTask(lot)).toBeNull();
+    expect(lotStageLabel(lot, s.time)).toBe("Complete — awaiting sale");
+    expect(lot.completeDay).toBeGreaterThan(0);
+    const refused = assignGroundwork(s, player.id, lot.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("awaiting sale");
+    const html = renderGame(s, "city", null);
+    expect(html).toContain("Complete — awaiting sale");
+  });
+
+  it("winter storms bill the open frame until the house is closed in", () => {
+    let stormed = false;
+    for (let seed = 1; seed < 40 && !stormed; seed++) {
+      const s = withSubdivision(seed);
+      s.time = 300 * 1440 + 7 * 60; // winter
+      const lot = s.subdivision!.lots[0];
+      advanceLotTo(lot, "roughPlumbing"); // framed, not insulated: open
+      const investedBefore = lot.invested;
+      for (let day = 0; day < 40 && !stormed; day++) {
+        advance(s, 1440);
+        if (lot.log.some((e) => e.result.includes("Winter storm"))) stormed = true;
+      }
+      if (stormed) expect(lot.invested).toBeGreaterThan(investedBefore);
+    }
+    expect(stormed).toBe(true);
+  });
+
+  it("full climb solo: foundation to Complete — awaiting sale, every task in order", () => {
+    const s = withSubdivision(7);
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "framing");
+    s.lumberYard = 200;
+    s.boardsYard = 400;
+    const player = s.workers.find((w) => w.isPlayer)!;
+    assignGroundwork(s, player.id, lot.id);
+    for (let day = 0; day < 150 && nextGroundTask(lot); day++) {
+      advance(s, 8 * 60);
+      advance(s, 16 * 60);
+      if (!player.lotId && nextGroundTask(lot)) assignGroundwork(s, player.id, lot.id);
+    }
+    expect(nextGroundTask(lot)).toBeNull();
+    expect(lotStageLabel(lot, s.time)).toBe("Complete — awaiting sale");
+    const passed = lot.log
+      .filter((e) => !e.fault && !e.result.includes("Deficiency list"))
+      .map((e) => e.task);
+    expect(passed).toEqual([
+      "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
+      "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
+    ]);
+  });
+
+  it("v1.19 saves backfill the climb checklist and skills", () => {
+    const s = withSubdivision();
+    const raw = JSON.parse(serialize(s));
+    for (const lot of raw.subdivision.lots) {
+      for (const t of ["framing", "roughPlumbing", "roughElectrical", "insulation", "drywall", "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies"]) {
+        delete lot.required[t];
+        delete lot.done[t];
+      }
+      lot.deficiencies = "a list, honest";
+      lot.finishLevel = "glass";
+    }
+    for (const w of raw.workers) {
+      delete w.xp.painting;
+      delete w.xp.cabinetry;
+      delete w.xp.appliances;
+      delete w.xp.finishing;
+    }
+    const loaded = deserialize(JSON.stringify(raw))!;
+    for (const lot of loaded.subdivision!.lots) {
+      expect(lot.required.framing).toBeGreaterThan(0);
+      expect(lot.required.deficiencies).toBeGreaterThan(0);
+      expect(lot.done.painting).toBe(0);
+      expect(lot.deficiencies).toBeUndefined();
+      expect(lot.finishLevel).toBeUndefined();
+    }
+    for (const w of loaded.workers) {
+      expect(w.xp.painting).toBeGreaterThanOrEqual(0);
+      expect(w.xp.cabinetry).toBeGreaterThanOrEqual(0);
+      expect(w.xp.appliances).toBeGreaterThanOrEqual(0);
+      expect(w.xp.finishing).toBeGreaterThanOrEqual(0);
+    }
   });
 });

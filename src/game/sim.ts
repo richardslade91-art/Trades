@@ -99,6 +99,7 @@ import {
   CURE_DAYS,
   CURE_DAYS_WINTER,
   CURE_WINTER_COST_PER_DAY,
+  DEFICIENCY_POOL,
   GROUND_EQUIPMENT_PER_DAY,
   GROUND_MATERIAL_PER_UNIT,
   GROUND_TASK_INFO,
@@ -110,6 +111,7 @@ import {
   isGroundLead,
   lotCrew,
   lotCuring,
+  lotTaskDone,
   nextGroundTask,
   taskNeedsLead,
 } from "./groundwork";
@@ -928,6 +930,17 @@ const GROUND_FAULTS: Record<GroundTaskId, string[]> = {
   forming: ["a wall form is 25 mm out of plumb at the corner", "rebar chairs missing along the footing", "a form tie pattern the pour would blow out"],
   pouring: ["honeycombing along the bottom of the wall", "a cold joint where the second truck ran late", "anchor bolts set off the layout line"],
   backfill: ["backfill dumped against the wall before compaction lifts", "a grade that ponds water toward the foundation", "frost-susceptible fill against the footing drain"],
+  framing: ["a bearing wall framed off the layout line", "joist hangers nailed with the wrong nails", "the stair opening framed 50 mm narrow"],
+  roughPlumbing: ["the stack vent ties in below flood level", "a supply run pinched through a bored stud", "the tub drain falls the wrong way"],
+  roughElectrical: ["a junction box buried behind the planned drywall line", "circuits unlabelled at the panel", "a cable run stapled through its jacket"],
+  insulation: ["vapour barrier torn behind the tub — tear out and redo", "batts compressed around the wiring, R-value gone — tear out and redo", "the attic hatch left uninsulated — tear out and redo"],
+  drywall: ["screw pattern short on the ceiling sheets", "a butt joint telegraphing through the tape", "corner bead set proud of the wall"],
+  painting: ["lap marks flashing in the living room light", "primer skipped on the patched wall", "overspray on the cabinet faces"],
+  cabinetry: ["the sink base out of level by 8 mm", "a filler strip scribed to the wrong wall", "drawer slides racked and binding"],
+  appliances: ["the dishwasher drain looped below the flood rim", "the range receptacle wired without a ground", "the fridge line kinked behind the unit"],
+  finishing: ["trim mitres open at the entry", "a door slab planed into the hinge side", "hardware set at three different heights"],
+  finalInspection: ["the inspector wants the attic hatch weatherstripped before sign-off"],
+  deficiencies: ["a deficiency closed on paper, not in the house"],
 };
 
 /** What the crew is doing when someone gets hurt, per task. */
@@ -940,6 +953,17 @@ const GROUND_GERUNDS: Record<GroundTaskId, string> = {
   forming: "setting forms",
   pouring: "working the pour",
   backfill: "backfilling",
+  framing: "framing the house",
+  roughPlumbing: "roughing in plumbing",
+  roughElectrical: "roughing in electrical",
+  insulation: "insulating",
+  drywall: "hanging and taping board",
+  painting: "painting",
+  cabinetry: "installing cabinets",
+  appliances: "hooking up appliances",
+  finishing: "finishing carpentry",
+  finalInspection: "walking the final inspection",
+  deficiencies: "closing deficiencies",
 };
 
 /**
@@ -981,6 +1005,33 @@ function processGroundwork(
         kind: "info",
         title: `Lot ${lot.number} cured`,
         body: `${sub.name}, Lot ${lot.number}: the foundation has cured and can take backfill. The walls waited; now they can be loaded.`,
+      });
+    }
+    // Weather exposure (v1.20): an open frame in winter is capital
+    // under a tarp. From framing started until insulation is
+    // verified, storms bill the lot — sheathing swells, snow loads
+    // the deck, somebody pays for tarping and drying. Closing the
+    // house in is the defence, which is the order's own lesson.
+    if (
+      season === "Winter" &&
+      lot.done.framing > 0 &&
+      !lotTaskDone(lot, "insulation") &&
+      rng.chance(0.004 * hours)
+    ) {
+      const damage = Math.round(250 + rng.next() * 450);
+      state.cash -= damage;
+      lot.invested += damage;
+      lot.log.push({
+        task: "framing",
+        day: dayOf(state.time),
+        workers: [],
+        result: `Winter storm on the open frame — tarping, snow clearing and drying out: $${damage.toLocaleString()}.`,
+        fault: true,
+      });
+      addLog(state, {
+        kind: "warn",
+        title: `Storm damage — Lot ${lot.number}`,
+        body: `${sub.name}, Lot ${lot.number}: the house stood open to a winter storm. $${damage.toLocaleString()} in tarping and drying. Get it insulated and closed in.`,
       });
     }
     const task = nextGroundTask(lot);
@@ -1026,18 +1077,52 @@ function processGroundwork(
             (lot.plot.bedrock === "shallow" && task !== "backfill" ? 0.7 : 1) *
             (lot.plot.water === "high" && task !== "backfill" ? 0.85 : 1)
           : 1;
-      const seasonMult = season === "Winter" && task !== "survey" ? 0.8 : 1;
+      // Winter slows the ground and the open frame; once the house
+      // is insulated the work moves indoors and the season lets go.
+      const seasonMult =
+        season !== "Winter" || task === "survey" ? 1 :
+        task === "framing" ? 0.85 :
+        task === "roughPlumbing" || task === "roughElectrical" ? 0.9 :
+        task === "insulation" || task === "drywall" || task === "painting" ||
+        task === "cabinetry" || task === "appliances" || task === "finishing" ||
+        task === "finalInspection" || task === "deficiencies" ? 1 : 0.8;
       const rate =
         taskDef.baseRate * breakPaceMult(breakPolicy) * (1 + level * 0.02) * mods.rateMult *
         fit.rate * fatigueMult * soilMult * seasonMult * prestigeMult(state);
       const remaining = Math.max(0, lot.required[task] - lot.done[task]);
-      const did = Math.min(rate * hours, remaining);
+      // Framing eats lumber bundles and drywall eats boards from
+      // yard stock (v1.20) — the existing stockpile, not a second
+      // one. No stock, no progress: the panel says why, and
+      // standing orders (v1.17) can keep the yard ahead of it.
+      const stockLimit =
+        task === "framing"
+          ? ((state.lumberYard ?? 0) + (state.lumberFloor ?? 0)) * SQFT_PER_LUMBER_BUNDLE
+          : task === "drywall"
+            ? ((state.boardsYard + state.boardsFloor) * SQFT_PER_BOARD) / WASTE_FACTOR
+            : Infinity;
+      const did = Math.min(rate * hours, remaining, stockLimit);
+      if (did > 0 && task === "framing") {
+        let bundles = did / SQFT_PER_LUMBER_BUNDLE;
+        const fromFloor = Math.min(state.lumberFloor ?? 0, bundles);
+        state.lumberFloor = (state.lumberFloor ?? 0) - fromFloor;
+        bundles -= fromFloor;
+        state.lumberYard = Math.max(0, (state.lumberYard ?? 0) - bundles);
+      }
+      if (did > 0 && task === "drywall") {
+        let boards = (did / SQFT_PER_BOARD) * WASTE_FACTOR;
+        const fromFloor = Math.min(state.boardsFloor, boards);
+        state.boardsFloor -= fromFloor;
+        boards -= fromFloor;
+        state.boardsYard = Math.max(0, state.boardsYard - boards);
+      }
       if (did > 0) {
         lot.done[task] += did;
         unitsDone += did;
         lotWorked = true;
         const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
         w.xp[info.skill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+        // Hang and tape is two skills on one task (v1.20).
+        if (task === "drywall") w.xp.taping += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
         w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
         if (w.isPlayer) state.playerWorkedDay = dayOf(state.time);
         const wear = w.isPlayer ? bodyOf(state) : 0;
@@ -1123,6 +1208,17 @@ function verifyGroundTask(
     task === "electrical" ? 0.85 + leadLevel * 0.01 - groundPenalty / 2 :
     task === "forming" ? 0.85 + leadLevel * 0.01 :
     task === "pouring" ? 0.84 + leadLevel * 0.01 - (season === "Winter" ? 0.05 : 0) :
+    task === "framing" ? 0.84 + leadLevel * 0.01 :
+    task === "roughPlumbing" ? 0.82 + leadLevel * 0.01 :
+    task === "roughElectrical" ? 0.85 + leadLevel * 0.01 :
+    task === "insulation" ? 0.88 + leadLevel * 0.01 :
+    task === "drywall" ? 0.86 + leadLevel * 0.01 :
+    task === "painting" ? 0.9 + leadLevel * 0.005 :
+    task === "cabinetry" ? 0.88 + leadLevel * 0.01 :
+    task === "appliances" ? 0.9 + leadLevel * 0.005 :
+    task === "finishing" ? 0.88 + leadLevel * 0.01 :
+    task === "finalInspection" ? 0.97 :
+    task === "deficiencies" ? 0.95 :
     0.92; // backfill
   passChance = Math.max(0.6, Math.min(0.98, passChance));
   const names = crew.map((w) => w.name);
@@ -1145,8 +1241,78 @@ function verifyGroundTask(
                   ? "Footings and wall forms true, rebar tied. Cleared to pour."
                   : task === "pouring"
                     ? `Foundation poured and finished. Curing ${season === "Winter" ? CURE_DAYS_WINTER : CURE_DAYS} days before backfill.`
-                    : "Backfilled in lifts, graded away from the foundation.";
-    lot.log.push({ task, day: dayOf(state.time), workers: names, result });
+                    : task === "backfill"
+                      ? "Backfilled in lifts, graded away from the foundation."
+                      : task === "framing"
+                        ? "House framed, sheathed and braced. Framing inspection passed."
+                        : task === "roughPlumbing"
+                          ? "Stack, vents, supply and drain roughed in. Pressure held — inspected before cover."
+                          : task === "roughElectrical"
+                            ? "Panel set, circuits run, boxes in. Inspected before cover."
+                            : task === "insulation"
+                              ? "Insulated and vapour-sealed. Close-in inspection passed — the house is closed."
+                              : task === "drywall"
+                                ? "Board hung, taped and finished."
+                                : task === "painting"
+                                  ? "Primed and painted, cut lines clean."
+                                  : task === "cabinetry"
+                                    ? "Cabinets set level, doors and drawers true."
+                                    : task === "appliances"
+                                      ? "Appliances hooked up, tested and commissioned."
+                                      : task === "finishing"
+                                        ? "Trim, doors and hardware in. The house reads finished."
+                                        : task === "finalInspection"
+                                          ? "Final inspection walked."
+                                          : "Every deficiency closed and signed off.";
+    // Drywall finish level (v1.20): the lead taper's hand sets the
+    // spec — Level 2 honest, 3 with a seasoned taper, 4 with a
+    // master. Level 5 stays Live Shift glass, not spec-house work.
+    if (task === "drywall") {
+      const taperLevel = lead ? skillLevel(lead, "taping") : 1;
+      lot.finishLevel = taperLevel >= 14 ? 4 : taperLevel >= 8 ? 3 : 2;
+    }
+    lot.log.push({
+      task,
+      day: dayOf(state.time),
+      workers: names,
+      result: task === "drywall" ? `${result} Finish Level ${lot.finishLevel}.` : result,
+    });
+    // Final inspection (v1.20) writes the deficiency list: fewer
+    // when the build log is clean and the QC eye is sharp, more
+    // when faults piled up. Zero is possible and rare — then the
+    // house completes on the spot.
+    if (task === "finalInspection") {
+      const faultCount = lot.log.filter((e) => e.fault).length;
+      const qcLevel = lead ? skillLevel(lead, "qualityControl") : 1;
+      const count = Math.max(
+        0,
+        Math.min(10, Math.round(5 - qcLevel * 0.3 + faultCount * 0.5 + rng.int(-2, 2))),
+      );
+      const pool = [...DEFICIENCY_POOL];
+      lot.deficiencies = [];
+      for (let i = 0; i < count && pool.length > 0; i++) {
+        lot.deficiencies.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
+      }
+      lot.required.deficiencies = Math.max(1, count * 15);
+      lot.done.deficiencies = 0;
+      if (count === 0) {
+        lot.check.deficiencies = "passed";
+        lot.done.deficiencies = lot.required.deficiencies;
+        lot.log.push({
+          task: "deficiencies",
+          day: dayOf(state.time),
+          workers: names,
+          result: "No deficiencies. The inspector signed and smiled, in that order.",
+        });
+      } else {
+        lot.log.push({
+          task: "finalInspection",
+          day: dayOf(state.time),
+          workers: names,
+          result: `Deficiency list (${count}): ${lot.deficiencies.join("; ")}.`,
+        });
+      }
+    }
     addLog(state, {
       kind: "info",
       title: `${info.checkLabel} passed — Lot ${lot.number}`,
@@ -1174,13 +1340,41 @@ function verifyGroundTask(
       }
     }
     if (!next) {
+      // Slice 3 terminus (v1.20): every task in order, final
+      // inspection walked, deficiencies closed. Complete —
+      // awaiting sale; selling is Slice 4, and until then the
+      // house is capital asleep with a roof on it.
+      lot.completeDay = dayOf(state.time);
       addLog(state, {
         kind: "info",
-        title: `Lot ${lot.number} foundation in`,
-        body: `${sub.name}, Lot ${lot.number} is surveyed, serviced, formed, poured, cured and backfilled — every task in order, every name in the log. Not sellable, not livable: framing comes next.`,
+        title: `Lot ${lot.number} complete — awaiting sale`,
+        body: `${sub.name}, Lot ${lot.number} is built: surveyed to final inspection, every task in order, every name in the build log, Finish Level ${lot.finishLevel ?? 2}. Complete — awaiting sale.`,
       });
-      addHistory(state, { kind: "milestone", text: `Foundation complete on Lot ${lot.number} at ${sub.name}.` });
+      addHistory(state, { kind: "milestone", text: `House complete on Lot ${lot.number} at ${sub.name} — awaiting sale.` });
     }
+  } else if (task === "roughPlumbing" && rng.chance(0.25)) {
+    // Above ground the pressure test can still let go — a joint
+    // weeping into the subfloor all weekend. Water bills indoors
+    // too, and the log keeps the story.
+    const damage = Math.round(350 + lot.footprintSqFt * 0.35);
+    state.cash -= damage;
+    lot.invested += damage;
+    const rework = Math.round(lot.required[task] * 0.25);
+    lot.check[task] = "fault";
+    lot.done[task] = Math.max(0, lot.required[task] - rework);
+    lot.log.push({
+      task,
+      day: dayOf(state.time),
+      workers: names,
+      result: `Pressure test failed — a joint let go and soaked the subfloor. $${damage.toLocaleString()} in drying, repair and re-test.`,
+      fault: true,
+    });
+    addLog(state, {
+      kind: "warn",
+      title: `Rough-in leak — Lot ${lot.number}`,
+      body: `${sub.name}, Lot ${lot.number}: the rough-in pressure test let go indoors. $${damage.toLocaleString()} to dry, repair and re-test. This is why nothing gets covered before inspection.`,
+    });
+    addHistory(state, { kind: "incident", text: `Rough-in plumbing leaked on Lot ${lot.number} at ${sub.name} ($${damage.toLocaleString()}).` });
   } else if (task === "plumbing" && rng.chance(0.4)) {
     // The flood: a pressure test that lets go fills the trench and
     // undermines bedding. Water damage bills like the real thing —
@@ -1206,7 +1400,10 @@ function verifyGroundTask(
     addHistory(state, { kind: "incident", text: `Underground plumbing flooded the trench on Lot ${lot.number} at ${sub.name} ($${damage.toLocaleString()}).` });
   } else {
     const fault = rng.pick(GROUND_FAULTS[task]);
-    const rework = Math.round(lot.required[task] * 0.15);
+    // Covered work (v1.7's lesson, v1.20's close-in): an insulation
+    // fault is a tear-out — a quarter of the task comes back out
+    // before the board can cover it.
+    const rework = Math.round(lot.required[task] * (task === "insulation" ? 0.25 : 0.15));
     lot.check[task] = "fault";
     lot.done[task] = Math.max(0, lot.required[task] - rework);
     lot.log.push({ task, day: dayOf(state.time), workers: names, result: `${info.checkLabel} fault: ${fault}. Rework ordered.`, fault: true });

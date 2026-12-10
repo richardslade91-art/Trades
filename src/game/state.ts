@@ -508,6 +508,12 @@ export function makeWorker(
   xp.electrical = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 4));
   xp.forming = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
   xp.pouring = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
+  // Climb skills (v1.20): the back-end trades. Finishing rides
+  // closest to framing; appliances to careful hands generally.
+  xp.painting = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
+  xp.cabinetry = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
+  xp.appliances = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 4));
+  xp.finishing = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 2));
   const w: Worker = {
     id,
     name,

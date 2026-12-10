@@ -207,9 +207,10 @@ export function hire(state: GameState, role: Role): ActionResult {
   if (role !== "labourer" && role !== "pm") {
     const roll = (w.id * 2654435761 + name.length * 40503) % 100;
     const arrived: TradeId =
-      roll < 30 ? "drywall" : roll < 50 ? "framing" : roll < 60 ? "insulation" :
-      roll < 70 ? "plumbing" : roll < 80 ? "electrical" : roll < 86 ? "excavation" :
-      roll < 90 ? "surveying" : roll < 96 ? "concrete" : "general";
+      roll < 26 ? "drywall" : roll < 44 ? "framing" : roll < 54 ? "insulation" :
+      roll < 63 ? "plumbing" : roll < 72 ? "electrical" : roll < 77 ? "excavation" :
+      roll < 80 ? "surveying" : roll < 85 ? "concrete" : roll < 91 ? "painting" :
+      roll < 96 ? "cabinetry" : "general";
     w.trade = arrived;
     // Their trade's skill arrives with them where the skill exists.
     const lvl = ROLE_INFO[role].baseLevel;
@@ -222,6 +223,11 @@ export function hire(state: GameState, role: Role): ActionResult {
     if (arrived === "concrete") {
       w.xp.forming = Math.max(w.xp.forming, xpForLevel(lvl));
       w.xp.pouring = Math.max(w.xp.pouring, xpForLevel(Math.max(1, lvl - 1)));
+    }
+    if (arrived === "painting") w.xp.painting = Math.max(w.xp.painting, xpForLevel(lvl));
+    if (arrived === "cabinetry") {
+      w.xp.cabinetry = Math.max(w.xp.cabinetry, xpForLevel(lvl));
+      w.xp.finishing = Math.max(w.xp.finishing, xpForLevel(Math.max(1, lvl - 1)));
     }
   }
   // Union shops pay the union rate from day one.
@@ -1922,7 +1928,7 @@ export function buySubdivision(state: GameState): ActionResult {
       footprintSqFt,
       plot,
       required: lotRequired(footprintSqFt, plot),
-      done: { survey: 0, clear: 0, excavate: 0, plumbing: 0, electrical: 0, forming: 0, pouring: 0, backfill: 0 },
+      done: Object.fromEntries(GROUND_ORDER.map((t) => [t, 0])) as Lot["done"],
       log: [],
       invested: 0,
     });
@@ -1958,7 +1964,7 @@ export function assignGroundwork(state: GameState, workerId: number, lotId: stri
   const lot = state.subdivision?.lots.find((l) => l.id === lotId);
   if (!lot) return fail("No such lot — buy the subdivision first.");
   const task = nextGroundTask(lot);
-  if (!task) return fail(`Lot ${lot.number}'s foundation is in — framing is the next slice of work.`);
+  if (!task) return fail(`Lot ${lot.number} is complete — awaiting sale. No crew needed until a buyer walks it.`);
   if (task === "backfill" && lotCuring(lot, state.time))
     return fail(`Lot ${lot.number} is curing — backfill waits until the foundation can take the load.`);
   const blocker = groundBlocker(w, task);

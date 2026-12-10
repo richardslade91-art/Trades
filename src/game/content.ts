@@ -32,6 +32,10 @@ export const SKILLS: { id: SkillId; label: string; group: SkillGroup }[] = [
   { id: "electrical", label: "Electrical", group: "Field" },
   { id: "forming", label: "Forming", group: "Field" },
   { id: "pouring", label: "Pouring & finishing", group: "Field" },
+  { id: "painting", label: "Painting", group: "Field" },
+  { id: "cabinetry", label: "Cabinetry", group: "Field" },
+  { id: "appliances", label: "Appliances", group: "Field" },
+  { id: "finishing", label: "Finishing carpentry", group: "Field" },
   { id: "safety", label: "Safety", group: "Oversight" },
   { id: "qualityControl", label: "Quality control", group: "Oversight" },
   { id: "supervision", label: "Supervision", group: "Oversight" },
@@ -394,6 +398,20 @@ export const TASKS: TaskDef[] = [
   { id: "formLot", label: "Form foundation", skill: "forming", baseRate: 22, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.1 },
   { id: "pourLot", label: "Pour foundation", skill: "pouring", baseRate: 26, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
   { id: "backfillLot", label: "Backfill & grade", skill: "excavation", baseRate: 30, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
+  // Climb the house (v1.20, Slice 3): framing through final
+  // inspection. Existing trades keep sq-ft units and near their
+  // contract rates; the back-end trades work in smaller units.
+  { id: "frameLot", label: "Frame house", skill: "framing", baseRate: 120, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
+  { id: "roughPipeLot", label: "Rough-in plumbing", skill: "plumbing", baseRate: 18, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
+  { id: "roughWireLot", label: "Rough-in electrical", skill: "electrical", baseRate: 18, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
+  { id: "insulateLot", label: "Insulate house", skill: "insulation", baseRate: 120, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.8 },
+  { id: "boardLot", label: "Hang & tape house", skill: "boardHanging", baseRate: 95, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
+  { id: "paintLot", label: "Paint house", skill: "painting", baseRate: 85, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.6 },
+  { id: "cabinetLot", label: "Install cabinets", skill: "cabinetry", baseRate: 14, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.7 },
+  { id: "applianceLot", label: "Hook up appliances", skill: "appliances", baseRate: 10, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.7 },
+  { id: "finishLot", label: "Finishing carpentry", skill: "finishing", baseRate: 20, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.7 },
+  { id: "finalLot", label: "Final inspection", skill: "qualityControl", baseRate: 12, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.4 },
+  { id: "deficiencyLot", label: "Close deficiencies", skill: "finishing", baseRate: 16, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.6 },
   {
     // Yard practice trains the worker's weakest field skill instead of
     // producing square feet — the sim special-cases it (skill/baseRate

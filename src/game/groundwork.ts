@@ -2,7 +2,7 @@ import { skillLevel } from "./skills";
 import type { GameState, GroundTaskId, Lot, Plot, Role, SkillId, TaskId, TradeId, Worker } from "./types";
 
 /**
- * Groundwork (v1.18–v1.19, Full Build Slices 1–2): trade identity
+ * Groundwork (v1.18–v1.20, Full Build Slices 1–3): trade identity
  * and the subdivision's ordered lots.
  *
  * Richard's doctrine: apprenticeships are where crew members
@@ -49,6 +49,8 @@ export const TRADE_LABELS: Record<TradeId, string> = {
   excavation: "Operator",
   surveying: "Surveyor",
   concrete: "Concrete hand",
+  painting: "Painter",
+  cabinetry: "Cabinetmaker",
   general: "General hand",
 };
 
@@ -87,6 +89,8 @@ export function deriveTrade(w: Worker): TradeId {
     { trade: "plumbing", level: skillLevel(w, "plumbing") },
     { trade: "electrical", level: skillLevel(w, "electrical") },
     { trade: "concrete", level: Math.max(skillLevel(w, "forming"), skillLevel(w, "pouring")) },
+    { trade: "painting", level: skillLevel(w, "painting") },
+    { trade: "cabinetry", level: skillLevel(w, "cabinetry") },
   ];
   ranked.sort((a, b) => b.level - a.level);
   // A foreman whose eye outranks their hands is a general hand.
@@ -108,7 +112,7 @@ export function tradeOf(w: Worker, state?: GameState): TradeId {
 
 export const TRADE_IDS: TradeId[] = [
   "undecided", "framing", "insulation", "drywall", "plumbing",
-  "electrical", "excavation", "surveying", "concrete", "general",
+  "electrical", "excavation", "surveying", "concrete", "painting", "cabinetry", "general",
 ];
 
 /* ---------- The subdivision ---------- */
@@ -137,6 +141,19 @@ export const GROUND_EQUIPMENT_PER_DAY: Record<GroundTaskId, number> = {
   forming: 40,
   pouring: 220,
   backfill: 140,
+  // Climb (v1.20): scaffold and lift, blower, sprayer — modest
+  // rents; the house itself is the material bill.
+  framing: 80,
+  roughPlumbing: 40,
+  roughElectrical: 30,
+  insulation: 50,
+  drywall: 40,
+  painting: 30,
+  cabinetry: 20,
+  appliances: 20,
+  finishing: 20,
+  finalInspection: 0,
+  deficiencies: 0,
 };
 
 /** Materials per work unit, charged as the work accrues (v1.19):
@@ -154,6 +171,21 @@ export const GROUND_MATERIAL_PER_UNIT: Record<GroundTaskId, number> = {
   forming: 2.5,
   pouring: 6,
   backfill: 0.5,
+  // Climb (v1.20): framing draws lumber bundles and drywall draws
+  // boards from yard stock (existing systems, sim.ts); the rest
+  // are per-lot consumables — pipe and wire in the walls, batts,
+  // paint, cabinets, appliances, trim.
+  framing: 0,
+  roughPlumbing: 3.5,
+  roughElectrical: 3,
+  insulation: 1.2,
+  drywall: 0,
+  painting: 0.55,
+  cabinetry: 18,
+  appliances: 55,
+  finishing: 4,
+  finalInspection: 0,
+  deficiencies: 2,
 };
 
 /** Foundation cure (v1.19): real time the lot waits and the crew
@@ -169,6 +201,11 @@ export const PUMPING_PER_DAY = 70;
 
 export const GROUND_ORDER: GroundTaskId[] = [
   "survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill",
+  // Climb the house (v1.20, Slice 3): frame, rough-ins inspected
+  // before anything covers them, insulate, board, paint, cabinets,
+  // appliances, finishing, final inspection, deficiencies closed.
+  "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
+  "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
 ];
 
 /** The worker-task each groundwork step rides on. */
@@ -181,6 +218,17 @@ export const GROUND_TASK_OF: Record<GroundTaskId, TaskId> = {
   forming: "formLot",
   pouring: "pourLot",
   backfill: "backfillLot",
+  framing: "frameLot",
+  roughPlumbing: "roughPipeLot",
+  roughElectrical: "roughWireLot",
+  insulation: "insulateLot",
+  drywall: "boardLot",
+  painting: "paintLot",
+  cabinetry: "cabinetLot",
+  appliances: "applianceLot",
+  finishing: "finishLot",
+  finalInspection: "finalLot",
+  deficiencies: "deficiencyLot",
 };
 
 export const GROUND_TASK_INFO: Record<
@@ -195,6 +243,17 @@ export const GROUND_TASK_INFO: Record<
   forming: { label: "Forming", skill: "forming", verb: "Form", checkLabel: "Pre-pour form & rebar check" },
   pouring: { label: "Pouring", skill: "pouring", verb: "Pour", checkLabel: "Foundation check" },
   backfill: { label: "Backfill & grade", skill: "excavation", verb: "Backfill", checkLabel: "Grade check" },
+  framing: { label: "Framing", skill: "framing", verb: "Frame", checkLabel: "Framing inspection" },
+  roughPlumbing: { label: "Rough-in plumbing", skill: "plumbing", verb: "Rough in pipe", checkLabel: "Rough-in plumbing inspection" },
+  roughElectrical: { label: "Rough-in electrical", skill: "electrical", verb: "Rough in wire", checkLabel: "Rough-in electrical inspection" },
+  insulation: { label: "Insulation", skill: "insulation", verb: "Insulate", checkLabel: "Close-in inspection" },
+  drywall: { label: "Drywall — hang & tape", skill: "boardHanging", verb: "Board", checkLabel: "Drywall check" },
+  painting: { label: "Painting", skill: "painting", verb: "Paint", checkLabel: "Paint check" },
+  cabinetry: { label: "Cabinetry", skill: "cabinetry", verb: "Install cabinets", checkLabel: "Cabinet check" },
+  appliances: { label: "Appliances", skill: "appliances", verb: "Hook up appliances", checkLabel: "Appliance commissioning check" },
+  finishing: { label: "Finishing", skill: "finishing", verb: "Finish", checkLabel: "Finishing walk" },
+  finalInspection: { label: "Final inspection", skill: "qualityControl", verb: "Walk the final", checkLabel: "Final inspection" },
+  deficiencies: { label: "Deficiency closure", skill: "finishing", verb: "Close deficiencies", checkLabel: "Deficiency sign-off" },
 };
 
 /** Work units a lot needs per task, sized by footprint and ground.
@@ -211,6 +270,21 @@ export function lotRequired(footprintSqFt: number, plot: Plot): Record<GroundTas
     forming: Math.round(footprintSqFt / 5),
     pouring: Math.round(footprintSqFt / 4),
     backfill: Math.round(footprintSqFt / 8),
+    // Climb (v1.20): existing trades in sq ft of wall/ceiling over
+    // the footprint; back-end trades in smaller units. The
+    // deficiencies placeholder is re-sized at final inspection by
+    // the list the inspector actually writes.
+    framing: Math.round(footprintSqFt * 2),
+    roughPlumbing: Math.round(footprintSqFt / 6),
+    roughElectrical: Math.round(footprintSqFt / 8),
+    insulation: Math.round(footprintSqFt * 1.8),
+    drywall: Math.round(footprintSqFt * 2.2),
+    painting: Math.round(footprintSqFt * 2),
+    cabinetry: Math.round(footprintSqFt / 8),
+    appliances: 48,
+    finishing: Math.round(footprintSqFt / 4),
+    finalInspection: 40,
+    deficiencies: Math.round(footprintSqFt / 20),
   };
 }
 
@@ -227,19 +301,23 @@ export const BUILD_ORDER: { id: string; label: string; slice: number }[] = [
   { id: "pouring", label: "Pouring — foundation & cure", slice: 2 },
   { id: "backfill", label: "Backfill & grade", slice: 2 },
   { id: "framing", label: "Framing", slice: 3 },
-  { id: "roughin", label: "Plumbing & electrical rough-in", slice: 3 },
+  { id: "roughPlumbing", label: "Rough-in plumbing — stack, vents, supply & drain", slice: 3 },
+  { id: "roughElectrical", label: "Rough-in electrical — panel, circuits, boxes", slice: 3 },
   { id: "insulation", label: "Insulation", slice: 3 },
   { id: "drywall", label: "Drywall — hang & tape", slice: 3 },
   { id: "painting", label: "Painting", slice: 3 },
-  { id: "cabinetry", label: "Cabinetry & appliances", slice: 3 },
-  { id: "finishing", label: "Finishing & final inspection", slice: 3 },
+  { id: "cabinetry", label: "Cabinetry", slice: 3 },
+  { id: "appliances", label: "Appliances — hookup & test", slice: 3 },
+  { id: "finishing", label: "Finishing — trim, doors, hardware", slice: 3 },
+  { id: "finalInspection", label: "Final inspection", slice: 3 },
+  { id: "deficiencies", label: "Deficiencies closed", slice: 3 },
 ];
 
 export const lotTaskDone = (lot: Lot, task: GroundTaskId): boolean =>
   lot.done[task] >= lot.required[task] - 1e-6 && lot.check?.[task] === "passed";
 
 /** The next task in order that still needs work, or null when the
- * foundation is backfilled (Slice 2 terminus). Order is law: a
+ * house is Complete — awaiting sale (Slice 3 terminus). Order is law: a
  * later task is never offered while an earlier one is unverified —
  * nothing gets covered before its inspection. */
 export function nextGroundTask(lot: Lot): GroundTaskId | null {
@@ -253,7 +331,7 @@ export const lotCuring = (lot: Lot, time: number): boolean =>
 
 export const lotStageLabel = (lot: Lot, time = 0): string => {
   const next = nextGroundTask(lot);
-  if (!next) return "Foundation in — ready to frame";
+  if (!next) return "Complete — awaiting sale";
   if (next === "backfill" && lotCuring(lot, time)) return "Curing — foundation";
   const started = lot.done[next] > 0;
   const labels: Record<GroundTaskId, [string, string]> = {
@@ -265,6 +343,17 @@ export const lotStageLabel = (lot: Lot, time = 0): string => {
     forming: ["Services in", "Forming"],
     pouring: ["Formed", "Pouring"],
     backfill: ["Poured", "Backfilling"],
+    framing: ["Foundation in — ready to frame", "Framing"],
+    roughPlumbing: ["Framed", "Roughing in plumbing"],
+    roughElectrical: ["Plumbing roughed in", "Roughing in electrical"],
+    insulation: ["Rough-ins in", "Insulating"],
+    drywall: ["Insulated", "Boarding & taping"],
+    painting: ["Boarded", "Painting"],
+    cabinetry: ["Painted", "Installing cabinets"],
+    appliances: ["Cabinets in", "Hooking up appliances"],
+    finishing: ["Appliances in", "Finishing"],
+    finalInspection: ["Finished", "Final inspection"],
+    deficiencies: ["Final inspection done", "Closing deficiencies"],
   };
   return labels[next][started ? 1 : 0];
 };
@@ -278,6 +367,9 @@ export function lotWipValue(state: GameState, lot: Lot): number {
   const taskValue: Record<GroundTaskId, number> = {
     survey: 400, clear: 900, excavate: 2400, plumbing: 2600, electrical: 1800,
     forming: 2200, pouring: 3400, backfill: 1100,
+    framing: 6500, roughPlumbing: 3200, roughElectrical: 2800, insulation: 2400,
+    drywall: 5200, painting: 2600, cabinetry: 3800, appliances: 3400,
+    finishing: 3000, finalInspection: 800, deficiencies: 600,
   };
   let v = landShare + lot.invested;
   for (const t of GROUND_ORDER) if (lotTaskDone(lot, t)) v += taskValue[t];
@@ -303,6 +395,23 @@ const TASK_TRADES: Record<GroundTaskId, TradeId[] | "any"> = {
   forming: ["concrete", "framing", "general", "undecided"],
   pouring: ["concrete", "general", "undecided"],
   backfill: "any",
+  // Climb (v1.20): rough-ins stay licensed-trade work; cabinetry
+  // is carpentry-adjacent (cabinetmakers and framers — design
+  // call); appliances take plumber/electrician hands for the
+  // connections; finishing is carpentry with cabinetmakers and
+  // drywallers welcome; the final walk and deficiency closure
+  // are anyone's eyes and hands under a lead.
+  framing: ["framing", "general", "undecided"],
+  roughPlumbing: ["plumbing", "undecided"],
+  roughElectrical: ["electrical", "undecided"],
+  insulation: ["insulation", "general", "undecided"],
+  drywall: ["drywall", "general", "undecided"],
+  painting: ["painting", "general", "undecided"],
+  cabinetry: ["cabinetry", "framing", "undecided"],
+  appliances: ["plumbing", "electrical", "general", "undecided"],
+  finishing: ["framing", "cabinetry", "drywall", "general", "undecided"],
+  finalInspection: "any",
+  deficiencies: "any",
 };
 
 const TASK_OWNERS: Partial<Record<GroundTaskId, string>> = {
@@ -312,6 +421,15 @@ const TASK_OWNERS: Partial<Record<GroundTaskId, string>> = {
   electrical: "conduit is electricians' work",
   forming: "forming is concrete and framing work",
   pouring: "the pour is concrete work",
+  framing: "framing is framers' work",
+  roughPlumbing: "rough-in plumbing is plumbers' work",
+  roughElectrical: "rough-in electrical is electricians' work",
+  insulation: "insulating is insulators' work",
+  drywall: "board and tape is drywallers' work",
+  painting: "painting is painters' work",
+  cabinetry: "cabinetry is cabinetmakers' and framers' work",
+  appliances: "appliance hookups are plumbers' and electricians' work",
+  finishing: "finishing is carpentry work",
 };
 
 /** Can this worker be assigned to this groundwork task at all?
@@ -337,6 +455,17 @@ const TASK_LEADS: Partial<Record<GroundTaskId, TradeId[]>> = {
   electrical: ["electrical"],
   forming: ["concrete", "framing"],
   pouring: ["concrete"],
+  // Climb leads (v1.20): licensed where the law cares (rough-in
+  // plumbing/electrical, appliance connections), journeyperson-led
+  // where the structure cares (framing, cabinetry). Insulation,
+  // drywall, painting, finishing and deficiency closure need no
+  // lead — their inspections are the gate.
+  framing: ["framing"],
+  roughPlumbing: ["plumbing"],
+  roughElectrical: ["electrical"],
+  cabinetry: ["cabinetry", "framing"],
+  appliances: ["plumbing", "electrical"],
+  finalInspection: ["general"],
 };
 
 export const taskNeedsLead = (task: GroundTaskId): boolean => TASK_LEADS[task] !== undefined;
@@ -348,8 +477,29 @@ export function isGroundLead(w: Worker, task: GroundTaskId): boolean {
   const leads = TASK_LEADS[task];
   if (!leads) return true;
   if (w.isPlayer) return true;
+  // The final walk is led by whoever answers for the house: a
+  // foreman of any trade, or a general-hand journeyperson.
+  if (task === "finalInspection")
+    return w.role === "foreman" || (isJourneypersonStage(w) && tradeOf(w) === "general");
   return isJourneypersonStage(w) && leads.includes(tradeOf(w));
 }
+
+/** Deficiency items the final inspector writes up (v1.20) — small,
+ * real, and every one of them somebody's name in the log. */
+export const DEFICIENCY_POOL: string[] = [
+  "paint touch-ups in the hall",
+  "a cabinet door out of square",
+  "caulking missing at the tub",
+  "a squeak in the bedroom floor",
+  "trim mitre open at the entry",
+  "a receptacle plate cracked",
+  "the ensuite fan rattles",
+  "a drywall screw pop by the stairs",
+  "weatherstripping short at the back door",
+  "a slow drain at the kitchen sink",
+  "hinge screws stripped on the pantry door",
+  "grout haze on the bathroom tile",
+];
 
 /**
  * Rate and fatigue multipliers for a worker on a groundwork task —
@@ -369,7 +519,17 @@ export function groundFit(w: Worker, task: GroundTaskId): { rate: number; fatigu
     (task === "electrical" && trade === "electrical") ||
     (task === "forming" && (trade === "concrete" || trade === "framing")) ||
     (task === "pouring" && trade === "concrete") ||
-    ((task === "clear" || task === "backfill") && (trade === "excavation" || trade === "general"));
+    ((task === "clear" || task === "backfill") && (trade === "excavation" || trade === "general")) ||
+    (task === "framing" && trade === "framing") ||
+    (task === "roughPlumbing" && trade === "plumbing") ||
+    (task === "roughElectrical" && trade === "electrical") ||
+    (task === "insulation" && trade === "insulation") ||
+    (task === "drywall" && trade === "drywall") ||
+    (task === "painting" && trade === "painting") ||
+    (task === "cabinetry" && (trade === "cabinetry" || trade === "framing")) ||
+    (task === "appliances" && (trade === "plumbing" || trade === "electrical")) ||
+    (task === "finishing" && (trade === "framing" || trade === "cabinetry")) ||
+    (task === "deficiencies" && (trade === "framing" || trade === "cabinetry" || trade === "drywall"));
   if (match) return isJourneypersonStage(w) ? { rate: 1.15, fatigue: 0.9 } : { rate: 0.8, fatigue: 1 };
   if (trade === "undecided") return { rate: 0.7, fatigue: 1.05 };
   if (trade === "general") return { rate: 0.6, fatigue: 1.05 }; // assisting outside the labour tasks

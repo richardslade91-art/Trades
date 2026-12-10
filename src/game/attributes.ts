@@ -165,6 +165,20 @@ export const TASK_DEMANDS: Record<TaskId, DemandProfile> = {
   formLot: { weights: { strength: 0.5, dexterity: 0.5 }, intensity: 1.05 },
   pourLot: { weights: { strength: 0.55, stamina: 0.45 }, intensity: 1.2 },
   backfillLot: { weights: { strength: 0.5, stamina: 0.5 }, intensity: 1.1 },
+  // Climb the house (v1.20): framing is strength placed true,
+  // rough-ins are hands and eye in the stud bays, painting is
+  // dexterity that doesn't stop, finishing is focus at the mitre.
+  frameLot: { weights: { strength: 0.5, dexterity: 0.5 }, intensity: 1 },
+  roughPipeLot: { weights: { dexterity: 0.5, strength: 0.5 }, intensity: 1 },
+  roughWireLot: { weights: { dexterity: 0.55, focus: 0.45 }, intensity: 0.85 },
+  insulateLot: { weights: { dexterity: 0.5, stamina: 0.5 }, intensity: 0.85 },
+  boardLot: { weights: { strength: 0.4, dexterity: 0.4, stamina: 0.2 }, intensity: 0.95 },
+  paintLot: { weights: { dexterity: 0.5, stamina: 0.5 }, intensity: 0.8 },
+  cabinetLot: { weights: { dexterity: 0.5, focus: 0.3, strength: 0.2 }, intensity: 0.85 },
+  applianceLot: { weights: { strength: 0.4, dexterity: 0.4, focus: 0.2 }, intensity: 0.9 },
+  finishLot: { weights: { dexterity: 0.5, focus: 0.5 }, intensity: 0.8 },
+  finalLot: { weights: { focus: 0.7, stamina: 0.3 }, intensity: 0.6 },
+  deficiencyLot: { weights: { dexterity: 0.5, focus: 0.5 }, intensity: 0.8 },
 };
 
 /** Demand profile for a skill, for practice / side work / mall work
@@ -195,6 +209,14 @@ export function skillDemand(skill: SkillId): DemandProfile {
       return TASK_DEMANDS.formLot;
     case "pouring":
       return TASK_DEMANDS.pourLot;
+    case "painting":
+      return TASK_DEMANDS.paintLot;
+    case "cabinetry":
+      return TASK_DEMANDS.cabinetLot;
+    case "appliances":
+      return TASK_DEMANDS.applianceLot;
+    case "finishing":
+      return TASK_DEMANDS.finishLot;
     case "safety":
       return { weights: { focus: 0.6, stamina: 0.4 }, intensity: 0.6 };
     default:

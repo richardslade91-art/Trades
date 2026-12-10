@@ -38,6 +38,13 @@ export function deserialize(json: string): GameState | null {
       if (w.xp.electrical === undefined) w.xp.electrical = Math.floor((w.xp.layout ?? 0) / 2);
       if (w.xp.forming === undefined) w.xp.forming = Math.floor((w.xp.framing ?? 0) / 2);
       if (w.xp.pouring === undefined) w.xp.pouring = Math.floor((w.xp.framing ?? 0) / 2);
+      // Climb skills (v1.20) seed from kin: painting and finishing
+      // from taping's eye, cabinetry from framing, appliances from
+      // insulation's careful hands.
+      if (w.xp.painting === undefined) w.xp.painting = Math.floor((w.xp.taping ?? 0) / 2);
+      if (w.xp.cabinetry === undefined) w.xp.cabinetry = Math.floor((w.xp.framing ?? 0) / 2);
+      if (w.xp.appliances === undefined) w.xp.appliances = Math.floor((w.xp.insulation ?? 0) / 2);
+      if (w.xp.finishing === undefined) w.xp.finishing = Math.floor((w.xp.taping ?? 0) / 2);
       for (const s of SKILLS) {
         if (w.xp[s.id] === undefined) w.xp[s.id] = xpForLevel(1);
       }
@@ -232,9 +239,10 @@ export function deserialize(json: string): GameState | null {
         );
       if (!ok) parsed.subdivision = undefined;
     }
-    // v1.19 Underground: v1.18 lots gain the Slice 2 checklist,
-    // sized by the same ground formula as new lots; work already
-    // logged stands. A malformed cure stamp is dropped.
+    // v1.19 Underground + v1.20 Climb: older lots gain the later
+    // checklist rows, sized by the same ground formula as new
+    // lots; work already logged stands. A malformed cure stamp,
+    // deficiency list or finish level is dropped.
     if (parsed.subdivision) {
       for (const lot of parsed.subdivision.lots) {
         const required = lotRequired(lot.footprintSqFt ?? 1200, lot.plot);
@@ -243,6 +251,9 @@ export function deserialize(json: string): GameState | null {
           if (typeof lot.done[task] !== "number") lot.done[task] = 0;
         }
         if (lot.cureUntil !== undefined && typeof lot.cureUntil !== "number") lot.cureUntil = undefined;
+        if (lot.deficiencies !== undefined && !Array.isArray(lot.deficiencies)) lot.deficiencies = undefined;
+        if (lot.finishLevel !== undefined && typeof lot.finishLevel !== "number") lot.finishLevel = undefined;
+        if (lot.completeDay !== undefined && typeof lot.completeDay !== "number") lot.completeDay = undefined;
       }
     }
     for (const w of parsed.workers) {

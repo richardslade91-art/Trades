@@ -2204,3 +2204,60 @@ meanwhile. Spend is ~$6–7k per lot all-in (land share, wages,
 materials ~$2.7k, equipment, carrying); WIP per finished foundation
 reads ~$15.8k + invested. Nothing sells yet (Slice 4): capital
 asleep by design, now with concrete in it.
+
+## v1.20 Climb the House (Full Build Slice 3)
+
+Slice 3 extends each lot past backfill to a complete house:
+framing (lumber bundles drawn from yard stock, framing
+inspection), rough-in plumbing and electrical (licence-gated,
+inspected before cover; a failed rough-in pressure test has a
+25% chance to soak the subfloor, $350 + $0.35/footprint sq ft,
+25% rework), insulation (close-in inspection; a fault is a
+tear-out at 25% rework — covered work bills), drywall hang &
+tape (boards from yard stock, Finish Level 2–4 by the lead
+taper's hand), painting, cabinetry, appliances (plumber/
+electrician connections), finishing, final inspection writing a
+named deficiency list (count falls with QC skill, rises with
+build-log faults; zero completes on the spot), and deficiency
+closure to **Complete — awaiting sale**. New Painting, Cabinetry,
+Appliances and Finishing skills; painter/cabinetmaker identities
+(cabinetry is carpentry-adjacent — framers may lead it; finishing
+is carpentry, no separate trade). An open frame (framing started,
+insulation unverified) in winter storms bills $250–700 tarping/
+drying at ~9%/day; interior tasks ignore the season. Materials:
+framing/drywall draw existing yard stock (no stock, no progress —
+standing orders are the answer); the rest per-lot consumables
+(rough pipe $3.50/unit, wire $3, insulation $1.20/sq ft, paint
+$0.55/sq ft, cabinets $18, appliances $55, trim $4). Sale is
+Slice 4; WIP on a complete house reads ~$64–70k against ~$25k
+all-in cost — Slice 4 must price the sale deliberately, not
+blindly off WIP.
+
+**Isolation (same scripted driver both engines, seeds 1–8, 200
+days, no subdivision bought).** Cash/min-cash/rep/completions/
+incidents identical on 6 of 8 seeds. Seeds 3 and 7 diverge only
+after bankruptcy: the keep-two-hands rule reads totalLevel, and
+four new skills (plus painter/cabinetmaker hire arrivals) change
+who the trustee keeps. That is the honest cost of new skills —
+v1.19's four did the same — not a pacing change: no-subdivision
+play is otherwise untouched.
+
+**Subdivision pacing (established firm, rep 8, seeds 1–4; hands
+are journeypersons with trades so leads exist; stock topped up at
+yard prices).** One lot survey → Complete, and all eight lots:
+
+| Crew | One house | All 8 complete | Spend, all 8 (incl. $8k land) | Faults, all 8 |
+| --- | ---: | ---: | ---: | ---: |
+| Player solo | 24–34 days | 219–238 days | ~$166–178k | 3–5 |
+| 3 hands | 16–20 days | 137–144 days | ~$168–181k | 3–5 |
+| 5 hands | 15–20 days | 135–141 days | ~$169–182k | 1–6 |
+
+Versus v1.19's 46–50 days to eight foundations with five hands:
+the climb roughly triples the road again, which is the point —
+a subdivision is a career chapter, and each house visibly rises
+meanwhile. Five hands barely beat three (lead-gated tasks and
+trade fit, not headcount, set the pace). All-in cost is ~$25k
+per house once the free starting stock is priced in (land share,
+wages, ~$14k materials, equipment, carrying); verification
+faults run ~2–4% of 152 checks per subdivision. Nothing sells
+yet (Slice 4): capital asleep, now with a roof on it.
