@@ -1876,3 +1876,72 @@ point here is zero drift). Rep pacing improves modestly with the
 board (cash bridges keep crews employed and bidding), it does not
 leak: service work grants no GC standing by construction, and the
 share sits inside the ~25% guardrail for a tender-focused bot.
+
+## v1.15 — Side Work & the Mall (+ tender-drought fix)
+
+Offline time becomes hired-hand work (Richard's design, rulings locked
+2026-12-10): a focus trade (framing / insulation / board hanging /
+taping — layout and QC shape other people's work and have no standalone
+square footage), per-worker absence assignment (player moonlights by
+default, crew stays home by default — an absence never silently strips
+the online crew), and the first offline mega-project, the shopping
+mall, unlocking on city demand. Assigned workers are excluded from
+online work, wages and supervision for the whole catch-up; promises,
+inspections and strain still run. The return report (absences of ~2+
+game hours) headlines what slipped at home before any reward.
+
+**Tuning.** Focus XP **2.5/h** (bot-measured 2.63/h with trait/home
+multipliers — 26% of productive online work at 10/h, 44% of yard
+practice at 6/h, inside the ≤50% guardrail). Side sq ft at 45% of the
+online task base rate. Hired-hand wage 35% of role wage capped at the
+journeyperson rate: a capped 14-day absence pays the player ~$1,490
+and ~8,300 sq ft; a lunch-hour absence (1 h real = 2.5 game days,
+24 shift hours) pays ~$319. The player's wage lands in company cash
+whole; crew labour hired out (side or mall) nets the firm a 15%
+coordination margin on the gross wage — the project pays the hand, the
+firm does not also pocket a wage it never paid. Mall: 1,000 work units
+across Structure & shell (400) / Interiors (350) / Fit-out & finishing
+(250), worked in order, ~1.15 units/hand/day skill-scaled. Fatigue on
+return +2.5/offline day worked, capped +18, never pushed past 65.
+Mall unlock: population +30 over founding or housing satisfaction 62
+(about three residential completions in).
+
+**Autopilot (same harness both engines, seeds 1–8, 200 days,
+upper-middle medians; harsher-than-historical harness, read deltas).**
+Tender-focused bot: smallest residential-first acceptable tender at
+Fair, supply ahead of scope, no covered work, no paid waiting.
+
+| Metric (median) | v1.14 | v1.15 |
+| --- | ---: | ---: |
+| Tender-drought days (slots free, zero biddable) | 0 (25 total, 2 seeds) | **0 (0 total)** |
+| Empty-board days (total) | 79 | **0** |
+| Average board cards | 2.0 | **5.0** |
+| Rep 5 day | 25 | 20 |
+| Projects completed | 6 | 5 |
+| Min cash (trough) | −$21,523 | −$19,159 |
+| Bankruptcies (total) | 19 | 13 |
+| Mall unlock | — | day 16, 7/8 seeds (14–28) |
+
+The wider board heals Richard's Mon–Wed drought by construction (five
+cards, daily top-up, one guaranteed within reach) and rep pacing does
+not materially accelerate: rep 5 five days sooner on wider choice,
+completions and troughs level-or-better, fewer bankruptcies because
+the bot is never stranded bidding blind. Extra/top-up cards draw from
+a derived RNG stream, so the core sim stream is untouched until the
+player bids the wider choice; all-home catch-up is byte-identical to
+plain advance outside the side-work plan itself.
+
+**Absence patterns (seeds 1–8, medians).** Lunch (24 shift h): $319,
+1,787 sq ft, fatigue 8. Evening (40 shift h): $532, fatigue 13.
+Nightly/weekend cap (112 shift h): $1,490, 8,341 sq ft, grade ~86,
+fatigue 18. Mall at typical crews: 3 hands 0.29%/day, 23 capped
+absences to open; 5 hands 0.48%/day, 15 absences; 8 hands 0.75%/day,
+10 absences — low-single-digit percent per day, an era of absences,
+as ruled. Promise-slip incidence (controlled tape-only gig, promise
+tomorrow, 3-day absence): crew home 0/8 slips, crew assigned away 8/8
+slips, 0 walk-offs — whoever goes isn't home, and the report says so
+first. Honest caveat: a nightly-cap career where the player moonlights
+every absence and the home crew runs on stale standing orders stalls
+the firm (0 completions in the bot) and side wages dominate income —
+that is the tradeoff the assignment screen and return report exist to
+make visible, and standing orders/automation (v1.17) are its answer.

@@ -2,9 +2,10 @@ import { GAME_MINUTES_PER_REAL_SECOND, OFFLINE_CAP_MINUTES, SKILLS } from "./con
 import { advance, type AdvanceSummary } from "./sim";
 import { dayOf } from "./clock";
 import { createRng } from "./rng";
-import { careerStageOf, generateGigs, serviceBoardRng, servicePostingCap, syncReputation, topUpGigBoard } from "./state";
-import { xpForLevel } from "./skills";
-import type { GameState } from "./types";
+import { careerStageOf, generateGigs, serviceBoardRng, servicePostingCap, syncReputation, topUpGigBoard, topUpTenderBoard } from "./state";
+import { applyOfflineWork, planOfflineAbsence, shiftHoursBetween, SIDE_FOCI } from "./offline";
+import { skillLevel, xpForLevel } from "./skills";
+import type { GameState, ReturnReport } from "./types";
 
 const KEY = "trades-idle-save-v1";
 
@@ -133,6 +134,32 @@ export function deserialize(json: string): GameState | null {
         if (parsed.serviceBoard.length === 0) topUpGigBoard(parsed, createRng(parsed.seed));
       }
     }
+    // v1.15 Side work & the mall: absent fields read as the defaults
+    // (player moonlights, crew home, focus = strongest trade, no mall
+    // until city demand). Anything malformed is dropped, never trusted.
+    if (parsed.sideWork !== undefined) {
+      const sw = parsed.sideWork;
+      if (sw.focus !== undefined && !SIDE_FOCI.some((f) => f.id === sw.focus)) sw.focus = undefined;
+      if (sw.assignments) {
+        for (const [id, where] of Object.entries(sw.assignments)) {
+          if (where !== "home" && where !== "side" && where !== "mall") delete sw.assignments[Number(id)];
+        }
+      }
+    }
+    if (parsed.offlineProject !== undefined) {
+      const mall = parsed.offlineProject;
+      const zonesOk =
+        Array.isArray(mall.zones) &&
+        mall.zones.length === 3 &&
+        mall.zones.every((z) => typeof z.pct === "number" && z.pct >= 0 && z.pct <= 100);
+      if (mall.kind !== "mall" || !zonesOk) parsed.offlineProject = undefined;
+    }
+    // v1.15 tender drought: an old save's three-card board tops up to
+    // the new board size on load, with a biddable card guaranteed —
+    // Richard's idle Monday–Wednesday heals on first open.
+    if (careerStageOf(parsed) === "owner") {
+      topUpTenderBoard(parsed);
+    }
     return parsed;
   } catch {
     return null;
@@ -183,10 +210,97 @@ export function clearSave(): void {
   }
 }
 
-/** Simulate the time the player was away, up to the offline cap. */
+/**
+ * Simulate the time the player was away, up to the offline cap.
+ * v1.15: the pre-made offline assignment executes here — assigned
+ * workers are excluded from the firm at home for the whole catch-up
+ * (promises and strain still run), then side work / mall progress,
+ * wages, XP and return fatigue land, and a return report is attached
+ * to the summary. With everyone assigned home this is exactly the
+ * old advance, plus the report.
+ */
 export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSummary | null {
   const elapsedSec = Math.max(0, (nowMs - state.lastSavedReal) / 1000);
   const minutes = Math.min(OFFLINE_CAP_MINUTES, Math.floor(elapsedSec * GAME_MINUTES_PER_REAL_SECOND));
   if (minutes < 5) return null;
-  return advance(state, minutes);
+
+  const startTime = state.time;
+  const startCash = state.cash;
+  const plan = planOfflineAbsence(state);
+  const fatigueBefore = new Map(plan.side.concat(plan.mall).map((w) => [w.id, w.fatigue]));
+  const logsBefore = new Set(state.log);
+  const completedBefore = new Set((state.projects ?? []).filter((p) => p.completed).map((p) => p.id));
+  const gigStageBefore = new Map(
+    (state.projects ?? [])
+      .filter((p) => p.gig && !p.completed)
+      .map((p) => [p.id, { name: p.name, stage: p.gig!.penaltyStage ?? 0 }]),
+  );
+  const levelsBefore = new Map(
+    state.workers.map((w) => [w.id, new Map(SKILLS.map((sk) => [sk.id, skillLevel(w, sk.id)]))]),
+  );
+
+  const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds });
+  const applied = applyOfflineWork(state, plan, startTime, minutes, fatigueBefore);
+  summary.cashDelta = state.cash - startCash;
+
+  // What slipped at home headlines the report — before any reward.
+  const headlines: string[] = [];
+  for (const p of state.projects ?? []) {
+    const before = gigStageBefore.get(p.id);
+    if (!before) continue;
+    if (p.gigWalkedOff && !completedBefore.has(p.id)) {
+      headlines.push(`The client walked on ${p.name} — six days past the promise, no pay.`);
+    } else if ((p.gig?.penaltyStage ?? 0) > before.stage) {
+      const stage = p.gig!.penaltyStage;
+      headlines.push(
+        stage === 2
+          ? `${p.name} slipped badly — pay docked 25% and word travelled.`
+          : `${p.name} slipped a day past its promise — pay docked 10%.`,
+      );
+    }
+  }
+  if (summary.incidents > 0)
+    headlines.push(
+      summary.incidents === 1
+        ? "There was an incident on site while you were away."
+        : `There were ${summary.incidents} incidents on site while you were away.`,
+    );
+  if (state.pendingChoice) headlines.push(`A decision is waiting: ${state.pendingChoice.title}.`);
+
+  const newLogs = state.log.filter((l) => !logsBefore.has(l));
+  const payments = newLogs
+    .filter((l) => l.title === "Payment received")
+    .reduce((sum, l) => sum + (Number(l.body.replace(/[^0-9]/g, "")) || 0), 0);
+  const completions = (state.projects ?? []).filter(
+    (p) => p.completed && !p.gigWalkedOff && !completedBefore.has(p.id),
+  ).length;
+  const levelUps: string[] = [];
+  for (const w of state.workers) {
+    const before = levelsBefore.get(w.id);
+    if (!before) continue;
+    for (const sk of SKILLS) {
+      const now = skillLevel(w, sk.id);
+      if (now > (before.get(sk.id) ?? 0)) levelUps.push(`${w.name}: ${sk.label} ${now}`);
+    }
+  }
+
+  const report: ReturnReport = {
+    minutes,
+    shiftHours: Math.round(shiftHoursBetween(startTime, minutes) * 10) / 10,
+    headlines,
+    home: {
+      cashDelta: Math.round(summary.cashDelta),
+      sqFt: Math.round(summary.sqftHung + summary.sqftTaped + summary.sqftFramed),
+      completions,
+      payments,
+      incidents: summary.incidents,
+    },
+    side: applied.side,
+    mall: applied.mall,
+    levelUps,
+    fatigue: applied.fatigue,
+    notes: applied.notes,
+  };
+  summary.report = report;
+  return summary;
 }

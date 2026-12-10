@@ -62,7 +62,8 @@ import {
 import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
-import type { CertId, GameState, GigInfo, Lifestyle, LiveObjective, Margin, Project, Role, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
+import { assignmentOf, ensureOfflineProject, focusLabel, setAssignment, setFocus } from "./offline";
+import type { CertId, GameState, GigInfo, Lifestyle, LiveObjective, Margin, OfflineAssignment, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -843,6 +844,42 @@ export function refreshServiceBoard(state: GameState): ActionResult {
   state.serviceBoard = generateGigs(state, serviceBoardRng(state), servicePostingCap(state));
   return { ok: true, message: "Asked around — fresh service postings are up." };
 }
+
+/* ---------- Side work & the mall (v1.15) ---------- */
+
+/** Pick the trade you moonlight in while away. Changeable anytime
+ * online; takes effect next absence. */
+export function setSideFocus(state: GameState, focus: SideWorkFocus): ActionResult {
+  setFocus(state, focus);
+  return { ok: true, message: `Side-work focus: ${focusLabel(focus)}. It takes effect next time you're away.` };
+}
+
+/** Assign a worker's absence: home with the firm, hired out on side
+ * work, or on the mall. Whoever goes isn't home — their promises and
+ * the firm's strain still run. */
+export function setOfflineAssignment(
+  state: GameState,
+  workerId: number,
+  where: OfflineAssignment,
+): ActionResult {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  if (where === "side" && w.role === "pm")
+    return fail(`${w.name} coordinates work; project managers don't moonlight as hired hands.`);
+  if (where === "mall") {
+    const mall = ensureOfflineProject(state);
+    if (!mall) return fail("No mega-project is hiring yet — the town has to grow into one first.");
+    if (mall.completedDay !== undefined) return fail(`${mall.name} is open. Nobody is assigned to a finished mall.`);
+  }
+  if (!setAssignment(state, workerId, where)) return fail("That assignment doesn't work.");
+  const label =
+    where === "home" ? "stays home with the firm" :
+    where === "side" ? "hires out on side work" :
+    `works on ${state.offlineProject?.name ?? "the mall"}`;
+  return { ok: true, message: `${w.name} ${label} while you're away.` };
+}
+
+export { assignmentOf };
 
 /* ---------- The career prologue: gigs, interview, sponsor, register ---------- */
 

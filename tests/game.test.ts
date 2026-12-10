@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, servicePostingCap, syncReputation, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, acceptSub, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptGig, acceptSub, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
-import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
+import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
+import { assignmentOf, ensureOfflineProject, focusOf, mallTotalPct, setAssignment, shiftHoursBetween } from "../src/game/offline";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
 import { dayOf, daysToMinutes } from "../src/game/clock";
 
@@ -4258,5 +4259,206 @@ describe("v1.14 the service board (the juggle, slice 2)", () => {
     expect(() => renderGame(loaded, "bids", null)).not.toThrow();
     expect(() => renderGame(loaded, "site", null)).not.toThrow();
     expect(() => renderGame(loaded, "crew", null)).not.toThrow();
+  });
+});
+
+describe("v1.15 side work & the mall", () => {
+  /** Catch up `minutes` of game absence (1 real second = 1 game minute). */
+  const away = (s: GameState, minutes: number) => {
+    s.lastSavedReal = 0;
+    return catchUpOffline(s, minutes * 1000)!;
+  };
+
+  it("focus defaults to the player's strongest field trade and can be set", () => {
+    const s = fresh();
+    const player = s.workers[0];
+    player.xp.taping = xpForLevel(30);
+    expect(focusOf(s)).toBe("taping");
+    expect(setSideFocus(s, "framing").ok).toBe(true);
+    expect(focusOf(s)).toBe("framing");
+    // Defaults: player hires out, crew stays home.
+    expect(assignmentOf(s, player)).toBe("side");
+    expect(assignmentOf(s, s.workers[1])).toBe("home");
+  });
+
+  it("personal side work pays XP, sq ft, a hired-hand wage and a grade", () => {
+    const s = fresh();
+    s.time = 7 * 60; // shift start
+    const player = s.workers[0];
+    const focus = focusOf(s);
+    const xpBefore = player.xp[focus];
+    const summary = away(s, 8 * 60); // one full shift away
+    const side = summary.report!.side!;
+    expect(side).toBeDefined();
+    expect(side.workers).toEqual([player.name]);
+    expect(side.sqFt).toBeGreaterThan(0);
+    expect(side.wages).toBeGreaterThan(0);
+    expect(side.grade).toBeGreaterThanOrEqual(35);
+    expect(side.grade).toBeLessThanOrEqual(98);
+    // 2.5 XP/h — a quarter of online field work, under half of practice.
+    const gained = player.xp[focus] - xpBefore;
+    expect(gained).toBeCloseTo(side.xp, 0);
+    expect(gained / 8).toBeLessThanOrEqual(3);
+    expect(summary.report!.shiftHours).toBe(8);
+  });
+
+  it("offline work counts shift hours only, never raw absence", () => {
+    expect(shiftHoursBetween(6 * 60 + 30, 120)).toBe(1.5); // 06:30–08:30
+    expect(shiftHoursBetween(20 * 60, 10 * 60)).toBe(0); // 20:00–06:00
+    expect(shiftHoursBetween(7 * 60, 14 * 1440)).toBe(112); // the cap: 14 shifts
+    const s = fresh();
+    s.time = 20 * 60;
+    const summary = away(s, 10 * 60); // all night, no shift
+    expect(summary.report!.side).toBeUndefined();
+    expect(summary.report!.shiftHours).toBe(0);
+  });
+
+  it("assigned crew are absent from online work; unassigned crew are untouched", () => {
+    const home = fresh(9);
+    const awayState = fresh(9);
+    for (const s of [home, awayState]) {
+      s.time = 7 * 60;
+      s.lumberFloor = 200;
+      for (const w of s.workers) w.task = "frameWalls";
+      setAssignment(s, s.workers[0].id, "home");
+    }
+    setAssignment(awayState, awayState.workers[1].id, "side");
+    away(home, 8 * 60);
+    const summary = away(awayState, 8 * 60);
+    expect(framedOf(projectsOf(awayState)[0])).toBeLessThan(framedOf(projectsOf(home)[0]));
+    expect(summary.report!.side!.workers).toEqual([awayState.workers[1].name]);
+    // Supervision does not count the absent hand either.
+    const r = supervisionReport(awayState, projectsOf(awayState)[0], new Set([awayState.workers[1].id]));
+    expect(r.supervised).toBeLessThan(supervisionReport(awayState, projectsOf(awayState)[0]).supervised);
+  });
+
+  it("the mall unlocks on city demand and zones move only in absence", () => {
+    const s = fresh();
+    expect(ensureOfflineProject(s)).toBeUndefined();
+    cityOf(s).housing = 68; // residential growth demands commerce
+    const mall = ensureOfflineProject(s)!;
+    expect(mall).toBeDefined();
+    expect(mall.zones.map((z) => z.name)).toEqual(["Structure & shell", "Interiors", "Fit-out & finishing"]);
+    for (const w of s.workers) expect(setOfflineAssignment(s, w.id, "mall").ok).toBe(true);
+    s.time = 7 * 60;
+    const summary = away(s, 14 * 1440); // a capped absence
+    expect(mall.zones[0].pct).toBeGreaterThan(0);
+    expect(mallTotalPct(mall)).toBeGreaterThan(0);
+    expect(mallTotalPct(mall)).toBeLessThan(15); // low-single-digit %/day, era not weekend
+    expect(summary.report!.mall!.wages).toBeGreaterThan(0);
+    expect(summary.report!.mall!.zoneDeltas[0].to).toBeGreaterThan(0);
+    // Online time does not move it.
+    const pct = mallTotalPct(mall);
+    advance(s, 1440);
+    expect(mallTotalPct(mall)).toBe(pct);
+  });
+
+  it("mall completion moves the city, banks legacy and stands as a building", () => {
+    const s = fresh();
+    cityOf(s).population = 1000;
+    const mall = ensureOfflineProject(s)!;
+    mall.zones[0].pct = 100;
+    mall.zones[1].pct = 100;
+    mall.zones[2].pct = 99;
+    const jobsBefore = cityOf(s).jobs;
+    const housingBefore = cityOf(s).housing;
+    const legacyBefore = legacyOf(s);
+    for (const w of s.workers) setAssignment(s, w.id, "mall");
+    s.time = 7 * 60;
+    const summary = away(s, 3 * 1440);
+    expect(mall.completedDay).toBeDefined();
+    expect(summary.report!.mall!.completed).toBe(true);
+    expect(cityOf(s).jobs).toBe(Math.min(100, jobsBefore + 8));
+    expect(cityOf(s).housing).toBe(Math.max(10, housingBefore - 4));
+    expect(legacyOf(s)).toBe(legacyBefore + 15);
+    expect(cityOf(s).buildings.some((b) => b.name === mall.name)).toBe(true);
+    // Nobody stays assigned to a finished mall.
+    expect(s.workers.every((w) => assignmentOf(s, w) !== "mall")).toBe(true);
+    expect(renderGame(s, "city", null)).toContain(mall.name);
+  });
+
+  it("return fatigue is scaled, capped, and never pushed past 65", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    s.workers[0].fatigue = 0;
+    away(s, 14 * 1440);
+    expect(s.workers[0].fatigue).toBeCloseTo(18, 0); // cap, not 35
+    const tired = fresh();
+    tired.time = 7 * 60;
+    tired.workers[0].fatigue = 60;
+    away(tired, 14 * 1440);
+    expect(tired.workers[0].fatigue).toBeLessThanOrEqual(65);
+    expect(tired.workers[0].fatigue).toBeGreaterThan(60);
+  });
+
+  it("the return report headlines a slipped promise before side-work rewards", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 5, careerStart: true });
+    expect(acceptGig(s, s.tenders[0].id).ok).toBe(true);
+    const gig = heldGigs(s)[0];
+    gig.gig!.promiseDay = dayOf(s.time) - 1; // already a day late at departure
+    s.travel = null;
+    s.workers[0].travel = null;
+    s.time = 7 * 60;
+    const summary = away(s, 1440); // player moonlights by default; nobody works the gig
+    const report = summary.report!;
+    expect(report.headlines.length).toBeGreaterThan(0);
+    expect(report.headlines[0]).toContain("docked");
+    const html = renderGame(s, "site", null, { returnReport: report });
+    expect(html).toContain("Welcome back");
+    expect(html.indexOf("docked")).toBeLessThan(html.indexOf("Side work"));
+    expect(html).toContain("dismiss-report");
+  });
+
+  it("old saves backfill: defaults read clean, malformed fields drop, board tops up", () => {
+    const s = fresh();
+    const raw = JSON.parse(serialize(s));
+    delete raw.sideWork;
+    delete raw.offlineProject;
+    raw.tenders = raw.tenders.slice(0, 3); // a v1.14 board
+    const loaded = deserialize(JSON.stringify(raw))!;
+    expect(loaded.tenders.length).toBe(5);
+    expect(assignmentOf(loaded, loaded.workers[0])).toBe("side");
+    expect(assignmentOf(loaded, loaded.workers[1])).toBe("home");
+    expect(focusOf(loaded)).toBeDefined();
+    raw.sideWork = { focus: "alchemy", assignments: { 1: "moon" } };
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.sideWork!.focus).toBeUndefined();
+    expect(cleaned.sideWork!.assignments![1]).toBeUndefined();
+    expect(() => renderGame(loaded, "crew", null)).not.toThrow();
+    expect(renderGame(loaded, "crew", null)).toContain("While you're away");
+  });
+
+  it("tender board: five base, floor three, boom six, always one biddable", () => {
+    const s = fresh();
+    expect(s.tenders).toHaveLength(5);
+    expect(s.tenders.some((t) => isBiddableTender(s, t))).toBe(true);
+    expect(tenderBoardSize(s)).toBe(5);
+    economyOf(s).phase = "boom";
+    expect(tenderBoardSize(s)).toBe(6);
+    economyOf(s).phase = "slowdown";
+    expect(tenderBoardSize(s)).toBe(4);
+    s.time = 300 * 1440; // winter
+    expect(tenderBoardSize(s)).toBe(3); // winter + slowdown floor
+    economyOf(s).phase = "steady";
+    expect(tenderBoardSize(s)).toBe(4);
+    // Top-up fills without discarding cards under consideration.
+    s.time = 7 * 60;
+    economyOf(s).phase = "steady";
+    const kept = s.tenders.slice(0, 2);
+    s.tenders = [...kept];
+    expect(topUpTenderBoard(s)).toBe(3);
+    expect(s.tenders).toHaveLength(5);
+    expect(s.tenders[0]).toBe(kept[0]);
+    expect(s.tenders[1]).toBe(kept[1]);
+    // An all-out-of-reach board swaps one card for a biddable one.
+    s.tenders = s.tenders.map((t) => ({ ...t, kind: "commercial" as const, totalSqFt: 40000, requiresCor: true }));
+    expect(s.tenders.some((t) => isBiddableTender(s, t))).toBe(false);
+    topUpTenderBoard(s);
+    expect(s.tenders.some((t) => isBiddableTender(s, t))).toBe(true);
+    // Daily rollover self-heals a thin board.
+    s.tenders = s.tenders.slice(0, 1);
+    s.lastOverheadDay = dayOf(s.time);
+    advance(s, 1440);
+    expect(s.tenders.length).toBeGreaterThanOrEqual(3);
   });
 });

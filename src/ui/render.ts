@@ -87,7 +87,9 @@ import { boardPrice, dugOf, framedOf, gigNextTask, inspectedFramedOf, inspectedH
 import { roundGrade } from "../game/minigame";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
-import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
+import { SIDE_FOCI, assignmentOf, ensureOfflineProject, focusOf, mallTotalPct } from "../game/offline";
+import { isBiddableTender } from "../game/state";
+import type { CertId, GameState, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -99,6 +101,8 @@ export interface RenderUiState {
   saveCode?: string;
   /** Worker ids whose Training disclosure is open on the Crew tab. */
   openTrainingWorkerIds?: Iterable<number>;
+  /** The return report card (v1.15), until dismissed. */
+  returnReport?: ReturnReport | null;
 }
 
 export const esc = (s: string): string =>
@@ -355,7 +359,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
     return `
   <div class="screen">
     ${header}
-    <main class="content">${liveView(state)}</main>
+    <main class="content">${ui.returnReport ? returnReportCard(ui.returnReport) : ""}${liveView(state)}</main>
   </div>`;
   }
   const banner = tab === "city" ? { title: esc(activeCity(state).name), sub: BANNERS.city.sub } : BANNERS[tab];
@@ -367,6 +371,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
         <p>${banner.sub}</p>
       </div>
     </section>
+    ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
     ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode) : tab === "life" ? lifePage(state) : events(state)}`;
   return `
   <div class="screen">
@@ -1055,12 +1060,23 @@ function cityPage(state: GameState): string {
   type Cell =
     | { sort: "empty" }
     | { sort: "building"; name: string; kind: string; sqFt: number }
-    | { sort: "digging" | "building-up"; name: string; sqFt: number };
+    | { sort: "digging" | "building-up"; name: string; sqFt: number }
+    | { sort: "mall"; name: string; pct: number };
   const cells: Cell[] = Array.from({ length: COLS * ROWS }, () => ({ sort: "empty" }) as Cell);
   city.buildings.slice(-30).forEach((b, i) => {
     cells[i] = { sort: "building", name: b.name, kind: b.kind, sqFt: b.sqFt };
   });
   let next = city.buildings.slice(-30).length;
+  // The offline mega-project (v1.15) stands in dusk colours with its
+  // completion % until it opens, then settles into the normal palette
+  // as a permanent building (it joins city.buildings on completion).
+  const mallHere =
+    state.offlineProject && state.offlineProject.town === town && state.offlineProject.completedDay === undefined
+      ? state.offlineProject
+      : undefined;
+  if (mallHere && next < cells.length) {
+    cells[next++] = { sort: "mall", name: mallHere.name, pct: mallTotalPct(mallHere) };
+  }
   for (const p of activeProjects(state).filter((p) => (p.town ?? "halston") === town)) {
     if (next >= cells.length) break;
     cells[next++] = {
@@ -1083,6 +1099,14 @@ function cityPage(state: GameState): string {
     <g><title>${esc(cell.name)} — ${esc(cell.kind)}, ${cell.sqFt.toLocaleString()} sq ft</title>
       <polygon points="${diamond(cx, cyTop)}" fill="#3a4149"/>
       ${box(cx, cyTop, heightFor(cell.sqFt), res ? "#d9b98c" : "#a9c0d4", res ? "#b8935e" : "#7490aa", res ? "#9c7a49" : "#5d7d99")}
+    </g>`);
+    } else if (cell.sort === "mall") {
+      const h = Math.round(14 + (cell.pct / 100) * 46);
+      tiles.push(`
+    <g><title>${esc(cell.name)} — offline mega-project, ${cell.pct}% complete. It only moves while you're away.</title>
+      <polygon points="${diamond(cx, cyTop)}" fill="#3d3350"/>
+      ${box(cx, cyTop, h, "#8e6cc8", "#5d4785", "#4a3868", `fill-opacity="0.85" stroke="#b79ae0" stroke-width="1.5"`)}
+      <text x="${cx}" y="${cyTop - h - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="#cdb4f2">${cell.pct}%</text>
     </g>`);
     } else if (cell.sort === "digging") {
       tiles.push(`
@@ -1113,7 +1137,7 @@ function cityPage(state: GameState): string {
       <h2>The town so far</h2>
       <svg class="city-svg" viewBox="0 0 384 272" role="img" aria-label="Isometric map of ${esc(city.name)}">${tiles.join("")}
       </svg>
-      <p class="muted small">Tan buildings are homes; blue-grey are workplaces. An orange outline with a crane is a job under construction; a dark pit is a hole being dug.</p>
+      <p class="muted small">Tan buildings are homes; blue-grey are workplaces. An orange outline with a crane is a job under construction; a dark pit is a hole being dug.${mallHere ? ` The violet dusk building is ${esc(mallHere.name)} — it only rises while you're away.` : ""}</p>
       ${
         recent.length
           ? recent
@@ -1595,6 +1619,98 @@ function traitChips(state: GameState, w: Worker): string {
   return `${primary}${minor}`;
 }
 
+
+/**
+ * Side work & the mall (v1.15) — Crew tab home. The focus trade you
+ * moonlight in, and where each hand spends an absence. Defaults are
+ * the safety rule: you hire out, the crew stays home.
+ */
+function sideWorkCard(state: GameState): string {
+  const focus = focusOf(state);
+  const mall = ensureOfflineProject(state);
+  const mallOpen = mall !== undefined && mall.completedDay === undefined;
+  const player = state.workers.find((w) => w.isPlayer);
+  const focusButtons = SIDE_FOCI.map(
+    (f) =>
+      `<button class="task${focus === f.id ? " on" : ""}" data-action="side-focus" data-id="${f.id}">${f.label}${player ? ` · Lv ${skillLevel(player, f.id)}` : ""}</button>`,
+  ).join("");
+  const rows = state.workers
+    .map((w) => {
+      const where = assignmentOf(state, w);
+      const btn = (id: string, label: string, disabled = false): string =>
+        `<button class="task${where === id ? " on" : ""}" data-action="offline-assign" data-w="${w.id}" data-id="${id}" ${disabled ? "disabled" : ""}>${label}</button>`;
+      return `
+      <div class="line"><span>${esc(w.name)}${w.isPlayer ? " (you)" : ""}</span><span class="muted small">${where === "home" ? "stays home" : where === "side" ? "hires out" : "on the mall"}</span></div>
+      <div class="tasks">${btn("home", "Home")}${btn("side", "Side work", w.role === "pm")}${mallOpen ? btn("mall", "The mall") : ""}</div>`;
+    })
+    .join("");
+  const mallBlock = mall
+    ? `
+      <div class="line"><h3>${esc(mall.name)}</h3><span class="pixel">${mallTotalPct(mall)}%</span></div>
+      ${mall.zones
+        .map(
+          (z) => `<div class="progress"><span>${esc(z.name)}</span>${bar(z.pct / 100, "#8e6cc8")}<span>${Math.round(z.pct)}%</span></div>`,
+        )
+        .join("")}
+      <p class="muted small">${mall.completedDay !== undefined ? `Open since day ${mall.completedDay}. It stands on the City tab in the normal palette now.` : "It only moves while you're away, a few percent at a time — an era of absences, not a weekend. Wages come from the project; when it opens, jobs jump and housing demand follows."}</p>`
+    : `<p class="muted small">No mega-project is hiring yet. When the town's housing growth demands one — a shopping mall first — it will appear here and on the City tab, in dusk colours.</p>`;
+  return `
+    <section class="card">
+      <h2>While you're away</h2>
+      <p class="muted small">Absence is hired-hand work, not the firm running itself. Pick your focus trade; whoever hires out isn't home — promises and strain still run, and the return report will say what slipped first. Shift hours only: nobody moonlights at 3 a.m.</p>
+      <h3 class="eyebrow">Your focus trade</h3>
+      <div class="tasks">${focusButtons}</div>
+      <h3 class="eyebrow">Who goes where</h3>
+      ${rows}
+      ${mallBlock}
+    </section>`;
+}
+
+/** The return report (v1.15): slipped promises headline, then the
+ * absence's earnings. A dismissible card, not a toast. */
+function returnReportCard(report: ReturnReport): string {
+  const hours = Math.round((report.minutes / 60) * 10) / 10;
+  const headlines = report.headlines.length
+    ? `<div class="report-headlines">${report.headlines.map((h) => `<p class="warn">⚠ ${esc(h)}</p>`).join("")}</div>`
+    : `<p class="muted small">Nothing slipped at home while you were away.</p>`;
+  const side = report.side
+    ? `
+      <h3 class="eyebrow">Side work — ${esc(report.side.focusLabel)}</h3>
+      <p>${esc(report.side.workers.join(", "))} hired out to ${esc(report.side.outfit)}: ${report.side.sqFt.toLocaleString()} sq ft, +${report.side.xp} XP, ${money(report.side.wages)} in wages.</p>
+      <p class="muted small">Foreman's grade: <span class="pixel">${report.side.grade}</span> — ${esc(report.side.gradeLabel.toLowerCase())}.</p>`
+    : "";
+  const mall = report.mall
+    ? `
+      <h3 class="eyebrow">${esc(report.mall.name)}${report.mall.unlocked ? " — now hiring" : ""}</h3>
+      ${
+        report.mall.workers.length
+          ? `<p>${esc(report.mall.workers.join(", "))} moved it ${report.mall.totalFrom}% → ${report.mall.totalTo}%${report.mall.wages ? `, ${money(report.mall.wages)} in project wages` : ""}.</p>
+      ${report.mall.zoneDeltas.map((z) => `<div class="progress"><span>${esc(z.name)}</span>${bar(z.to / 100, "#8e6cc8")}<span>${z.from}% → ${z.to}%</span></div>`).join("")}`
+          : `<p class="muted small">The town's growth demanded it. Assign crew on the Crew tab and they will work it while you're away.</p>`
+      }
+      ${report.mall.completed ? `<p><strong>It opened while you were away.</strong> Jobs up, people arriving, housing demand following — check the plan room.</p>` : ""}`
+    : "";
+  const levelUps = report.levelUps.length
+    ? `<p class="muted small">Level-ups: ${esc(report.levelUps.join(" · "))}</p>`
+    : "";
+  const fatigue = report.fatigue.length
+    ? `<p class="muted small">Back tired: ${report.fatigue.map((f) => `${esc(f.name)} at ${f.fatigue} fatigue`).join(", ")} — it burns off over the first shifts back.</p>`
+    : "";
+  const notes = report.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join("");
+  return `
+    <section class="card return-report">
+      <div class="line"><h2>Welcome back</h2><span class="chip">${hours} game hours · ${report.shiftHours} shift hours</span></div>
+      ${headlines}
+      <p class="muted small">At home: cash ${report.home.cashDelta >= 0 ? "+" : "−"}${money(Math.abs(report.home.cashDelta))}${report.home.sqFt ? ` · ${report.home.sqFt.toLocaleString()} sq ft worked` : ""}${report.home.completions ? ` · ${report.home.completions} job${report.home.completions === 1 ? "" : "s"} finished` : ""}${report.home.payments ? ` · ${money(report.home.payments)} in payments landed` : ""}.</p>
+      ${side}
+      ${mall}
+      ${levelUps}
+      ${fatigue}
+      ${notes}
+      <div class="row"><button data-action="dismiss-report">Back to work</button></div>
+    </section>`;
+}
+
 function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): string {
   const openTraining = new Set(openTrainingWorkerIds);
   const act = activeProjects(state);
@@ -1738,8 +1854,9 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
   const pmLocked = tierOf(state).minRep < 5;
   // The prologue has no company to hire into and no labour model to
   // switch: just the worker cards.
-  if (labourer) return workers;
+  if (labourer) return sideWorkCard(state) + workers;
   return `
+    ${sideWorkCard(state)}
     ${labourCard}
     ${supervision}
     <section class="card">
@@ -1956,7 +2073,7 @@ function bids(state: GameState): string {
           return `
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
-        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}</div>
+        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${isBiddableTender(state, t) ? `<span class="chip">Within reach</span>` : `<span class="chip warn">Out of reach for now</span>`}${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}</div>
         ${scopeChips(t)}
         <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}

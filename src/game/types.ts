@@ -461,6 +461,98 @@ export interface City {
   amenities?: string[];
 }
 
+/* ---------- Side work & offline mega-projects (v1.15) ---------- */
+
+/** The field trades a worker can moonlight in. Layout and quality
+ * control shape other people's work; they are not standalone hired-hand
+ * scopes with their own square footage, so they stay off this list. */
+export type SideWorkFocus = "framing" | "insulation" | "boardHanging" | "taping";
+
+/** Where a worker spends an absence: at home with the firm, hired out
+ * on side work, or on the offline mega-project. Set online, executed
+ * only during offline catch-up. */
+export type OfflineAssignment = "home" | "side" | "mall";
+
+export interface SideWorkState {
+  /** The player's chosen focus trade. Absent reads as their strongest. */
+  focus?: SideWorkFocus;
+  /** Explicit assignments by worker id. Absent reads as: player to side
+   * work, crew home — an absence never silently strips the online crew. */
+  assignments?: Record<number, OfflineAssignment>;
+  /** Lifetime side-work / mega-project counters for the report and record. */
+  stats?: {
+    absences: number;
+    shiftHours: number;
+    sideSqFt: number;
+    sideWages: number;
+    mallWages: number;
+    mallShiftHours: number;
+  };
+}
+
+/** One zone of an offline mega-project, 0..100 percent complete. Zones
+ * are worked in order; each reports separately on the return report. */
+export interface OfflineZone {
+  id: "structure" | "interiors" | "fitout";
+  name: string;
+  pct: number;
+}
+
+/**
+ * The offline mega-project (v1.15, first slice: the shopping mall).
+ * One at a time. It exists only in absence: crews assigned to it work
+ * it during offline catch-up at a significantly reduced rate, and it
+ * stands on the City tab in a dusk colour until it opens.
+ */
+export interface OfflineProject {
+  kind: "mall";
+  name: string;
+  town: "halston" | "portsable";
+  unlockedDay: number;
+  zones: OfflineZone[];
+  completedDay?: number;
+}
+
+/** The dismissible return report (v1.15): what slipped at home first,
+ * then what the absence earned. View state only — never saved. */
+export interface ReturnReport {
+  minutes: number;
+  shiftHours: number;
+  /** Slipped promises, walk-offs, incidents — always first. */
+  headlines: string[];
+  home: {
+    cashDelta: number;
+    sqFt: number;
+    completions: number;
+    payments: number;
+    incidents: number;
+  };
+  side?: {
+    focus: SideWorkFocus;
+    focusLabel: string;
+    outfit: string;
+    workers: string[];
+    sqFt: number;
+    xp: number;
+    wages: number;
+    grade: number;
+    gradeLabel: string;
+  };
+  mall?: {
+    name: string;
+    workers: string[];
+    zoneDeltas: { name: string; from: number; to: number }[];
+    totalFrom: number;
+    totalTo: number;
+    wages: number;
+    completed: boolean;
+    unlocked: boolean;
+  };
+  levelUps: string[];
+  fatigue: { name: string; fatigue: number }[];
+  notes: string[];
+}
+
 /* ---------- Developing & legacy (v1.5) ---------- */
 
 /** One bid on your own development, seen from the owner's side of
@@ -777,6 +869,12 @@ export interface GameState {
   /** Game day the service board was last manually refreshed
    * ("ask around" is once a day in owner stage). */
   lastServiceRefreshDay?: number;
+  /* --- Side work & the mall (v1.15). All optional; absent on older
+   * saves and backfilled/grandfathered on load. --- */
+  /** Offline assignment plan: focus trade + who goes where in an absence. */
+  sideWork?: SideWorkState;
+  /** The one offline mega-project (the mall), once city demand unlocks it. */
+  offlineProject?: OfflineProject;
   /** The permanent work record, oldest first. */
   history?: HistoryEntry[];
   /** Lifetime counters for the Record tab (survive bankruptcy). */

@@ -654,19 +654,73 @@ export const legacyOf = (s: GameState): number => s.legacyScore ?? 0;
 export const prestigeMult = (s: GameState): number =>
   1 + Math.min(0.1, 0.02 * (s.prestige?.retirements ?? 0));
 
-export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[] {
+/**
+ * Plan-room board size (v1.15, Richard's tender drought): five cards
+ * base, winter and slowdown each thin it by one to a floor of three,
+ * a boom floods it to six. The flavour stays; the drought goes.
+ */
+export function tenderBoardSize(state: GameState): number {
+  let size = 5;
+  if (seasonOfDay(dayOf(state.time)) === "Winter") size -= 1;
+  const phase = economyOf(state).phase;
+  if (phase === "boom") size += 1;
+  else if (phase === "slowdown") size -= 1;
+  return Math.max(3, Math.min(6, size));
+}
+
+/**
+ * Is this card actually biddable for the firm as it stands? COR gating
+ * is the hard wall; size against standing is the soft one — a 30,000
+ * sq ft tower is not work for a two-person outfit at reputation 2,
+ * whatever the plan room pinned up. Every board guarantees at least
+ * one of these (v1.15).
+ */
+export function isBiddableTender(state: GameState, t: Tender): boolean {
+  if (careerStageOf(state) !== "owner") return false;
+  if (t.requiresCor && !state.corCertified) return false;
+  const rep = state.reputation;
+  const cap = rep < 3 ? 6500 : rep < 8 ? 10000 : rep < 14 ? 22000 : Number.POSITIVE_INFINITY;
+  if (t.totalSqFt > cap) return false;
+  const standing = t.gcId ? gcRepOf(state, t.gcId) : rep;
+  if (t.totalSqFt > 12000 && standing < 8) return false;
+  if (t.totalSqFt > 6500 && standing < 3) return false;
+  return true;
+}
+
+/** One card forced within reach: residential or small commercial from
+ * the GC who thinks best of you, never COR-gated. The drought-breaker. */
+function generateBiddableTender(state: GameState, rng: Rng): Tender {
+  const town = townOf(state);
+  const gc = [...GCS].sort((a, b) => gcRepOf(state, b.id) - gcRepOf(state, a.id))[0];
+  const commercial = state.reputation >= 3 && rng.chance(0.4);
+  const kind: Tender["kind"] = commercial ? "commercial" : "residential";
+  const sqft = commercial ? rng.int(30, 55) * 100 : rng.int(9, 24) * 100;
+  const label = commercial
+    ? rng.pick(town === "portsable" ? PORT_LABELS : MID_COMMERCIAL_LABELS)
+    : rng.pick(RESIDENTIAL_LABELS);
+  const plot = generatePlot(rng, kind);
+  return {
+    id: state.nextId++,
+    name: `${label}, ${rng.pick(SITE_NAMES)}`,
+    kind,
+    totalSqFt: sqft,
+    ceilingShare: round2(0.25 + rng.next() * 0.2),
+    estimatedCost: Math.round(estimateCost(sqft) * plotCostFactor(plot)),
+    quirk: rng.pick(SITE_QUIRKS),
+    plot,
+    town,
+    gcId: gc.id,
+    gcName: gc.name,
+    rivalPressure: round2(rng.next() * 0.1),
+  };
+}
+
+function generateTenderCards(state: GameState, rng: Rng, count: number): Tender[] {
   const town = townOf(state);
   // Commercial labels follow the town: Port Sable's harbour economy
   // offers its own mid-size work; Halston's pools are unchanged.
   const midLabel = (): string => rng.pick(town === "portsable" ? PORT_LABELS : MID_COMMERCIAL_LABELS);
   const bigLabel = (): string => rng.pick(town === "portsable" ? PORT_LABELS : BIG_COMMERCIAL_LABELS);
-  // Winter thins the plan room: fewer owners put work out in the slow season.
-  if (seasonOfDay(dayOf(state.time)) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
-  // The economy moves the plan room too (v1.3): a boom floods it, a
-  // slowdown starves it. Steady and growth leave the count alone.
-  const phase = economyOf(state).phase;
-  if (phase === "boom") count += 1;
-  else if (phase === "slowdown") count = Math.max(2, count - 1);
   const tenders: Tender[] = [];
   for (let i = 0; i < count; i++) {
     // Every tender comes from a GC, and the size of the work it offers is
@@ -753,6 +807,77 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
     });
   }
   return tenders;
+}
+
+/** Derived stream for plan-room top-ups and the extra cards beyond
+ * the old three (v1.15): a wider board must not reshuffle inspections,
+ * incidents or events downstream — the v1.14 service-board discipline,
+ * applied to the plan room. */
+export const tenderBoardRng = (state: GameState): Rng =>
+  createRng((state.seed ^ (dayOf(state.time) * 69621) ^ (state.nextId * 2246822519) ^ 0x7e9d) >>> 0);
+
+/**
+ * A fresh plan-room board. With no count this is the full board
+ * (tenderBoardSize cards, at least one biddable — v1.15): the old
+ * three-card core draws from the caller's stream exactly as before,
+ * the extra cards from the derived stream, so online pacing is
+ * untouched until the player actually bids the wider choice. An
+ * explicit count keeps the old sampling semantics (season/economy
+ * flavour on the requested number) for tests and distribution checks.
+ */
+export function generateTenders(state: GameState, rng: Rng, count?: number): Tender[] {
+  if (count === undefined) {
+    let core = 3;
+    if (seasonOfDay(dayOf(state.time)) === "Winter") core = Math.max(2, Math.floor(core * 0.75));
+    const phase = economyOf(state).phase;
+    if (phase === "boom") core += 1;
+    else if (phase === "slowdown") core = Math.max(2, core - 1);
+    const board = generateTenderCards(state, rng, core);
+    const extra = tenderBoardSize(state) - board.length;
+    if (extra > 0) board.push(...generateTenderCards(state, tenderBoardRng(state), extra));
+    if (board.length && !board.some((t) => isBiddableTender(state, t)))
+      board[board.length - 1] = generateBiddableTender(state, tenderBoardRng(state));
+    return board;
+  }
+  // Winter thins the plan room: fewer owners put work out in the slow season.
+  if (seasonOfDay(dayOf(state.time)) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
+  // The economy moves the plan room too (v1.3): a boom floods it, a
+  // slowdown starves it. Steady and growth leave the count alone.
+  const phase = economyOf(state).phase;
+  if (phase === "boom") count += 1;
+  else if (phase === "slowdown") count = Math.max(2, count - 1);
+  return generateTenderCards(state, rng, count);
+}
+
+/**
+ * Top the plan room back up to board size without discarding cards
+ * under consideration (v1.15, mirroring the v1.13 gig-board top-up).
+ * Runs on contract completion and at day rollover, so a drought
+ * self-heals within a day. If the whole board is out of reach, the
+ * least reachable card is swapped for one within reach.
+ */
+export function topUpTenderBoard(state: GameState): number {
+  if (careerStageOf(state) !== "owner") return 0;
+  const rng = tenderBoardRng(state);
+  const missing = tenderBoardSize(state) - state.tenders.length;
+  let added = 0;
+  if (missing > 0) {
+    state.tenders.push(...generateTenderCards(state, rng, missing));
+    added = missing;
+  }
+  if (state.tenders.length && !state.tenders.some((t) => isBiddableTender(state, t))) {
+    // Swap the least reachable card (COR-gated first, then biggest).
+    let worst = 0;
+    for (let i = 1; i < state.tenders.length; i++) {
+      const a = state.tenders[i];
+      const b = state.tenders[worst];
+      if ((a.requiresCor && !b.requiresCor) || (!!a.requiresCor === !!b.requiresCor && a.totalSqFt > b.totalSqFt))
+        worst = i;
+    }
+    state.tenders[worst] = generateBiddableTender(state, rng);
+    if (!added) added = 1;
+  }
+  return added;
 }
 
 /* ---------- The Juggle: partial-scope gigs (v1.13–v1.14) ---------- */

@@ -42,7 +42,11 @@ export interface SupervisionReport {
  * Without one, it covers the first active project (or everyone, when no
  * project is running), matching the pre-v0.7 single-project behaviour.
  */
-export function supervisionReport(state: GameState, project?: Project): SupervisionReport {
+export function supervisionReport(
+  state: GameState,
+  project?: Project,
+  awayWorkerIds?: ReadonlySet<number>,
+): SupervisionReport {
   const act = activeProjects(state);
   const target = project ?? act[0];
   const crew = target ? state.workers.filter((w) => workerProject(state, w) === target) : state.workers;
@@ -51,6 +55,7 @@ export function supervisionReport(state: GameState, project?: Project): Supervis
   // nobody until they arrive.
   const present = crew.filter(
     (w) =>
+      !(awayWorkerIds?.has(w.id) ?? false) &&
       isAvailable(w, state.time) &&
       !w.travel &&
       !(target && isGigProject(target) && workerLocationOf(state, w).projectId !== target.id),

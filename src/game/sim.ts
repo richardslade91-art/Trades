@@ -48,7 +48,6 @@ import {
   economyOf,
   ensureDevelopments,
   ensureProjects,
-  generateTenders,
   gigDockRate,
   gigPenaltyStageFor,
   gigScopeOf,
@@ -56,6 +55,7 @@ import {
   isGigProject,
   juggleStrain,
   topUpGigBoard,
+  topUpTenderBoard,
   workerLocationOf,
   wordOfMouthOf,
   gcRepOf,
@@ -79,7 +79,7 @@ import {
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
-import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
+import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -98,6 +98,15 @@ export interface AdvanceSummary {
   sqftTaped: number;
   sqftFramed: number;
   incidents: number;
+  /** The return report (v1.15), attached by offline catch-up only. */
+  report?: ReturnReport;
+}
+
+export interface AdvanceOptions {
+  /** Workers away on offline work (v1.15): excluded from online work,
+   * wages and supervision for the whole advance. Absent = everyone home,
+   * which is every online tick — byte-identical to pre-v1.15. */
+  awayWorkerIds?: ReadonlySet<number>;
 }
 
 export const projectHung = (p: Project): number => p.hungWalls + p.hungCeilings;
@@ -248,14 +257,14 @@ const SOLO_REPORT: SupervisionReport = {
 };
 
 /** Advance the world by a number of game minutes. Mutates state. */
-export function advance(state: GameState, minutes: number): AdvanceSummary {
+export function advance(state: GameState, minutes: number, options: AdvanceOptions = {}): AdvanceSummary {
   const rng = createRng(state.rngState || state.seed);
   const startCash = state.cash;
   const summary: AdvanceSummary = { minutes, cashDelta: 0, sqftHung: 0, sqftTaped: 0, sqftFramed: 0, incidents: 0 };
   let remaining = Math.max(0, minutes);
   while (remaining > 0) {
     const step = Math.min(STEP_MINUTES, remaining);
-    stepWorld(state, step, rng, summary);
+    stepWorld(state, step, rng, summary, options.awayWorkerIds);
     state.time += step;
     remaining -= step;
   }
@@ -264,7 +273,14 @@ export function advance(state: GameState, minutes: number): AdvanceSummary {
   return summary;
 }
 
-function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSummary): void {
+function stepWorld(
+  state: GameState,
+  step: number,
+  rng: Rng,
+  summary: AdvanceSummary,
+  away?: ReadonlySet<number>,
+): void {
+  const isAway = (w: Worker): boolean => away?.has(w.id) ?? false;
   const hours = step / 60;
   const season = seasonOfDay(dayOf(state.time));
 
@@ -313,7 +329,14 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       // Prologue board behaviour is Slice 1 exactly. Only
       // on a real day roll — the first step of a fresh save is not
       // a new morning.
-      if (rolledDay && careerStageOf(state) === "owner") topUpGigBoard(state, rng);
+      if (rolledDay && careerStageOf(state) === "owner") {
+        topUpGigBoard(state, rng);
+        // The plan room posts overnight too (v1.15): top back up to
+        // board size, cards under consideration stay pinned, and at
+        // least one card is always within reach — a tender drought
+        // self-heals within a day.
+        topUpTenderBoard(state);
+      }
       // The town's grid and water system age a little every day;
       // building is what pushes back.
       const city = cityOf(state);
@@ -436,7 +459,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   const xpLabourMult = labourModelOf(state) === "union" ? 1.1 : 1;
 
   if (!isShiftTime(state.time)) {
-    for (const w of state.workers) w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+    for (const w of state.workers) if (!isAway(w)) w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     updateLiveShift(state, step, 0, rng);
     if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
@@ -447,6 +470,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   // 6 XP per hour, wages as usual, and lighter fatigue than real work
   // (+2 per hour against +5 on site, v1.7).
   for (const w of state.workers) {
+    if (isAway(w)) continue; // hired out (v1.15): not in the yard
     if (!isAvailable(w, state.time) || w.role === "pm" || w.task !== "practice") continue;
     if (w.travel || (w.isPlayer && state.travel)) continue; // hands on the wheel, not the tools
     state.cash -= w.wagePerHour * hours;
@@ -476,6 +500,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     // Nothing to run: the field crew isn't paid, but project managers are
     // salaried — their wages run through shifts regardless.
     for (const w of state.workers) {
+      if (isAway(w)) continue;
       if (isAvailable(w, state.time) && w.role === "pm") state.cash -= w.wagePerHour * hours;
       if (w.task !== "practice") w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     }
@@ -490,7 +515,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   const reports = new Map(
     act
       .filter((p) => !(p.solo && careerStageOf(state) === "labourer"))
-      .map((p) => [p.id, supervisionReport(state, p)]),
+      .map((p) => [p.id, supervisionReport(state, p, away)]),
   );
   // Running a crew past its supervision or apprentice limits teaches a lesson.
   for (const r of reports.values()) {
@@ -503,6 +528,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   const liveShift = state.liveShift ?? null;
   let liveProgress = 0;
   for (const w of state.workers) {
+    if (isAway(w)) continue; // whoever goes isn't home (v1.15)
     if (!isAvailable(w, state.time)) continue;
 
     if (w.role === "pm") {
@@ -565,7 +591,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     const level = effSkill ? skillLevel(w, effSkill) : 1;
     // A project manager coordinating this job lifts the whole crew's output.
     const pmBonus = state.workers.some(
-      (x) => x.role === "pm" && isAvailable(x, state.time) && workerProject(state, x) === p,
+      (x) => x.role === "pm" && !isAway(x) && isAvailable(x, state.time) && workerProject(state, x) === p,
     )
       ? 1.05
       : 1;
@@ -2785,7 +2811,9 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
         state.callbacks.splice(0, state.callbacks.length - 12);
       }
     }
-    state.tenders = generateTenders(state, rng);
+    // Completion tops the plan room up (v1.15) instead of clearing
+    // the board: cards under consideration stay pinned.
+    topUpTenderBoard(state);
   }
 }
 

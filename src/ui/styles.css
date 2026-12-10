@@ -423,3 +423,9 @@ legend { margin-bottom: 8px; font-weight: 600; }
 .week-mark.promise { font-weight: 700; }
 .warn-text { color: #c2410c; font-weight: 600; }
 @media (max-width: 640px) { .week-strip { grid-template-columns: repeat(4, 1fr); } .dispatch-hop { align-items: flex-start; } }
+
+/* Return report (v1.15): dusk-violet edge — the colour of work done
+   while you were away, matching the mall tile on the City tab. */
+.return-report { border-left: 3px solid #8e6cc8; }
+.report-headlines { margin: 4px 0 8px; }
+.report-headlines p { margin: 4px 0; font-weight: 600; }

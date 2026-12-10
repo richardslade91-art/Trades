@@ -1,12 +1,12 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, CertId, Difficulty, GameState, Margin, Role, SubPhase, TaskId } from "./game/types";
+import type { BackgroundId, CertId, Difficulty, GameState, Margin, OfflineAssignment, ReturnReport, Role, SideWorkFocus, SubPhase, TaskId } from "./game/types";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -20,6 +20,9 @@ let toastTimer: number | undefined;
  * wipe an exported save code or close a Training menu mid-use. */
 let saveCodeText = "";
 const openTrainingWorkerIds = new Set<number>();
+/* The return report (v1.15): a dismissible card for meaningful
+ * absences, held in view state until read. */
+let returnReport: ReturnReport | null = null;
 
 /* Live Shift mini-game (v1.2): the marker's current position and the
  * strikes collected toward a round live here (view state only — the
@@ -61,7 +64,7 @@ function draw(): void {
     active instanceof HTMLTextAreaElement && active.id === "saveCode"
       ? { start: active.selectionStart, end: active.selectionEnd }
       : null;
-  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds });
+  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds, returnReport });
   if (saveSelection) {
     const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
     if (box) {
@@ -85,6 +88,14 @@ function welcomeBack(): void {
   if (!state) return;
   const summary = catchUpOffline(state);
   if (!summary) return;
+  // Meaningful absences (~2+ game hours) get the return report card:
+  // what slipped at home first, then what the absence earned. Short
+  // hops keep the toast.
+  if (summary.minutes >= 120 && summary.report) {
+    returnReport = summary.report;
+    saveGame(state);
+    return;
+  }
   const hours = Math.round(summary.minutes / 60);
   const sqft = Math.round(summary.sqftHung + summary.sqftTaped);
   showToast(
@@ -240,6 +251,16 @@ app.addEventListener("click", (e) => {
       break;
     case "refresh-service":
       handle(refreshServiceBoard(state));
+      break;
+    case "side-focus":
+      handle(setSideFocus(state, d.id as SideWorkFocus));
+      break;
+    case "offline-assign":
+      handle(setOfflineAssignment(state, Number(d.w), d.id as OfflineAssignment));
+      break;
+    case "dismiss-report":
+      returnReport = null;
+      draw();
       break;
     case "town":
       handle(switchTown(state, d.id ?? ""));
