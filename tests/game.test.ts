@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, tryNpcMove } from "../src/game/sim";
-import { activeProjects, adjustOpinion, bodyOf, certValid, cityOf, creditLimitFor, economyOf, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, plotCostFactor, projectFromTender, projectsOf, riskOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { activeCity, activeProjects, adjustOpinion, bodyOf, certValid, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderGame } from "../src/ui/render";
 import type { GameState, Plot, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyTools, buyTruck, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -2791,5 +2791,189 @@ describe("v1.4 education, markets & ledgers", () => {
     expect(courseById("safetyLead")?.note).toBe("Required for COR");
     expect(courseById("estimating")?.grants.estimating).toBe(xpForLevel(4));
     expect(courseById("business")?.grants.negotiation).toBe(xpForLevel(3));
+  });
+});
+
+describe("v1.5 towns, developments, legacy & retirement", () => {
+  /** A fully-worked project, one advance away from completion. */
+  const finishedProject = (s: GameState, town: string) => {
+    const tender: Tender = {
+      id: s.nextId++,
+      name: "Test build, Testville",
+      kind: "residential",
+      totalSqFt: 1000,
+      ceilingShare: 0.3,
+      estimatedCost: estimateCost(1000),
+      quirk: SITE_QUIRKS[0],
+      gcId: "cornerstone",
+      gcName: "Cornerstone Homes",
+      town,
+    };
+    const p = projectFromTender(s, tender, tender.estimatedCost);
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.taped = p.totalSqFt;
+    (s.projects ??= []).push(p);
+    return p;
+  };
+
+  it("switching towns regenerates tenders stamped for the new town and switches the active city", () => {
+    const s = fresh();
+    expect(townOf(s)).toBe("halston");
+    expect(switchTown(s, "portsable").ok).toBe(true);
+    expect(townOf(s)).toBe("portsable");
+    expect(activeCity(s).name).toBe("Port Sable");
+    expect(s.tenders.length).toBeGreaterThan(0);
+    expect(s.tenders.every((t) => t.town === "portsable")).toBe(true);
+    // Port Sable's city is its own object; Halston is untouched.
+    expect(s.portCity?.population).toBe(620);
+    expect(cityOf(s).name).toBe("New Halston");
+    expect(switchTown(s, "halston").ok).toBe(true);
+    expect(s.tenders.every((t) => t.town === "halston")).toBe(true);
+    expect(activeCity(s).name).toBe("New Halston");
+  });
+
+  it("a completion in Port Sable grows Port Sable's buildings, not Halston's", () => {
+    const s = fresh();
+    switchTown(s, "portsable");
+    const halstonBuildings = cityOf(s).buildings.length;
+    finishedProject(s, "portsable");
+    advance(s, 60); // into the shift; checkBilling completes the job
+    expect(s.portCity?.buildings).toHaveLength(1);
+    expect(cityOf(s).buildings).toHaveLength(halstonBuildings);
+  });
+
+  it("funding a legacy project moves cash, amenity, meters and score — once per town", () => {
+    const s = fresh();
+    s.cash = 50000;
+    const jobsBefore = activeCity(s).jobs;
+    expect(fundLegacy(s, "foodbank").ok).toBe(true);
+    expect(s.cash).toBe(44000);
+    expect(activeCity(s).amenities).toContain("Food bank warehouse");
+    expect(activeCity(s).jobs).toBe(Math.min(100, jobsBefore + 2));
+    expect(legacyOf(s)).toBe(8);
+    // Same town again: refused.
+    expect(fundLegacy(s, "foodbank").ok).toBe(false);
+    // The other town can still fund its own.
+    switchTown(s, "portsable");
+    expect(fundLegacy(s, "foodbank").ok).toBe(true);
+    expect(activeCity(s).amenities).toContain("Food bank warehouse");
+    expect(legacyOf(s)).toBe(16);
+    // Cash-only rule: a drained wallet can't fund, credit or no.
+    s.cash = 100;
+    expect(fundLegacy(s, "library").ok).toBe(false);
+  });
+
+  it("completions add legacy", () => {
+    const s = fresh();
+    const before = legacyOf(s);
+    finishedProject(s, "halston");
+    advance(s, 60);
+    expect(legacyOf(s)).toBe(before + 1);
+  });
+
+  it("runs the full development lifecycle with consistent profit math", () => {
+    const s = fresh();
+    s.reputation = 20;
+    s.projects = [];
+    s.project = null;
+    for (const w of s.workers) w.task = "idle";
+    ensureDevelopments(s);
+    expect(s.developments).toHaveLength(3);
+    expect(s.developments?.every((d) => d.stage === "land")).toBe(true);
+    const dev = s.developments![0];
+    expect(dev.buildSqFt).toBeGreaterThanOrEqual(6000);
+    expect(dev.buildSqFt).toBeLessThanOrEqual(24000);
+    expect(dev.landCost).toBeGreaterThanOrEqual(dev.buildSqFt * 1.8 - 1);
+    expect(dev.landCost).toBeLessThanOrEqual(dev.buildSqFt * 2.6 + 1);
+
+    // Land is cash-only: an empty wallet fails even with a big line.
+    s.cash = 0;
+    expect(creditLimitFor(s.reputation)).toBeGreaterThan(dev.landCost);
+    expect(buyLand(s, dev.id).ok).toBe(false);
+
+    s.cash = 1000000;
+    const cashBefore = s.cash;
+    expect(buyLand(s, dev.id).ok).toBe(true);
+    expect(dev.stage).toBe("bidding");
+    expect(dev.bids).toHaveLength(3);
+    expect(new Set(dev.bids!.map((b) => b.firm)).size).toBe(3);
+    for (const b of dev.bids!) {
+      expect(b.price).toBeGreaterThan(dev.buildSqFt * 2.9 * 0.92 - 1);
+      expect(b.price).toBeLessThan(dev.buildSqFt * 3.6 * 1.12 + 1);
+      expect(b.days).toBeGreaterThanOrEqual(10);
+      expect(b.reliability).toBeGreaterThanOrEqual(0.55);
+      expect(b.reliability).toBeLessThanOrEqual(0.97);
+    }
+    expect(chooseBid(s, dev.id, 0).ok).toBe(true);
+    expect(dev.stage).toBe("building");
+    const bid = dev.bids![0];
+
+    // Advance day by day until it sells; check the final day's cash.
+    let prevCash = s.cash;
+    let guard = 0;
+    while (dev.stage !== "sold" && guard++ < 400) {
+      prevCash = s.cash;
+      advance(s, 1440);
+    }
+    expect(dev.stage).toBe("sold");
+    expect(dev.salePrice).toBeGreaterThan(0);
+    expect(dev.profit).toBe(dev.salePrice! - dev.landCost - bid.price);
+    // Final day: cash moved by the sale, minus that day's draw and
+    // the $25 office overhead (rep 20 rates an office).
+    const finalDelta = s.cash - prevCash;
+    expect(Math.abs(finalDelta - (dev.salePrice! - bid.price / bid.days - 25))).toBeLessThan(2);
+    // Total: paid the land, paid every day's draw, received the sale.
+    const expected =
+      cashBefore - dev.landCost - dev.daysElapsed * (bid.price / bid.days) + dev.salePrice! - 25 * dev.daysElapsed;
+    expect(Math.abs(s.cash - expected)).toBeLessThan(2);
+    expect(legacyOf(s)).toBe(dev.profit! > 0 ? 5 : 1);
+  });
+
+  it("retirement is blocked below 40 legacy and resets the company above it", () => {
+    const s = fresh();
+    expect(requestRetire(s).ok).toBe(false);
+    expect(prestigeMult(s)).toBe(1);
+
+    s.legacyScore = 45;
+    s.cash = 12345;
+    expect(requestRetire(s).ok).toBe(true);
+    expect(s.pendingChoice?.id).toBe("retire");
+    expect(resolveChoice(s, "retire", "cancel").ok).toBe(true);
+    expect(s.cash).toBe(12345); // cancelling changes nothing
+
+    expect(requestRetire(s).ok).toBe(true);
+    expect(resolveChoice(s, "retire", "confirm").ok).toBe(true);
+    expect(s.prestige).toEqual({ retirements: 1, bankedLegacy: 45 });
+    expect(s.cash).toBe(6000 + 1500); // fresh stake + per-retirement bonus
+    expect(s.legacyScore ?? 0).toBe(0);
+    expect(projectsOf(s)).toHaveLength(1); // the starter contract
+    expect(prestigeMult(s)).toBeCloseTo(1.02);
+
+    const roundTripped = deserialize(serialize(s));
+    expect(roundTripped).not.toBeNull();
+    expect(roundTripped!.prestige).toEqual({ retirements: 1, bankedLegacy: 45 });
+    expect(roundTripped!.cash).toBe(s.cash);
+  });
+
+  it("city render shows both town buttons and funded amenities; bids render the development lock", () => {
+    const s = fresh();
+    s.cash = 50000;
+    let city = renderGame(s, "city", null);
+    expect(city).toContain('data-action="town"');
+    expect(city).toContain('data-id="halston"');
+    expect(city).toContain('data-id="portsable"');
+    fundLegacy(s, "skatepark");
+    city = renderGame(s, "city", null);
+    expect(city).toContain("Skate park");
+    expect(city).toContain("Give back");
+
+    const bidsHtml = renderGame(s, "bids", null);
+    expect(bidsHtml).toContain("Reach General Contractor (rep 20) to develop your own projects.");
+    const record = renderGame(s, "record", null);
+    expect(record).toContain("Legacy");
+    expect(record).toContain("Working contractor");
   });
 });
