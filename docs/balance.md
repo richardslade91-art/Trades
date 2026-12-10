@@ -1617,3 +1617,115 @@ No tuning was applied or needed.
 Full suite: 214 tests (206 prior + 8 new), build green. No
 existing test was modified — imports extended only. Bot scratch
 deleted from both trees; pristine v1.7 verified clean.
+
+## v1.9 — The Long Climb: subcontracting out & the reputation focus path
+
+**Part 1 — Subcontracting out.** On an active, non-solo client job
+of 2,500+ sq ft, any phase with area remaining can be handed to a
+subcontractor. Three design decisions worth recording:
+
+- **Phase mapping.** The phases are framing / hang / taping, where
+  "hang" is board hanging only (hungWalls + hungCeilings) and
+  **insulation stays crew work**. A "board package" that bundled
+  insulation in was rejected: insulation and hung board are separate
+  counters with separate caps, and folding them into one sub
+  progress number muddies both. Instead the hang sub works under
+  the same physical cap as the crew — it cannot hang board past
+  the insulated area — so the crew's insulators stay employed
+  ahead of it, which is how the real sequence runs anyway.
+- **Prices.** Framing $1.05/sq ft, hang $1.15, taping $0.95, each
+  on the phase's *remaining* area, bent by a firm factor of
+  0.85–1.25. Duration is the area at the firm's pace of 220–380
+  sq ft/day. Reliability is rolled 0.5–0.97, stored raw, and shown
+  only as a word (Proven ≥ 0.85 / Steady ≥ 0.70 / Risky) — the
+  same presentation as development bids.
+- **Execution.** Daily-gate processing on a per-day stream in the
+  dailyWorld/dailyDevelopments family (seed ^ day ^ sub id), so
+  the core sim stream is unperturbed. Draws bill daily at
+  price/days, clamped so total draws never exceed the signed
+  price (payment conservation is exact). Stall chance per day is
+  (1 − reliability) × 0.08. A firm under 0.65 reliability has a
+  1.5% daily walk-off chance once past 40% progress: the draws
+  paid are lost, the remaining area returns to the crew, and the
+  Record names the firm. On completion the firm's reliability is
+  rolled: sloppy work reopens 5% of the subbed area as rework and
+  costs −1 standing with the awarding GC (−2 on the whole-contract
+  path); clean work costs and grants nothing — subs build no
+  legacy.
+- **Inspections.** Subbed progress flows through the normal
+  booking/resolution, and the pass chance stays the **crew
+  formula**. Read it as your own QC pass over the sub's work
+  before the inspector arrives; the sub's workmanship itself is
+  the completion roll above. This keeps v1.7's fault machinery
+  (named faults, the two-day window, covered work) untouched.
+- **The GC path.** At headline reputation 20, a freshly awarded
+  job (no crew work yet, no sub history) can be subbed whole:
+  one offer set priced at 88% of contract value × a 0.9–1.1 firm
+  factor, your 12% GC margin paid in cash at award, one sub
+  executing dig → frame → insulate → hang → tape in sequence
+  under the same daily machinery. The project occupies a slot
+  but no crew; every crew phase task on it stands down.
+
+**Part 2 — The focus path.** Headline reputation is now
+`round((mean + best) / 2)` over the four GC standings (was: the
+rounded mean). {24,12,12,12} → 20 (was 15); {16,16,16,16} → 16
+(unchanged); the headline can never exceed the best standing nor
+fall below the mean. The change is single-site (`syncReputation`
+in state.ts): tiers, the credit limit, lifestyle creep at 16,
+the rep-20 gates and every other consumer read the derived
+headline exactly as before. Two reconciliations were needed:
+
+- Headline reputation was *also* mutated directly in two places
+  (a profitable development, +1; a resisted organizing drive,
+  −1). Once per-GC standings exist, a bare mutation is silently
+  erased by the next sync, so `adjustGcRep(state, undefined, δ)`
+  now applies δ to **every** standing (floored at 0) and syncs —
+  the headline moves by exactly δ and stays moved. With no
+  standings recorded (pre-v0.6 state) it mutates directly, as
+  before.
+- Old saves: the headline is re-derived in `deserialize`. A
+  focused veteran's reputation may **rise** on first load under
+  v1.9 (intended); a spread or pre-v0.6 save is unchanged.
+
+**Pacing measurement.** The autopilot was rebuilt to the
+documented harness recipe (safety-minded, four decisions a day,
+smallest tender at Fair, hires when scope justifies a wage,
+apprentice's Working at Heights kept current, one commercial
+job at a time) plus a FOCUS variant that prefers Harbourline —
+building a war chest on residential work first, then taking
+Harbourline commercial from strength and hunting the plan room
+for its tenders. 8 seeds × 200 days, identical harness on both
+engines. Median days to each reputation (seeds reaching it in
+brackets):
+
+| Strategy / engine | Rep 5 | Rep 12 | Rep 20 |
+| --- | --- | --- | --- |
+| Spread, v1.8 | 29 (6/8) | 76 (2/8) | — (0/8) |
+| Spread, v1.9 | 29 (8/8) | 69 (4/8) | 106 (2/8: 106, 126) |
+| Focus, v1.8 | 30 (6/8) | 79 (4/8) | — (0/8) |
+| Focus, v1.9 | 28 (8/8) | 102 (5/8) | **123 (2/8: 95, 151)** |
+
+On v1.8 neither strategy reaches rep 20 inside 200 days under
+this harness. On v1.9 the focus path reaches it at a median of
+123 days — on the design doc's ~120-day owner-start target —
+and the spread path's earliest arrival is day 106, safely past
+the ~day-90 floor: the weighting (mean + best) / 2 stands as
+assigned, no adjustment needed. Focus also ends with the higher
+median headline (14 vs 12) and fewer bankruptcies (4 vs 6).
+
+**Regression (first 90 days of the same runs).** Starter median
+day 9 on both engines and both strategies (target ≤ ~10);
+projects by day 60, spread: v1.9 ≥4 in 6/8 seeds vs v1.8's 5/8;
+bankruptcies by day 90: v1.9 spread 1 total, focus 0 — vs v1.8's
+7 and 8. No metric regresses; the faster-rising headline lifts
+the credit limit sooner, which visibly averts early bankruptcy
+cascades (seed 42 spread folds seven times on v1.8, reaches
+rep 20 on v1.9).
+
+Full suite: 228 tests (214 prior + 14 new), build green. **One
+existing test was adapted**: the v0.6 test "completion raises
+standing … and re-derives global reputation" asserted the old
+mean formula by construction; it now computes
+round((mean + best) / 2). No other existing test was modified —
+imports extended only. Bot scratch deleted from both trees;
+pristine v1.8 verified clean.

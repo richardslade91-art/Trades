@@ -28,7 +28,7 @@ import {
   truckTierDef,
 } from "../game/content";
 import { dayOf, formatClock } from "../game/clock";
-import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, taskBlocker, winChance } from "../game/actions";
+import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
 import {
   INTERVIEW_GIGS,
   MARGINS,
@@ -64,11 +64,11 @@ import {
   truckOf,
   workerProject,
 } from "../game/state";
-import { boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion } from "../game/sim";
+import { boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion, subBlocksTask } from "../game/sim";
 import { roundGrade } from "../game/minigame";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
-import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillGroup, ToolTier, Worker } from "../game/types";
+import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillGroup, SubPhase, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -1408,6 +1408,7 @@ function projectCard(state: GameState, p: Project): string {
       <div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
       <div class="progress"><span>Ceilings hung</span>${bar(p.hungCeilings / ceilScope)}<span>${pct(p.hungCeilings / ceilScope)}</span></div>
       <div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>
+      ${subSection(state, p)}
       ${hints(state, p)}
     </section>`;
 }
@@ -1449,6 +1450,13 @@ function hints(state: GameState, p: Project): string {
   if (p.completed) return "";
   const crewW = state.workers.filter((w) => workerProject(state, w) === p);
   const out: string[] = [];
+  for (const sub of p.subs ?? []) {
+    if (sub.state !== "active") continue;
+    if (crewW.some((w) => subBlocksTask(p, w.task)))
+      out.push(
+        `The ${sub.phase === "whole" ? "whole contract" : sub.phase} here is subbed to ${sub.firm} — your crew is stood down on it.`,
+      );
+  }
   const hanging = crewW.some((w) => w.task === "hangWalls" || w.task === "hangCeilings");
   const hung = p.hungWalls + p.hungCeilings;
   if (p.requiresDig && dugOf(p) < p.totalSqFt && framedOf(p) >= dugOf(p) - 1e-9 && crewW.some((w) => w.task === "frameWalls"))
@@ -1504,6 +1512,58 @@ function certChip(state: GameState, w: Worker, id: CertId): string {
   const cls = !valid ? "chip bad" : days !== null && days <= 14 ? "chip warn" : "chip";
   const label = !valid ? "expired" : days === null ? "" : `${days}d`;
   return `<span class="${cls}">${certById(id).name}${label ? ` · ${label}` : ""}</span>`;
+}
+
+/** A firm's reliability, shown only as a word — never the number. */
+const reliabilityWord = (r: number): string => (r >= 0.85 ? "Proven" : r >= 0.7 ? "Steady" : "Risky");
+
+/** Subcontracting (v1.9): signed subs with progress and draws, the
+ * offers currently on the table, and a button per phase that can
+ * still be priced out. The whole-contract option appears at
+ * headline reputation 20 on an untouched job — the GC path. */
+function subSection(state: GameState, p: Project): string {
+  const phaseLabel = (ph: SubPhase): string =>
+    ph === "whole" ? "Whole contract" : ph === "hang" ? "Board hanging" : ph === "framing" ? "Framing" : "Taping";
+  const rows: string[] = [];
+  for (const s of p.subs ?? []) {
+    if (s.state === "active")
+      rows.push(`
+      <div class="progress"><span>${esc(s.firm)}</span>${bar(s.doneSqFt / s.areaSqFt, "var(--blue)")}<span>${pct(s.doneSqFt / s.areaSqFt)}</span></div>
+      <p class="muted small">${phaseLabel(s.phase)} · ${reliabilityWord(s.reliability)} crew · draws ${money(s.paidSoFar)} of ${money(s.priceTotal)}</p>`);
+    else
+      rows.push(
+        `<p class="muted small">${esc(s.firm)} — ${phaseLabel(s.phase).toLowerCase()}: ${
+          s.state === "done"
+            ? "finished clean"
+            : s.state === "walked"
+              ? "walked off the job"
+              : "finished — sloppy, rework opened"
+        } · paid ${money(s.paidSoFar)} of ${money(s.priceTotal)}</p>`,
+      );
+  }
+  const offers = p.subOffers;
+  if (offers) {
+    rows.push(`<p class="small"><strong>${phaseLabel(offers.phase)} — three offers:</strong></p>`);
+    offers.list.forEach((o, i) => {
+      rows.push(
+        `<div class="line"><span>${esc(o.firm)}<br><small class="muted">${money(o.price)} · ~${o.days} days · ${reliabilityWord(o.reliability)}</small></span><button data-action="sub-accept" data-p="${p.id}" data-b="${i}">Accept</button></div>`,
+      );
+    });
+  }
+  if (!p.completed) {
+    for (const ph of ["framing", "hang", "taping", "whole"] as SubPhase[]) {
+      if (subBlocker(state, p, ph) === null && offers?.phase !== ph)
+        rows.push(
+          `<div class="line"><span>${ph === "whole" ? "Sub the whole contract" : `Sub the ${phaseLabel(ph).toLowerCase()}`}<br><small class="muted">${
+            ph === "whole"
+              ? "Keep a 12% GC margin off the contract value; the firm runs every phase."
+              : "Price the remaining area to three firms."
+          }</small></span><button data-action="sub-offers" data-p="${p.id}" data-phase="${ph}">Get offers</button></div>`,
+        );
+    }
+  }
+  if (!rows.length) return "";
+  return `<div class="sub-box"><p class="small"><strong>Subcontracting</strong></p>${rows.join("")}</div>`;
 }
 
 const loyaltyLabel = (w: Worker): string => {
@@ -1847,7 +1907,6 @@ function bids(state: GameState): string {
         })
         .join("")
     : `<p class="muted">No open tenders.</p>`;
-  const reliabilityWord = (r: number): string => (r >= 0.85 ? "Proven" : r >= 0.7 ? "Steady" : "Risky");
   const developments =
     state.reputation < 20
       ? `

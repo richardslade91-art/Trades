@@ -71,7 +71,7 @@ import {
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
-import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
+import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -253,6 +253,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       checkTraitMilestones(state);
       ensureDevelopments(state);
       dailyDevelopments(state, today);
+      dailySubs(state, today);
       // The town's grid and water system age a little every day;
       // building is what pushes back.
       const city = cityOf(state);
@@ -474,7 +475,12 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       (w.isPlayer ? truckRateMult(state) * wearMult : 1);
 
     let did = 0;
-    if (w.task === "stockFloors") {
+    if (subBlocksTask(p, w.task)) {
+      // Stood down (v1.9): a subcontractor holds this phase. No
+      // progress and no material drawn — the did <= 0 path below
+      // rests the worker exactly like any other blocked gate, and
+      // the Site tab says why.
+    } else if (w.task === "stockFloors") {
       // A current forklift card speeds up stocking; a rain delay stops it cold.
       // Winter cold and spring mud slow every trip across the yard.
       const forkliftMult = certValid(w, "forklift", state.time) ? 1.3 : 1;
@@ -2737,6 +2743,234 @@ function dailyDevelopments(state: GameState, today: number): void {
       title: "Development sold",
       body: `${dev.name} sold for $${dev.salePrice.toLocaleString()} — land $${dev.landCost.toLocaleString()}, build $${bid.price.toLocaleString()}, profit ${dev.profit >= 0 ? "+" : "−"}$${Math.abs(dev.profit).toLocaleString()}. ${dev.profit > 0 ? "The GCs hear about a developer who closes. Reputation +1." : "A lesson bought and paid for: the bid you choose is the profit you keep."}`,
     });
+  }
+}
+
+/** The subcontractor currently holding a phase on this project (v1.9). */
+export const activeSub = (p: Project, phase: SubPhase): SubContract | undefined =>
+  (p.subs ?? []).find((s) => s.state === "active" && s.phase === phase);
+
+/**
+ * Crew field tasks a sub stands down (v1.9): while a sub is active on
+ * a phase, the crew makes no progress on it — the phase belongs to
+ * the sub. A whole-contract sub stands down every phase task (the
+ * crew can still stock and fix inspection faults; the sub's own
+ * material and corrections are the sub's affair until sign-off).
+ */
+export const subBlocksTask = (p: Project, task: TaskId): boolean => {
+  if (activeSub(p, "whole"))
+    return ["excavate", "frameWalls", "insulate", "hangWalls", "hangCeilings", "tape"].includes(task);
+  switch (task) {
+    case "frameWalls":
+      return activeSub(p, "framing") !== undefined;
+    case "hangWalls":
+    case "hangCeilings":
+      return activeSub(p, "hang") !== undefined;
+    case "tape":
+      return activeSub(p, "taping") !== undefined;
+    default:
+      return false;
+  }
+};
+
+/** Apply a day of a sub's work to the project counters, honouring the
+ * same physical caps the crew works under (framing needs the dig,
+ * hanging needs insulation, taping needs passed close-in). A
+ * whole-contract sub fills the phases in sequence, spilling into the
+ * next phase when one tops out. Returns the sq ft applied. */
+function applySubProgress(p: Project, sub: SubContract, amount: number): number {
+  const total = p.totalSqFt;
+  const hangSome = (amt: number): number => {
+    const room = Math.max(0, Math.min(total - projectHung(p), insulatedOf(p) - projectHung(p)));
+    const add = Math.min(amt, room);
+    if (add <= 0) return 0;
+    const wallsRoom = Math.max(0, total * (1 - p.ceilingShare) - p.hungWalls);
+    const ceilRoom = Math.max(0, total * p.ceilingShare - p.hungCeilings);
+    const roomSum = wallsRoom + ceilRoom;
+    let addWalls = roomSum > 0 ? Math.min((add * wallsRoom) / roomSum, wallsRoom) : add;
+    const addCeil = Math.min(add - addWalls, ceilRoom);
+    addWalls = Math.min(add - addCeil, wallsRoom); // hand back any ceiling overflow
+    p.hungWalls += addWalls;
+    p.hungCeilings += addCeil;
+    return addWalls + addCeil;
+  };
+  const frameSome = (amt: number): number => {
+    const add = Math.min(amt, Math.max(0, Math.min(total, dugOf(p)) - framedOf(p)));
+    if (add > 0) p.framed = framedOf(p) + add;
+    return Math.max(0, add);
+  };
+  const tapeSome = (amt: number): number => {
+    const add = Math.min(amt, Math.max(0, inspectedHungOf(p) - p.taped));
+    if (add > 0) p.taped += add;
+    return Math.max(0, add);
+  };
+  switch (sub.phase) {
+    case "framing":
+      return frameSome(amount);
+    case "hang":
+      return hangSome(amount);
+    case "taping":
+      return tapeSome(amount);
+    case "whole": {
+      let left = amount;
+      let applied = 0;
+      if (p.requiresDig) {
+        const add = Math.min(left, total - dugOf(p));
+        if (add > 0) {
+          p.dug = dugOf(p) + add;
+          left -= add;
+          applied += add;
+        }
+      }
+      if (left > 0) {
+        const add = frameSome(left);
+        left -= add;
+        applied += add;
+      }
+      if (left > 0) {
+        const add = Math.min(left, Math.max(0, framedOf(p) - insulatedOf(p)));
+        if (add > 0) {
+          p.insulated = insulatedOf(p) + add;
+          left -= add;
+          applied += add;
+        }
+      }
+      if (left > 0) {
+        const add = hangSome(left);
+        left -= add;
+        applied += add;
+      }
+      if (left > 0) applied += tapeSome(left);
+      return applied;
+    }
+  }
+}
+
+/** Reopen finished area as rework after sloppy sub work, walking the
+ * phases backwards and keeping the physical invariants (nothing
+ * downstream may exceed the work still standing in front of it). */
+function reopenSubRework(p: Project, phase: SubPhase, amount: number): void {
+  let left = amount;
+  if (phase === "taping" || phase === "whole") {
+    const cut = Math.min(left, p.taped);
+    p.taped -= cut;
+    left -= cut;
+  }
+  if (left > 0 && (phase === "hang" || phase === "whole")) {
+    const cutCeil = Math.min(left, p.hungCeilings);
+    p.hungCeilings -= cutCeil;
+    left -= cutCeil;
+    const cutWalls = Math.min(left, p.hungWalls);
+    p.hungWalls -= cutWalls;
+    left -= cutWalls;
+    if (p.inspectedHung !== undefined) p.inspectedHung = Math.min(p.inspectedHung, projectHung(p));
+    p.taped = Math.min(p.taped, projectHung(p));
+  }
+  if (left > 0 && phase === "whole") {
+    const cut = Math.min(left, Math.max(0, insulatedOf(p) - projectHung(p)));
+    if (cut > 0) {
+      p.insulated = insulatedOf(p) - cut;
+      left -= cut;
+    }
+  }
+  if (left > 0 && (phase === "framing" || phase === "whole")) {
+    const floor = Math.max(projectHung(p), insulatedOf(p));
+    const cut = Math.min(left, Math.max(0, framedOf(p) - floor));
+    if (cut > 0) p.framed = framedOf(p) - cut;
+    if (p.inspectedFramed !== undefined) p.inspectedFramed = Math.min(p.inspectedFramed, framedOf(p));
+  }
+  if (left > 0 && phase === "whole" && p.requiresDig) {
+    const cut = Math.min(left, Math.max(0, dugOf(p) - framedOf(p)));
+    if (cut > 0) p.dug = dugOf(p) - cut;
+  }
+}
+
+/** A sub's phase is complete: snap the counters to the signed scope,
+ * then roll the firm's reliability for workmanship. */
+function finishSub(state: GameState, p: Project, sub: SubContract, rng: Rng): void {
+  const total = p.totalSqFt;
+  if (sub.phase === "framing" || sub.phase === "whole") p.framed = total;
+  if (sub.phase === "whole") {
+    if (p.requiresDig) p.dug = total;
+    p.insulated = total;
+  }
+  if (sub.phase === "hang" || sub.phase === "whole") {
+    p.hungWalls = total * (1 - p.ceilingShare);
+    p.hungCeilings = total * p.ceilingShare;
+  }
+  if (sub.phase === "taping" || sub.phase === "whole") p.taped = total;
+  const phaseName =
+    sub.phase === "whole" ? "the whole contract" : sub.phase === "hang" ? "the board hanging" : sub.phase;
+  if (rng.chance(sub.reliability)) {
+    sub.state = "done";
+    addLog(state, {
+      kind: "info",
+      title: "Sub finished clean",
+      body: `${sub.firm} finished ${phaseName} on ${p.name} — clean work, signed off.`,
+    });
+    return;
+  }
+  sub.state = "sloppy-done";
+  const rework = Math.round(0.05 * (sub.phase === "whole" ? total : sub.areaSqFt));
+  reopenSubRework(p, sub.phase, rework);
+  let repNote = "";
+  if (p.gcId) {
+    const delta = sub.phase === "whole" ? -2 : -1;
+    adjustGcRep(state, p.gcId, delta);
+    repNote = ` Your name is on the contract — standing with ${p.gcName ?? "the GC"} ${delta}.`;
+  }
+  addLog(state, {
+    kind: "warn",
+    title: "Sloppy sub work",
+    body: `${sub.firm}'s ${phaseName} on ${p.name} didn't pass your walk-through: ${rework.toLocaleString()} sq ft to redo.${repNote}`,
+  });
+}
+
+/**
+ * Subcontracted work (v1.9) runs on the same daily cadence as
+ * developments: a draw every day — stalled or not, the meter runs,
+ * clamped so total draws never exceed the signed price — and
+ * progress at the promised pace except on stall days. All rolls
+ * draw from a per-day stream in the dailyWorld/dailyDevelopments
+ * family, so the core sim stream is never perturbed. A cheap firm
+ * can walk off mid-job: the draws paid are gone and the remaining
+ * area comes back to the crew. Inspections of subbed work use the
+ * normal booking/resolution with the crew pass formula — it stands
+ * for your own QC pass over the sub's work before the inspector
+ * arrives; the sub's workmanship itself is rolled at completion
+ * (see finishSub).
+ */
+export function dailySubs(state: GameState, today: number): void {
+  for (const p of activeProjects(state)) {
+    for (const sub of p.subs ?? []) {
+      if (sub.state !== "active") continue;
+      const rng = createRng((state.seed ^ (today * 2654435761) ^ (sub.id * 40503)) >>> 0);
+      const draw = Math.min(sub.priceTotal / sub.days, sub.priceTotal - sub.paidSoFar);
+      if (draw > 0) {
+        state.cash -= draw;
+        sub.paidSoFar += draw;
+      }
+      // Walk-off: only the cheap firms (reliability < 0.65), and
+      // only once they're far enough in to leave a real hole.
+      if (sub.reliability < 0.65 && sub.doneSqFt > 0.4 * sub.areaSqFt && rng.chance(0.015)) {
+        sub.state = "walked";
+        const pct = Math.round((sub.doneSqFt / sub.areaSqFt) * 100);
+        addHistory(state, {
+          kind: "incident",
+          fault: "company",
+          text: `${sub.firm} walked off ${p.name} at ${pct}% — $${Math.round(sub.paidSoFar).toLocaleString()} in draws gone`,
+        });
+        addLog(state, {
+          kind: "warn",
+          title: "Sub walked off the job",
+          body: `${sub.firm} walked off ${p.name} with the work ${pct}% done. The $${Math.round(sub.paidSoFar).toLocaleString()} in draws already paid is gone; the remaining area is your crew's problem again.`,
+        });
+        continue;
+      }
+      if (rng.chance((1 - sub.reliability) * 0.08)) continue; // stalled day
+      sub.doneSqFt += applySubProgress(p, sub, sub.areaSqFt / sub.days);
+      if (sub.doneSqFt >= sub.areaSqFt - 1e-6) finishSub(state, p, sub, rng);
+    }
   }
 }
 

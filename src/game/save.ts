@@ -1,5 +1,6 @@
 import { GAME_MINUTES_PER_REAL_SECOND, OFFLINE_CAP_MINUTES, SKILLS } from "./content";
 import { advance, type AdvanceSummary } from "./sim";
+import { syncReputation } from "./state";
 import { xpForLevel } from "./skills";
 import type { GameState } from "./types";
 
@@ -37,6 +38,12 @@ export function deserialize(json: string): GameState | null {
         cornerstone: parsed.reputation,
       };
     }
+    // v1.9: the headline reputation is derived from the per-GC
+    // standings under the focus-path formula. Re-derive it on load —
+    // a focused veteran's headline may rise (intended; see
+    // docs/balance.md). Pre-v0.6 saves are unaffected: their
+    // backfilled standings are all equal, so mean == best.
+    syncReputation(parsed);
     // Pre-v1.6 saves picked their traits at creation: they stand as
     // a fully "set" character, with no signals outstanding.
     if (parsed.traitStage === undefined) {

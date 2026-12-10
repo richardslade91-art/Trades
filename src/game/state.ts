@@ -39,22 +39,44 @@ export const canAfford = (state: GameState, cost: number): boolean =>
   state.cash + creditLimitFor(state.reputation) >= cost;
 
 /**
- * Per-GC reputation. state.reputation remains the headline number — it is
- * the (rounded) average of the four GC standings, so everything keyed off
- * it (credit limit, tender tiers elsewhere, hiring) keeps working. A GC
- * with no recorded standing reads as the global reputation, which is how
- * pre-v0.6 saves migrate.
+ * Per-GC reputation. state.reputation remains the headline number, so
+ * everything keyed off it (credit limit, tender tiers elsewhere,
+ * hiring) keeps working — but since v1.9 it is derived as the
+ * midpoint of the mean and the best standing:
+ * headline = round((mean + best) / 2). A builder who goes deep with
+ * one GC (the focus path) climbs at a fair pace instead of being
+ * dragged by the average; a spread builder is unchanged, because
+ * mean == best when all four standings are equal. The headline can
+ * never exceed the best standing nor fall below the mean. A GC with
+ * no recorded standing reads as the global reputation, which is how
+ * pre-v0.6 saves migrate; the headline is re-derived on load, so a
+ * focused veteran's reputation may rise when an old save is first
+ * opened under v1.9.
  */
 export const gcRepOf = (state: GameState, id: GcId): number => state.gcRep?.[id] ?? state.reputation;
 
 export const syncReputation = (state: GameState): void => {
   const vals = GCS.map((g) => gcRepOf(state, g.id));
-  state.reputation = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const best = Math.max(...vals);
+  state.reputation = Math.round((mean + best) / 2);
 };
 
 export const adjustGcRep = (state: GameState, id: GcId | undefined, delta: number): void => {
   if (id === undefined) {
-    state.reputation = Math.max(0, state.reputation + delta);
+    // A headline-only adjustment (v1.9 reconciliation): once per-GC
+    // standings exist, the headline is derived, so a bare mutation
+    // would be silently erased by the next per-GC sync. Apply the
+    // delta to every standing instead — the derived headline then
+    // moves by exactly the delta (subject to the zero floor).
+    // With no standings recorded yet, mutate the headline directly,
+    // as before.
+    if (!state.gcRep) {
+      state.reputation = Math.max(0, state.reputation + delta);
+      return;
+    }
+    for (const g of GCS) state.gcRep[g.id] = Math.max(0, gcRepOf(state, g.id) + delta);
+    syncReputation(state);
     return;
   }
   if (!state.gcRep) {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
+import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, syncReputation, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -363,13 +363,15 @@ describe("v0.6 factions and labour models", () => {
     advance(s, 60);
     expect(p.completed).toBe(true);
     expect(gcRepOf(s, "mapleCity")).toBeGreaterThan(0);
-    const mean = Math.round(
-      (["harbourline", "mapleCity", "trueNorth", "cornerstone"] as const).reduce(
-        (a, id) => a + gcRepOf(s, id),
-        0,
-      ) / 4,
+    // v1.9 focus path: the headline is round((mean + best) / 2), not
+    // the bare mean — this assertion was updated from the v0.6
+    // formula when the derivation changed (see docs/balance.md).
+    const standings = (["harbourline", "mapleCity", "trueNorth", "cornerstone"] as const).map(
+      (id) => gcRepOf(s, id),
     );
-    expect(s.reputation).toBe(mean);
+    const mean = standings.reduce((a, v) => a + v, 0) / 4;
+    const headline = Math.round((mean + Math.max(...standings)) / 2);
+    expect(s.reputation).toBe(headline);
   });
 
   it("word travels: a completion also raises the other three GCs by 1", () => {
@@ -3426,5 +3428,247 @@ describe("v1.8 earned, not picked: starting market & the Red Seal", () => {
     expect(back).not.toBeNull();
     expect(back!.workers[0].certs.redSeal).toBe(Infinity);
     expect(certificationRank(back!.workers[0], back!.time)).toBe("Red Seal");
+  });
+});
+
+describe("v1.9 The Long Climb — reputation focus path", () => {
+  it("headline = round((mean + best) / 2): the focus and spread cases", () => {
+    const s = fresh();
+    const set = (h: number, m: number, t: number, c: number): number => {
+      s.gcRep = { harbourline: h, mapleCity: m, trueNorth: t, cornerstone: c };
+      syncReputation(s);
+      return s.reputation;
+    };
+    expect(set(24, 12, 12, 12)).toBe(20); // focused: mean 15, best 24
+    expect(set(16, 16, 16, 16)).toBe(16); // spread: mean == best
+    expect(set(0, 0, 0, 0)).toBe(0);
+    expect(set(10, 0, 0, 0)).toBe(6); // mean 2.5, best 10 → round(6.25)
+  });
+
+  it("the headline never exceeds the best standing nor falls below the mean", () => {
+    const s = fresh();
+    const cases: [number, number, number, number][] = [
+      [7, 3, 9, 1],
+      [20, 20, 0, 5],
+      [1, 2, 3, 100],
+      [13, 13, 13, 12],
+      [40, 8, 8, 8],
+    ];
+    for (const [a, b, c, d] of cases) {
+      s.gcRep = { harbourline: a, mapleCity: b, trueNorth: c, cornerstone: d };
+      syncReputation(s);
+      const mean = (a + b + c + d) / 4;
+      expect(s.reputation).toBeLessThanOrEqual(Math.max(a, b, c, d));
+      expect(s.reputation).toBeGreaterThanOrEqual(Math.round(mean));
+    }
+  });
+
+  it("focused standings unlock tier 4 (4 projects) and the developer gate", () => {
+    const s = fresh();
+    s.gcRep = { harbourline: 24, mapleCity: 12, trueNorth: 12, cornerstone: 12 };
+    syncReputation(s);
+    expect(s.reputation).toBe(20);
+    expect(maxProjects(s)).toBe(4);
+    expect(creditLimitFor(s.reputation)).toBe(40000);
+    ensureDevelopments(s);
+    expect((s.developments ?? []).length).toBeGreaterThan(0);
+  });
+
+  it("headline recomputed on load: a focused veteran's rep rises, a spread one is unchanged", () => {
+    const s = fresh();
+    s.gcRep = { harbourline: 24, mapleCity: 12, trueNorth: 12, cornerstone: 12 };
+    s.reputation = 15; // as stored under the pre-v1.9 mean formula
+    expect(deserialize(serialize(s))!.reputation).toBe(20);
+    const s2 = fresh();
+    s2.gcRep = { harbourline: 10, mapleCity: 10, trueNorth: 10, cornerstone: 10 };
+    s2.reputation = 10;
+    expect(deserialize(serialize(s2))!.reputation).toBe(10);
+  });
+
+  it("headline-only adjustments move every standing once gcRep exists", () => {
+    const s = fresh();
+    s.gcRep = { harbourline: 10, mapleCity: 10, trueNorth: 10, cornerstone: 10 };
+    syncReputation(s);
+    adjustGcRep(s, undefined, 1);
+    expect(s.reputation).toBe(11);
+    expect(gcRepOf(s, "mapleCity")).toBe(11);
+    // A later per-GC adjustment re-derives from the moved standings —
+    // the headline bump is not erased.
+    adjustGcRep(s, "harbourline", 1);
+    expect(s.reputation).toBe(12); // {12,11,11,11}: mean 11.25, best 12 → round(11.625)
+    expect(gcRepOf(s, "trueNorth")).toBe(11);
+  });
+});
+
+describe("v1.9 The Long Climb — subcontracting out", () => {
+  /** A 4,000 sq ft client job with clean counters, ready to sub. */
+  const makeSubbable = (s: GameState): Project => {
+    const p = projectsOf(s)[0];
+    p.totalSqFt = 4000;
+    p.contractValue = 20000;
+    p.ceilingShare = 0.25;
+    p.framed = 0;
+    p.insulated = 0;
+    p.hungWalls = 0;
+    p.hungCeilings = 0;
+    p.taped = 0;
+    p.inspectedFramed = 0;
+    p.inspectedHung = 0;
+    p.gcId = "harbourline";
+    p.gcName = "Harbourline Construction";
+    return p;
+  };
+
+  it("small jobs can't be subbed, and neither can finished phases", () => {
+    const s = fresh();
+    expect(subBlocker(s, projectsOf(s)[0], "framing")).toMatch(/2,500/);
+    const p = makeSubbable(s);
+    p.framed = 4000;
+    expect(subBlocker(s, p, "framing")).toMatch(/already done/);
+    expect(requestSubOffers(s, p.id, "whole").ok).toBe(false); // rep 0, and crew already started
+  });
+
+  it("offers: 3 distinct firms, price and days inside the bands", () => {
+    const s = fresh();
+    const p = makeSubbable(s);
+    expect(requestSubOffers(s, p.id, "framing").ok).toBe(true);
+    const offers = p.subOffers!;
+    expect(offers.phase).toBe("framing");
+    expect(offers.list).toHaveLength(3);
+    expect(new Set(offers.list.map((o) => o.firm)).size).toBe(3);
+    for (const o of offers.list) {
+      expect(o.price).toBeGreaterThanOrEqual(Math.floor(4000 * 1.05 * 0.85) - 1);
+      expect(o.price).toBeLessThanOrEqual(Math.ceil(4000 * 1.05 * 1.25) + 1);
+      expect(o.days).toBeGreaterThanOrEqual(10);
+      expect(o.days).toBeLessThanOrEqual(19);
+      expect(o.reliability).toBeGreaterThanOrEqual(0.5);
+      expect(o.reliability).toBeLessThanOrEqual(0.97);
+    }
+  });
+
+  it("accept → daily draws and progress → clean completion, payments conserved", () => {
+    const s = fresh();
+    const p = makeSubbable(s);
+    requestSubOffers(s, p.id, "framing");
+    expect(acceptSub(s, p.id, 0).ok).toBe(true);
+    const sub = p.subs![0];
+    sub.reliability = 0.97; // a proven firm: no walk-off, clean finish
+    const cashBefore = s.cash;
+    dailySubs(s, 1);
+    expect(sub.paidSoFar).toBeCloseTo(sub.priceTotal / sub.days, 6);
+    expect(sub.doneSqFt).toBeGreaterThan(0);
+    for (let day = 2; day <= 80 && sub.state === "active"; day++) dailySubs(s, day);
+    expect(sub.state).toBe("done");
+    expect(framedOf(p)).toBe(4000);
+    expect(sub.paidSoFar).toBeCloseTo(sub.priceTotal, 0);
+    expect(cashBefore - s.cash).toBeCloseTo(sub.priceTotal, 0);
+  });
+
+  it("a cheap sub can walk off: draws are lost and the remaining area returns to the crew", () => {
+    let hit: { s: GameState; p: Project } | null = null;
+    for (let seed = 1; seed <= 40 && !hit; seed++) {
+      const s = fresh(seed);
+      const p = makeSubbable(s);
+      requestSubOffers(s, p.id, "framing");
+      acceptSub(s, p.id, 0);
+      const sub = p.subs![0];
+      sub.reliability = 0.5; // the cheapest kind of firm
+      sub.days = 40; // a long job: many days spent past the 40% mark
+      for (let day = 1; day <= 40 && sub.state === "active"; day++) dailySubs(s, day);
+      if (sub.state === "walked") hit = { s, p };
+    }
+    expect(hit).not.toBeNull();
+    const { s, p } = hit!;
+    const sub = p.subs![0];
+    expect(sub.paidSoFar).toBeGreaterThan(0); // money went out…
+    expect(framedOf(p)).toBeLessThan(4000); // …and the hole is the crew's again
+    expect(subBlocksTask(p, "frameWalls")).toBe(false);
+    expect((s.history ?? []).some((h) => h.text.includes(sub.firm) && h.text.includes("walked off"))).toBe(true);
+  });
+
+  it("sloppy completion reopens 5% as rework and costs standing with the GC", () => {
+    let hit: { s: GameState; p: Project } | null = null;
+    for (let seed = 1; seed <= 40 && !hit; seed++) {
+      const s = fresh(seed);
+      const p = makeSubbable(s);
+      s.gcRep = { harbourline: 10, mapleCity: 10, trueNorth: 10, cornerstone: 10 };
+      syncReputation(s);
+      requestSubOffers(s, p.id, "framing");
+      acceptSub(s, p.id, 0);
+      const sub = p.subs![0];
+      sub.reliability = 0.5; // a coin-flip firm
+      for (let day = 1; day <= 60 && sub.state === "active"; day++) dailySubs(s, day);
+      if (sub.state === "sloppy-done") hit = { s, p };
+    }
+    expect(hit).not.toBeNull();
+    const { s, p } = hit!;
+    const sub = p.subs![0];
+    expect(framedOf(p)).toBe(4000 - Math.round(0.05 * sub.areaSqFt));
+    expect(gcRepOf(s, "harbourline")).toBe(9); // your name is on the contract
+  });
+
+  it("whole-contract sub at rep 20: 12% GC margin at award, and the sub completes every phase", () => {
+    const s = fresh();
+    s.gcRep = { harbourline: 24, mapleCity: 12, trueNorth: 12, cornerstone: 12 };
+    syncReputation(s);
+    expect(s.reputation).toBe(20);
+    const p = makeSubbable(s);
+    expect(requestSubOffers(s, p.id, "whole").ok).toBe(true);
+    const cashBefore = s.cash;
+    expect(acceptSub(s, p.id, 0).ok).toBe(true);
+    expect(s.cash).toBeCloseTo(cashBefore + Math.round(p.contractValue * 0.12), 0);
+    const sub = p.subs![0];
+    expect(sub.phase).toBe("whole");
+    sub.reliability = 0.97;
+    // Drive the real clock: inspections must book and resolve for
+    // the sub's taping to proceed, exactly as in live play.
+    for (let day = 0; day < sub.days + 40 && sub.state === "active"; day++) advance(s, daysToMinutes(1));
+    expect(sub.state).toBe("done");
+    expect(framedOf(p)).toBe(4000);
+    expect(insulatedOf(p)).toBe(4000);
+    expect(projectHung(p)).toBe(4000);
+    expect(p.taped).toBe(4000);
+    expect(sub.paidSoFar).toBeCloseTo(sub.priceTotal, 0);
+  });
+
+  it("the crew makes no progress on a subbed phase", () => {
+    const s = fresh();
+    const p = makeSubbable(s);
+    requestSubOffers(s, p.id, "framing");
+    acceptSub(s, p.id, 0);
+    expect(subBlocksTask(p, "frameWalls")).toBe(true);
+    s.lumberFloor = 50;
+    s.time = 7 * 60;
+    s.workers.forEach((w, i) => (w.task = i === 0 ? "frameWalls" : "idle"));
+    advance(s, 15); // flush the day-0 daily gate: the sub's first day lands
+    const subDay = framedOf(p);
+    expect(subDay).toBeGreaterThan(0); // the sub worked; that progress is theirs
+    advance(s, 120);
+    expect(framedOf(p)).toBe(subDay); // the stood-down crew added nothing
+    expect(s.lumberFloor).toBe(50); // and drew no material
+  });
+
+  it("an active sub survives a serialize round-trip", () => {
+    const s = fresh();
+    const p = makeSubbable(s);
+    requestSubOffers(s, p.id, "taping");
+    acceptSub(s, p.id, 0);
+    dailySubs(s, 1);
+    expect(p.subs![0].paidSoFar).toBeGreaterThan(0);
+    const back = deserialize(serialize(s))!;
+    const bp = projectsOf(back)[0];
+    expect(bp.subs).toHaveLength(1);
+    expect(bp.subs![0].state).toBe("active");
+    expect(bp.subs![0].firm).toBe(p.subs![0].firm);
+    expect(bp.subs![0].paidSoFar).toBeCloseTo(p.subs![0].paidSoFar, 6);
+  });
+
+  it("the Site card shows the Subcontracting section with offer buttons", () => {
+    const s = fresh();
+    makeSubbable(s);
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("Subcontracting");
+    expect(html).toContain('data-action="sub-offers"');
+    expect(html).toContain('data-phase="framing"');
   });
 });

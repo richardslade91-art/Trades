@@ -156,6 +156,53 @@ export interface InspectionFault {
   covered?: boolean;
 }
 
+/** A phase of work that can be handed to a subcontractor (v1.9).
+ * "hang" is board hanging only (hungWalls + hungCeilings): insulation
+ * stays crew work, and a hang sub's progress is capped by the
+ * insulated area, exactly as the crew's is. "whole" is the GC path —
+ * one firm executes every phase of the contract in sequence. */
+export type SubPhase = "framing" | "hang" | "taping" | "whole";
+
+/** A subcontractor's offer for one phase (v1.9). Stored on the
+ * project between viewing and accepting; regenerated fresh on view. */
+export interface SubOffer {
+  firm: string;
+  /** Total price for the phase's remaining area. */
+  price: number;
+  /** Promised duration in days. Drives the daily draw and pace. */
+  days: number;
+  /** 0.5–0.97. Never shown raw — the UI shows a word only. */
+  reliability: number;
+  /** Square feet the price was quoted on (the phase's remaining
+   * area at quote time). */
+  areaSqFt: number;
+}
+
+/** A signed subcontract (v1.9). Draws are charged daily at
+ * priceTotal / days, clamped so paidSoFar never exceeds priceTotal. */
+export interface SubContract {
+  id: number;
+  phase: SubPhase;
+  firm: string;
+  priceTotal: number;
+  /** Draws paid so far. Lost in full if the firm walks off. */
+  paidSoFar: number;
+  /** Square feet subbed. For "whole", the full multi-phase workload
+   * (totalSqFt × the number of progress phases, matching the
+   * completion numerator). */
+  areaSqFt: number;
+  /** Square feet the sub has completed. */
+  doneSqFt: number;
+  /** The phase's progress (sq ft) when the sub signed, so completion
+   * can snap the phase counters exactly. */
+  startSqFt: number;
+  /** Promised duration in days. */
+  days: number;
+  /** 0.5–0.97; hidden — the UI shows only a word. */
+  reliability: number;
+  state: "active" | "done" | "walked" | "sloppy-done";
+}
+
 export interface Project {
   /** Unique id ("p1", "p2", ...). Assigned on load to pre-v0.7 saves. */
   id: string;
@@ -232,6 +279,13 @@ export interface Project {
   /** The town this job belongs to ("halston" | "portsable", v1.5).
    * Absent on pre-v1.5 saves (reads as Halston). */
   town?: string;
+  /* --- Subcontracting out (v1.9). All optional; absent on
+   * pre-v1.9 saves and on jobs that never sub work out. --- */
+  /** Signed subcontracts on this job, past and present. */
+  subs?: SubContract[];
+  /** Offers currently on the table for one phase, awaiting a
+   * decision. Replaced whenever offers are viewed fresh. */
+  subOffers?: { phase: SubPhase; list: SubOffer[] };
   /** The GC who awarded the job. Absent on pre-v0.6 saves. */
   gcId?: GcId;
   gcName?: string;

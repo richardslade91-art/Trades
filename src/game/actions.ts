@@ -43,10 +43,10 @@ import {
   truckOf,
   workerProject,
 } from "./state";
-import { addLog, applyLivePromptOutcome, boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
+import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
-import type { CertId, GameState, Lifestyle, LiveObjective, Margin, Project, Role, SkillId, TaskId, Tender, ToolTier, Worker } from "./types";
+import type { CertId, GameState, Lifestyle, LiveObjective, Margin, Project, Role, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -1224,6 +1224,156 @@ export function chooseBid(state: GameState, devId: number, bidIndex: number): Ac
     body: `${bid.firm} will build ${dev.name} for $${bid.price.toLocaleString()} over about ${bid.days} days, paid in daily draws. Now you know how the GCs felt.`,
   });
   return { ok: true, message: `${bid.firm} hired — construction starts tomorrow.` };
+}
+
+/* --- Subcontracting out (v1.9) --- */
+
+/** Going rate per sq ft for a subbed phase, before the firm's
+ * factor (0.85–1.25). "whole" is priced off the contract instead. */
+export const SUB_PHASE_RATES: Record<SubPhase, number> = {
+  framing: 1.05,
+  hang: 1.15,
+  taping: 0.95,
+  whole: 0,
+};
+
+/** The area a phase sub covers: what's left of the phase right now. */
+export const subRemaining = (p: Project, phase: SubPhase): number => {
+  switch (phase) {
+    case "framing":
+      return Math.max(0, p.totalSqFt - framedOf(p));
+    case "hang":
+      return Math.max(0, p.totalSqFt - projectHung(p));
+    case "taping":
+      return Math.max(0, p.totalSqFt - p.taped);
+    case "whole":
+      return p.totalSqFt;
+  }
+};
+
+/** Why this phase can't be subbed right now, or null if it can. */
+export function subBlocker(state: GameState, p: Project, phase: SubPhase): string | null {
+  if (p.completed) return "That job is finished.";
+  if (p.solo) return "Gig work is yours alone.";
+  if (p.totalSqFt < 2500) return "Subcontractors won't quote under 2,500 sq ft.";
+  if (activeSub(p, "whole")) return "A firm already holds the whole contract.";
+  if (phase === "whole") {
+    if (state.reputation < 20) return "Subbing a whole contract is GC work — it takes headline reputation 20.";
+    if ((p.subs ?? []).length > 0) return "This job already has subcontract history.";
+    if (
+      framedOf(p) > 0 ||
+      insulatedOf(p) > 0 ||
+      projectHung(p) > 0 ||
+      p.taped > 0 ||
+      (p.requiresDig && dugOf(p) > 0)
+    )
+      return "The whole contract can only be subbed before your crew starts work.";
+    return null;
+  }
+  if (activeSub(p, phase)) return "A sub is already working that phase.";
+  if (subRemaining(p, phase) <= 0) return "That phase is already done.";
+  return null;
+}
+
+/**
+ * Price a phase out to three firms. Offers regenerate fresh on
+ * every view (the development-bid rng pattern): price is the
+ * phase's remaining area at the going rate, bent by the firm's
+ * factor; the duration is the area at the firm's daily pace;
+ * reliability is rolled raw (0.5–0.97) and shown only as a word.
+ */
+export function requestSubOffers(state: GameState, projectId: string, phase: SubPhase): ActionResult {
+  const p = projectsOf(state).find((x) => x.id === projectId);
+  if (!p) return fail("No such project.");
+  const blocked = subBlocker(state, p, phase);
+  if (blocked) return fail(blocked);
+  const rng = createRng(state.rngState || state.seed);
+  const pool = [...RIVALS.map((r) => r.name), ...GCS.map((g) => g.name)];
+  const firms: string[] = [];
+  while (firms.length < 3 && pool.length > 0) firms.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
+  const area = subRemaining(p, phase);
+  const list = firms.map((firm) => {
+    const reliability = Math.round((0.5 + rng.next() * 0.47) * 100) / 100;
+    if (phase === "whole") {
+      return {
+        firm,
+        price: Math.round(p.contractValue * 0.88 * (0.9 + rng.next() * 0.2)),
+        days: Math.max(5, Math.round(p.totalSqFt / rng.int(220, 380))),
+        reliability,
+        areaSqFt: p.totalSqFt,
+      };
+    }
+    return {
+      firm,
+      price: Math.round(area * SUB_PHASE_RATES[phase] * (0.85 + rng.next() * 0.4)),
+      days: Math.max(2, Math.round(area / rng.int(220, 380))),
+      reliability,
+      areaSqFt: area,
+    };
+  });
+  state.rngState = rng.state();
+  p.subOffers = { phase, list };
+  return { ok: true, message: `Three firms priced the ${phase === "whole" ? "whole contract" : phase}.` };
+}
+
+/**
+ * Sign a subcontract. The price re-scales to the phase's remaining
+ * area at signing (the crew may have moved it since the quote).
+ * On the whole-contract path you keep a 12% GC margin off the
+ * contract value, paid at award; the sub then executes every phase
+ * under the daily machinery, and the job still carries your name.
+ */
+export function acceptSub(state: GameState, projectId: string, offerIndex: number): ActionResult {
+  const p = projectsOf(state).find((x) => x.id === projectId);
+  if (!p) return fail("No such project.");
+  const offers = p.subOffers;
+  if (!offers) return fail("No offers on the table — price the phase first.");
+  const offer = offers.list[offerIndex];
+  if (!offer) return fail("No such offer.");
+  const phase = offers.phase;
+  const blocked = subBlocker(state, p, phase);
+  if (blocked) return fail(blocked);
+  const remaining = subRemaining(p, phase);
+  if (phase !== "whole" && remaining <= 0) return fail("Nothing left to sub.");
+  const scale = phase === "whole" ? 1 : remaining / offer.areaSqFt;
+  const sub: SubContract = {
+    id: state.nextId++,
+    phase,
+    firm: offer.firm,
+    priceTotal: Math.round(offer.price * scale),
+    paidSoFar: 0,
+    areaSqFt: phase === "whole" ? p.totalSqFt * (p.requiresDig ? 5 : 4) : remaining,
+    doneSqFt: 0,
+    startSqFt:
+      phase === "framing"
+        ? framedOf(p)
+        : phase === "hang"
+          ? projectHung(p)
+          : phase === "taping"
+            ? p.taped
+            : 0,
+    days: Math.max(1, Math.round(offer.days * scale)),
+    reliability: offer.reliability,
+    state: "active",
+  };
+  (p.subs ??= []).push(sub);
+  delete p.subOffers;
+  if (phase === "whole") {
+    const marginKept = Math.round(p.contractValue * 0.12);
+    state.cash += marginKept;
+    addLog(state, {
+      kind: "money",
+      title: "Whole contract subbed",
+      body: `${offer.firm} takes the whole job on ${p.name} for $${sub.priceTotal.toLocaleString()}, paid in daily draws. Your 12% GC margin — $${marginKept.toLocaleString()} — is paid at award. The job still carries your name.`,
+    });
+    return { ok: true, message: `Whole contract subbed to ${offer.firm}. GC margin $${marginKept.toLocaleString()} banked.` };
+  }
+  addLog(state, {
+    kind: "info",
+    title: "Phase subbed out",
+    body: `${offer.firm} takes the ${phase} on ${p.name}: ${Math.round(remaining).toLocaleString()} sq ft for $${sub.priceTotal.toLocaleString()}, about ${sub.days} days, paid in daily draws. Your crew stands down on that phase.`,
+  });
+  return { ok: true, message: `${offer.firm} signed for the ${phase}.` };
 }
 
 /**

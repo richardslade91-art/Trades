@@ -1,12 +1,12 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, train, type ActionResult } from "./game/actions";
+import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, train, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, CertId, Difficulty, GameState, Margin, Role, TaskId } from "./game/types";
+import type { BackgroundId, CertId, Difficulty, GameState, Margin, Role, SubPhase, TaskId } from "./game/types";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -205,6 +205,12 @@ app.addEventListener("click", (e) => {
       break;
     case "dev-bid":
       handle(chooseBid(state, Number(d.id), Number(d.b)));
+      break;
+    case "sub-offers":
+      handle(requestSubOffers(state, d.p ?? "", (d.phase ?? "framing") as SubPhase));
+      break;
+    case "sub-accept":
+      handle(acceptSub(state, d.p ?? "", Number(d.b)));
       break;
     case "legacy":
       handle(fundLegacy(state, d.id ?? ""));
