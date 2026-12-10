@@ -71,7 +71,7 @@ import {
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
-import type { CertId, EconomyPhase, GameState, GcId, LivePrompt, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
+import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, SkillId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -325,6 +325,15 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
   }
 
+  // Correction windows close (v1.7): faults still outstanding once
+  // their deadline passes void the corrections — the phase fails the
+  // old way and the usual rule books the re-inspection.
+  for (const ip of activeProjects(state)) {
+    if (ip.inspectionFaults?.length && ip.faultFixBy !== undefined && state.time > ip.faultFixBy) {
+      applyInspectionFailure(state, ip, "Corrections not completed in time — re-inspection required.");
+    }
+  }
+
   const act = activeProjects(state);
   const player = state.workers.find((w) => w.isPlayer);
   const crewFatigueMult = player ? playerTraitMods(state).crewFatigueMult : 1;
@@ -340,7 +349,8 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
 
   // Yard practice runs whether or not a contract does: a worker set to
   // it trains their weakest field skill (framing, hanging, taping) at
-  // 6 XP per hour, wages as usual, lighter fatigue than real work.
+  // 6 XP per hour, wages as usual, and lighter fatigue than real work
+  // (+2 per hour against +5 on site, v1.7).
   for (const w of state.workers) {
     if (!isAvailable(w, state.time) || w.role === "pm" || w.task !== "practice") continue;
     state.cash -= w.wagePerHour * hours;
@@ -351,7 +361,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     const practiceHomeMult = w.isPlayer ? homeXpMult(state) : 1;
     w.xp[weakest] += 6 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
     w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
-    w.fatigue = Math.min(100, w.fatigue + 3 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
+    w.fatigue = Math.min(100, w.fatigue + 2 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
     // Character signal (v1.6): two or more hours of the player
     // personally practising in a day feeds Passionate, once a day.
     if (w.isPlayer) {
@@ -424,7 +434,12 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
 
     const fatigueMult = Math.max(0.6, 1 - w.fatigue / 250);
     const supEff = lead ? 1 : report.efficiency * (w.role === "apprentice" ? report.apprenticeEfficiency : 1);
-    const level = task.skill ? skillLevel(w, task.skill) : 1;
+    // Fixing inspection faults (v1.7) draws on the trade of the phase
+    // the faults belong to: framing faults on framing, close-in
+    // faults on board hanging.
+    const effSkill: SkillId | null =
+      w.task === "fixFaults" ? (p.faultKind === "closein" ? "boardHanging" : "framing") : task.skill;
+    const level = effSkill ? skillLevel(w, effSkill) : 1;
     // A project manager coordinating this job lifts the whole crew's output.
     const pmBonus = state.workers.some(
       (x) => x.role === "pm" && isAvailable(x, state.time) && workerProject(state, x) === p,
@@ -432,7 +447,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       ? 1.05
       : 1;
     // Good tools are good output: the kit multiplies every field task.
-    const FIELD_TASKS = ["stockFloors", "frameWalls", "insulate", "hangWalls", "hangCeilings", "tape"];
+    const FIELD_TASKS = ["stockFloors", "frameWalls", "insulate", "hangWalls", "hangCeilings", "tape", "fixFaults"];
     const toolMult = FIELD_TASKS.includes(w.task) ? toolTierOf(w.toolTier).mult : 1;
     // Live Shift (v1.2): on the focused project, the production talk
     // lifts rates, and a crew in flow (50+) lifts them further.
@@ -568,18 +583,47 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       p.taped += did;
       summary.sqftTaped += did;
       bumpTotals(state, "taped", did);
+    } else if (w.task === "fixFaults") {
+      // Correcting noted inspection faults (v1.7): work the list in
+      // order, carrying any spare capacity to the next fault. A
+      // covered-work fault is a tear-out — the insulation comes back
+      // out, and that framing goes through inspection again in the
+      // ordinary way. Finishing the last fault inside the window
+      // earns the sign-off: no return visit.
+      const faults = p.inspectionFaults ?? [];
+      let capacity = rate * hours;
+      while (capacity > 0 && faults.length > 0) {
+        const f = faults[0];
+        const work = Math.min(capacity, f.sqFt - (f.done ?? 0));
+        f.done = (f.done ?? 0) + work;
+        did += work;
+        capacity -= work;
+        if (f.done >= f.sqFt - 1e-6) {
+          faults.shift();
+          if (f.covered) p.insulated = Math.max(0, insulatedOf(p) - f.sqFt);
+          if (faults.length === 0) signOffFaults(state, p);
+        }
+      }
     }
 
     if (liveShift && liveShift.projectId === p.id && did > 0) liveProgress += did;
     const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
-    if (did > 0 && task.skill) w.xp[task.skill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+    if (did > 0 && effSkill) w.xp[effSkill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
     w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
     // Gig hours are apprenticeship hours: logged, and they count.
     if (p.solo && w.isPlayer) state.apprenticeHours = (state.apprenticeHours ?? 0) + hours;
     // The daily gate reads this to write the day on the body, the
     // home front and the truck (v1.3).
     if (w.isPlayer && did > 0 && FIELD_TASKS.includes(w.task)) state.playerWorkedDay = dayOf(state.time);
-    w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
+    if (did <= 0) {
+      // Blocked by a gate (v1.7): nothing inspected to hang, nothing
+      // framed to insulate, no board on the floor. The worker is
+      // effectively waiting on someone else's step, and waiting
+      // rests like waiting — it no longer tires like working.
+      w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+    } else {
+      w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
+    }
     state.cash -= w.wagePerHour * hours;
 
     rollIncident(state, w, p, hours, lead ? 1 : report.riskMult, rng, summary);
@@ -1433,6 +1477,10 @@ function inspectionDue(state: GameState, p: Project, scope: number): number {
 
 function scheduleInspection(state: GameState, p: Project): void {
   if (p.completed || p.inspectionDueAt !== undefined) return;
+  // While corrections are outstanding the phase's outcome is
+  // undecided — no new inspection is booked until the faults are
+  // signed off or the window lapses (v1.7).
+  if (p.inspectionFaults?.length) return;
   const total = p.totalSqFt;
 
   // Book whenever uninspected work exists past the 60% threshold.
@@ -1481,10 +1529,105 @@ export function inspectionPassChance(state: GameState, p: Project, kind: "framin
   return Math.min(0.95, Math.max(0.5, chance));
 }
 
+/** What inspectors actually write up, by phase (v1.7). The labels
+ * are the note on the correction sheet, in the trade's own terms. */
+export const FRAMING_FAULT_LABELS: readonly string[] = [
+  "Missing blocking at the rim joists",
+  "Overdriven nails in the shear panels",
+  "Fire-separation gap at the corridor wall",
+  "Strapping out of plumb in two suites",
+  "Header bearing short at the stair opening",
+  "Missing draft-stop in the bulkhead",
+];
+
+export const CLOSEIN_FAULT_LABELS: readonly string[] = [
+  "Vapour barrier torn at the outlets",
+  "Insulation voids behind the tub surround",
+  "Screws missed the studs along the hall",
+  "Fire caulking missing at the pipe penetrations",
+  "Ceiling board sagging on the long span",
+  "No backing for the grab-bar blocking",
+];
+
+/** Clear a project's pending-correction bookkeeping. */
+function clearFaults(p: Project): void {
+  p.inspectionFaults = undefined;
+  p.faultKind = undefined;
+  p.faultAttempted = undefined;
+  p.faultBase = undefined;
+  p.faultCovered = undefined;
+  p.faultFixBy = undefined;
+}
+
 /**
- * The inspector walks the phase as it stands. Pass chance grows with the
- * player's Quality control and the crew's best trade skill; a failure sends
- * 6% of the attempted scope back as rework.
+ * The last fault is fixed inside the window: the inspector accepts
+ * the corrections and signs the phase off — no return visit. The
+ * sign-off approves the visible area that was at stake on top of
+ * what had already passed; covered area is never signed off this
+ * way (it was torn out, and re-inspects in the ordinary way).
+ */
+function signOffFaults(state: GameState, p: Project): void {
+  const kind = p.faultKind ?? "framing";
+  const label = kind === "framing" ? "Framing" : "Close-in";
+  const target = (p.faultBase ?? 0) + (p.faultAttempted ?? 0);
+  if (kind === "framing") {
+    p.inspectedFramed = Math.min(framedOf(p), Math.max(inspectedFramedOf(p), target));
+  } else {
+    p.inspectedHung = Math.min(projectHung(p), Math.max(inspectedHungOf(p), target));
+  }
+  clearFaults(p);
+  // Live Shift (v1.2): a signed-off inspection on the focused
+  // project latches the "inspect" objective, same as a clean pass.
+  const live = state.liveShift;
+  if (live && live.projectId === p.id) {
+    const objective = live.objectives.find((o) => o.kind === "inspect");
+    if (objective) objective.done = true;
+  }
+  addLog(state, {
+    kind: "info",
+    title: `${label} corrections accepted`,
+    body: "Corrections accepted — inspection signed off, no return visit needed.",
+  });
+}
+
+/**
+ * The old fail outcome, applied when a major fault is noted or the
+ * correction window lapses (v1.7): the failure counts, 6% of the
+ * area at stake goes back as rework, and covered work is opened
+ * up — the insulation over un-inspected framing comes back out.
+ */
+function applyInspectionFailure(state: GameState, p: Project, reason: string): void {
+  const kind = p.faultKind ?? "framing";
+  const label = kind === "framing" ? "Framing" : "Close-in";
+  const atStake = (p.faultAttempted ?? 0) + (p.faultCovered ?? 0);
+  p.inspectionsFailed = (p.inspectionsFailed ?? 0) + 1;
+  const rework = Math.round(atStake * 0.06);
+  if (kind === "framing") {
+    p.framed = Math.max(0, framedOf(p) - rework);
+    if ((p.faultCovered ?? 0) > 0) p.insulated = Math.max(0, insulatedOf(p) - (p.faultCovered ?? 0));
+  } else {
+    p.hungWalls = Math.max(0, p.hungWalls - rework * (1 - p.ceilingShare));
+    p.hungCeilings = Math.max(0, p.hungCeilings - rework * p.ceilingShare);
+  }
+  clearFaults(p);
+  addLog(state, {
+    kind: "warn",
+    title: `${label} inspection failed`,
+    body: `${reason} ${rework.toLocaleString()} sq ft must be redone before re-inspection.`,
+    realWorld: INSPECTION_REAL_WORLD,
+  });
+}
+
+/**
+ * The inspector walks the phase as it stands (v1.7). Pass chance
+ * grows with the player's Quality control and the crew's best trade
+ * skill. He can only pass what he can see: insulation placed over
+ * un-inspected framing is covered work and is noted as a fault of
+ * its own, whatever the visible work rolls. A failed walk-through
+ * no longer fails the phase on the spot — he notes 1–3 specific
+ * faults, and minor faults fixed within two days are signed off
+ * without a return visit. A major fault, or a window left to
+ * lapse, lands the old outcome: failure, rework, re-inspection.
  */
 function resolveInspection(state: GameState, p: Project, rng: Rng): void {
   const kind = p.inspectionKind ?? "framing";
@@ -1496,9 +1639,22 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
   const label = kind === "framing" ? "Framing" : "Close-in";
   maybeUnlock(state, "inspectionCard");
 
-  if (rng.chance(passChance)) {
-    if (kind === "framing") p.inspectedFramed = attempted;
-    else p.inspectedHung = attempted;
+  const base = kind === "framing" ? inspectedFramedOf(p) : inspectedHungOf(p);
+  // Covered work: insulation beyond the inspected line, up to the
+  // framed line. A token amount (25 sq ft or less) is beneath an
+  // inspector's notice; beyond that he notes it, pass or fail.
+  const coveredRaw =
+    kind === "framing" ? Math.max(0, Math.min(insulatedOf(p), framedOf(p)) - base) : 0;
+  const covered = coveredRaw > 25 ? coveredRaw : 0;
+  const visible = attempted - covered;
+
+  const passed = rng.chance(passChance);
+
+  if (passed) {
+    // The visible work is approved on the spot; only the covered
+    // area (if any) stays outstanding, as a fault to open up.
+    if (kind === "framing") p.inspectedFramed = Math.max(base, visible);
+    else p.inspectedHung = Math.max(base, visible);
     // Live Shift (v1.2): a passed inspection on the focused project
     // latches the "inspect" objective.
     const live = state.liveShift;
@@ -1506,26 +1662,62 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
       const objective = live.objectives.find((o) => o.kind === "inspect");
       if (objective) objective.done = true;
     }
-    addLog(state, {
-      kind: "info",
-      title: `${label} inspection passed`,
-      body: `${Math.round(attempted).toLocaleString()} sq ft approved. Work can proceed.`,
+    if (!covered) {
+      addLog(state, {
+        kind: "info",
+        title: `${label} inspection passed`,
+        body: `${Math.round(attempted).toLocaleString()} sq ft approved. Work can proceed.`,
+      });
+      return;
+    }
+  }
+
+  const faults: InspectionFault[] = [];
+  if (!passed) {
+    const pool = [...(kind === "framing" ? FRAMING_FAULT_LABELS : CLOSEIN_FAULT_LABELS)];
+    const count = rng.int(1, 3);
+    // Roughly seven walk-throughs in ten note minor faults only;
+    // the rest include exactly one major.
+    const majorAt = rng.chance(0.7) ? -1 : rng.int(0, count - 1);
+    for (let i = 0; i < count; i++) {
+      const faultLabel = pool.splice(rng.int(0, pool.length - 1), 1)[0];
+      faults.push({
+        label: faultLabel,
+        severity: i === majorAt ? "major" : "minor",
+        sqFt: Math.max(1, Math.round(visible * (0.03 + rng.next() * 0.05))),
+      });
+    }
+  }
+  if (covered) {
+    faults.push({
+      label: `Covered work — ${Math.round(covered).toLocaleString()} sq ft insulated before sign-off`,
+      severity: "minor",
+      sqFt: Math.round(covered),
+      covered: true,
     });
+  }
+
+  p.inspectionFaults = faults;
+  p.faultKind = kind;
+  p.faultAttempted = Math.max(0, visible - base);
+  p.faultBase = base;
+  p.faultCovered = covered;
+  p.faultFixBy = state.time + daysToMinutes(2);
+
+  const major = faults.find((f) => f.severity === "major");
+  if (major) {
+    applyInspectionFailure(state, p, `Major fault noted: ${major.label}.`);
     return;
   }
 
-  p.inspectionsFailed = (p.inspectionsFailed ?? 0) + 1;
-  const rework = Math.round(attempted * 0.06);
-  if (kind === "framing") {
-    p.framed = framedOf(p) - rework;
-  } else {
-    p.hungWalls = Math.max(0, p.hungWalls - rework * (1 - p.ceilingShare));
-    p.hungCeilings = Math.max(0, p.hungCeilings - rework * p.ceilingShare);
-  }
   addLog(state, {
     kind: "warn",
-    title: `${label} inspection failed`,
-    body: `The inspector flagged deficiencies: ${rework.toLocaleString()} sq ft must be redone before re-inspection.`,
+    title: `${label} inspection — corrections noted`,
+    body:
+      faults
+        .map((f) => `${f.label} (${Math.round(f.sqFt).toLocaleString()} sq ft)`)
+        .join("; ") +
+      ". Fix them within two days and the inspector signs off — no re-inspection.",
     realWorld: INSPECTION_REAL_WORLD,
   });
 }
