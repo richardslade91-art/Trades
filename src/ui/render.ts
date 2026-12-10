@@ -99,6 +99,7 @@ import {
   sheetReading,
 } from "../game/attributes";
 import { isBiddableTender } from "../game/state";
+import { POLICY_DEFS, delegationOf, policyUnlocked } from "../game/policies";
 import type { CertId, GameState, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
@@ -1781,6 +1782,18 @@ function returnReportCard(report: ReturnReport): string {
     ? `<p class="muted small">Back tired: ${report.fatigue.map((f) => `${esc(f.name)} at ${f.fatigue} fatigue`).join(", ")} — it burns off over the first shifts back.</p>`
     : "";
   const notes = report.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join("");
+  const policies = report.policies
+    ? `
+      <h3 class="eyebrow">Your policies, while you were away</h3>
+      <p class="muted small">${[
+        report.policies.orders ? `${report.policies.orders} standing order${report.policies.orders === 1 ? "" : "s"} (${money(report.policies.orderSpend)})` : "",
+        report.policies.assignments ? `${report.policies.assignments} crew assignment${report.policies.assignments === 1 ? "" : "s"}` : "",
+        report.policies.gigsAccepted ? `${report.policies.gigsAccepted} service gig${report.policies.gigsAccepted === 1 ? "" : "s"} accepted` : "",
+        report.policies.bidsSubmitted ? `${report.policies.bidsSubmitted} bid${report.policies.bidsSubmitted === 1 ? "" : "s"} submitted (${report.policies.bidsWon} won)` : "",
+        report.policies.unlocks.length ? `delegation earned: ${report.policies.unlocks.join(", ")}` : "",
+      ].filter(Boolean).join(" · ") || "Guards held; see below."}</p>
+      ${report.policies.lines.map((l) => `<p class="muted small">· ${esc(l)}</p>`).join("")}`
+    : "";
   return `
     <section class="card return-report">
       <div class="line"><h2>Welcome back</h2><span class="chip">${hours} game hours · ${report.shiftHours} shift hours</span></div>
@@ -1788,10 +1801,86 @@ function returnReportCard(report: ReturnReport): string {
       <p class="muted small">At home: cash ${report.home.cashDelta >= 0 ? "+" : "−"}${money(Math.abs(report.home.cashDelta))}${report.home.sqFt ? ` · ${report.home.sqFt.toLocaleString()} sq ft worked` : ""}${report.home.completions ? ` · ${report.home.completions} job${report.home.completions === 1 ? "" : "s"} finished` : ""}${report.home.payments ? ` · ${money(report.home.payments)} in payments landed` : ""}.</p>
       ${side}
       ${mall}
+      ${policies}
       ${levelUps}
       ${fatigue}
       ${notes}
       <div class="row"><button data-action="dismiss-report">Back to work</button></div>
+    </section>`;
+}
+
+/** Delegation (v1.17): earned automation, visible before it is
+ * earned — progression you can see. Locked policies show their
+ * terms; earned ones carry toggles and rule controls. */
+function delegationCard(state: GameState): string {
+  if (careerStageOf(state) !== "owner") return "";
+  const d = delegationOf(state);
+  const ruleBtn = (id: string, rule: string, value: string, label: string, on = false): string =>
+    `<button class="task${on ? " on" : ""}" data-action="policy-rule" data-id="${id}" data-rule="${rule}" data-value="${value}">${label}</button>`;
+  const cycle = (id: string, rule: string, values: number[], current: number, label: string): string => {
+    const idx = values.indexOf(current);
+    const next = values[(idx + 1) % values.length] ?? values[0];
+    return ruleBtn(id, rule, String(next), `${label}: ${current.toLocaleString()}`, true);
+  };
+  const sections = POLICY_DEFS.map((def) => {
+    const earned = policyUnlocked(state, def.id);
+    const cfg = d[def.id];
+    const paused = d.paused?.[def.id];
+    let rules = "";
+    if (earned && cfg.enabled) {
+      if (def.id === "standingOrders") {
+        const c = d.standingOrders;
+        rules = `<div class="tasks">
+          ${cycle(def.id, "boardFloor", [0, 20, 40, 80, 160], c.boardFloor, "Board floor")}
+          ${cycle(def.id, "lumberFloor", [0, 3, 6, 12, 24], c.lumberFloor, "Lumber floor")}
+          ${ruleBtn(def.id, "rush", c.rush ? "0" : "1", c.rush ? "Rush delivery" : "Standard delivery", c.rush)}
+          ${cycle(def.id, "cashReserve", [-10000, -5000, -2000, 0, 2000, 5000], c.cashReserve, "Cash guard $")}
+        </div>`;
+      } else if (def.id === "serviceDispatch") {
+        const c = d.serviceDispatch;
+        const arch = (["repair", "service", "board", "reno"] as const)
+          .map((a) =>
+            ruleBtn(def.id, `archetype:${a}`, c.archetypes.includes(a) ? "0" : "1", a, c.archetypes.includes(a)),
+          )
+          .join("");
+        rules = `<div class="tasks">${arch}
+          ${cycle(def.id, "minPayPerHour", [0, 40, 60, 80, 100, 130], c.minPayPerHour, "Min $/h")}
+          ${cycle(def.id, "minPromiseDays", [1, 2, 3, 4], c.minPromiseDays, "Promise at least (days)")}
+          ${ruleBtn(def.id, "allowRush", c.allowRush ? "0" : "1", c.allowRush ? "Rush/emergency allowed" : "Standard only", c.allowRush)}
+          ${ruleBtn(def.id, "strainCap", c.strainCap === 1 ? "0" : "1", c.strainCap === 1 ? "Strain ceiling: strained" : "Strain ceiling: steady only", true)}
+        </div>`;
+      } else if (def.id === "bidPolicy") {
+        const c = d.bidPolicy;
+        const margins = (["tight", "fair", "rich"] as Margin[])
+          .map((m) => ruleBtn(def.id, "margin", m, `Margin: ${m}`, c.margin === m))
+          .join("");
+        const commercial = (["tight", "fair", "rich"] as Margin[])
+          .map((m) => ruleBtn(def.id, "commercialMargin", m, `Commercial: ${m}`, c.commercialMargin === m))
+          .join("");
+        rules = `<div class="tasks">${margins}${commercial}
+          ${cycle(def.id, "cashReserve", [-5000, 0, 2000, 5000, 10000], c.cashReserve, "Cash guard $")}
+        </div>`;
+      } else {
+        rules = `<p class="muted small">Runs on the foreman's judgement: idle hands to their specialty, promises first, your manual assignments untouched.</p>`;
+      }
+    }
+    return `
+      <div class="line"><h3>${def.name}</h3><span class="chip">${earned ? (cfg.enabled ? "On" : "Earned · off") : "Locked"}</span></div>
+      <p class="muted small">${def.blurb}</p>
+      ${earned
+        ? `<div class="tasks"><button class="task${cfg.enabled ? " on" : ""}" data-action="policy-toggle" data-id="${def.id}" data-value="${cfg.enabled ? "0" : "1"}">${cfg.enabled ? "On — tap to switch off" : "Off — tap to switch on"}</button></div>${rules}${paused && cfg.enabled ? `<p class="warn small">Paused: ${esc(paused)}</p>` : ""}`
+        : `<p class="muted small">🔒 ${def.unlockTerms}</p>`}`;
+  }).join("");
+  const s = d.stats;
+  const statsLine = s && (s.orders + s.assignments + s.gigsAccepted + s.bidsSubmitted > 0)
+    ? `<p class="muted small">So far your policies have placed ${s.orders} standing order${s.orders === 1 ? "" : "s"} ($${s.orderSpend.toLocaleString()}), made ${s.assignments} assignment${s.assignments === 1 ? "" : "s"}, accepted ${s.gigsAccepted} service gig${s.gigsAccepted === 1 ? "" : "s"}, and submitted ${s.bidsSubmitted} bid${s.bidsSubmitted === 1 ? "" : "s"} (${s.bidsWon} won).</p>`
+    : "";
+  return `
+    <section class="card">
+      <h2>Delegation</h2>
+      <p class="muted small">Automation here is earned, like everything else — and it only ever executes decisions you made in advance, online or while you're away moonlighting. Guards are absolute; a paused policy says why.</p>
+      ${sections}
+      ${statsLine}
     </section>`;
 }
 
@@ -1942,6 +2031,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
   if (labourer) return breakPolicyCard(state) + sideWorkCard(state) + workers;
   return `
     ${breakPolicyCard(state)}
+    ${delegationCard(state)}
     ${sideWorkCard(state)}
     ${labourCard}
     ${supervision}

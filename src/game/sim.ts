@@ -94,6 +94,7 @@ import {
   skillDemand,
   strainBodyFactor,
 } from "./attributes";
+import { runPolicies } from "./policies";
 import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
@@ -365,6 +366,12 @@ function stepWorld(
       city.water = Math.max(10, city.water - 0.2);
     }
   }
+
+  // Delegation (v1.17): pre-made decisions execute in step with the
+  // world, online and offline alike — after the boards top up, before
+  // the crew loop, so an assignment made this step works this step.
+  // Nothing enabled = unlock bookkeeping only, no RNG touched.
+  runPolicies(state, away ?? new Set());
 
   // Deliveries arrive in the yard. Orders from old saves have no kind: boards.
   for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {

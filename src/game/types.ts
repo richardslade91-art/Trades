@@ -575,6 +575,79 @@ export interface ReturnReport {
   levelUps: string[];
   fatigue: { name: string; fatigue: number }[];
   notes: string[];
+  /** Delegation (v1.17): what the pre-made policies did in absence. */
+  policies?: {
+    lines: string[];
+    orders: number;
+    orderSpend: number;
+    assignments: number;
+    gigsAccepted: number;
+    bidsSubmitted: number;
+    bidsWon: number;
+    unlocks: string[];
+  };
+}
+
+/* ---------- Delegation: automation unlocks (v1.17) ---------- */
+
+export type PolicyId = "standingOrders" | "foremanBoard" | "serviceDispatch" | "bidPolicy";
+
+/**
+ * Policies are decisions pre-made by the player, executed online and
+ * in absence. Every policy is earned (management tier / reputation /
+ * staff / word of mouth), defaults OFF, and stays off until the
+ * player opts in — an old save plays identically until then.
+ */
+export interface DelegationState {
+  /** Policy id → game day it was earned. Absent = not yet earned. */
+  unlocked?: Partial<Record<PolicyId, number>>;
+  standingOrders: {
+    enabled: boolean;
+    /** Reorder boards when yard+floor+on-order falls below this. */
+    boardFloor: number;
+    /** Reorder lumber bundles below this. */
+    lumberFloor: number;
+    rush: boolean;
+    /** Cash guard: an order may never push cash below this line
+     * (negative = that much of the credit line may be used). */
+    cashReserve: number;
+  };
+  foremanBoard: { enabled: boolean };
+  serviceDispatch: {
+    enabled: boolean;
+    archetypes: GigArchetype[];
+    /** Minimum estimated pay per crew-hour to accept. */
+    minPayPerHour: number;
+    allowRush: boolean;
+    /** Tightest promise accepted, in days (won't take shorter). */
+    minPromiseDays: number;
+    /** Never accept into strain above this level (0 steady, 1 strained). */
+    strainCap: 0 | 1;
+  };
+  bidPolicy: {
+    enabled: boolean;
+    margin: Margin;
+    /** Optional different posture for commercial tenders. */
+    commercialMargin?: Margin;
+    /** Cash guard: only bid while cash is at or above this line. */
+    cashReserve: number;
+  };
+  stats?: {
+    orders: number;
+    orderSpend: number;
+    assignments: number;
+    gigsAccepted: number;
+    bidsSubmitted: number;
+    bidsWon: number;
+  };
+  /** Cadence guards: at most one policy bid / dispatch accept a day. */
+  lastBidDay?: number;
+  lastDispatchDay?: number;
+  /** Why a policy is currently paused (guard tripped), by policy. */
+  paused?: Partial<Record<PolicyId, string>>;
+  lastPauseLogDay?: Partial<Record<PolicyId, number>>;
+  /** Assignment-log throttle: worker id → last day logged. */
+  lastAssignLogDay?: Record<number, number>;
 }
 
 /* ---------- Developing & legacy (v1.5) ---------- */
@@ -902,6 +975,9 @@ export interface GameState {
   /* --- The Body (v1.16). All optional; absent reads as defaults. --- */
   /** Break policy lever. Absent means "flexible". */
   breakPolicy?: BreakPolicy;
+  /* --- Delegation (v1.17). Absent = nothing earned, nothing on:
+   * old saves play identically until the player opts in. --- */
+  delegation?: DelegationState;
   /** Achievements unlocked, id → game day earned. Absent on older
    * saves; evaluation is retroactive, so veterans get their credit. */
   achievements?: Record<string, number>;

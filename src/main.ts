@@ -1,12 +1,12 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setLabourModel, setLifestyle, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setPolicyRule, setSideFocus, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, CertId, Difficulty, GameState, Margin, OfflineAssignment, ReturnReport, Role, SideWorkFocus, SubPhase, TaskId } from "./game/types";
+import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, GameState, Margin, OfflineAssignment, ReturnReport, Role, SideWorkFocus, SubPhase, TaskId } from "./game/types";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -258,6 +258,12 @@ app.addEventListener("click", (e) => {
     case "break-policy":
       handle(setBreakPolicy(state, d.id as BreakPolicy));
       break;
+    case "policy-toggle":
+      handle(setPolicyEnabled(state, d.id as PolicyId, d.value === "1"));
+      break;
+    case "policy-rule":
+      handle(setPolicyRule(state, d.id as PolicyId, d.rule ?? "", d.value ?? ""));
+      break;
     case "offline-assign":
       handle(setOfflineAssignment(state, Number(d.w), d.id as OfflineAssignment));
       break;
@@ -321,7 +327,11 @@ app.addEventListener("click", (e) => {
 // in about 32 real minutes — and the shift settles itself at 15:00.
 window.setInterval(() => {
   if (!state || document.hidden) return;
+  const unlockedBefore = new Set(Object.keys(state.delegation?.unlocked ?? {}));
   advance(state, GAME_MINUTES_PER_REAL_SECOND * speed * (state.liveShift ? 15 : 1));
+  for (const id of Object.keys(state.delegation?.unlocked ?? {})) {
+    if (!unlockedBefore.has(id)) showToast(`Delegation earned — check the Crew tab to set your rules.`);
+  }
   if (
     state.liveShift &&
     (dayOf(state.time) > dayOf(state.liveShift.startedAt) || state.time % MINUTES_PER_DAY >= 15 * 60)

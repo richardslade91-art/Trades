@@ -2014,3 +2014,85 @@ which shifts RNG streams — one v1.9 sub test was re-seeded by search
 for that reason, assertions unchanged. Three other tests adapted:
 practice XP (pace ×1.1), practice-day fatigue (breaks shed it),
 v1.15 absence comparison window (pace finishes framing sooner).
+
+## v1.17 Delegation — automation unlocks
+
+**Design.** Four policies, earned never toggled into existence:
+standing orders (rep 2), the foreman's board (foreman/PM on staff —
+the player doesn't count; the owner assigns themselves), service
+dispatch (word of mouth 55 or rep 8), bid policy (Established
+contractor, rep 12). Locked policies show their terms on the Crew
+tab; unlocks announce via history + log + toast. All default OFF.
+Rules are the player's standing decision: floor-stock lines + rush +
+cash guard (default reserve $0 — orders never spend into credit
+unless the player loosens it); dispatch archetypes, minimum $/h
+(default 60), rush allowed?, tightest promise, strain ceiling
+(default 1); bid margin posture with optional commercial override +
+cash guard. Cadence caps: one policy bid and one dispatch accept per
+game day. The foreman's board fills idle hands and hands whose phase
+is done/sub-blocked/inspection-parked — manual productive assignment
+always wins — scoring specialty skill + attribute fit + promise
+urgency − travel/gas − over-supervision; gas gate and fatigue ≥85
+rest bind it; assignment logging throttled to one line per hand per
+day. Policies run inside the sim step (after board top-ups, before
+the crew loop), online and offline identically; the return report
+gains a "your policies, while you were away" section. A tripped
+guard pauses the policy and logs why once a day.
+
+**Autopilot (same harness both engines, seeds 1–8, 200 days,
+upper-middle medians; harsher-than-historical harness — read
+deltas).** Manual bot: smallest biddable tender at Fair, supply
+ahead, phase-sequenced crew, foreman hired when affordable in all
+modes. Policies-on enables each policy as it is earned, default
+rules.
+
+| Metric (median) | v1.16 | v1.17 off | v1.17 on |
+| --- | ---: | ---: | ---: |
+| Completions | 4 | 4 | 4 |
+| Final reputation | 4 | 4 | 4 |
+| Rep 5 reached | 3/8 seeds | 3/8 | 4/8 |
+| Min cash (trough) | −$16,009 | −$16,009 | **−$12,990** |
+| Drought days | 0 | 0 | 0 |
+| Bankruptcies (total) | 28 | 28 | 43 |
+
+Automation smooths without accelerating: identical completions and
+reputation, a shallower trough, rep 5 in one more seed. The
+bankruptcy total is the honest cost in this harness — idle hands are
+unpaid in this sim, so a foreman who keeps everyone working burns
+full payroll through the 35-day payment lag the manual bot idles
+through; in a played game those hands were assigned anyway. Dispatch
+rarely earned in the manual harness (word of mouth stays under 55 at
+this reputation), so policies-on there is mostly standing orders +
+foreman's board.
+
+**Isolation.** Policies off is **byte-identical to v1.16** on every
+seed and every metric in both harnesses below — unlock bookkeeping
+touches no RNG, cash or assignment. Two existing tests adapted:
+finish-level log assertions now search the log instead of assuming
+`log[0]`, because a delegation unlock announcement legitimately
+lands on top when reputation crosses a threshold at completion.
+
+**Absence stall check (the v1.15 caveat).** Established firm (rep
+12, word of mouth 60, foreman hired, $30k), crew left on stale
+framing orders with thin stock, player moonlighting every capped
+absence, 14 absences = 196 game days, zero manual actions between:
+
+| Metric (median) | v1.16 / v1.17 off | v1.17 policies on |
+| --- | ---: | ---: |
+| Contract completions | 0 | **5** |
+| Service income | $0 | **$7,764** |
+| Final reputation | 12 | **16** |
+| Promise slips (penalty stages) | 0 | 1 |
+| Walk-offs | 0 | 0 |
+| Bankruptcies (total) | 7 | 6 |
+| Min cash | −$32,687 | −$30,215 |
+
+The stall is resolved: the firm bids, orders, assigns and dispatches
+by pre-made rules while the owner moonlights, completing work and
+growing reputation instead of standing in the yard. Honestly
+bounded: 196 unattended days still bleed — wages and materials run
+against lagged payments, cash ends deep in the line, and roughly one
+bankruptcy per career still lands in this extreme pattern (fewer
+than the stalled firm, which also went under). Policies keep the
+firm *working*; they do not make absence free, and the cash guards
+are the player's lever on how hard it may spend while they are gone.

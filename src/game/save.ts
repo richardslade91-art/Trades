@@ -183,6 +183,27 @@ export function deserialize(json: string): GameState | null {
       parsed.breakPolicy = undefined;
     if (parsed.achievements !== undefined && (typeof parsed.achievements !== "object" || parsed.achievements === null))
       parsed.achievements = undefined;
+    // v1.17 Delegation: absent = nothing earned, everything off.
+    // Malformed policy state is dropped wholesale, never trusted —
+    // a corrupt rule must never spend the player's money.
+    if (parsed.delegation !== undefined) {
+      const d = parsed.delegation;
+      const ok =
+        d !== null &&
+        typeof d === "object" &&
+        typeof d.standingOrders?.enabled === "boolean" &&
+        typeof d.foremanBoard?.enabled === "boolean" &&
+        typeof d.serviceDispatch?.enabled === "boolean" &&
+        Array.isArray(d.serviceDispatch?.archetypes) &&
+        typeof d.bidPolicy?.enabled === "boolean";
+      if (!ok) parsed.delegation = undefined;
+      else {
+        // A policy can only be on if it was earned.
+        for (const id of ["standingOrders", "foremanBoard", "serviceDispatch", "bidPolicy"] as const) {
+          if (d.unlocked?.[id] === undefined) d[id].enabled = false;
+        }
+      }
+    }
     // v1.15 tender drought: an old save's three-card board tops up to
     // the new board size on load, with a biddable card guaranteed —
     // Richard's idle Monday–Wednesday heals on first open.
@@ -268,6 +289,10 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
     state.workers.map((w) => [w.id, new Map(SKILLS.map((sk) => [sk.id, skillLevel(w, sk.id)]))]),
   );
 
+  // Delegation snapshot (v1.17): policies execute inside advance();
+  // the report diffs their counters and quotes their log lines.
+  const policyStatsBefore = { ...(state.delegation?.stats ?? {}) } as Record<string, number>;
+  const policyUnlocksBefore = new Set(Object.keys(state.delegation?.unlocked ?? {}));
   const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds, offline: true });
   const applied = applyOfflineWork(state, plan, startTime, minutes, fatigueBefore);
   summary.cashDelta = state.cash - startCash;
@@ -329,6 +354,32 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
     levelUps,
     fatigue: applied.fatigue,
     notes: applied.notes,
+    policies: (() => {
+      const after = (state.delegation?.stats ?? {}) as Record<string, number>;
+      const diff = (k: string): number => (after[k] ?? 0) - (policyStatsBefore[k] ?? 0);
+      const lines = newLogs
+        .filter((l) => l.title.startsWith("Policy:") || l.title.startsWith("Policy paused:"))
+        .map((l) => l.body)
+        .slice(0, 8);
+      const unlocks = Object.keys(state.delegation?.unlocked ?? {}).filter(
+        (id) => !policyUnlocksBefore.has(id),
+      );
+      const any =
+        lines.length > 0 ||
+        unlocks.length > 0 ||
+        diff("orders") + diff("assignments") + diff("gigsAccepted") + diff("bidsSubmitted") > 0;
+      if (!any) return undefined;
+      return {
+        lines,
+        orders: diff("orders"),
+        orderSpend: diff("orderSpend"),
+        assignments: diff("assignments"),
+        gigsAccepted: diff("gigsAccepted"),
+        bidsSubmitted: diff("bidsSubmitted"),
+        bidsWon: diff("bidsWon"),
+        unlocks,
+      };
+    })(),
   };
   summary.report = report;
   return summary;

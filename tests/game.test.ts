@@ -6,7 +6,7 @@ import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, acceptSub, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptGig, acceptSub, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -932,7 +932,8 @@ describe("v0.10 finish levels and drift", () => {
     expect(p.finishLevel).toBeDefined();
     expect(p.finishLevel!).toBeGreaterThanOrEqual(0);
     expect(p.finishLevel!).toBeLessThanOrEqual(5);
-    expect(s.log[0].body).toContain("Finish: Level");
+    // v1.17: a delegation unlock announcement may sit atop the log; find the completion entry.
+    expect(s.log.some((l) => l.body.includes("Finish: Level"))).toBe(true);
   });
 
   it("an incident can drift a bull-headed worker to safety-minded", () => {
@@ -1780,7 +1781,7 @@ describe("v1.2 the live shift", () => {
     expect(drive(false).p.finishLevel).toBe(4); // capped without hands-on
     const earned = drive(true);
     expect(earned.p.finishLevel).toBe(5);
-    expect(earned.s.log[0].body).toContain("glass-smooth, done by hand");
+    expect(earned.s.log.some((l) => l.body.includes("glass-smooth, done by hand"))).toBe(true); // v1.17 unlock log may top the list
   });
 
   it("endLiveShift pays per objective, scores safety at the end, and clears", () => {
@@ -4708,5 +4709,221 @@ describe("v1.16 The Body — attributes & fatigue", () => {
     taper.xp.taping = xpForLevel(20);
     taper.xp.layout = xpForLevel(15);
     expect(deriveAttributes(taper).dexterity).toBeGreaterThan(attrOf(a, "dexterity"));
+  });
+});
+
+describe("v1.17 Delegation — automation unlocks", () => {
+  const away = (s: GameState, minutes: number) => {
+    s.lastSavedReal = 0;
+    return catchUpOffline(s, minutes * 1000)!;
+  };
+  /** Earn a policy the honest way: meet the terms, let a step pass. */
+  const earn = (s: GameState) => advance(s, 15);
+
+  it("policies are earned, announced, and refuse to switch on before then", () => {
+    const s = fresh();
+    expect(setPolicyEnabled(s, "standingOrders", true).ok).toBe(false);
+    expect(setPolicyEnabled(s, "bidPolicy", true).ok).toBe(false);
+    s.reputation = 2;
+    earn(s);
+    expect(s.delegation?.unlocked?.standingOrders).toBeDefined();
+    expect(s.history?.some((h) => h.text.includes("Delegation earned: Standing orders"))).toBe(true);
+    expect(s.log.some((l) => l.title === "Delegation earned")).toBe(true);
+    // Earned but still off until the player opts in.
+    expect(s.delegation!.standingOrders.enabled).toBe(false);
+    expect(setPolicyEnabled(s, "standingOrders", true).ok).toBe(true);
+    // Bid policy needs Established contractor.
+    expect(s.delegation?.unlocked?.bidPolicy).toBeUndefined();
+    s.reputation = 12;
+    earn(s);
+    expect(s.delegation?.unlocked?.bidPolicy).toBeDefined();
+  });
+
+  it("foreman's board needs a foreman or PM; dispatch needs a name on the street", () => {
+    const s = fresh();
+    earn(s);
+    expect(s.delegation?.unlocked?.foremanBoard).toBeUndefined();
+    s.cash = 20000;
+    expect(hire(s, "foreman").ok).toBe(true);
+    earn(s);
+    expect(s.delegation?.unlocked?.foremanBoard).toBeDefined();
+    expect(s.delegation?.unlocked?.serviceDispatch).toBeUndefined();
+    s.wordOfMouth = 55;
+    earn(s);
+    expect(s.delegation?.unlocked?.serviceDispatch).toBeDefined();
+  });
+
+  it("policies off = identical play (unlock bookkeeping aside)", () => {
+    const a = fresh(11);
+    const b = fresh(11);
+    b.reputation = 2; // will earn standing orders, never switch it on
+    a.reputation = 2;
+    advance(a, daysToMinutes(3));
+    advance(b, daysToMinutes(3));
+    expect(b.cash).toBeCloseTo(a.cash, 6);
+    expect(b.rngState).toBe(a.rngState);
+    expect(projectCompletion(projectsOf(b)[0])).toBeCloseTo(projectCompletion(projectsOf(a)[0]), 9);
+    expect(b.delegation!.standingOrders.enabled).toBe(false);
+  });
+
+  it("standing orders reorder below the floor and respect the cash guard", () => {
+    const s = fresh();
+    s.reputation = 2;
+    s.cash = 20000;
+    earn(s);
+    setPolicyEnabled(s, "standingOrders", true);
+    s.boardsYard = 0; s.boardsFloor = 0; s.lumberYard = 0; s.lumberFloor = 0; s.orders = [];
+    advance(s, 15);
+    expect(s.orders.length).toBeGreaterThan(0);
+    expect(s.delegation!.stats!.orders).toBeGreaterThan(0);
+    expect(s.log.some((l) => l.title === "Policy: standing order")).toBe(true);
+    // Cash guard: reserve above the account holds the order and says why.
+    const t = fresh();
+    t.reputation = 2;
+    t.cash = 500;
+    earn(t);
+    setPolicyEnabled(t, "standingOrders", true);
+    setPolicyRule(t, "standingOrders", "cashReserve", "5000");
+    t.boardsYard = 0; t.boardsFloor = 0; t.lumberYard = 0; t.lumberFloor = 0; t.orders = [];
+    advance(t, 15);
+    expect(t.orders).toHaveLength(0);
+    expect(t.delegation!.paused!.standingOrders).toContain("cash guard");
+  });
+
+  it("foreman's board fills idle hands, manual assignment wins, sub-blocks respected", () => {
+    const s = fresh();
+    s.cash = 30000;
+    hire(s, "foreman");
+    earn(s);
+    setPolicyEnabled(s, "foremanBoard", true);
+    s.time = 7 * 60;
+    s.lumberFloor = 100;
+    const apprentice = s.workers.find((w) => w.role === "apprentice")!;
+    apprentice.task = "idle";
+    advance(s, 15);
+    expect(apprentice.task).not.toBe("idle");
+    expect(s.delegation!.stats!.assignments).toBeGreaterThan(0);
+    // Manual wins: a hand productively on the player's chosen task stays.
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt; p.inspectedFramed = p.totalSqFt; p.insulated = 0;
+    apprentice.task = "insulate";
+    advance(s, 15);
+    expect(apprentice.task).toBe("insulate");
+    // Sub-block: framing subbed out, idle hand is never put on framing.
+    const t = fresh();
+    t.cash = 30000;
+    hire(t, "foreman");
+    earn(t);
+    setPolicyEnabled(t, "foremanBoard", true);
+    t.time = 7 * 60;
+    t.lumberFloor = 100;
+    const tp = projectsOf(t)[0];
+    tp.subs = [{ phase: "framing", firm: "Sub Co", rate: 1, reliability: 0.9, state: "active", progress: 0, total: tp.totalSqFt, paid: 0 } as never];
+    const hand = t.workers.find((w) => w.role === "apprentice")!;
+    hand.task = "idle";
+    advance(t, 15);
+    expect(hand.task).not.toBe("frameWalls");
+  });
+
+  it("service dispatch accepts by rules, one a day, strain ceiling binds", () => {
+    const s = fresh();
+    s.wordOfMouth = 60;
+    s.cash = 20000;
+    earn(s);
+    setPolicyEnabled(s, "serviceDispatch", true);
+    setPolicyRule(s, "serviceDispatch", "minPayPerHour", "0");
+    setPolicyRule(s, "serviceDispatch", "allowRush", "1");
+    setPolicyRule(s, "serviceDispatch", "minPromiseDays", "1");
+    const heldBefore = heldGigs(s).length;
+    advance(s, 15);
+    expect(heldGigs(s).length).toBe(heldBefore + 1);
+    expect(s.delegation!.stats!.gigsAccepted).toBe(1);
+    advance(s, 60); // same day: cadence cap
+    expect(s.delegation!.stats!.gigsAccepted).toBe(1);
+    // Strain ceiling: an overdue promise against live contracts is
+    // level 2; dispatch (ceiling 1) holds and says why.
+    const held = heldGigs(s)[0];
+    held.gig!.promiseDay = dayOf(s.time) - 1;
+    s.delegation!.lastDispatchDay = undefined;
+    advance(s, daysToMinutes(1));
+    expect(s.delegation!.stats!.gigsAccepted).toBe(1);
+    expect(s.delegation!.paused!.serviceDispatch).toContain("strain");
+  });
+
+  it("bid policy bids once a day within slot and cash guards, never COR-gated", () => {
+    const s = fresh();
+    s.reputation = 12;
+    s.cash = 30000;
+    earn(s);
+    setPolicyEnabled(s, "bidPolicy", true);
+    advance(s, 15);
+    expect(s.delegation!.stats!.bidsSubmitted).toBe(1);
+    advance(s, 120);
+    expect(s.delegation!.stats!.bidsSubmitted).toBe(1); // cadence
+    // Cash guard holds.
+    const t = fresh();
+    t.reputation = 12;
+    t.cash = 100;
+    earn(t);
+    setPolicyEnabled(t, "bidPolicy", true);
+    setPolicyRule(t, "bidPolicy", "cashReserve", "5000");
+    advance(t, 15);
+    expect(t.delegation!.stats!.bidsSubmitted).toBe(0);
+    expect(t.delegation!.paused!.bidPolicy).toContain("cash");
+  });
+
+  it("policies execute during offline catch-up and report themselves", () => {
+    const s = fresh();
+    s.reputation = 12;
+    s.wordOfMouth = 60;
+    s.cash = 40000;
+    hire(s, "foreman");
+    earn(s);
+    for (const id of ["standingOrders", "foremanBoard", "serviceDispatch", "bidPolicy"] as const)
+      setPolicyEnabled(s, id, true);
+    setPolicyRule(s, "serviceDispatch", "minPayPerHour", "0");
+    setPolicyRule(s, "serviceDispatch", "allowRush", "1");
+    setPolicyRule(s, "serviceDispatch", "minPromiseDays", "1");
+    s.boardsYard = 0; s.boardsFloor = 0;
+    for (const w of s.workers) if (!w.isPlayer) w.task = "idle";
+    s.time = 7 * 60;
+    const summary = away(s, 3 * 1440);
+    const pol = summary.report!.policies!;
+    expect(pol).toBeDefined();
+    expect(pol.orders + pol.assignments + pol.gigsAccepted + pol.bidsSubmitted).toBeGreaterThan(0);
+    expect(pol.lines.length).toBeGreaterThan(0);
+  });
+
+  it("old saves backfill defaults off; malformed or unearned-on state is dropped", () => {
+    const s = fresh();
+    const raw = JSON.parse(serialize(s));
+    delete raw.delegation;
+    const loaded = deserialize(JSON.stringify(raw))!;
+    expect(loaded.delegation).toBeUndefined();
+    raw.delegation = { standingOrders: "yes" };
+    expect(deserialize(JSON.stringify(raw))!.delegation).toBeUndefined();
+    // Enabled but never earned: forced off on load.
+    const t = fresh();
+    t.reputation = 2;
+    advance(t, 15);
+    setPolicyEnabled(t, "standingOrders", true);
+    const raw2 = JSON.parse(serialize(t));
+    raw2.delegation.unlocked = {};
+    const loaded2 = deserialize(JSON.stringify(raw2))!;
+    expect(loaded2.delegation!.standingOrders.enabled).toBe(false);
+  });
+
+  it("delegation card renders locked terms and earned controls on the Crew tab", () => {
+    const s = fresh();
+    const locked = renderGame(s, "crew", null);
+    expect(locked).toContain("Delegation");
+    expect(locked).toContain("Earned at reputation 2");
+    expect(locked).toContain("Established contractor (reputation 12)");
+    s.reputation = 2;
+    advance(s, 15);
+    const earned = renderGame(s, "crew", null);
+    expect(earned).toContain("Earned · off");
+    setPolicyEnabled(s, "standingOrders", true);
+    expect(renderGame(s, "crew", null)).toContain("Board floor");
   });
 });

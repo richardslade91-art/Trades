@@ -63,7 +63,8 @@ import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf,
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
 import { assignmentOf, ensureOfflineProject, focusLabel, setAssignment, setFocus } from "./offline";
-import type { BreakPolicy, CertId, GameState, GigInfo, Lifestyle, LiveObjective, Margin, OfflineAssignment, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
+import { delegationOf, policyDef, policyUnlocked } from "./policies";
+import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, Lifestyle, LiveObjective, Margin, OfflineAssignment, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -898,6 +899,67 @@ export function setBreakPolicy(state: GameState, policy: BreakPolicy): ActionRes
         ? "Push: short lunch, no coffee breaks. More minutes today — the bill arrives in fatigue and loyalty."
         : "Flexible breaks: the rhythm holds, and character shows in who skips what.";
   return { ok: true, message };
+}
+
+/* ---------- Delegation: policy switches & rules (v1.17) ---------- */
+
+/** Switch an earned policy on or off. Unearned policies refuse —
+ * automation is progression, not a settings page. */
+export function setPolicyEnabled(state: GameState, id: PolicyId, enabled: boolean): ActionResult {
+  if (!policyUnlocked(state, id))
+    return fail(`${policyDef(id).name} isn't earned yet. ${policyDef(id).unlockTerms}`);
+  delegationOf(state)[id].enabled = enabled;
+  return {
+    ok: true,
+    message: enabled
+      ? `${policyDef(id).name} on — your rules, executed whether you're watching or away.`
+      : `${policyDef(id).name} off. The thumb is yours again.`,
+  };
+}
+
+/** Adjust one policy rule. Values are clamped to sane ranges; the
+ * rule set is the player's standing decision, changeable anytime. */
+export function setPolicyRule(state: GameState, id: PolicyId, rule: string, value: string): ActionResult {
+  if (!policyUnlocked(state, id))
+    return fail(`${policyDef(id).name} isn't earned yet. ${policyDef(id).unlockTerms}`);
+  const d = delegationOf(state);
+  const num = Number(value);
+  const clampNum = (v: number, lo: number, hi: number): number =>
+    Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : lo;
+  if (id === "standingOrders") {
+    const c = d.standingOrders;
+    if (rule === "boardFloor") c.boardFloor = clampNum(num, 0, 400);
+    else if (rule === "lumberFloor") c.lumberFloor = clampNum(num, 0, 60);
+    else if (rule === "rush") c.rush = value === "1";
+    else if (rule === "cashReserve") c.cashReserve = clampNum(num, -20000, 20000);
+    else return fail("Unknown rule.");
+    return { ok: true, message: `Standing orders: board floor ${c.boardFloor}, lumber floor ${c.lumberFloor}${c.rush ? ", rush" : ""}, cash guard $${c.cashReserve.toLocaleString()}.` };
+  }
+  if (id === "serviceDispatch") {
+    const c = d.serviceDispatch;
+    if (rule === "minPayPerHour") c.minPayPerHour = clampNum(num, 0, 300);
+    else if (rule === "allowRush") c.allowRush = value === "1";
+    else if (rule === "minPromiseDays") c.minPromiseDays = clampNum(num, 1, 7);
+    else if (rule === "strainCap") c.strainCap = num >= 1 ? 1 : 0;
+    else if (rule.startsWith("archetype:")) {
+      const arch = rule.slice("archetype:".length) as GigArchetype;
+      if (!["repair", "service", "board", "reno"].includes(arch)) return fail("Unknown archetype.");
+      c.archetypes = value === "1"
+        ? [...new Set([...c.archetypes, arch])]
+        : c.archetypes.filter((a) => a !== arch);
+    } else return fail("Unknown rule.");
+    return { ok: true, message: `Dispatch rules updated — $${c.minPayPerHour}/h minimum, promises ${c.minPromiseDays}+ days, strain ceiling ${c.strainCap}.` };
+  }
+  if (id === "bidPolicy") {
+    const c = d.bidPolicy;
+    if (rule === "margin" && ["tight", "fair", "rich"].includes(value)) c.margin = value as Margin;
+    else if (rule === "commercialMargin" && ["tight", "fair", "rich"].includes(value))
+      c.commercialMargin = value as Margin;
+    else if (rule === "cashReserve") c.cashReserve = clampNum(num, -20000, 50000);
+    else return fail("Unknown rule.");
+    return { ok: true, message: `Bid posture: ${c.margin}${c.commercialMargin ? ` (commercial ${c.commercialMargin})` : ""}, cash guard $${c.cashReserve.toLocaleString()}.` };
+  }
+  return fail("That policy has no rules to set — it runs on the foreman's judgement.");
 }
 
 /* ---------- The career prologue: gigs, interview, sponsor, register ---------- */
