@@ -60,7 +60,7 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 | Difficulty | `src/game/state.ts`, `sim.ts` | Apprentice, Journeyperson or Red Seal, chosen at creation: incident rates, payment grace and bankruptcy stakes change. Red Seal also shaves 5 points off your true win chance — the Bids page shows the standard number. |
 | Factions | `src/game/state.ts`, `content.ts` | Four GCs track your reputation separately; their standing unlocks bigger work and their payment habits differ. |
 | Labour models | `src/game/actions.ts`, `sim.ts` | Union or open shop: wages, dues, safety culture, training and apprentice ratios all change. |
-| Inspections | `src/game/sim.ts` | Framing and close-in inspections at 60% and full scope. Pass rates grow with Quality control and trade skill; failures mean rework. |
+| Inspections | `src/game/sim.ts` | Framing and close-in inspections at 60% and full scope. Pass rates grow with Quality control and trade skill. The inspector notes specific faults (v1.7): minor faults fixed within two days are signed off with no return visit; a major fault or a lapsed window means failure, rework and re-inspection. Insulating over un-inspected framing is covered work — he can't sign off what he can't see. |
 | Credit | `src/game/state.ts`, `sim.ts` | An operating line of credit derived from reputation ($4,000 + $3,000 per reputation level, cap $40,000). Interest at 0.15%/day on the used balance. |
 | Management tiers | `src/game/state.ts`, `sim.ts` | Reputation grows your firm: more simultaneous projects, an office, project managers. |
 | Bankruptcy | `src/game/sim.ts` | Overrun the credit line and the firm collapses: contracts terminated, crew laid off, restart on a $1,500 loan. |

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, tryNpcMove } from "../src/game/sim";
+import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, tryNpcMove } from "../src/game/sim";
 import { activeCity, activeProjects, adjustOpinion, bodyOf, bumpSignal, certValid, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
-import type { GameState, Plot, Tender } from "../src/game/types";
+import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
 import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
@@ -3127,5 +3127,199 @@ describe("v1.6 character development", () => {
     const sheet = renderGame(s, "crew", null);
     expect(sheet).toContain("Money-motivated");
     expect(sheet).toContain("Secondary developing");
+  });
+});
+
+describe("v1.7 inspections & site realities", () => {
+  /** Put the starter project on the brink of a framing inspection
+   * resolving on the next step — mid-day, so no daily gate draws
+   * interfere, and the crew idle, so nothing moves but the roll. */
+  const brink = (s: GameState, framed: number, insulated = 0): Project => {
+    const p = projectsOf(s)[0];
+    s.time = 10 * 60; // day 1, 10:00
+    s.lastOverheadDay = dayOf(s.time);
+    p.framed = framed;
+    p.insulated = insulated;
+    p.inspectedFramed = 0;
+    p.inspectionKind = "framing";
+    p.inspectionDueAt = s.time;
+    for (const w of s.workers) w.task = "idle";
+    return p;
+  };
+
+  /** Scan seeds for a game whose framing walk-through (2,000 sq ft
+   * framed, nothing insulated) fails the roll and leaves only minor
+   * faults pending inside the correction window. */
+  const minorFaultGame = (): { s: GameState; p: Project } => {
+    for (let seed = 1; seed < 200; seed++) {
+      const s = fresh(seed);
+      const p = brink(s, 2000);
+      advance(s, 15);
+      if (
+        p.inspectionFaults?.length &&
+        p.inspectionFaults.every((f) => f.severity === "minor") &&
+        (p.inspectionsFailed ?? 0) === 0
+      )
+        return { s, p };
+    }
+    throw new Error("no seed produced pending minor faults");
+  };
+
+  it("a failed walk-through notes named faults — no instant rework or failure count", () => {
+    const { s, p } = minorFaultGame();
+    const faults = p.inspectionFaults!;
+    expect(faults.length).toBeGreaterThanOrEqual(1);
+    expect(faults.length).toBeLessThanOrEqual(3);
+    for (const f of faults) {
+      expect(FRAMING_FAULT_LABELS).toContain(f.label);
+      expect(f.severity).toBe("minor");
+      // each fault is a 3–8% slice of the visible 2,000 sq ft
+      expect(f.sqFt).toBeGreaterThanOrEqual(59);
+      expect(f.sqFt).toBeLessThanOrEqual(161);
+    }
+    expect(p.inspectionsFailed ?? 0).toBe(0);
+    expect(framedOf(p)).toBe(2000); // nothing torn out yet
+    expect(p.faultFixBy).toBe(600 + daysToMinutes(2));
+    expect(s.log.some((l) => l.title === "Framing inspection — corrections noted")).toBe(true);
+  });
+
+  it("fixing every minor fault inside the window signs off — no re-inspection, no failure", () => {
+    const { s, p } = minorFaultGame();
+    for (const w of s.workers) w.task = "fixFaults";
+    for (let i = 0; i < 30 && p.inspectionFaults?.length; i++) advance(s, 60);
+    expect(p.inspectionFaults ?? []).toHaveLength(0);
+    expect(inspectedFramedOf(p)).toBe(2000);
+    expect(p.inspectionsFailed ?? 0).toBe(0);
+    expect(p.inspectionDueAt).toBeUndefined();
+    expect(s.log.some((l) => l.title === "Framing corrections accepted")).toBe(true);
+  });
+
+  it("the Site tab renders the correction sheet while faults are outstanding", () => {
+    const { s, p } = minorFaultGame();
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("corrections noted");
+    expect(html).toContain(p.inspectionFaults![0].label);
+    expect(html).toContain("Fix inspection faults");
+  });
+
+  it("letting the window lapse lands the old failure: rework, a counted failure, rebooking", () => {
+    // Full scope framed, so the re-inspection rule can rebook after.
+    let game: { s: GameState; p: Project } | null = null;
+    for (let seed = 1; seed < 200 && !game; seed++) {
+      const s = fresh(seed);
+      const p = brink(s, 2400);
+      advance(s, 15);
+      if (p.inspectionFaults?.length && p.inspectionFaults.every((f) => f.severity === "minor"))
+        game = { s, p };
+    }
+    expect(game).not.toBeNull();
+    const { s, p } = game!;
+    const rework = Math.round(((p.faultAttempted ?? 0) + (p.faultCovered ?? 0)) * 0.06);
+    for (let i = 0; i < 200 && (p.inspectionsFailed ?? 0) === 0; i++) advance(s, 60);
+    expect(p.inspectionsFailed ?? 0).toBe(1);
+    expect(p.inspectionFaults ?? []).toHaveLength(0);
+    expect(framedOf(p)).toBe(2400 - rework);
+    let booked = false;
+    for (let i = 0; i < 200 && !booked; i++) {
+      advance(s, 15);
+      booked = p.inspectionDueAt !== undefined;
+    }
+    expect(booked).toBe(true);
+  });
+
+  it("a major fault fails the phase on the spot", () => {
+    let game: { s: GameState; p: Project } | null = null;
+    for (let seed = 1; seed < 300 && !game; seed++) {
+      const s = fresh(seed);
+      const p = brink(s, 2000);
+      advance(s, 15);
+      if ((p.inspectionsFailed ?? 0) === 1 && !(p.inspectionFaults?.length)) game = { s, p };
+    }
+    expect(game).not.toBeNull();
+    const { s, p } = game!;
+    expect(framedOf(p)).toBeLessThan(2000); // rework landed immediately
+    expect(
+      s.log.some((l) => l.title === "Framing inspection failed" && l.body.includes("Major fault noted")),
+    ).toBe(true);
+  });
+
+  it("covered work is faulted even on a pass, and fixing it tears the insulation out", () => {
+    let game: { s: GameState; p: Project } | null = null;
+    for (let seed = 1; seed < 200 && !game; seed++) {
+      const s = fresh(seed);
+      const p = brink(s, 2000, 1500); // 1,500 sq ft insulated over un-inspected framing
+      advance(s, 15);
+      if (p.inspectionFaults?.some((f) => f.covered) && inspectedFramedOf(p) === 500)
+        game = { s, p };
+    }
+    expect(game).not.toBeNull();
+    const { s, p } = game!;
+    // the visible 500 sq ft was approved on the spot; the covered
+    // 1,500 is outstanding as its own fault
+    expect(p.inspectionFaults!.find((f) => f.covered)?.sqFt).toBe(1500);
+    for (const w of s.workers) w.task = "fixFaults";
+    for (let i = 0; i < 48 && p.inspectionFaults?.length; i++) advance(s, 60);
+    expect(p.inspectionFaults ?? []).toHaveLength(0);
+    expect(insulatedOf(p)).toBe(0); // torn back out
+    expect(inspectedFramedOf(p)).toBe(500); // not signed off — it re-inspects
+    let booked = false;
+    for (let i = 0; i < 200 && !booked; i++) {
+      advance(s, 15);
+      booked = p.inspectionDueAt !== undefined;
+    }
+    expect(booked).toBe(true);
+  });
+
+  it("the Site tab warns when a worker insulates over un-inspected framing", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = 2000;
+    p.insulated = 500;
+    p.inspectedFramed = 500;
+    s.workers.find((x) => !x.isPlayer)!.task = "insulate";
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("insulating over un-inspected framing");
+    expect(html).toContain("can't sign off what he can't see");
+  });
+
+  it("a full day of yard practice now costs +16 fatigue, not +24", () => {
+    const s = fresh();
+    const w = s.workers.find((x) => !x.isPlayer)!;
+    for (const x of s.workers) x.task = "idle";
+    w.task = "practice";
+    w.fatigue = 0;
+    s.time = 7 * 60;
+    s.lastOverheadDay = dayOf(s.time);
+    advance(s, 8 * 60); // one full shift of practice
+    expect(w.fatigue).toBeCloseTo(16 * playerTraitMods(s).crewFatigueMult, 0);
+  });
+
+  it("a hanger blocked by the inspection gate rests instead of tiring", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = 1000;
+    p.insulated = 1000;
+    p.inspectedFramed = 0; // nothing approved: hanging is gated shut
+    s.boardsFloor = 100;
+    const w = s.workers[0];
+    for (const x of s.workers) x.task = "idle";
+    w.task = "hangWalls";
+    w.fatigue = 50;
+    s.time = 10 * 60;
+    s.lastOverheadDay = dayOf(s.time);
+    advance(s, 2 * 60);
+    expect(p.hungWalls).toBe(0); // still gated
+    expect(w.fatigue).toBeLessThan(50); // waiting sheds fatigue now
+    expect(w.fatigue).toBeGreaterThanOrEqual(31.9); // at −9/h, 2 h sheds 18
+  });
+
+  it("pending faults survive a serialize round-trip", () => {
+    const { s, p } = minorFaultGame();
+    const back = deserialize(serialize(s))!;
+    const bp = projectsOf(back)[0];
+    expect(bp.inspectionFaults).toEqual(p.inspectionFaults);
+    expect(bp.faultFixBy).toBe(p.faultFixBy);
+    expect(bp.faultAttempted).toBe(p.faultAttempted);
+    expect(bp.faultKind).toBe("framing");
   });
 });
