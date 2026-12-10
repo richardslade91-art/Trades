@@ -1,28 +1,39 @@
 import { skillLevel } from "./skills";
-import type { GameState, GroundTaskId, Lot, Role, SkillId, TradeId, Worker } from "./types";
+import type { GameState, GroundTaskId, Lot, Plot, Role, SkillId, TaskId, TradeId, Worker } from "./types";
 
 /**
- * Groundwork (v1.18, Full Build Slice 1): trade identity and the
- * subdivision's ordered lots.
+ * Groundwork (v1.18–v1.19, Full Build Slices 1–2): trade identity
+ * and the subdivision's ordered lots.
  *
  * Richard's doctrine: apprenticeships are where crew members
  * differentiate — a trade at a stage decides whose work is whose —
  * and a building is not sellable and not livable until every task
- * is complete and in order. Slice 1 is the ground itself: survey,
- * clear, excavate, each logged on the house-to-be.
+ * is complete and in order. Slice 1 was the ground itself: survey,
+ * clear, excavate. Slice 2 goes underground and pours the
+ * foundation: sewer/water piping deeper first, then conduit, then
+ * forming, pouring, cure, backfill — each task inspected before
+ * the next covers it, each logged on the house-to-be.
  *
- * Where eligibility BITES (hard rules, new groundwork only):
- *  - Surveying is surveyors' work: the player, surveying-trade crew,
- *    and undecided labourers assisting. A journeyperson framer does
- *    not survey — specialists stay specialists.
- *  - Basement digging is operators' work: the player, excavation
- *    trade, general hands and undecided labourers assisting.
- *  - Survey and dig need a LEAD on the lot before progress accrues:
- *    the player, or a journeyperson/foreman of the matching trade.
- *    Apprentices assist a lead; they don't sign off a grade.
+ * Where eligibility BITES (hard rules, groundwork only):
+ *  - Surveying is surveyors' work; the dig is operators' work;
+ *    underground plumbing is plumbers' work and conduit is
+ *    electricians' — the player and undecided labourers assisting
+ *    aside, a journeyperson framer does none of it. Specialists
+ *    stay specialists. Forming is concrete/framing work (forms are
+ *    carpentry that holds back a pour); pouring is concrete work.
+ *  - Survey, dig, plumbing, electrical, forming and pouring need a
+ *    LEAD on the lot before progress accrues: the player, or a
+ *    journeyperson/foreman of the matching trade (the licence
+ *    gate). Apprentices assist a lead — the apprentice plumber
+ *    trenches, loads and lays pipe, covers pipe after a fix — but
+ *    they don't sign off a pressure test.
+ *  - Nothing is covered before its inspection: the order itself
+ *    enforces it, and a failed pressure test can flood the trench
+ *    (see sim.ts) — water damage bills like the real thing.
  * Where it only BENDS (bonuses/penalties, never blocks):
- *  - Clearing is anyone's labour; general/excavation/undecided hands
- *    are faster, off-trade journeypersons slower and tire faster.
+ *  - Clearing and backfill are anyone's labour; general/excavation/
+ *    undecided hands are faster, off-trade journeypersons slower
+ *    and tire faster.
  *  - Existing phases (frame/insulate/hang/tape) are numerically
  *    untouched: identity labels them, it does not re-price them.
  *    That is what keeps a no-subdivision career byte-identical.
@@ -37,6 +48,7 @@ export const TRADE_LABELS: Record<TradeId, string> = {
   electrical: "Electrician",
   excavation: "Operator",
   surveying: "Surveyor",
+  concrete: "Concrete hand",
   general: "General hand",
 };
 
@@ -72,6 +84,9 @@ export function deriveTrade(w: Worker): TradeId {
     { trade: "insulation", level: skillLevel(w, "insulation") },
     { trade: "surveying", level: skillLevel(w, "surveying") },
     { trade: "excavation", level: skillLevel(w, "excavation") },
+    { trade: "plumbing", level: skillLevel(w, "plumbing") },
+    { trade: "electrical", level: skillLevel(w, "electrical") },
+    { trade: "concrete", level: Math.max(skillLevel(w, "forming"), skillLevel(w, "pouring")) },
   ];
   ranked.sort((a, b) => b.level - a.level);
   // A foreman whose eye outranks their hands is a general hand.
@@ -93,7 +108,7 @@ export function tradeOf(w: Worker, state?: GameState): TradeId {
 
 export const TRADE_IDS: TradeId[] = [
   "undecided", "framing", "insulation", "drywall", "plumbing",
-  "electrical", "excavation", "surveying", "general",
+  "electrical", "excavation", "surveying", "concrete", "general",
 ];
 
 /* ---------- The subdivision ---------- */
@@ -109,16 +124,64 @@ export const SUBDIVISION_LOTS = 8;
 export const SUBDIVISION_LAND_COST = 8000;
 /** Carrying cost per lot per day: taxes, insurance, the fence. */
 export const LOT_CARRY_PER_DAY = 6;
-/** Equipment rental per shift-day actually worked: clearing gear
- * and the excavator. Charged by the hour worked, so an idle lot
- * only carries, it doesn't rent. */
+/** Equipment rental per shift-day actually worked: clearing gear,
+ * the excavator, trench boxes and the pump, the concrete pump.
+ * Charged by the hour worked, so an idle lot only carries, it
+ * doesn't rent. */
 export const GROUND_EQUIPMENT_PER_DAY: Record<GroundTaskId, number> = {
   survey: 0,
   clear: 60,
   excavate: 180,
+  plumbing: 90,
+  electrical: 60,
+  forming: 40,
+  pouring: 220,
+  backfill: 140,
 };
 
-export const GROUND_ORDER: GroundTaskId[] = ["survey", "clear", "excavate"];
+/** Materials per work unit, charged as the work accrues (v1.19):
+ * pipe and fittings, conduit and wire, form lumber and rebar,
+ * concrete by the load. Per-lot consumables bought as needed —
+ * deliberately not a second stockpile beside boards/lumber; the
+ * yard stocks what the contracts burn, the lots buy their own.
+ * (Design call: no Gord/supplier coupling this slice.) */
+export const GROUND_MATERIAL_PER_UNIT: Record<GroundTaskId, number> = {
+  survey: 0,
+  clear: 0,
+  excavate: 0,
+  plumbing: 4,
+  electrical: 3,
+  forming: 2.5,
+  pouring: 6,
+  backfill: 0.5,
+};
+
+/** Foundation cure (v1.19): real time the lot waits and the crew
+ * doesn't. Three days before backfill loads the walls; winter
+ * stretches it and cold-weather measures (blankets, heat) bill
+ * per day. */
+export const CURE_DAYS = 3;
+export const CURE_DAYS_WINTER = 5;
+export const CURE_WINTER_COST_PER_DAY = 45;
+/** Pumping a wet trench: high water table bills per shift-day
+ * worked on underground tasks. */
+export const PUMPING_PER_DAY = 70;
+
+export const GROUND_ORDER: GroundTaskId[] = [
+  "survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill",
+];
+
+/** The worker-task each groundwork step rides on. */
+export const GROUND_TASK_OF: Record<GroundTaskId, TaskId> = {
+  survey: "surveyLot",
+  clear: "clearLot",
+  excavate: "digLot",
+  plumbing: "pipeLot",
+  electrical: "wireLot",
+  forming: "formLot",
+  pouring: "pourLot",
+  backfill: "backfillLot",
+};
 
 export const GROUND_TASK_INFO: Record<
   GroundTaskId,
@@ -127,17 +190,42 @@ export const GROUND_TASK_INFO: Record<
   survey: { label: "Surveying", skill: "surveying", verb: "Survey", checkLabel: "Survey check" },
   clear: { label: "Clearing", skill: "excavation", verb: "Clear", checkLabel: "Clearing walk" },
   excavate: { label: "Excavation", skill: "excavation", verb: "Dig", checkLabel: "Depth & grade check" },
+  plumbing: { label: "Underground plumbing", skill: "plumbing", verb: "Lay pipe", checkLabel: "Pressure test & inspection" },
+  electrical: { label: "Underground electrical", skill: "electrical", verb: "Pull conduit", checkLabel: "Conduit inspection" },
+  forming: { label: "Forming", skill: "forming", verb: "Form", checkLabel: "Pre-pour form & rebar check" },
+  pouring: { label: "Pouring", skill: "pouring", verb: "Pour", checkLabel: "Foundation check" },
+  backfill: { label: "Backfill & grade", skill: "excavation", verb: "Backfill", checkLabel: "Grade check" },
 };
 
-/** The full order of operations as the build log shows it: Slice 1
- * tasks are workable, the rest are locked rows so the whole house
- * is visible from the first survey pin. */
+/** Work units a lot needs per task, sized by footprint and ground.
+ * One formula for new lots (buySubdivision) and for backfilling
+ * v1.18 lots on load, so an old lot's underground is priced by the
+ * same ground its dig was. */
+export function lotRequired(footprintSqFt: number, plot: Plot): Record<GroundTaskId, number> {
+  return {
+    survey: 96,
+    clear: Math.round(80 + plot.trees * 12 + (plot.slope === "steep" ? 36 : plot.slope === "gentle" ? 16 : 0)),
+    excavate: Math.round(footprintSqFt / 5),
+    plumbing: Math.round(footprintSqFt / 7),
+    electrical: Math.round(footprintSqFt / 10),
+    forming: Math.round(footprintSqFt / 5),
+    pouring: Math.round(footprintSqFt / 4),
+    backfill: Math.round(footprintSqFt / 8),
+  };
+}
+
+/** The full order of operations as the build log shows it: Slices
+ * 1–2 tasks are workable, the rest are locked rows so the whole
+ * house is visible from the first survey pin. */
 export const BUILD_ORDER: { id: string; label: string; slice: number }[] = [
   { id: "survey", label: "Surveying — lot lines, grade stakes", slice: 1 },
   { id: "clear", label: "Clearing — trees, brush, topsoil", slice: 1 },
   { id: "excavate", label: "Excavation — basement dig", slice: 1 },
-  { id: "underground", label: "Underground services — piping & conduit", slice: 2 },
-  { id: "forming", label: "Forming & basement pours", slice: 2 },
+  { id: "plumbing", label: "Underground plumbing — water & sewer", slice: 2 },
+  { id: "electrical", label: "Underground electrical — conduit & wire", slice: 2 },
+  { id: "forming", label: "Forming — footings, walls, rebar", slice: 2 },
+  { id: "pouring", label: "Pouring — foundation & cure", slice: 2 },
+  { id: "backfill", label: "Backfill & grade", slice: 2 },
   { id: "framing", label: "Framing", slice: 3 },
   { id: "roughin", label: "Plumbing & electrical rough-in", slice: 3 },
   { id: "insulation", label: "Insulation", slice: 3 },
@@ -151,22 +239,34 @@ export const lotTaskDone = (lot: Lot, task: GroundTaskId): boolean =>
   lot.done[task] >= lot.required[task] - 1e-6 && lot.check?.[task] === "passed";
 
 /** The next task in order that still needs work, or null when the
- * lot is excavated (Slice 1 terminus). Order is law: a later task
- * is never offered while an earlier one is unverified. */
+ * foundation is backfilled (Slice 2 terminus). Order is law: a
+ * later task is never offered while an earlier one is unverified —
+ * nothing gets covered before its inspection. */
 export function nextGroundTask(lot: Lot): GroundTaskId | null {
   for (const task of GROUND_ORDER) if (!lotTaskDone(lot, task)) return task;
   return null;
 }
 
-export const lotStageLabel = (lot: Lot): string => {
+/** Is the poured foundation still curing at this game minute? */
+export const lotCuring = (lot: Lot, time: number): boolean =>
+  lot.cureUntil !== undefined && time < lot.cureUntil;
+
+export const lotStageLabel = (lot: Lot, time = 0): string => {
   const next = nextGroundTask(lot);
-  if (!next) return "Excavated — ready for underground services";
+  if (!next) return "Foundation in — ready to frame";
+  if (next === "backfill" && lotCuring(lot, time)) return "Curing — foundation";
   const started = lot.done[next] > 0;
-  return next === "survey"
-    ? started ? "Surveying" : "Raw lot"
-    : next === "clear"
-      ? started ? "Clearing" : "Surveyed"
-      : started ? "Digging" : "Cleared";
+  const labels: Record<GroundTaskId, [string, string]> = {
+    survey: ["Raw lot", "Surveying"],
+    clear: ["Surveyed", "Clearing"],
+    excavate: ["Cleared", "Digging"],
+    plumbing: ["Excavated", "Laying pipe"],
+    electrical: ["Piped", "Pulling conduit"],
+    forming: ["Services in", "Forming"],
+    pouring: ["Formed", "Pouring"],
+    backfill: ["Poured", "Backfilling"],
+  };
+  return labels[next][started ? 1 : 0];
 };
 
 /** Work-in-progress value: land share + cash sunk + labour value of
@@ -175,7 +275,10 @@ export function lotWipValue(state: GameState, lot: Lot): number {
   const sub = state.subdivision;
   if (!sub) return 0;
   const landShare = sub.landCost / Math.max(1, sub.lots.length);
-  const taskValue: Record<GroundTaskId, number> = { survey: 400, clear: 900, excavate: 2400 };
+  const taskValue: Record<GroundTaskId, number> = {
+    survey: 400, clear: 900, excavate: 2400, plumbing: 2600, electrical: 1800,
+    forming: 2200, pouring: 3400, backfill: 1100,
+  };
   let v = landShare + lot.invested;
   for (const t of GROUND_ORDER) if (lotTaskDone(lot, t)) v += taskValue[t];
   return Math.round(v);
@@ -186,36 +289,75 @@ export function lotWipValue(state: GameState, lot: Lot): number {
 const isJourneypersonStage = (w: Worker): boolean =>
   w.role === "journeyperson" || w.role === "foreman";
 
+/** Trades whose hands may work each task (the player aside).
+ * Clearing and backfill are anyone's labour; the rest belong to
+ * their trade, with undecided labourers assisting — trench support,
+ * loading pipe, tying rebar is how an apprentice learns whose
+ * work is whose. Forming also takes framers: forms are carpentry. */
+const TASK_TRADES: Record<GroundTaskId, TradeId[] | "any"> = {
+  survey: ["surveying", "undecided"],
+  clear: "any",
+  excavate: ["excavation", "general", "undecided"],
+  plumbing: ["plumbing", "undecided"],
+  electrical: ["electrical", "undecided"],
+  forming: ["concrete", "framing", "general", "undecided"],
+  pouring: ["concrete", "general", "undecided"],
+  backfill: "any",
+};
+
+const TASK_OWNERS: Partial<Record<GroundTaskId, string>> = {
+  survey: "surveying is surveyors' work",
+  excavate: "the dig is operators' work",
+  plumbing: "underground plumbing is plumbers' work",
+  electrical: "conduit is electricians' work",
+  forming: "forming is concrete and framing work",
+  pouring: "the pour is concrete work",
+};
+
 /** Can this worker be assigned to this groundwork task at all?
  * Returns the refusal reason, or null. PMs coordinate; they don't
  * stake lots. */
 export function groundBlocker(w: Worker, task: GroundTaskId): string | null {
   if (w.role === "pm") return "Project managers coordinate groundwork; they don't work it.";
   if (w.isPlayer) return null; // the owner can always pick up the tools
+  const allowed = TASK_TRADES[task];
+  if (allowed === "any") return null;
   const trade = tradeOf(w);
-  if (task === "survey" && trade !== "surveying" && trade !== "undecided")
-    return `${w.name} is a ${TRADE_LABELS[trade].toLowerCase()} — surveying is surveyors' work.`;
-  if (task === "excavate" && trade !== "excavation" && trade !== "general" && trade !== "undecided")
-    return `${w.name} is a ${TRADE_LABELS[trade].toLowerCase()} — the dig is operators' work.`;
+  if (!allowed.includes(trade))
+    return `${w.name} is a ${TRADE_LABELS[trade].toLowerCase()} — ${TASK_OWNERS[task]}.`;
   return null;
 }
 
-/** A lead signs off the grade: the player, or a journeyperson-stage
- * hand of the matching trade. Clearing needs no lead — it needs
- * backs. */
+/** Trades that can lead (sign off) each task. Clearing and
+ * backfill need no lead — they need backs. */
+const TASK_LEADS: Partial<Record<GroundTaskId, TradeId[]>> = {
+  survey: ["surveying"],
+  excavate: ["excavation"],
+  plumbing: ["plumbing"],
+  electrical: ["electrical"],
+  forming: ["concrete", "framing"],
+  pouring: ["concrete"],
+};
+
+export const taskNeedsLead = (task: GroundTaskId): boolean => TASK_LEADS[task] !== undefined;
+
+/** A lead signs off the grade, the pressure test, the pour: the
+ * player, or a journeyperson-stage hand of the matching trade —
+ * the licence gate. Apprentices assist a lead; they don't sign. */
 export function isGroundLead(w: Worker, task: GroundTaskId): boolean {
-  if (task === "clear") return true;
+  const leads = TASK_LEADS[task];
+  if (!leads) return true;
   if (w.isPlayer) return true;
-  const trade = tradeOf(w);
-  return isJourneypersonStage(w) && ((task === "survey" && trade === "surveying") || (task === "excavate" && trade === "excavation"));
+  return isJourneypersonStage(w) && leads.includes(tradeOf(w));
 }
 
 /**
  * Rate and fatigue multipliers for a worker on a groundwork task —
  * where identity bends instead of blocks. Specialist journeyperson
  * 1.15×, matching apprentice 0.8× (assisting is real work, slower),
- * undecided labourer 0.7×, general hand clearing 1.0× / digging
- * assist 0.6×, off-trade clearing 0.75× and tires 15% faster.
+ * undecided labourer 0.7×, general hand clearing/backfilling 1.0× /
+ * assisting elsewhere 0.6×, off-trade labour 0.75× and tires 15%
+ * faster.
  */
 export function groundFit(w: Worker, task: GroundTaskId): { rate: number; fatigue: number } {
   if (w.isPlayer) return { rate: 1, fatigue: 1 };
@@ -223,11 +365,15 @@ export function groundFit(w: Worker, task: GroundTaskId): { rate: number; fatigu
   const match =
     (task === "survey" && trade === "surveying") ||
     (task === "excavate" && trade === "excavation") ||
-    (task === "clear" && (trade === "excavation" || trade === "general"));
+    (task === "plumbing" && trade === "plumbing") ||
+    (task === "electrical" && trade === "electrical") ||
+    (task === "forming" && (trade === "concrete" || trade === "framing")) ||
+    (task === "pouring" && trade === "concrete") ||
+    ((task === "clear" || task === "backfill") && (trade === "excavation" || trade === "general"));
   if (match) return isJourneypersonStage(w) ? { rate: 1.15, fatigue: 0.9 } : { rate: 0.8, fatigue: 1 };
   if (trade === "undecided") return { rate: 0.7, fatigue: 1.05 };
-  if (trade === "general") return { rate: 0.6, fatigue: 1.05 }; // digging assist
-  return { rate: 0.75, fatigue: 1.15 }; // off-trade clearing only
+  if (trade === "general") return { rate: 0.6, fatigue: 1.05 }; // assisting outside the labour tasks
+  return { rate: 0.75, fatigue: 1.15 }; // off-trade clearing/backfill only
 }
 
 /** Crew currently assigned to a lot's next task. */
@@ -237,7 +383,7 @@ export const lotCrew = (state: GameState, lotId: string): Worker[] =>
 /** Does the lot's next task have its lead on site? */
 export function lotHasLead(state: GameState, lot: Lot): boolean {
   const task = nextGroundTask(lot);
-  if (!task || task === "clear") return true;
+  if (!task || !taskNeedsLead(task)) return true;
   return lotCrew(state, lot.id).some((w) => isGroundLead(w, task));
 }
 

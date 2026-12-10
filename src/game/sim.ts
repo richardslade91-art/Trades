@@ -96,14 +96,22 @@ import {
 } from "./attributes";
 import { runPolicies } from "./policies";
 import {
+  CURE_DAYS,
+  CURE_DAYS_WINTER,
+  CURE_WINTER_COST_PER_DAY,
   GROUND_EQUIPMENT_PER_DAY,
+  GROUND_MATERIAL_PER_UNIT,
   GROUND_TASK_INFO,
+  GROUND_TASK_OF,
   LOT_CARRY_PER_DAY,
+  PUMPING_PER_DAY,
   groundBlocker,
   groundFit,
   isGroundLead,
   lotCrew,
+  lotCuring,
   nextGroundTask,
+  taskNeedsLead,
 } from "./groundwork";
 import type { CertId, EconomyPhase, GameState, GcId, GroundTaskId, InspectionFault, LivePrompt, LogEntry, Lot, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
@@ -909,23 +917,42 @@ function stepWorld(
 }
 
 
-/* ---------- Groundwork processing (v1.18) ---------- */
+/* ---------- Groundwork processing (v1.18–v1.19) ---------- */
 
 const GROUND_FAULTS: Record<GroundTaskId, string[]> = {
   survey: ["a corner pin sits 40 mm off the plan", "the benchmark doesn't close", "a grade stake was knocked and re-set by eye"],
   clear: ["stumps left proud of grade", "topsoil stockpile mixed with brush", "a protected tree was clipped by the mulcher"],
   excavate: ["the footing trench is 150 mm shallow at the back corner", "over-dig under the bearing line", "groundwater standing in the dig at inspection"],
+  plumbing: ["the sewer run falls the wrong way at the last joint", "a cleanout buried without a cap", "the water line sits above frost depth at the street tie-in"],
+  electrical: ["conduit crushed where the trench wall sloughed", "a splice buried that should never be buried", "the service conduit stubs up inside the footing line"],
+  forming: ["a wall form is 25 mm out of plumb at the corner", "rebar chairs missing along the footing", "a form tie pattern the pour would blow out"],
+  pouring: ["honeycombing along the bottom of the wall", "a cold joint where the second truck ran late", "anchor bolts set off the layout line"],
+  backfill: ["backfill dumped against the wall before compaction lifts", "a grade that ponds water toward the foundation", "frost-susceptible fill against the footing drain"],
+};
+
+/** What the crew is doing when someone gets hurt, per task. */
+const GROUND_GERUNDS: Record<GroundTaskId, string> = {
+  survey: "surveying",
+  clear: "clearing",
+  excavate: "digging",
+  plumbing: "laying pipe in the trench",
+  electrical: "pulling conduit",
+  forming: "setting forms",
+  pouring: "working the pour",
+  backfill: "backfilling",
 };
 
 /**
  * Work the subdivision lots for one step. Order is law: only the
- * lot's next unverified task accrues, and survey/dig accrue only
- * with a lead on site (player or matching-trade journeyperson).
- * Completion triggers the verification check — survey check,
- * clearing walk, depth & grade check — and either logs the task
- * into the house's biography or notes a fault and sends the crew
- * back for rework. Crew roll onto the next task when their trade
- * allows; specialists stand down rather than cross-train.
+ * lot's next unverified task accrues — nothing is covered before
+ * its inspection — and lead-gated tasks accrue only with a lead on
+ * site (the player, or a journeyperson of the matching trade).
+ * Completion triggers the verification check and either logs the
+ * task into the house's biography or notes a fault and sends the
+ * crew back for rework. Crew roll onto the next task when their
+ * trade allows; specialists stand down rather than cross-train.
+ * A poured foundation cures in real time: the lot waits, the crew
+ * is free, and backfill cannot load the walls early.
  */
 function processGroundwork(
   state: GameState,
@@ -941,19 +968,36 @@ function processGroundwork(
 ): void {
   const sub = state.subdivision!;
   for (const lot of sub.lots) {
+    // Cure completion is logged the step it lands, crew or no crew.
+    if (lot.cureUntil !== undefined && state.time >= lot.cureUntil) {
+      lot.cureUntil = undefined;
+      lot.log.push({
+        task: "pouring",
+        day: dayOf(state.time),
+        workers: [],
+        result: "Cured — foundation ready to backfill.",
+      });
+      addLog(state, {
+        kind: "info",
+        title: `Lot ${lot.number} cured`,
+        body: `${sub.name}, Lot ${lot.number}: the foundation has cured and can take backfill. The walls waited; now they can be loaded.`,
+      });
+    }
     const task = nextGroundTask(lot);
     const crew = lotCrew(state, lot.id).filter(
       (w) => !isAway(w) && isAvailable(w, state.time) && w.role !== "pm" && !w.travel && !(w.isPlayer && state.travel),
     );
     if (!task) {
-      // Slice 1 terminus: stand the crew down.
+      // Slice 2 terminus: stand the crew down.
       for (const w of crew) { w.lotId = undefined; w.task = "idle"; }
       continue;
     }
     const info = GROUND_TASK_INFO[task];
-    const taskDef = taskById(task === "survey" ? "surveyLot" : task === "clear" ? "clearLot" : "digLot");
-    const hasLead = task === "clear" || crew.some((w) => isGroundLead(w, task));
+    const taskDef = taskById(GROUND_TASK_OF[task]);
+    const hasLead = !taskNeedsLead(task) || crew.some((w) => isGroundLead(w, task));
+    const curing = task === "backfill" && lotCuring(lot, state.time);
     let lotWorked = false;
+    let unitsDone = 0;
     for (const w of crew) {
       // Keep the worker's task pointed at the lot's current step.
       w.task = taskDef.id;
@@ -963,9 +1007,10 @@ function processGroundwork(
         w.fatigue = Math.max(0, w.fatigue - breakNow.recoveryPerHour * hours);
         continue;
       }
-      if (!hasLead) {
-        // Mustered without a lead: waiting rests, wages run, and
-        // the panel says why. No dirt moves on an unsigned grade.
+      if (!hasLead || curing) {
+        // Mustered without a lead, or waiting on cure: waiting
+        // rests, wages run, and the panel says why. No dirt moves
+        // on an unsigned grade, and no fill loads green concrete.
         w.fatigue = Math.max(0, w.fatigue - 9 * hours);
         continue;
       }
@@ -973,9 +1018,13 @@ function processGroundwork(
       const fit = groundFit(w, task);
       const level = skillLevel(w, info.skill);
       const fatigueMult = Math.max(0.6, 1 - w.fatigue / 250);
+      // The ground votes: soil and bedrock slow trenching as they
+      // slowed the dig; a high water table slows underground work.
       const soilMult =
-        task === "excavate"
-          ? (SOIL_DIG_MULT[lot.plot.soil] ?? 1) * (lot.plot.bedrock === "shallow" ? 0.7 : 1) * (lot.plot.water === "high" ? 0.85 : 1)
+        task === "excavate" || task === "plumbing" || task === "electrical" || task === "backfill"
+          ? (SOIL_DIG_MULT[lot.plot.soil] ?? 1) *
+            (lot.plot.bedrock === "shallow" && task !== "backfill" ? 0.7 : 1) *
+            (lot.plot.water === "high" && task !== "backfill" ? 0.85 : 1)
           : 1;
       const seasonMult = season === "Winter" && task !== "survey" ? 0.8 : 1;
       const rate =
@@ -985,6 +1034,7 @@ function processGroundwork(
       const did = Math.min(rate * hours, remaining);
       if (did > 0) {
         lot.done[task] += did;
+        unitsDone += did;
         lotWorked = true;
         const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
         w.xp[info.skill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
@@ -1010,7 +1060,7 @@ function processGroundwork(
           addLog(state, {
             kind: "incident",
             title: "Incident on the lots",
-            body: `${w.name} was hurt ${task === "survey" ? "surveying" : task === "clear" ? "clearing" : "digging"} Lot ${lot.number} at ${sub.name} and is off ${days} day${days === 1 ? "" : "s"}. The lot waits; the person matters more.`,
+            body: `${w.name} was hurt ${GROUND_GERUNDS[task]} on Lot ${lot.number} at ${sub.name} and is off ${days} day${days === 1 ? "" : "s"}. The lot waits; the person matters more.`,
           });
           addHistory(state, { kind: "incident", text: `${w.name} injured on groundwork at ${sub.name}, Lot ${lot.number}.` });
         }
@@ -1018,29 +1068,62 @@ function processGroundwork(
         w.fatigue = Math.max(0, w.fatigue - 9 * hours);
       }
     }
-    // Equipment rental: per lot worked, not per hand.
+    // Equipment rental: per lot worked, not per hand. A wet trench
+    // also rents the pump; winter cure rents blankets and heat.
     if (lotWorked && GROUND_EQUIPMENT_PER_DAY[task] > 0) {
       const rent = (GROUND_EQUIPMENT_PER_DAY[task] / 8) * hours;
       state.cash -= rent;
       lot.invested += rent;
     }
-    // Verification: the task is worked out — check it.
+    if (lotWorked && (task === "plumbing" || task === "electrical") && lot.plot.water === "high") {
+      const pump = (PUMPING_PER_DAY / 8) * hours;
+      state.cash -= pump;
+      lot.invested += pump;
+    }
+    if (curing && season === "Winter") {
+      const heat = (CURE_WINTER_COST_PER_DAY / 24) * hours;
+      state.cash -= heat;
+      lot.invested += heat;
+    }
+    // Materials are consumed as the work accrues: pipe in the
+    // ground, conduit in the trench, concrete in the forms.
+    if (unitsDone > 0 && GROUND_MATERIAL_PER_UNIT[task] > 0) {
+      const materials = unitsDone * GROUND_MATERIAL_PER_UNIT[task];
+      state.cash -= materials;
+      lot.invested += materials;
+    }
+    // Verification: the task is worked out — check it before the
+    // next task in order covers it.
     if (lot.done[task] >= lot.required[task] - 1e-6 && lot.check?.[task] !== "passed") {
       lot.done[task] = lot.required[task];
-      verifyGroundTask(state, lot, task, crew, rng);
+      verifyGroundTask(state, lot, task, crew, season, rng);
     }
   }
 }
 
-function verifyGroundTask(state: GameState, lot: Lot, task: GroundTaskId, crew: Worker[], rng: Rng): void {
+function verifyGroundTask(
+  state: GameState,
+  lot: Lot,
+  task: GroundTaskId,
+  crew: Worker[],
+  season: string,
+  rng: Rng,
+): void {
   const sub = state.subdivision!;
   const info = GROUND_TASK_INFO[task];
   const lead = crew.find((w) => isGroundLead(w, task)) ?? crew[0];
   const leadLevel = lead ? skillLevel(lead, info.skill) : 1;
+  const groundPenalty =
+    (lot.plot.bedrock === "shallow" ? 0.05 : 0) + (lot.plot.water === "high" ? 0.05 : 0);
   let passChance =
     task === "survey" ? 0.85 + leadLevel * 0.01 :
     task === "clear" ? 0.95 :
-    0.8 + leadLevel * 0.01 - (lot.plot.bedrock === "shallow" ? 0.05 : 0) - (lot.plot.water === "high" ? 0.05 : 0);
+    task === "excavate" ? 0.8 + leadLevel * 0.01 - groundPenalty :
+    task === "plumbing" ? 0.82 + leadLevel * 0.01 - groundPenalty :
+    task === "electrical" ? 0.85 + leadLevel * 0.01 - groundPenalty / 2 :
+    task === "forming" ? 0.85 + leadLevel * 0.01 :
+    task === "pouring" ? 0.84 + leadLevel * 0.01 - (season === "Winter" ? 0.05 : 0) :
+    0.92; // backfill
   passChance = Math.max(0.6, Math.min(0.98, passChance));
   const names = crew.map((w) => w.name);
   lot.check = { ...(lot.check ?? {}) };
@@ -1052,13 +1135,33 @@ function verifyGroundTask(state: GameState, lot: Lot, task: GroundTaskId, crew: 
         ? `Pins set, grades staked — ${lot.plot.soil} soil${lot.plot.bedrock === "shallow" ? ", shallow bedrock" : ""}${lot.plot.water === "high" ? ", high water table" : ""}.`
         : task === "clear"
           ? "Cleared and stripped to grade."
-          : "Basement dug to depth and grade.";
+          : task === "excavate"
+            ? "Basement dug to depth and grade."
+            : task === "plumbing"
+              ? "Water and sewer in, pressure test held. Inspected before cover."
+              : task === "electrical"
+                ? "Conduit and underground wire in, inspected before cover."
+                : task === "forming"
+                  ? "Footings and wall forms true, rebar tied. Cleared to pour."
+                  : task === "pouring"
+                    ? `Foundation poured and finished. Curing ${season === "Winter" ? CURE_DAYS_WINTER : CURE_DAYS} days before backfill.`
+                    : "Backfilled in lifts, graded away from the foundation.";
     lot.log.push({ task, day: dayOf(state.time), workers: names, result });
     addLog(state, {
       kind: "info",
       title: `${info.checkLabel} passed — Lot ${lot.number}`,
       body: `${sub.name}, Lot ${lot.number}: ${result} Logged in the build book under ${names.join(", ") || "the crew"}.`,
     });
+    if (task === "pouring") {
+      // Cure time is real time. The crew stands down — green
+      // concrete doesn't need an audience, and backfill waits.
+      lot.cureUntil = state.time + (season === "Winter" ? CURE_DAYS_WINTER : CURE_DAYS) * MINUTES_PER_DAY;
+      for (const w of lotCrew(state, lot.id)) {
+        w.lotId = undefined;
+        w.task = "idle";
+      }
+      return;
+    }
     // Roll the crew onto the next task in order where their trade
     // allows; specialists stand down instead of cross-training.
     const next = nextGroundTask(lot);
@@ -1067,16 +1170,40 @@ function verifyGroundTask(state: GameState, lot: Lot, task: GroundTaskId, crew: 
         w.lotId = undefined;
         w.task = "idle";
       } else {
-        w.task = next === "survey" ? "surveyLot" : next === "clear" ? "clearLot" : "digLot";
+        w.task = GROUND_TASK_OF[next];
       }
     }
     if (!next) {
       addLog(state, {
         kind: "info",
-        title: `Lot ${lot.number} excavated`,
-        body: `${sub.name}, Lot ${lot.number} is surveyed, cleared and dug — every task in order, every name in the log. Not sellable, not livable: underground services come next.`,
+        title: `Lot ${lot.number} foundation in`,
+        body: `${sub.name}, Lot ${lot.number} is surveyed, serviced, formed, poured, cured and backfilled — every task in order, every name in the log. Not sellable, not livable: framing comes next.`,
       });
+      addHistory(state, { kind: "milestone", text: `Foundation complete on Lot ${lot.number} at ${sub.name}.` });
     }
+  } else if (task === "plumbing" && rng.chance(0.4)) {
+    // The flood: a pressure test that lets go fills the trench and
+    // undermines bedding. Water damage bills like the real thing —
+    // pumping, re-bedding, re-test — and the log keeps the story.
+    const damage = Math.round(500 + lot.footprintSqFt * 0.5);
+    state.cash -= damage;
+    lot.invested += damage;
+    const rework = Math.round(lot.required[task] * 0.3);
+    lot.check[task] = "fault";
+    lot.done[task] = Math.max(0, lot.required[task] - rework);
+    lot.log.push({
+      task,
+      day: dayOf(state.time),
+      workers: names,
+      result: `Pressure test failed — a joint let go and flooded the trench. $${damage.toLocaleString()} in pumping, re-bedding and re-test.`,
+      fault: true,
+    });
+    addLog(state, {
+      kind: "warn",
+      title: `Trench flooded — Lot ${lot.number}`,
+      body: `${sub.name}, Lot ${lot.number}: the pressure test let go and the trench filled. $${damage.toLocaleString()} to pump out, re-bed and re-test. This is why nothing gets covered before inspection.`,
+    });
+    addHistory(state, { kind: "incident", text: `Underground plumbing flooded the trench on Lot ${lot.number} at ${sub.name} ($${damage.toLocaleString()}).` });
   } else {
     const fault = rng.pick(GROUND_FAULTS[task]);
     const rework = Math.round(lot.required[task] * 0.15);

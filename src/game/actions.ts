@@ -66,15 +66,19 @@ import { TRAITS } from "./content";
 import { assignmentOf, ensureOfflineProject, focusLabel, setAssignment, setFocus } from "./offline";
 import { delegationOf, policyDef, policyUnlocked } from "./policies";
 import {
+  GROUND_ORDER,
   GROUND_TASK_INFO,
+  GROUND_TASK_OF,
   SUBDIVISION_LAND_COST,
   SUBDIVISION_LOTS,
   SUBDIVISION_MIN_REP,
   groundBlocker,
+  lotCuring,
+  lotRequired,
   nextGroundTask,
   tradeStageLabel,
 } from "./groundwork";
-import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeId, Worker } from "./types";
+import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -88,7 +92,7 @@ export function taskBlocker(state: GameState, workerId: number, taskId: TaskId):
   if (!task.roles.includes(w.role)) return `${ROLE_INFO[w.role].label}s can't do this`;
   // Groundwork is assigned lot by lot from the City tab (v1.18):
   // trade+stage eligibility lives there, not in the task row.
-  if (taskId === "surveyLot" || taskId === "clearLot" || taskId === "digLot")
+  if (GROUND_ORDER.some((t) => GROUND_TASK_OF[t] === taskId))
     return "Assign groundwork from the subdivision panel on the City tab";
   if (task.requiresCert && w.certs[task.requiresCert] === undefined)
     return `Locked: needs ${certById(task.requiresCert).name}`;
@@ -204,8 +208,8 @@ export function hire(state: GameState, role: Role): ActionResult {
     const roll = (w.id * 2654435761 + name.length * 40503) % 100;
     const arrived: TradeId =
       roll < 30 ? "drywall" : roll < 50 ? "framing" : roll < 60 ? "insulation" :
-      roll < 70 ? "plumbing" : roll < 80 ? "electrical" : roll < 88 ? "excavation" :
-      roll < 93 ? "surveying" : "general";
+      roll < 70 ? "plumbing" : roll < 80 ? "electrical" : roll < 86 ? "excavation" :
+      roll < 90 ? "surveying" : roll < 96 ? "concrete" : "general";
     w.trade = arrived;
     // Their trade's skill arrives with them where the skill exists.
     const lvl = ROLE_INFO[role].baseLevel;
@@ -213,6 +217,12 @@ export function hire(state: GameState, role: Role): ActionResult {
     if (arrived === "surveying") w.xp.surveying = Math.max(w.xp.surveying, xpForLevel(Math.max(1, lvl - 2)));
     if (arrived === "framing") w.xp.framing = Math.max(w.xp.framing, xpForLevel(lvl));
     if (arrived === "insulation") w.xp.insulation = Math.max(w.xp.insulation, xpForLevel(lvl));
+    if (arrived === "plumbing") w.xp.plumbing = Math.max(w.xp.plumbing, xpForLevel(lvl));
+    if (arrived === "electrical") w.xp.electrical = Math.max(w.xp.electrical, xpForLevel(lvl));
+    if (arrived === "concrete") {
+      w.xp.forming = Math.max(w.xp.forming, xpForLevel(lvl));
+      w.xp.pouring = Math.max(w.xp.pouring, xpForLevel(Math.max(1, lvl - 1)));
+    }
   }
   // Union shops pay the union rate from day one.
   if (labourModelOf(state) === "union") w.wagePerHour = round2(ROLE_INFO[role].wage * UNION_WAGE_MULT);
@@ -1911,12 +1921,8 @@ export function buySubdivision(state: GameState): ActionResult {
       number: i + 1,
       footprintSqFt,
       plot,
-      required: {
-        survey: 96,
-        clear: Math.round(80 + plot.trees * 12 + (plot.slope === "steep" ? 36 : plot.slope === "gentle" ? 16 : 0)),
-        excavate: Math.round(footprintSqFt / 5),
-      },
-      done: { survey: 0, clear: 0, excavate: 0 },
+      required: lotRequired(footprintSqFt, plot),
+      done: { survey: 0, clear: 0, excavate: 0, plumbing: 0, electrical: 0, forming: 0, pouring: 0, backfill: 0 },
       log: [],
       invested: 0,
     });
@@ -1938,18 +1944,13 @@ export function buySubdivision(state: GameState): ActionResult {
   return { ok: true, message: `${name} is yours — ${SUBDIVISION_LOTS} lots. Survey first.` };
 }
 
-const GROUND_TASK_OF: Record<GroundTaskId, TaskId> = {
-  survey: "surveyLot",
-  clear: "clearLot",
-  excavate: "digLot",
-};
-
 /**
  * Assign a worker to a lot's next task in order. Eligibility is
  * trade+stage (groundwork.ts): specialists stay specialists, and
- * survey/dig crews need a lead on the lot before progress accrues
+ * lead-gated crews need a lead on the lot before progress accrues
  * — assignment itself is allowed so the crew can muster, the sim
  * simply won't move dirt without a lead, and the panel says why.
+ * A curing foundation takes no crew at all: green concrete waits.
  */
 export function assignGroundwork(state: GameState, workerId: number, lotId: string): ActionResult {
   const w = state.workers.find((x) => x.id === workerId);
@@ -1957,7 +1958,9 @@ export function assignGroundwork(state: GameState, workerId: number, lotId: stri
   const lot = state.subdivision?.lots.find((l) => l.id === lotId);
   if (!lot) return fail("No such lot — buy the subdivision first.");
   const task = nextGroundTask(lot);
-  if (!task) return fail(`Lot ${lot.number} is excavated — underground services are the next slice of work.`);
+  if (!task) return fail(`Lot ${lot.number}'s foundation is in — framing is the next slice of work.`);
+  if (task === "backfill" && lotCuring(lot, state.time))
+    return fail(`Lot ${lot.number} is curing — backfill waits until the foundation can take the load.`);
   const blocker = groundBlocker(w, task);
   if (blocker) return fail(blocker);
   w.lotId = lotId;
@@ -1973,7 +1976,7 @@ export function unassignGroundwork(state: GameState, workerId: number): ActionRe
   const w = state.workers.find((x) => x.id === workerId);
   if (!w) return fail("No such worker");
   w.lotId = undefined;
-  if (["surveyLot", "clearLot", "digLot"].includes(w.task)) w.task = "idle";
+  if (GROUND_ORDER.some((t) => GROUND_TASK_OF[t] === w.task)) w.task = "idle";
   return { ok: true, message: `${w.name} off the lot.` };
 }
 

@@ -28,6 +28,10 @@ export const SKILLS: { id: SkillId; label: string; group: SkillGroup }[] = [
   { id: "insulation", label: "Insulation", group: "Field" },
   { id: "surveying", label: "Surveying", group: "Field" },
   { id: "excavation", label: "Excavation", group: "Field" },
+  { id: "plumbing", label: "Plumbing", group: "Field" },
+  { id: "electrical", label: "Electrical", group: "Field" },
+  { id: "forming", label: "Forming", group: "Field" },
+  { id: "pouring", label: "Pouring & finishing", group: "Field" },
   { id: "safety", label: "Safety", group: "Oversight" },
   { id: "qualityControl", label: "Quality control", group: "Oversight" },
   { id: "supervision", label: "Supervision", group: "Oversight" },
@@ -383,6 +387,13 @@ export const TASKS: TaskDef[] = [
   { id: "surveyLot", label: "Survey lot", skill: "surveying", baseRate: 14, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.5 },
   { id: "clearLot", label: "Clear lot", skill: "excavation", baseRate: 22, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
   { id: "digLot", label: "Dig basement", skill: "excavation", baseRate: 26, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.4 },
+  // Underground & foundation (v1.19, Slice 2): sewer/water deeper
+  // first, then conduit, then forms, pour, cure, backfill.
+  { id: "pipeLot", label: "Underground plumbing", skill: "plumbing", baseRate: 20, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.0 },
+  { id: "wireLot", label: "Underground electrical", skill: "electrical", baseRate: 20, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
+  { id: "formLot", label: "Form foundation", skill: "forming", baseRate: 22, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.1 },
+  { id: "pourLot", label: "Pour foundation", skill: "pouring", baseRate: 26, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
+  { id: "backfillLot", label: "Backfill & grade", skill: "excavation", baseRate: 30, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
   {
     // Yard practice trains the worker's weakest field skill instead of
     // producing square feet — the sim special-cases it (skill/baseRate

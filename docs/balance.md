@@ -2156,3 +2156,51 @@ is the unlock, exactly the apprenticeship differentiation intended.
 Carrying over ~17 days is ~$816 of the spend; the rest is wages and
 equipment. Nothing sells yet (Slice 4), so this is capital asleep by
 design — the WIP value per lot is shown, not banked.
+
+## v1.19 Underground (Full Build Slice 2)
+
+Slice 2 extends each lot past excavation: underground plumbing
+(sewer/water deeper first), underground electrical, forming,
+pouring, a real-time cure (3 days; 5 in winter plus $45/day
+cold-weather measures), backfill & grade. New Plumbing, Electrical,
+Forming and Pouring skills; concrete trade identity. The licence
+gate holds per trade — apprentices assist, a lead (player or
+matching-trade journeyperson) signs off — and nothing is covered
+before its inspection: verification faults rework 15% of the task,
+and a failed plumbing pressure test has a 40% chance to flood the
+trench ($500 + $0.50/footprint sq ft, 30% rework). Materials bill
+per unit as work accrues (pipe $4, conduit $3, forms/rebar $2.50,
+concrete $6, backfill $0.50 — tuned down from a first pass that
+priced materials near $10.5k/lot); equipment rents by the day
+worked (trench gear $90/$60, forms $40, concrete pump $220,
+backfill $140); high water table rents the pump at $70/day on
+underground tasks. Design calls: per-lot material consumables, not
+a second stockpile, and no supplier/Gord coupling this slice;
+backfill ships in Slice 2, closing the underground sequence.
+
+**Isolation (same scripted driver both engines, seeds 1–8, 200
+days, no subdivision bought).** This run's driver is cruder than
+the historical harness (median 1 completion, bankruptcies common —
+read identity, not absolutes): every seed and metric identical
+between v1.18 pristine and v1.19 (completions median 1 = 1, rep
+1 = 1, trough −$9,898 = −$9,898, bankruptcies 49 = 49, incidents
+7 = 7). New skills, trades and the unbought underground touch no
+RNG, cash or assignment.
+
+**Subdivision pacing (established firm, rep 8, groundwork only,
+seeds 1–4; hands are journeypersons with trades so leads exist).**
+All eight lots surveyed through backfilled foundation:
+
+| Crew | Days to 8 foundations | Total spend (incl. $8k land) | Faults (floods) |
+| --- | --- | --- | --- |
+| Player solo | 70–76 | ~$52–58k | 1–7 (0–1) |
+| 3 hands | 58–66 | ~$50–57k | 0–4 (0) |
+| 5 hands | 46–50 | ~$49–56k | 1–4 (0–1) |
+
+Versus v1.18's 16–18 days to excavate all eight lots with five
+hands: Slice 2 roughly triples the road, which is the point — a
+foundation is an era, not a weekend, and each lot visibly advances
+meanwhile. Spend is ~$6–7k per lot all-in (land share, wages,
+materials ~$2.7k, equipment, carrying); WIP per finished foundation
+reads ~$15.8k + invested. Nothing sells yet (Slice 4): capital
+asleep by design, now with concrete in it.

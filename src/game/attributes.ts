@@ -156,6 +156,15 @@ export const TASK_DEMANDS: Record<TaskId, DemandProfile> = {
   surveyLot: { weights: { focus: 0.6, dexterity: 0.4 }, intensity: 0.7 },
   clearLot: { weights: { strength: 0.55, stamina: 0.45 }, intensity: 1.1 },
   digLot: { weights: { strength: 0.5, stamina: 0.5 }, intensity: 1.15 },
+  // Underground & foundation (v1.19): pipe is hands and back,
+  // conduit is hands and eye, forms are strength placed precisely,
+  // the pour is strength that doesn't stop, backfill is the dig
+  // in reverse.
+  pipeLot: { weights: { dexterity: 0.5, strength: 0.5 }, intensity: 1.05 },
+  wireLot: { weights: { dexterity: 0.55, focus: 0.45 }, intensity: 0.85 },
+  formLot: { weights: { strength: 0.5, dexterity: 0.5 }, intensity: 1.05 },
+  pourLot: { weights: { strength: 0.55, stamina: 0.45 }, intensity: 1.2 },
+  backfillLot: { weights: { strength: 0.5, stamina: 0.5 }, intensity: 1.1 },
 };
 
 /** Demand profile for a skill, for practice / side work / mall work
@@ -178,6 +187,14 @@ export function skillDemand(skill: SkillId): DemandProfile {
       return TASK_DEMANDS.surveyLot;
     case "excavation":
       return TASK_DEMANDS.digLot;
+    case "plumbing":
+      return TASK_DEMANDS.pipeLot;
+    case "electrical":
+      return TASK_DEMANDS.wireLot;
+    case "forming":
+      return TASK_DEMANDS.formLot;
+    case "pouring":
+      return TASK_DEMANDS.pourLot;
     case "safety":
       return { weights: { focus: 0.6, stamina: 0.4 }, intensity: 0.6 };
     default:

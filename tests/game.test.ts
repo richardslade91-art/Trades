@@ -12,6 +12,7 @@ import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
 import { assignmentOf, ensureOfflineProject, focusOf, mallTotalPct, setAssignment, shiftHoursBetween } from "../src/game/offline";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
+import { lotStageLabel, nextGroundTask } from "../src/game/groundwork";
 import { dayOf, daysToMinutes } from "../src/game/clock";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
@@ -5083,5 +5084,228 @@ describe("v1.18 Groundwork — trade identity, surveying, clearing, lots", () =>
     assignGroundwork(s, player.id, lot.id);
     assignTask(s, player.id, "idle");
     expect(player.lotId).toBeUndefined();
+  });
+});
+
+describe("v1.19 Underground — services, forming, pouring, cure", () => {
+  const withSubdivision = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 5;
+    s.cash = 60000;
+    s.time = 7 * 60; // shift start, spring
+    expect(buySubdivision(s).ok).toBe(true);
+    return s;
+  };
+  /** Mark tasks verified up to (not including) `upto`. */
+  const advanceLotTo = (lot: NonNullable<ReturnType<typeof fresh>["subdivision"]>["lots"][number], upto: string) => {
+    const order = ["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill"] as const;
+    lot.check = { ...(lot.check ?? {}) };
+    for (const t of order) {
+      if (t === upto) break;
+      lot.done[t] = lot.required[t];
+      lot.check[t] = "passed";
+    }
+    if (upto !== "survey") lot.plot.investigated = true;
+  };
+
+  it("order is law underground: pipe before conduit, nothing covered before inspection", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "plumbing");
+    expect(nextGroundTask(lot)).toBe("plumbing");
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(assignGroundwork(s, player.id, lot.id).ok).toBe(true);
+    expect(player.task).toBe("pipeLot"); // sewer/water deeper first
+    // A plumbing fault sends the crew back — electrical is not
+    // offered while the pipe is unverified.
+    lot.done.plumbing = lot.required.plumbing;
+    lot.check = { ...lot.check, plumbing: "fault" };
+    lot.done.plumbing = lot.required.plumbing - 10;
+    expect(nextGroundTask(lot)).toBe("plumbing");
+  });
+
+  it("licence gate: apprentice plumber assists, journeyperson leads, framer refused", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "plumbing");
+    const apprentice = s.workers.find((w) => !w.isPlayer)!;
+    apprentice.trade = "plumbing";
+    apprentice.role = "apprentice";
+    expect(assignGroundwork(s, apprentice.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.plumbing).toBe(0); // no lead, no pipe
+    const lead = s.workers.find((w) => !w.isPlayer && w.id !== apprentice.id)!;
+    lead.trade = "plumbing";
+    lead.role = "journeyperson";
+    expect(assignGroundwork(s, lead.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.plumbing).toBeGreaterThan(0);
+    // Specialists stay specialists.
+    const framer = s.workers.find((w) => w.isPlayer)!;
+    framer.isPlayer = false;
+    framer.trade = "framing";
+    framer.role = "journeyperson";
+    const refused = assignGroundwork(s, framer.id, lot.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("plumbers' work");
+    // But forming is carpentry: the framer may form, not pour.
+    advanceLotTo(lot, "forming");
+    expect(assignGroundwork(s, framer.id, lot.id).ok).toBe(true);
+    expect(framer.task).toBe("formLot");
+    advanceLotTo(lot, "pouring");
+    const refusedPour = assignGroundwork(s, framer.id, lot.id);
+    expect(refusedPour.ok).toBe(false);
+    if (!refusedPour.ok) expect(refusedPour.reason).toContain("concrete work");
+  });
+
+  it("materials bill as they're buried; wet trenches rent the pump", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "plumbing");
+    lot.plot.water = "high";
+    const player = s.workers.find((w) => w.isPlayer)!;
+    assignGroundwork(s, player.id, lot.id);
+    const investedBefore = lot.invested;
+    advance(s, 4 * 60);
+    expect(lot.done.plumbing).toBeGreaterThan(0);
+    // Equipment + pumping + pipe/fittings all land in the lot ledger.
+    expect(lot.invested - investedBefore).toBeGreaterThan(lot.done.plumbing * 4);
+  });
+
+  it("cure is real time: crew stands down, backfill waits, then the log closes the foundation", () => {
+    // Find a seed where the foundation check passes first try.
+    let s = withSubdivision(1);
+    let lot = s.subdivision!.lots[0];
+    for (let seed = 1; seed < 60; seed++) {
+      s = withSubdivision(seed);
+      lot = s.subdivision!.lots[0];
+      advanceLotTo(lot, "pouring");
+      lot.done.pouring = lot.required.pouring;
+      const player = s.workers.find((w) => w.isPlayer)!;
+      assignGroundwork(s, player.id, lot.id);
+      advance(s, 15);
+      if (lot.check?.pouring === "passed") break;
+    }
+    expect(lot.check?.pouring).toBe("passed");
+    expect(lot.cureUntil).toBeGreaterThan(s.time);
+    expect(lotStageLabel(lot, s.time)).toContain("Curing");
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(player.lotId).toBeUndefined(); // crew free during cure
+    const refused = assignGroundwork(s, player.id, lot.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("curing");
+    // Wait out the cure (spring: 3 days).
+    advance(s, 3 * 1440);
+    expect(lot.cureUntil).toBeUndefined();
+    expect(lot.log.some((e) => e.result.includes("Cured"))).toBe(true);
+    expect(assignGroundwork(s, player.id, lot.id).ok).toBe(true);
+    expect(player.task).toBe("backfillLot");
+    for (let day = 0; day < 20 && (lot.check?.backfill as string | undefined) !== "passed"; day++) {
+      advance(s, 8 * 60);
+      advance(s, 16 * 60);
+      if (!player.lotId && (lot.check?.backfill as string | undefined) !== "passed") assignGroundwork(s, player.id, lot.id);
+    }
+    expect(lot.check?.backfill).toBe("passed");
+    expect(nextGroundTask(lot)).toBeNull();
+    expect(lotStageLabel(lot, s.time)).toContain("ready to frame");
+  });
+
+  it("winter stretches the cure", () => {
+    let cured: { until: number; at: number } | null = null;
+    for (let seed = 1; seed < 60 && !cured; seed++) {
+      const s = withSubdivision(seed);
+      s.time = 300 * 1440 + 7 * 60; // winter
+      const lot = s.subdivision!.lots[0];
+      advanceLotTo(lot, "pouring");
+      lot.done.pouring = lot.required.pouring;
+      const player = s.workers.find((w) => w.isPlayer)!;
+      assignGroundwork(s, player.id, lot.id);
+      const at = s.time;
+      advance(s, 15);
+      if (lot.check?.pouring === "passed" && lot.cureUntil) cured = { until: lot.cureUntil, at };
+    }
+    expect(cured).not.toBeNull();
+    expect((cured!.until - cured!.at) / 1440).toBeGreaterThan(4);
+  });
+
+  it("a failed pressure test can flood the trench — and it bills", () => {
+    let flooded = false;
+    for (let seed = 1; seed < 200 && !flooded; seed++) {
+      const s = withSubdivision(seed);
+      const lot = s.subdivision!.lots[0];
+      advanceLotTo(lot, "plumbing");
+      lot.done.plumbing = lot.required.plumbing;
+      const player = s.workers.find((w) => w.isPlayer)!;
+      assignGroundwork(s, player.id, lot.id);
+      const cashBefore = s.cash;
+      advance(s, 15);
+      const entry = lot.log.find((e) => e.fault && e.result.includes("flooded the trench"));
+      if (entry) {
+        flooded = true;
+        expect(lot.check?.plumbing).toBe("fault");
+        expect(lot.done.plumbing).toBeLessThan(lot.required.plumbing);
+        expect(s.cash).toBeLessThan(cashBefore - 400); // damage, not a shrug
+        expect(nextGroundTask(lot)).toBe("plumbing"); // rework before cover
+      }
+    }
+    expect(flooded).toBe(true);
+  });
+
+  it("full run solo: every task in order in the build log", () => {
+    const s = withSubdivision(7);
+    const lot = s.subdivision!.lots[0];
+    const player = s.workers.find((w) => w.isPlayer)!;
+    assignGroundwork(s, player.id, lot.id);
+    for (let day = 0; day < 90 && nextGroundTask(lot); day++) {
+      advance(s, 8 * 60);
+      advance(s, 16 * 60);
+      if (!player.lotId && nextGroundTask(lot)) assignGroundwork(s, player.id, lot.id);
+    }
+    expect(nextGroundTask(lot)).toBeNull();
+    const passed = lot.log.filter((e) => !e.fault && !e.result.includes("Cured")).map((e) => e.task);
+    expect(passed).toEqual(["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill"]);
+  });
+
+  it("v1.18 saves backfill the Slice 2 checklist and skills", () => {
+    const s = withSubdivision();
+    const raw = JSON.parse(serialize(s));
+    for (const lot of raw.subdivision.lots) {
+      for (const t of ["plumbing", "electrical", "forming", "pouring", "backfill"]) {
+        delete lot.required[t];
+        delete lot.done[t];
+      }
+      lot.cureUntil = "soon, honest";
+    }
+    for (const w of raw.workers) {
+      delete w.xp.plumbing;
+      delete w.xp.electrical;
+      delete w.xp.forming;
+      delete w.xp.pouring;
+    }
+    const loaded = deserialize(JSON.stringify(raw))!;
+    for (const lot of loaded.subdivision!.lots) {
+      expect(lot.required.plumbing).toBeGreaterThan(0);
+      expect(lot.required.backfill).toBeGreaterThan(0);
+      expect(lot.done.pouring).toBe(0);
+      expect(lot.cureUntil).toBeUndefined();
+    }
+    for (const w of loaded.workers) {
+      expect(w.xp.plumbing).toBeGreaterThanOrEqual(0);
+      expect(w.xp.electrical).toBeGreaterThanOrEqual(0);
+      expect(w.xp.forming).toBeGreaterThanOrEqual(0);
+      expect(w.xp.pouring).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("city tab shows underground work and the locked framing row", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    advanceLotTo(lot, "plumbing");
+    const html = renderGame(s, "city", null);
+    expect(html).toContain("Underground plumbing");
+    expect(html).toContain("Backfill &amp; grade");
+    expect(html).toContain("Framing");
+    expect(html).toContain("later slice");
+    expect(html).toContain("not sellable and not livable");
   });
 });

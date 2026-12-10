@@ -6,7 +6,7 @@ import { careerStageOf, generateGigs, serviceBoardRng, servicePostingCap, syncRe
 import { applyOfflineWork, planOfflineAbsence, shiftHoursBetween, SIDE_FOCI } from "./offline";
 import { skillLevel, xpForLevel } from "./skills";
 import { ATTRIBUTE_IDS, deriveAttributes } from "./attributes";
-import { TRADE_IDS, deriveTrade } from "./groundwork";
+import { GROUND_ORDER, GROUND_TASK_OF, TRADE_IDS, deriveTrade, lotRequired } from "./groundwork";
 import type { GameState, ReturnReport } from "./types";
 
 const KEY = "trades-idle-save-v1";
@@ -31,6 +31,13 @@ export function deserialize(json: string): GameState | null {
       // reads like their career, not like day one.
       if (w.xp.surveying === undefined) w.xp.surveying = Math.floor((w.xp.layout ?? 0) / 2);
       if (w.xp.excavation === undefined) w.xp.excavation = Math.floor((w.xp.logistics ?? 0) / 2);
+      // Underground & foundation skills (v1.19) seed from kin:
+      // plumbing/electrical from insulation's careful hands,
+      // forming/pouring from framing's.
+      if (w.xp.plumbing === undefined) w.xp.plumbing = Math.floor((w.xp.insulation ?? 0) / 2);
+      if (w.xp.electrical === undefined) w.xp.electrical = Math.floor((w.xp.layout ?? 0) / 2);
+      if (w.xp.forming === undefined) w.xp.forming = Math.floor((w.xp.framing ?? 0) / 2);
+      if (w.xp.pouring === undefined) w.xp.pouring = Math.floor((w.xp.framing ?? 0) / 2);
       for (const s of SKILLS) {
         if (w.xp[s.id] === undefined) w.xp[s.id] = xpForLevel(1);
       }
@@ -225,10 +232,23 @@ export function deserialize(json: string): GameState | null {
         );
       if (!ok) parsed.subdivision = undefined;
     }
+    // v1.19 Underground: v1.18 lots gain the Slice 2 checklist,
+    // sized by the same ground formula as new lots; work already
+    // logged stands. A malformed cure stamp is dropped.
+    if (parsed.subdivision) {
+      for (const lot of parsed.subdivision.lots) {
+        const required = lotRequired(lot.footprintSqFt ?? 1200, lot.plot);
+        for (const task of GROUND_ORDER) {
+          if (typeof lot.required[task] !== "number") lot.required[task] = required[task];
+          if (typeof lot.done[task] !== "number") lot.done[task] = 0;
+        }
+        if (lot.cureUntil !== undefined && typeof lot.cureUntil !== "number") lot.cureUntil = undefined;
+      }
+    }
     for (const w of parsed.workers) {
       if (w.lotId && !parsed.subdivision?.lots.some((l) => l.id === w.lotId)) {
         w.lotId = undefined;
-        if (["surveyLot", "clearLot", "digLot"].includes(w.task)) w.task = "idle";
+        if (GROUND_ORDER.some((t) => GROUND_TASK_OF[t] === w.task)) w.task = "idle";
       }
     }
     // v1.15 tender drought: an old save's three-card board tops up to

@@ -110,11 +110,13 @@ import {
   SUBDIVISION_MIN_REP,
   groundBlocker,
   lotCrew,
+  lotCuring,
   lotHasLead,
   lotStageLabel,
   lotTaskDone,
   lotWipValue,
   nextGroundTask,
+  taskNeedsLead,
   tradeStageLabel,
 } from "../game/groundwork";
 import type { CertId, GameState, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
@@ -1235,10 +1237,11 @@ function cityPage(state: GameState): string {
 
 
 /**
- * The subdivision (v1.18): eight lots advancing through the order
- * of operations, each house-to-be carrying its build log. The
- * sellable/livable gate is shown as the terminus it is — Slice 1
- * ends at excavated, and the panel says so plainly.
+ * The subdivision (v1.18–v1.19): eight lots advancing through the
+ * order of operations, each house-to-be carrying its build log.
+ * The sellable/livable gate is shown as the terminus it is —
+ * Slice 2 ends at a cured, backfilled foundation, and the panel
+ * says so plainly.
  */
 function subdivisionPanel(state: GameState): string {
   const sub = state.subdivision;
@@ -1248,7 +1251,7 @@ function subdivisionPanel(state: GameState): string {
     return `
     <section class="card">
       <h2>Build from the ground up</h2>
-      <p class="muted small">A small subdivision — ${SUBDIVISION_LOTS} raw lots that need surveying, clearing and digging, in that order, every task logged on the house-to-be. A house is not sellable and not livable until every task is complete and in order; this is where that road starts.</p>
+      <p class="muted small">A small subdivision — ${SUBDIVISION_LOTS} raw lots that need surveying, clearing, digging, underground services and a poured foundation, in that order, every task logged on the house-to-be. A house is not sellable and not livable until every task is complete and in order; this is where that road starts.</p>
       <p class="muted small">Unlocks at Small contractor (reputation ${SUBDIVISION_MIN_REP}) · land ${money(SUBDIVISION_LAND_COST)} cash · carrying ${money(LOT_CARRY_PER_DAY)}/lot/day once owned.</p>
       <div class="row"><button data-action="sub-buy" ${ready && state.cash >= SUBDIVISION_LAND_COST ? "" : "disabled"}>Buy the subdivision — ${money(SUBDIVISION_LAND_COST)}</button></div>
       ${!owner ? `<p class="warn small">Register the business first — land is an owner's decision.</p>` : !ready ? `<p class="warn small">Reputation ${state.reputation} of ${SUBDIVISION_MIN_REP} — keep finishing work.</p>` : state.cash < SUBDIVISION_LAND_COST ? `<p class="warn small">Land is cash only — you have ${money(state.cash)} in the bank.</p>` : ""}
@@ -1259,7 +1262,7 @@ function subdivisionPanel(state: GameState): string {
       const next = nextGroundTask(lot);
       const crew = lotCrew(state, lot.id);
       const checklist = BUILD_ORDER.map((row) => {
-        if (row.slice > 1)
+        if (row.slice > 2)
           return `<div class="line"><span class="muted small">🔒 ${esc(row.label)}</span><span class="muted small">later slice</span></div>`;
         const task = row.id as (typeof GROUND_ORDER)[number];
         const doneTask = lotTaskDone(lot, task);
@@ -1288,17 +1291,23 @@ function subdivisionPanel(state: GameState): string {
             })
             .join("")
         : "";
+      const leadTrade: Partial<Record<string, string>> = {
+        survey: "surveyor", excavate: "operator", plumbing: "plumber",
+        electrical: "electrician", forming: "concrete hand or framer", pouring: "concrete hand",
+      };
       const leadNote =
-        next && next !== "clear" && crew.length > 0 && !lotHasLead(state, lot)
-          ? `<p class="warn small">No lead on this lot — ${next === "survey" ? "surveying" : "digging"} needs you, or a journeyperson ${next === "survey" ? "surveyor" : "operator"}, before progress accrues. Apprentices assist a lead; they don't sign off a grade.</p>`
-          : "";
+        next && taskNeedsLead(next) && crew.length > 0 && !lotHasLead(state, lot)
+          ? `<p class="warn small">No lead on this lot — ${esc(GROUND_TASK_INFO[next].label.toLowerCase())} needs you, or a journeyperson ${leadTrade[next] ?? "of the trade"}, before progress accrues. Apprentices assist a lead; they don't sign off the work.</p>`
+          : next === "backfill" && lotCuring(lot, state.time)
+            ? `<p class="warn small">Foundation curing — backfill waits until the concrete can take the load. The crew is free; the lot is not.</p>`
+            : "";
       return `
       <article class="card">
-        <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lotStageLabel(lot))}</span></div>
+        <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lotStageLabel(lot, state.time))}</span></div>
         <p class="muted small">${lot.footprintSqFt.toLocaleString()} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}</p>
         ${checklist}
         ${leadNote}
-        ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>` : `<p class="muted small">Excavated and verified. Underground services are the next slice — this house is not sellable and not livable until every task above is done, in order.</p>`}
+        ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>` : `<p class="muted small">Foundation in and verified. Framing is the next slice — this house is not sellable and not livable until every task above is done, in order.</p>`}
         <details><summary>Build log</summary>${logLines}</details>
       </article>`;
     })
@@ -1306,7 +1315,7 @@ function subdivisionPanel(state: GameState): string {
   return `
     <section class="card">
       <h2>${esc(sub.name)}</h2>
-      <p class="muted small">Your subdivision in ${sub.town === "portsable" ? "Port Sable" : "New Halston"} — bought day ${sub.boughtDay} for ${money(sub.landCost)}. Carrying ${money(sub.lots.length * LOT_CARRY_PER_DAY)}/day. Survey, clear, excavate — in order, logged, verified. Equipment rents by the day worked: clearing $60, excavator $180. No house here is sellable and livable — it is not sellable and not livable until every task in its log is complete and in order.</p>
+      <p class="muted small">Your subdivision in ${sub.town === "portsable" ? "Port Sable" : "New Halston"} — bought day ${sub.boughtDay} for ${money(sub.landCost)}. Carrying ${money(sub.lots.length * LOT_CARRY_PER_DAY)}/day. Survey, clear, excavate, pipe, conduit, form, pour, cure, backfill — in order, logged, inspected before anything is covered. Equipment rents by the day worked and materials bill as they're buried. No house here is sellable and livable — it is not sellable and not livable until every task in its log is complete and in order.</p>
     </section>
     ${lots}`;
 }

@@ -502,6 +502,12 @@ export function makeWorker(
   // starts near layout, excavation near logistics — kin skills.
   xp.surveying = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 4));
   xp.excavation = xpForLevel(Math.max(1, Math.round(lvl / 2)));
+  // Underground & foundation skills (v1.19): everyone has touched
+  // pipe, conduit and forms; specialists arrive with more (hire).
+  xp.plumbing = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 4));
+  xp.electrical = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 4));
+  xp.forming = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
+  xp.pouring = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
   const w: Worker = {
     id,
     name,

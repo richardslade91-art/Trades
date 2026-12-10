@@ -14,7 +14,11 @@ export type SkillId =
   | "negotiation"
   | "hiring"
   | "surveying"
-  | "excavation";
+  | "excavation"
+  | "plumbing"
+  | "electrical"
+  | "forming"
+  | "pouring";
 
 export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
 
@@ -45,8 +49,9 @@ export type Role = "labourer" | "apprentice" | "journeyperson" | "foreman" | "pm
  * apprentice/journeyperson work is theirs on the ordered build.
  * "undecided" is the labourer earning hours toward a trade;
  * "general" is the general hand / coordination path. Plumbing and
- * electrical identities exist before their scopes do (later slices)
- * so hires can arrive as who they are. */
+ * electrical identities arrived before their scopes did (v1.18);
+ * their underground work landed in v1.19, with the concrete trade
+ * (forming/pouring) beside them. */
 export type TradeId =
   | "undecided"
   | "framing"
@@ -56,6 +61,7 @@ export type TradeId =
   | "electrical"
   | "excavation"
   | "surveying"
+  | "concrete"
   | "general";
 
 /** The body under the skills (v1.16). Four attributes, no hard cap:
@@ -93,11 +99,27 @@ export type TaskId =
   | "practice"
   | "surveyLot"
   | "clearLot"
-  | "digLot";
+  | "digLot"
+  | "pipeLot"
+  | "wireLot"
+  | "formLot"
+  | "pourLot"
+  | "backfillLot";
 
-/** Groundwork tasks on a subdivision lot (v1.18, Full Build Slice 1),
- * in order. Later slices extend the checklist; the order is law. */
-export type GroundTaskId = "survey" | "clear" | "excavate";
+/** Groundwork tasks on a subdivision lot, in order. Slice 1 (v1.18)
+ * surveyed, cleared and dug; Slice 2 (v1.19) runs the underground
+ * services — sewer/water deeper first, then conduit — forms and
+ * pours the foundation, cures it, and backfills. Later slices climb
+ * the house; the order is law. */
+export type GroundTaskId =
+  | "survey"
+  | "clear"
+  | "excavate"
+  | "plumbing"
+  | "electrical"
+  | "forming"
+  | "pouring"
+  | "backfill";
 
 /** Tool kit quality: 0 bargain, 1 trade grade, 2 premium. Better tools
  * are the game's loot — they multiply a worker's field output. */
@@ -120,7 +142,8 @@ export interface Worker {
    * from role/strongest field skill (see groundwork.ts). */
   trade?: TradeId;
   /** Subdivision lot this worker is assigned to (v1.18), when their
-   * task is surveyLot/clearLot/digLot. Absent = not on groundwork. */
+   * task is a lot task (surveyLot … backfillLot). Absent = not on
+   * groundwork. */
   lotId?: string;
   trait: TraitId;
   /** How the worker feels about the firm, 0 to 100. Absent on pre-v0.9
@@ -636,8 +659,9 @@ export interface BuildLogEntry {
 }
 
 /** One lot in the subdivision: a house-to-be with an ordered task
- * checklist. Slice 1 terminus is excavated; later tasks render
- * locked in the log so the full order is visible from day one. */
+ * checklist. Slice 2 terminus is a cured, backfilled foundation;
+ * later tasks render locked in the log so the full order is
+ * visible from day one. */
 export interface Lot {
   id: string;
   /** Lot number on the street (1-based). */
@@ -645,7 +669,7 @@ export interface Lot {
   /** House footprint the basement dig is sized to, sq ft. */
   footprintSqFt: number;
   plot: Plot;
-  /** Work units required per Slice 1 task (sized by lot/conditions). */
+  /** Work units required per groundwork task (sized by lot/conditions). */
   required: Record<GroundTaskId, number>;
   /** Work units done per task. Order enforced: a task only accrues
    * once every task before it is complete and verified. */
@@ -653,6 +677,10 @@ export interface Lot {
   /** Verification state per task: pending check, passed, or fault
    * outstanding (rework units added back to `done` shortfall). */
   check?: Partial<Record<GroundTaskId, "passed" | "fault">>;
+  /** Game minute the poured foundation finishes curing (v1.19).
+   * Backfill cannot accrue before it; crew are free meanwhile.
+   * Cleared (and logged) once the cure completes. */
+  cureUntil?: number;
   log: BuildLogEntry[];
   /** Cash sunk into this lot beyond land share (equipment, fixes). */
   invested: number;
