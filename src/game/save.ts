@@ -37,6 +37,12 @@ export function deserialize(json: string): GameState | null {
         cornerstone: parsed.reputation,
       };
     }
+    // Pre-v1.6 saves picked their traits at creation: they stand as
+    // a fully "set" character, with no signals outstanding.
+    if (parsed.traitStage === undefined) {
+      parsed.traitStage = "set";
+      parsed.traitSignals = {};
+    }
     // Pre-v0.7 saves have a single `project`; it becomes the project list.
     // Projects also gain the ids the multi-project engine keys off.
     if (parsed.projects === undefined) {
