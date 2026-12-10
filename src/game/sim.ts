@@ -11,6 +11,7 @@ import {
   LIVE_PROMPTS,
   RIVALS,
   SKILLS,
+  TRAIT_ORIGIN_LINES,
   cardById,
   certById,
   courseById,
@@ -19,6 +20,7 @@ import {
   seasonOfDay,
   taskById,
   toolTierOf,
+  traitById,
 } from "./content";
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
 import { createRng, type Rng } from "./rng";
@@ -31,9 +33,11 @@ import {
   activeProjects,
   addHistory,
   addRisk,
+  argmaxSignal,
   adjustGcRep,
   adjustOpinion,
   bodyOf,
+  bumpSignal,
   careerStageOf,
   certExpired,
   certValid,
@@ -53,11 +57,12 @@ import {
   legacyOf,
   peopleOf,
   personalOf,
+  playerTraitMods,
   prestigeMult,
   projectsOf,
   riskOf,
   tierIndexOf,
-  traitModsFor,
+  traitStageOf,
   truckFatigueMult,
   truckOf,
   truckRateMult,
@@ -245,6 +250,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       dailyLiability(state, today, rng);
       dailyLife(state, today, rng);
       dailyWorld(state, today);
+      checkTraitMilestones(state);
       ensureDevelopments(state);
       dailyDevelopments(state, today);
       // The town's grid and water system age a little every day;
@@ -321,7 +327,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
 
   const act = activeProjects(state);
   const player = state.workers.find((w) => w.isPlayer);
-  const crewFatigueMult = player ? traitModsFor(player.trait, state.playerTraitMinor).crewFatigueMult : 1;
+  const crewFatigueMult = player ? playerTraitMods(state).crewFatigueMult : 1;
   // Union training culture: field skills and safety both come 10% faster.
   const xpLabourMult = labourModelOf(state) === "union" ? 1.1 : 1;
 
@@ -346,6 +352,18 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     w.xp[weakest] += 6 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
     w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
     w.fatigue = Math.min(100, w.fatigue + 3 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
+    // Character signal (v1.6): two or more hours of the player
+    // personally practising in a day feeds Passionate, once a day.
+    if (w.isPlayer) {
+      const today = dayOf(state.time);
+      if (!state.practiceDay || state.practiceDay.day !== today)
+        state.practiceDay = { day: today, hours: 0, counted: false };
+      state.practiceDay.hours += hours;
+      if (state.practiceDay.hours >= 2 && !state.practiceDay.counted) {
+        state.practiceDay.counted = true;
+        bumpSignal(state, "passionate", 1);
+      }
+    }
   }
 
   if (act.length === 0) {
@@ -1919,6 +1937,75 @@ export function driftCheck(
   finish();
 }
 
+/* ---------- Character milestones (v1.6) ---------- */
+
+/**
+ * Milestone 1: the primary trait sets. The winner is whatever the
+ * signals favour (ties to the background); a player who never
+ * started any training by now also hears the Old school call (+4 —
+ * enough to win ties against the background seed, not to swamp a
+ * real signal). Signals reset: the secondary develops from later
+ * play only. Called on business registration (career path) and from
+ * the daily gate at day 30 (owner path).
+ */
+export function setPrimaryTrait(state: GameState): void {
+  if (traitStageOf(state) !== "developing") return;
+  if (!state.trainedEver) bumpSignal(state, "oldSchool", 4);
+  const winner = argmaxSignal(state) ?? state.playerTrait;
+  if (!winner) return;
+  state.playerTrait = winner;
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) player.trait = winner;
+  state.traitStage = "primary";
+  state.traitSetDay = dayOf(state.time);
+  state.traitSignals = {};
+  addHistory(state, { kind: "milestone", text: `The work made you ${traitById(winner).label.toLowerCase()}` });
+  addLog(state, {
+    kind: "info",
+    title: "The work is making you into someone",
+    body: `${TRAIT_ORIGIN_LINES[winner]} (Primary trait: ${traitById(winner).label} — set by how you've played.)`,
+  });
+}
+
+/**
+ * Milestone 2: the secondary trait sets, from the signals gathered
+ * since the primary — never a repeat of the primary. If nothing was
+ * ever signalled the character simply stays single-traited; the
+ * stage still advances to "set".
+ */
+export function setSecondaryTrait(state: GameState): void {
+  if (traitStageOf(state) !== "primary") return;
+  const winner = argmaxSignal(state, state.playerTrait ?? undefined);
+  state.traitStage = "set";
+  state.traitSignals = {};
+  if (!winner) return;
+  state.playerTraitMinor = winner;
+  addHistory(state, { kind: "milestone", text: `Rounded out: ${traitById(winner).label.toLowerCase()} on top of it` });
+  addLog(state, {
+    kind: "info",
+    title: "Experience is rounding you out",
+    body: `${TRAIT_ORIGIN_LINES[winner]} (Secondary trait: ${traitById(winner).label} — developed in play.)`,
+  });
+}
+
+/**
+ * Daily-gate milestone pacing (v1.6): an owner-start's primary sets
+ * at day 30 (the career path sets it at registration instead); the
+ * secondary sets once reputation reaches 8 with 30 days of
+ * post-primary play behind it — or at day 160, whichever comes
+ * first, so a quiet career still completes its build.
+ */
+export function checkTraitMilestones(state: GameState): void {
+  const stage = traitStageOf(state);
+  const today = dayOf(state.time);
+  if (stage === "developing") {
+    if (careerStageOf(state) === "owner" && today >= 30) setPrimaryTrait(state);
+  } else if (stage === "primary") {
+    const sincePrimary = today - (state.traitSetDay ?? today);
+    if ((state.reputation >= 8 && sincePrimary >= 30) || today >= 160) setSecondaryTrait(state);
+  }
+}
+
 /**
  * The full incident-risk multiplier for a worker right now: task,
  * supervision, traits, difficulty, labour model, season, cert state,
@@ -2012,6 +2099,10 @@ function rollIncident(
   const prevRisk = riskOf(state);
   addRisk(state, 10); // the injury
   addRisk(state, 6); // the stop-work order
+  // Character signals (v1.6): an injury, and the stop-work order
+  // that follows it, push a developing character safety-minded.
+  bumpSignal(state, "safetyMinded", 3);
+  bumpSignal(state, "safetyMinded", 2);
   // Dana's ledger (v1.4): an injury on a Harbourline site is
   // remembered by its superintendent personally.
   if (p.gcId === "harbourline" && peopleOf(state).dana?.company === "Harbourline") {
@@ -2245,6 +2336,9 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     );
     const finishLevel = rawFinishLevel === 5 && !p.handsOn ? 4 : rawFinishLevel;
     p.finishLevel = finishLevel;
+    // Character signal (v1.6): fine work, cleanly closed out, is
+    // the detail-oriented teacher.
+    if (finishLevel >= 4 && !deficiencyCharged) bumpSignal(state, "detailOriented", 2);
     if (finishLevel === 5) bumpTotals(state, "level5", 1);
     const grace = difficultyOf(state).payGraceDays;
     if (p.kind === "residential") {
