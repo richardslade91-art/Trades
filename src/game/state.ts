@@ -2,7 +2,7 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { BackgroundId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
+import type { BackgroundId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.5;
 export const LABOUR_COST_PER_SQFT = 1.65;
@@ -744,26 +744,245 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
   return tenders;
 }
 
+/* ---------- The Juggle, Slice 1 (v1.13): partial-scope gigs ---------- */
+
+/** How many gigs the prologue player can hold at once. The third
+ * slot belongs to the owner-stage service board (Slice 2). */
+export const MAX_HELD_GIGS = 2;
+
+export interface GigArchetypeDef {
+  label: string;
+  scope: GigPhase[];
+  urgency: GigInfo["urgency"];
+  /** Inclusive sq ft range, rolled in 50s. */
+  sqFt: [number, number];
+  ceilingShare: [number, number];
+  promiseDays: number;
+  /** Pay = callout + perSqFt × sq ft, jittered ±10%. Tuned so the
+   * cash per worked hour sits near the old full-scope gig (~$110/h)
+   * while each archetype pays for its own shape of day: the repair's
+   * emergency premium, the service call's callout, the reno's length. */
+  callout: number;
+  perSqFt: number;
+  labels: string[];
+}
+
+export const GIG_ARCHETYPES: Record<GigArchetype, GigArchetypeDef> = {
+  repair: {
+    label: "Repair",
+    scope: ["framing", "hang", "tape"],
+    urgency: "emergency",
+    sqFt: [100, 300],
+    ceilingShare: [0, 0.2],
+    promiseDays: 1,
+    callout: 220,
+    perSqFt: 2.7,
+    labels: ["Tree-through-window repair", "Storm-damaged wall repair", "Garage wall repair", "Burst-pipe wall repair"],
+  },
+  service: {
+    label: "Service call",
+    scope: ["tape"],
+    urgency: "rush",
+    sqFt: [150, 400],
+    ceilingShare: [0, 0.25],
+    promiseDays: 2,
+    callout: 120,
+    perSqFt: 0.75,
+    labels: ["Drywall patch & tape", "Ceiling crack tape-out", "Patch after plumbing access", "Nail-pop touch-up run"],
+  },
+  board: {
+    label: "Board job",
+    scope: ["hang", "tape"],
+    urgency: "standard",
+    sqFt: [300, 700],
+    ceilingShare: [0.15, 0.4],
+    promiseDays: 3,
+    callout: 100,
+    perSqFt: 1.75,
+    labels: ["Basement board hang", "Suite partition hang", "Shop partition board-up", "Garage board hang"],
+  },
+  reno: {
+    label: "Reno",
+    scope: ["insulation", "hang", "tape"],
+    urgency: "standard",
+    sqFt: [300, 650],
+    ceilingShare: [0.15, 0.4],
+    promiseDays: 4,
+    callout: 100,
+    perSqFt: 2.45,
+    labels: ["Bathroom reno boardwork", "Kitchen reno walls", "Bedroom reno finish", "Basement reno walls"],
+  },
+};
+
+export const GIG_ARCHETYPE_LABELS: Record<GigArchetype, string> = {
+  repair: "Repair",
+  service: "Service call",
+  board: "Board job",
+  reno: "Reno",
+};
+
+export const GIG_PHASE_LABELS: Record<GigPhase, string> = {
+  framing: "Framing",
+  insulation: "Insulation",
+  hang: "Drywall hang",
+  tape: "Drywall tape",
+};
+
+/** The phases a gig touches. Legacy (pre-v1.13) gigs and owner
+ * projects read as the full built pipeline. */
+export const gigScopeOf = (x: { gig?: GigInfo }): GigPhase[] =>
+  x.gig?.scope ?? ["framing", "insulation", "hang", "tape"];
+
+/** Cash on completion before any lateness dock. */
+export const gigPayOf = (t: Tender): number => t.gig?.pay ?? Math.round(t.estimatedCost * 1.15);
+
+/** Homeowner word of mouth, 0..100. Absent reads as a neutral 50. */
+export const wordOfMouthOf = (s: GameState): number =>
+  Math.min(100, Math.max(0, s.wordOfMouth ?? 50));
+
+/** Lifetime Juggle counters, lazy-created for old saves. */
+export const juggleStatsOf = (s: GameState): NonNullable<GameState["juggleStats"]> =>
+  (s.juggleStats ??= { gasSpent: 0, trips: 0, penaltyStages: 0, walkOffs: 0, dockedPay: 0 });
+
+export interface TownPoint {
+  x: number;
+  y: number;
+  label: string;
+}
+
+/** Where the player physically is: home (0,0), or the site they last
+ * drove to — including a finished gig's driveway, which is exactly
+ * where the next hop starts. Pre-v1.13 saves have no playerSiteId:
+ * an active solo gig reads as "you are standing on it". */
+export function playerLocationOf(state: GameState): TownPoint & { projectId: string | null } {
+  const siteId =
+    state.playerSiteId !== undefined
+      ? state.playerSiteId
+      : careerStageOf(state) === "labourer"
+        ? (activeProjects(state).find((p) => p.solo)?.id ?? null)
+        : null;
+  const site = siteId ? projectsOf(state).find((p) => p.id === siteId) : undefined;
+  if (site?.gig) return { x: site.gig.x, y: site.gig.y, label: site.name, projectId: site.id };
+  if (site) return { x: 0, y: 0, label: site.name, projectId: site.id };
+  return { x: 0, y: 0, label: "Home", projectId: null };
+}
+
+export interface TravelQuote {
+  distanceKm: number;
+  minutes: number;
+  gas: number;
+}
+
 /**
- * The freelance gig board of the career prologue: small homeowner jobs,
- * paid cash on completion. Gigs ride in `state.tenders` so the list,
- * ids and save format are shared with the owner game's plan room.
+ * Distance-based travel (locked ruling 3): a hop across town is
+ * 15–45 game-minutes and $4–$18 of gas, shown before committing.
+ * The town plane is small on purpose — distance is a decision,
+ * not a commute simulator.
  */
-export function generateGigs(state: GameState, rng: Rng, count = 3): Tender[] {
+export function travelQuote(from: { x: number; y: number }, to: { x: number; y: number }): TravelQuote {
+  const distanceKm = Math.hypot(to.x - from.x, to.y - from.y);
+  if (distanceKm < 0.05) return { distanceKm: 0, minutes: 0, gas: 0 };
+  return {
+    distanceKm: round2(distanceKm),
+    minutes: Math.max(15, Math.min(45, Math.round(12 + distanceKm * 3))),
+    gas: Math.max(4, Math.min(18, Math.round(3 + distanceKm * 0.9))),
+  };
+}
+
+/** Penalty stage a held gig is in today, from its promise day:
+ * 1 the day after the promise, 2 three days after, and the client
+ * walks six days after (handled in sim.ts). */
+export const gigPenaltyStageFor = (state: GameState, p: Project): 0 | 1 | 2 => {
+  const promiseDay = p.gig?.promiseDay;
+  if (promiseDay === undefined) return 0;
+  const overdue = dayOf(state.time) - promiseDay;
+  return overdue >= 3 ? 2 : overdue >= 1 ? 1 : 0;
+};
+
+/** Share of pay docked at each penalty stage. */
+export const gigDockRate = (stage: 0 | 1 | 2): number => (stage === 2 ? 0.25 : stage === 1 ? 0.1 : 0);
+
+export interface JuggleStrain {
+  level: 0 | 1 | 2;
+  label: string;
+  reason: string;
+}
+
+/**
+ * Strain (the minimal hook attributes will plug into later):
+ * holding two gigs whose promises collide squeezes the body.
+ * Level 1 tightens fatigue; level 2 — anything overdue, or both
+ * promises landing today/tomorrow — also dulls inspection luck
+ * and finish quality. One gig, or two with slack, is no strain.
+ */
+export function juggleStrain(state: GameState): JuggleStrain {
+  const held = activeProjects(state).filter((p) => p.solo && p.gig?.promiseDay !== undefined);
+  if (held.length < 2) return { level: 0, label: "Steady", reason: "One promise at a time is a manageable day." };
+  const today = dayOf(state.time);
+  const promises = held.map((p) => p.gig!.promiseDay!).sort((a, b) => a - b);
+  if (promises[0] < today)
+    return { level: 2, label: "Overwhelmed", reason: "A promise is already overdue while another job waits — fatigue climbs faster and work gets sloppier." };
+  if (promises[1] <= today + 1)
+    return { level: 2, label: "Overwhelmed", reason: "Both promises land today or tomorrow — double-booked. Fatigue climbs faster and work gets sloppier." };
+  if (promises[1] - promises[0] <= 1 || promises[0] <= today + 1)
+    return { level: 1, label: "Strained", reason: "Two promises are crowding each other — fatigue climbs faster until one is kept." };
+  return { level: 0, label: "Steady", reason: "Two gigs held, with slack between the promises." };
+}
+
+/**
+ * The freelance gig board of the career prologue (v1.13): three
+ * different days of work, not three sizes of the same job. Each
+ * card is a partial scope with its own promise, pay shape and place
+ * in town. Gigs ride in `state.tenders` so the list, ids and save
+ * format are shared with the owner game's plan room. `exclude`
+ * keeps a topped-up board from doubling an archetype already posted.
+ */
+export function generateGigs(
+  state: GameState,
+  rng: Rng,
+  count = 3,
+  exclude: GigArchetype[] = [],
+): Tender[] {
+  const pool = (Object.keys(GIG_ARCHETYPES) as GigArchetype[]).filter((a) => !exclude.includes(a));
+  // Shuffle the archetype deck so the board's mix turns over.
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
   const gigs: Tender[] = [];
   for (let i = 0; i < count; i++) {
-    const sqft = rng.int(3, 14) * 50; // 150–700 sq ft
+    const archetype = pool.length ? pool[i % pool.length] : "board";
+    const def = GIG_ARCHETYPES[archetype];
+    const sqft = rng.int(def.sqFt[0] / 50, def.sqFt[1] / 50) * 50;
+    const label = rng.pick(def.labels);
+    const shop = label.startsWith("Shop");
+    const pay = Math.round((def.callout + def.perSqFt * sqft) * (0.9 + rng.next() * 0.2));
+    // A place in town: 2–8.5 km from home at a random bearing.
+    const bearing = rng.next() * Math.PI * 2;
+    const dist = 2 + rng.next() * 6.5;
+    const gig: GigInfo = {
+      archetype,
+      scope: [...def.scope],
+      client: shop ? "Shop owner" : "Homeowner",
+      clientKind: shop ? "shop" : "homeowner",
+      urgency: def.urgency,
+      x: round2(Math.cos(bearing) * dist),
+      y: round2(Math.sin(bearing) * dist),
+      pay,
+      promiseDays: def.promiseDays,
+    };
     gigs.push({
       id: state.nextId++,
-      name: `${rng.pick(RESIDENTIAL_LABELS)}, ${rng.pick(SITE_NAMES)}`,
+      name: `${label}, ${rng.pick(SITE_NAMES)}`,
       kind: "residential",
       totalSqFt: sqft,
-      ceilingShare: round2(0.2 + rng.next() * 0.2),
-      estimatedCost: estimateCost(sqft),
+      ceilingShare: round2(def.ceilingShare[0] + rng.next() * (def.ceilingShare[1] - def.ceilingShare[0])),
+      estimatedCost: pay,
       quirk: SITE_QUIRKS[0],
       gcId: "cornerstone",
-      gcName: "Homeowner",
+      gcName: gig.client,
       rivalPressure: 0,
+      gig,
     });
   }
   return gigs;
@@ -797,6 +1016,7 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
     town: t.town ?? townOf(state),
     rivalPressure: t.rivalPressure,
     payDelta: t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0,
+    gig: t.gig ? { ...t.gig, scope: [...t.gig.scope] } : undefined,
     contractValue: Math.round(contractValue),
     billedTenths: 0,
     stopWorkUntil: 0,
@@ -902,6 +1122,10 @@ export function newGame(opts: NewGameOptions): GameState {
     state.apprenticeHours = 0;
     state.interview = null;
     state.history = [];
+    state.playerSiteId = null;
+    state.travel = null;
+    state.wordOfMouth = 50;
+    state.juggleStats = { gasSpent: 0, trips: 0, penaltyStages: 0, walkOffs: 0, dockedPay: 0 };
     addHistory(state, { kind: "milestone", text: "Started out with $400, a tool belt and something to prove." });
     state.tenders = generateGigs(state, rng, 3);
     state.rngState = rng.state();
@@ -909,7 +1133,7 @@ export function newGame(opts: NewGameOptions): GameState {
       time,
       kind: "info",
       title: "Cheque to cheque",
-      body: "No company, no crew — just you and a gig board. Work the small jobs, keep your grades up, and the scouts will notice.",
+      body: "No company, no crew — just you and a gig board. Hold two gigs at once, drive site to site around the inspections, keep your promises, and the scouts will notice.",
     });
     applyBackgroundBonus(state);
     return state;

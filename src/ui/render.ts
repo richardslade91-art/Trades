@@ -23,6 +23,7 @@ import {
   scenarioById,
   seasonOfDay,
   sponsorById,
+  taskById,
   toolUpgradeCost,
   traitById,
   truckTierDef,
@@ -50,22 +51,30 @@ import {
   economyOf,
   gcRepOf,
   homeOf,
+  GIG_ARCHETYPE_LABELS,
+  GIG_PHASE_LABELS,
+  gigScopeOf,
+  juggleStrain,
   labourModelOf,
   ledgerOf,
+  MAX_HELD_GIGS,
   legacyOf,
   leaningTrait,
   maxProjects,
   peopleOf,
   personalOf,
+  playerLocationOf,
   projectsOf,
   riskOf,
   tierOf,
   townOf,
   traitStageOf,
+  travelQuote,
   truckOf,
+  wordOfMouthOf,
   workerProject,
 } from "../game/state";
-import { boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion, subBlocksTask } from "../game/sim";
+import { boardPrice, dugOf, framedOf, gigNextTask, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion, subBlocksTask } from "../game/sim";
 import { roundGrade } from "../game/minigame";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
@@ -95,14 +104,18 @@ const bar = (fraction: number, colour = "var(--accent)", height = 6): string =>
  * Excavation follows the same rule projectFromTender applies —
  * mid/big commercial work digs; residential work and gigs do not.
  * Unbuilt pipeline phases are intentionally not advertised yet. */
-function scopeChips(t: Pick<Tender, "kind" | "totalSqFt">): string {
-  const phases = [
-    ...(t.kind === "commercial" && t.totalSqFt >= 4500 ? ["Excavation"] : []),
-    "Framing",
-    "Insulation",
-    "Drywall hang",
-    "Drywall tape",
-  ];
+function scopeChips(t: Pick<Tender, "kind" | "totalSqFt" | "gig">): string {
+  // A gig card shows the scope actually sold (v1.13) — a service
+  // call is tape, not a build in miniature.
+  const phases = t.gig
+    ? t.gig.scope.map((ph) => GIG_PHASE_LABELS[ph])
+    : [
+        ...(t.kind === "commercial" && t.totalSqFt >= 4500 ? ["Excavation"] : []),
+        "Framing",
+        "Insulation",
+        "Drywall hang",
+        "Drywall tape",
+      ];
   return `<div class="chips scope-chips" aria-label="Scope: ${phases.join(", ")}"><span class="scope-label">Scope</span>${phases
     .map((phase) => `<span class="chip scope-chip">${phase}</span>`)
     .join("")}</div>`;
@@ -694,7 +707,7 @@ function prologueSite(state: GameState): string {
   const act = activeProjects(state);
   const gigCards = act.map((p) => projectCard(state, p)).join("");
   const noGig = act.length ? "" : `<p class="muted">No gig on the go. The Bids tab is your gig board.</p>`;
-  return bev + status + next + gigCards + noGig;
+  return bev + status + dispatchCard(state) + next + gigCards + noGig;
 }
 
 /** The permanent work record: lifetime counters, rival tallies, GC
@@ -1178,6 +1191,103 @@ function cardsPage(state: GameState): string {
     ${grid}`;
 }
 
+const promiseText = (state: GameState, p: Project): string => {
+  if (!p.gig?.promiseDay) return "";
+  const days = p.gig.promiseDay - dayOf(state.time);
+  const stage = p.gig.penaltyStage ?? 0;
+  if (stage === 2) return `Promise missed by 3+ days — 25% docked, client walks day ${p.gig.promiseDay + 6}`;
+  if (stage === 1) return `Promise slipped — 10% docked; 25% at day ${p.gig.promiseDay + 3}`;
+  if (days < 0) return `Promise overdue — dock starts tomorrow`;
+  if (days === 0) return `Promise due today (day ${p.gig.promiseDay})`;
+  return `Promise due in ${days} day${days === 1 ? "" : "s"} (day ${p.gig.promiseDay})`;
+};
+
+const gigPhaseState = (_state: GameState, p: Project): string => {
+  if (p.inspectionFaults?.length)
+    return `Fixing inspection faults — ${p.inspectionFaults.length} named, sign-off window to day ${p.faultFixBy ? formatClock(p.faultFixBy) : "?"}`;
+  const next = gigNextTask(p);
+  if (next) return `Ready: ${taskById(next).label}`;
+  if (p.inspectionDueAt) return `Waiting on inspection ~${formatClock(p.inspectionDueAt)}`;
+  return "Parked — nothing ready to work";
+};
+
+/**
+ * Dispatch (v1.13): one body, one truck, two promises. Shows where
+ * you are, what each held gig needs, what the hop costs, and one
+ * suggested next move — always overridable, never a lock.
+ */
+function dispatchCard(state: GameState): string {
+  const held = activeProjects(state).filter((p) => p.solo);
+  const loc = playerLocationOf(state);
+  const strain = juggleStrain(state);
+  const current = held.find((p) => p.id === loc.projectId);
+  const ready = held.filter((p) => gigNextTask(p));
+  const earliestReady = [...ready].sort((a, b) => (a.gig?.promiseDay ?? 999) - (b.gig?.promiseDay ?? 999))[0];
+  let suggestion: string;
+  if (state.travel)
+    suggestion = `Driving to ${state.travel.toLabel} — arriving ${formatClock(state.travel.arrivesAt)}. Tools stay in the truck.`;
+  else if (current && gigNextTask(current))
+    suggestion = `Stay at ${current.name} and ${taskById(gigNextTask(current)!).label.toLowerCase()} — you're already standing there.`;
+  else if (earliestReady) {
+    const q = travelQuote(loc, earliestReady.gig ?? { x: 0, y: 0 });
+    suggestion =
+      state.cash < q.gas
+        ? `Not enough for gas — finish and get paid, or wait. ${earliestReady.name} is ready, but the hop is $${q.gas} and you have $${Math.max(0, Math.floor(state.cash))}.`
+        : current
+          ? `${current.name} is parked — drive to ${earliestReady.name} and ${taskById(gigNextTask(earliestReady)!).label.toLowerCase()} while it waits.`
+          : `Drive to ${earliestReady.name} and ${taskById(gigNextTask(earliestReady)!).label.toLowerCase()} — earliest promise first.`;
+  } else if (held.length)
+    suggestion = "Every held gig is parked on an inspection — practise at the yard, or wait for the inspector. Buffer is not laziness.";
+  else suggestion = "No gigs held — the board on the Bids tab has three different days of work. You can hold two.";
+  const rows = held
+    .map((p) => {
+      const here = loc.projectId === p.id && !state.travel;
+      const q = travelQuote(loc, p.gig ?? { x: 0, y: 0 });
+      const canAfford = state.cash >= q.gas;
+      return `<div class="dispatch-row">
+        <div class="dispatch-main">
+          <strong>${esc(p.name)}</strong>
+          <span class="muted">${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} · ${esc(p.gig.client)} · ${gigScopeOf(p).map((ph) => GIG_PHASE_LABELS[ph]).join(" → ")}` : "Gig"}</span>
+          <span>${gigPhaseState(state, p)}</span>
+          <span class="${(p.gig?.penaltyStage ?? 0) > 0 ? "warn-text" : "muted"}">${promiseText(state, p)}</span>
+        </div>
+        <div class="dispatch-hop">
+          ${
+            here
+              ? `<span class="chip">You're here</span>`
+              : `<span class="muted">${q.distanceKm.toFixed(1)} km · ${q.minutes} min · $${q.gas} gas</span>
+                 <button data-action="travel" data-id="${p.id}" ${state.travel || !canAfford ? "disabled" : ""}>Drive there</button>
+                 ${!canAfford ? `<span class="warn-text">Not enough for gas — finish and get paid, or wait.</span>` : ""}`
+          }
+        </div>
+      </div>`;
+    })
+    .join("");
+  // Week strip: promises and inspection anchors, collisions visible.
+  const today = dayOf(state.time);
+  const promiseDays = held.map((p) => p.gig?.promiseDay).filter((d) => d !== undefined);
+  const collision = promiseDays.some((d, i) => promiseDays.indexOf(d) !== i);
+  const cells = Array.from({ length: 7 }, (_, i) => {
+    const day = today + i;
+    const marks: string[] = [];
+    for (const p of held) {
+      if (p.gig?.promiseDay === day) marks.push(`<span class="week-mark promise">Promise: ${esc(p.name.split(",")[0])}</span>`);
+      if (p.inspectionDueAt && dayOf(p.inspectionDueAt) === day) marks.push(`<span class="week-mark">Inspection: ${esc(p.name.split(",")[0])}</span>`);
+      if (p.faultFixBy && dayOf(p.faultFixBy) === day) marks.push(`<span class="week-mark promise">Faults due: ${esc(p.name.split(",")[0])}</span>`);
+    }
+    return `<div class="week-cell ${i === 0 ? "today" : ""}"><strong>Day ${day}</strong>${marks.join("") || `<span class="muted">—</span>`}</div>`;
+  }).join("");
+  return `<section class="card dispatch">
+    <div class="card-head"><h3>Dispatch</h3><span class="chip">${held.length}/${MAX_HELD_GIGS} gigs held</span></div>
+    <p class="muted">${state.travel ? `On the road: ${esc(state.travel.fromLabel)} → ${esc(state.travel.toLabel)}, arriving ${formatClock(state.travel.arrivesAt)}.` : `You are at: ${esc(loc.label)}.`}
+    Word of mouth ${wordOfMouthOf(state)}/100. Strain: <strong>${strain.label}</strong> — ${esc(strain.reason)}</p>
+    <p class="suggestion">Suggested next move: ${esc(suggestion)}</p>
+    ${rows || `<p class="muted">Nothing held. Two slots, one calendar — pick promises you can keep.</p>`}
+    <div class="week-strip">${cells}</div>
+    ${collision || strain.level > 0 ? `<p class="warn-text">Double-booked: promises collide this week. Strain dulls the eye — slower recovery, worse inspections, rougher grades. Buffer is not laziness.</p>` : ""}
+  </section>`;
+}
+
 function projectCard(state: GameState, p: Project): string {
   const wallsScope = p.totalSqFt * (1 - p.ceilingShare);
   const ceilScope = p.totalSqFt * p.ceilingShare;
@@ -1186,7 +1296,8 @@ function projectCard(state: GameState, p: Project): string {
   return `
     <section class="card site">
       <div class="line"><h2>${esc(p.name)}</h2><span class="pixel accent">${pct(projectCompletion(p))}</span></div>
-      <p class="muted small">${p.totalSqFt.toLocaleString()} sq ft · ${money(p.contractValue)} · ${p.kind} · ${esc(p.quirk.label)}</p>
+      <p class="muted small">${p.totalSqFt.toLocaleString()} sq ft · ${money(p.contractValue)} · ${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} for the ${esc(p.gig.client.toLowerCase())}` : p.kind} · ${esc(p.quirk.label)}</p>
+      ${p.gig ? `<p class="${(p.gig.penaltyStage ?? 0) > 0 ? "warn-text" : "muted"} small">${promiseText(state, p)} · ${gigPhaseState(state, p)}</p>` : ""}
       ${assigned.length ? `<div class="chips">${assigned.map((w) => `<span class="chip">${esc(w.name)}</span>`).join("")}</div>` : ""}
       ${
         p.inspectionDueAt !== undefined
@@ -1202,11 +1313,11 @@ function projectCard(state: GameState, p: Project): string {
       ${stopped ? `<p class="danger">Stop-work order until ${formatClock(p.stopWorkUntil)}</p>` : ""}
       ${p.completed ? `<p class="good">Complete. Pick your next job in Bids.</p>` : ""}
       ${p.requiresDig ? `<div class="progress"><span>Excavated</span>${bar(dugOf(p) / p.totalSqFt, "#9a7b4f")}<span>${pct(dugOf(p) / p.totalSqFt)}</span></div>` : ""}
-      <div class="progress"><span>Framed</span>${bar(framedOf(p) / p.totalSqFt, "var(--yellow)")}<span>${pct(framedOf(p) / p.totalSqFt)}</span></div>
-      <div class="progress"><span>Insulated</span>${bar(insulatedOf(p) / p.totalSqFt, "var(--green)")}<span>${pct(insulatedOf(p) / p.totalSqFt)}</span></div>
-      <div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
-      <div class="progress"><span>Ceilings hung</span>${bar(p.hungCeilings / ceilScope)}<span>${pct(p.hungCeilings / ceilScope)}</span></div>
-      <div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>
+      ${!p.gig || gigScopeOf(p).includes("framing") ? `<div class="progress"><span>Framed</span>${bar(framedOf(p) / p.totalSqFt, "var(--yellow)")}<span>${pct(framedOf(p) / p.totalSqFt)}</span></div>` : ""}
+      ${!p.gig || gigScopeOf(p).includes("insulation") ? `<div class="progress"><span>Insulated</span>${bar(insulatedOf(p) / p.totalSqFt, "var(--green)")}<span>${pct(insulatedOf(p) / p.totalSqFt)}</span></div>` : ""}
+      ${!p.gig || gigScopeOf(p).includes("hang") ? `<div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
+      <div class="progress"><span>Ceilings hung</span>${bar(p.hungCeilings / ceilScope)}<span>${pct(p.hungCeilings / ceilScope)}</span></div>` : ""}
+      ${!p.gig || gigScopeOf(p).includes("tape") ? `<div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>` : ""}
       ${subSection(state, p)}
       ${hints(state, p)}
     </section>`;
@@ -1250,7 +1361,19 @@ function hints(state: GameState, p: Project): string {
   const crewW = state.workers.filter((w) => workerProject(state, w) === p);
   const out: string[] = [];
   const wholeSubRunning = (p.subs ?? []).some((s) => s.state === "active" && s.phase === "whole");
-  if (!crewW.length && !wholeSubRunning) out.push("Nobody is assigned to this job. Assign crew in the Crew tab.");
+  if (p.solo && careerStageOf(state) === "labourer") {
+    if (state.travel?.toProjectId === p.id)
+      out.push(`You're driving here — arriving ${formatClock(state.travel.arrivesAt)}. No tools until the truck stops.`);
+    else if (playerLocationOf(state).projectId !== p.id) {
+      const q = travelQuote(playerLocationOf(state), p.gig ?? { x: 0, y: 0 });
+      out.push(
+        state.cash < q.gas
+          ? `You're not on this site, and the hop is $${q.gas} of gas you don't have — finish and get paid, or wait.`
+          : `You're not on this site. Drive here from Dispatch: ${q.distanceKm.toFixed(1)} km, ${q.minutes} min, $${q.gas} gas.`,
+      );
+    }
+  }
+  if (!crewW.length && !wholeSubRunning && !p.solo) out.push("Nobody is assigned to this job. Assign crew in the Crew tab.");
   for (const sub of p.subs ?? []) {
     if (sub.state !== "active") continue;
     if (crewW.some((w) => subBlocksTask(p, w.task)))
@@ -1264,7 +1387,7 @@ function hints(state: GameState, p: Project): string {
     out.push("Framing waits on excavation.");
   if (crewW.length && p.requiresDig && dugOf(p) < p.totalSqFt && !crewW.some((w) => w.task === "excavate"))
     out.push("This site needs excavating first: Crew tab → Excavate.");
-  if (crewW.length && framedOf(p) === 0 && !crewW.some((w) => w.task === "frameWalls"))
+  if (crewW.length && gigScopeOf(p).includes("framing") && framedOf(p) === 0 && !crewW.some((w) => w.task === "frameWalls"))
     out.push(
       p.solo
         ? "Frame the walls first: Crew tab → Frame walls. The homeowner supplies the material."
@@ -1308,7 +1431,7 @@ function hints(state: GameState, p: Project): string {
   if (crewW.some((w) => w.task === "insulate") && insulatedOf(p) >= framedOf(p) - 1e-9 && framedOf(p) < p.totalSqFt)
     out.push("Insulation waits on framing — it can only cover walls that exist.");
   const coverer = crewW.find((w) => w.task === "insulate");
-  if (coverer && insulatedOf(p) >= inspectedFramedOf(p) && framedOf(p) > inspectedFramedOf(p))
+  if (coverer && gigScopeOf(p).includes("insulation") && insulatedOf(p) >= inspectedFramedOf(p) && framedOf(p) > inspectedFramedOf(p))
     out.push(
       `${coverer.name} is insulating over un-inspected framing — the inspector can't sign off what he can't see.`,
     );
@@ -1482,7 +1605,9 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
       }).join("");
       const certs = CERTS.map((c) => certChip(state, w, c.id)).join("");
       const assignRow =
-        act.length > 1
+        w.isPlayer && careerStageOf(state) === "labourer" && act.length > 1
+          ? `<p class="muted small">One body, one site — switch gigs by driving from the Site tab dispatch, not from here.</p>`
+          : act.length > 1
           ? `<div class="row wrap">${act
               .map((p) => {
                 const current = workerProject(state, w) === p;
@@ -1647,27 +1772,36 @@ function skills(state: GameState): string {
     </section>`;
 }
 
-/** The prologue's gig board: homeowner jobs, cash on completion,
- * materials supplied. One at a time — it's just you out there. */
+/** The prologue's gig board (v1.13): three different days of work,
+ * not three sizes of the same job. Every card shows the promise and
+ * the price of breaking it before you accept — docked pay, then
+ * grade and word-of-mouth damage, then the client walks. */
 function gigBoard(state: GameState): string {
-  const busy = activeProjects(state).length > 0;
+  const held = activeProjects(state).filter((p) => p.solo).length;
+  const full = held >= MAX_HELD_GIGS;
+  const loc = playerLocationOf(state);
   const gigs = state.tenders.length
     ? state.tenders
-        .map(
-          (t) => `
+        .map((t) => {
+          const g = t.gig;
+          const q = g ? travelQuote(loc, g) : null;
+          const dueDay = dayOf(state.time) + (g?.promiseDays ?? 4);
+          return `
       <article class="card">
-        <div class="line"><h2>${esc(t.name)}</h2><span class="chip">gig</span></div>
+        <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${g ? `${GIG_ARCHETYPE_LABELS[g.archetype]} · ${g.urgency}` : "gig"}</span></div>
         ${scopeChips(t)}
-        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · ${money(t.estimatedCost * 1.15)} cash on completion · homeowner supplies the material</p>
-        <button data-action="gig" data-id="${t.id}" ${busy ? "disabled" : ""}>Accept gig</button>
-      </article>`,
-        )
+        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · ${money(g?.pay ?? t.estimatedCost * 1.15)} cash on completion · ${g ? `the ${esc(g.client.toLowerCase())}` : "homeowner"} supplies the material</p>
+        <p class="small">Promise: done by end of day ${dueDay} if accepted today (${g?.promiseDays ?? 4} day${(g?.promiseDays ?? 4) === 1 ? "" : "s"}). Slip a day and pay docks 10%; three days, 25% and word travels; six days, the client walks and pays nothing.</p>
+        ${q ? `<p class="muted small">From ${esc(loc.label)}: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min drive · $${q.gas} gas.</p>` : ""}
+        <button data-action="gig" data-id="${t.id}" ${full ? "disabled" : ""}>${full ? "Holding two gigs — finish a promise first" : "Accept gig"}</button>
+      </article>`;
+        })
         .join("")
     : `<p class="muted">No gigs posted. Check back after the current job.</p>`;
   return `
     <section class="card">
       <h2>Gig board</h2>
-      <p class="muted small">Freelance work: small residential jobs paid in cash the day they're done. Every gig is graded — quality, speed, safety, waste — and your record is what gets you scouted.${busy ? " Finish the current gig to take another." : ""}</p>
+      <p class="muted small">Freelance work, paid in cash the day it's done, graded on quality, speed, safety and waste. You can hold ${MAX_HELD_GIGS} gigs at once (${held} held) — frame one, board the other while the inspector travels. Word of mouth ${wordOfMouthOf(state)}/100. Pick promises you can keep: buffer is not laziness.</p>
       <button data-action="refresh">Ask around for new gigs</button>
     </section>
     ${gigs}`;

@@ -203,6 +203,43 @@ export interface SubContract {
   state: "active" | "done" | "walked" | "sloppy-done";
 }
 
+/** Partial-scope phases a freelance gig can touch (v1.13). These are
+ * the built phases only; unbuilt pipeline trades are not advertised. */
+export type GigPhase = "framing" | "insulation" | "hang" | "tape";
+
+/** The four Slice 1 gig archetypes: different days of work, not sizes. */
+export type GigArchetype = "repair" | "service" | "reno" | "board";
+
+/**
+ * A freelance gig's contract terms (v1.13, The Juggle Slice 1).
+ * The same record rides the board tender and, once accepted, the
+ * project — with `promiseDay` stamped at acceptance. Coordinates are
+ * kilometres east/north of home in a deliberately simple town plane;
+ * pairwise hops derive from them. All fields are plain JSON so saves
+ * round-trip untouched.
+ */
+export interface GigInfo {
+  archetype: GigArchetype;
+  scope: GigPhase[];
+  client: string;
+  /** "shop" work feeds the city jobs meter; the rest feeds housing. */
+  clientKind: "homeowner" | "shop";
+  urgency: "emergency" | "rush" | "standard";
+  x: number;
+  y: number;
+  /** Cash paid on completion before any lateness dock. */
+  pay: number;
+  /** Promise length in days from acceptance (due end of that day). */
+  promiseDays: number;
+  /** Absolute game day the promise falls due. Absent on the board. */
+  promiseDay?: number;
+  /** Escalation already applied: 0 on time, 1 docked, 2 docked harder
+   * plus word-of-mouth damage. Walk-off is terminal, not a stage. */
+  penaltyStage?: 0 | 1 | 2;
+  /** The due-today warning has been logged. */
+  promiseWarned?: boolean;
+}
+
 export interface Project {
   /** Unique id ("p1", "p2", ...). Assigned on load to pre-v0.7 saves. */
   id: string;
@@ -297,6 +334,13 @@ export interface Project {
   /** A freelance gig from the career prologue: worked solo, the homeowner
    * supplies material, and it pays cash in full on completion. */
   solo?: boolean;
+  /** Partial-scope gig terms (v1.13). Absent on owner projects and
+   * pre-v1.13 solo gigs, which read as full-scope board work. */
+  gig?: GigInfo;
+  /** The client walked after a long, telegraphed slip (v1.13).
+   * The project is also marked completed so it leaves the active
+   * list; this flag keeps the failure legible in the record. */
+  gigWalkedOff?: boolean;
   /** Progress-billing milestones already invoiced, in tenths. */
   billedTenths: number;
   stopWorkUntil: number;
@@ -329,6 +373,9 @@ export interface Tender {
   /** How hard rival subs are chasing this tender (0 to 0.15, subtracted
    * from the bid's win chance). Absent on pre-v0.8 saves (no pressure). */
   rivalPressure?: number;
+  /** Freelance gig terms (v1.13). Absent on owner tenders and on
+   * pre-v1.13 gig-board saves (those accept as legacy full-scope work). */
+  gig?: GigInfo;
 }
 
 export interface Order {
@@ -662,6 +709,32 @@ export interface GameState {
   interview?: { step: number; correct: number; qlist?: number[]; retryAt?: number } | null;
   /** The sponsor signed with in the prologue, if any. */
   sponsorId?: string;
+  /* --- The Juggle, Slice 1 (v1.13). All optional; absent on
+   * pre-v1.13 saves and backfilled/grandfathered on load. --- */
+  /** Project id of the site the player is physically at, or null at
+   * home. Absent on old saves (reads as the active solo gig, if any). */
+  playerSiteId?: string | null;
+  /** A drive in progress between gig sites. The player works
+   * nothing until arrival; gas was paid at departure. */
+  travel?: {
+    toProjectId: string;
+    fromLabel: string;
+    toLabel: string;
+    arrivesAt: number;
+    minutes: number;
+    gas: number;
+  } | null;
+  /** Homeowner word of mouth, 0..100 (starts 50). Kept promises
+   * raise it; slips and walk-offs damage it. */
+  wordOfMouth?: number;
+  /** Lifetime Juggle counters, for the dispatch view and balance. */
+  juggleStats?: {
+    gasSpent: number;
+    trips: number;
+    penaltyStages: number;
+    walkOffs: number;
+    dockedPay: number;
+  };
   /** The permanent work record, oldest first. */
   history?: HistoryEntry[];
   /** Lifetime counters for the Record tab (survive bankruptcy). */

@@ -1766,3 +1766,46 @@ specialist identity. Hint and identity logic is read-only derivation from
 existing state; no sim, action, balance or save-format code changed, so
 there is **zero sim impact and no bot run was needed**: the v1.9 autopilot
 numbers above stand as-is.
+
+## v1.13 — Site to Site (The Juggle, Slice 1)
+
+Prologue bot, same harness both engines, seeds 1–8: safety-minded career
+start, hourly decisions, accepts the best pay-per-work-hour gigs up to
+capacity (two in v1.13, one in v1.12), works the ready site, drives when
+the current gig parks or another promise is far more urgent, interviews
+at eligibility, signs the union hall, stops accepting once registration
+requirements are met, registers when the held work clears. Medians are
+the upper-middle seed.
+
+| Metric (median, seeds 1–8) | v1.12 | v1.13 |
+| --- | ---: | ---: |
+| Interview-ready day | 11 | 4 |
+| Sponsor day | 11 | 4 |
+| Registration day | 11 | 9 |
+| Cash at registration | $7,490 | $6,441 |
+| Cash ~day 7 | $4,386 | $4,659 |
+| Minimum cash | $400 | $393 |
+| Gigs completed | 3 | 6 |
+| Apprentice hours | 81 | 62 |
+| Gas spent / trips | — | $71 / 8 |
+| Penalty stages | — | 1 |
+| Docked pay | — | $134 |
+| Walk-offs | — | 0 |
+
+Registration per seed, v1.13: 9, 10, 9, 9, 9, 8, 8, 8 (v1.12: 11, 10, 11,
+10, 11, 10, 35, 29 — the two long v1.12 outliers were single-gig
+inspection parking). The juggle reads as agency, not tax: pacing
+improves two days, day-7 cash is ahead, and the greedy bot — which
+double-books the tightest promises whenever the pay rate tempts it —
+takes a dock in 6/8 seeds (median $134, ~2% of registration cash) but
+never loses a client. That dock incidence is the teeth working as
+designed; a player who staggers promises pays none of it. Lengthening
+every promise by a day was tested and barely moved docked pay ($108)
+while blunting the emergency/rush distinction, so the tight promises
+stand: repair 1 day, service 2, board 3, reno 4.
+
+Tuning: archetype pay holds ~$110/worked-hour across shapes (repair
+$220 + $2.70/sq ft, service $120 + $0.75, board $100 + $1.75, reno
+$100 + $2.45, ±10% jitter); sites sit 2–8.5 km from home; a hop is
+15–45 min and $4–$18 of gas by distance. No deposit changes hands in
+Slice 1, so there is none to forfeit on a walk-off.

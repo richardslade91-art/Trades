@@ -1,5 +1,6 @@
 import { GAME_MINUTES_PER_REAL_SECOND, OFFLINE_CAP_MINUTES, SKILLS } from "./content";
 import { advance, type AdvanceSummary } from "./sim";
+import { dayOf } from "./clock";
 import { syncReputation } from "./state";
 import { xpForLevel } from "./skills";
 import type { GameState } from "./types";
@@ -59,6 +60,47 @@ export function deserialize(json: string): GameState | null {
       if (!p.id) p.id = `p${i + 1}`;
     });
     if (parsed.projectCounter === undefined) parsed.projectCounter = parsed.projects.length;
+    // v1.13 The Juggle: a pre-v1.13 prologue save keeps its gig and
+    // its board. The held gig is grandfathered as full-scope work
+    // with a generous fresh promise (never punished for a rule that
+    // didn't exist when it was accepted), the player reads as
+    // standing on it, and board cards accept as legacy work.
+    if (parsed.careerStage === "labourer") {
+      if (parsed.wordOfMouth === undefined) parsed.wordOfMouth = 50;
+      if (parsed.juggleStats === undefined)
+        parsed.juggleStats = { gasSpent: 0, trips: 0, penaltyStages: 0, walkOffs: 0, dockedPay: 0 };
+      for (const proj of parsed.projects) {
+        if (proj.solo && !proj.completed && !proj.gig) {
+          proj.gig = {
+            archetype: "board",
+            scope: ["framing", "insulation", "hang", "tape"],
+            client: "Homeowner",
+            clientKind: "homeowner",
+            urgency: "standard",
+            x: 3,
+            y: 2,
+            pay: proj.contractValue,
+            promiseDays: 4,
+            promiseDay: dayOf(parsed.time) + 4,
+            penaltyStage: 0,
+          };
+        }
+      }
+      if (parsed.playerSiteId === undefined) {
+        const player = parsed.workers.find((w) => w.isPlayer);
+        const activeSolo = parsed.projects.find((proj) => proj.solo && !proj.completed);
+        parsed.playerSiteId = activeSolo?.id ?? null;
+        if (player && activeSolo) player.projectId = activeSolo.id;
+      }
+      // A drive whose destination vanished (or finished) just ends.
+      if (
+        parsed.travel &&
+        !parsed.projects.some((proj) => proj.id === parsed.travel!.toProjectId && !proj.completed)
+      ) {
+        parsed.playerSiteId = parsed.travel.toProjectId;
+        parsed.travel = null;
+      }
+    }
     return parsed;
   } catch {
     return null;

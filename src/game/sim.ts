@@ -50,6 +50,13 @@ import {
   ensureProjects,
   generateGigs,
   generateTenders,
+  gigDockRate,
+  gigPenaltyStageFor,
+  gigScopeOf,
+  juggleStatsOf,
+  juggleStrain,
+  playerLocationOf,
+  wordOfMouthOf,
   gcRepOf,
   homeOf,
   homeXpMult,
@@ -117,10 +124,55 @@ export const dugOf = (p: Project): number => p.dug ?? (p.requiresDig ? 0 : p.tot
  * the bedrock and water-table adjustments in the excavate branch. */
 export const SOIL_DIG_MULT: Record<string, number> = { clay: 0.85, sand: 1.1, till: 0.95, silt: 1 };
 
-export const projectCompletion = (p: Project): number =>
-  p.requiresDig
+export const projectCompletion = (p: Project): number => {
+  // Partial-scope gigs (v1.13) complete against their own scope:
+  // a tape-only service call is not 75% done before you arrive.
+  if (p.gig) {
+    const scope = gigScopeOf(p);
+    const done =
+      (scope.includes("framing") ? framedOf(p) : 0) +
+      (scope.includes("insulation") ? insulatedOf(p) : 0) +
+      (scope.includes("hang") ? projectHung(p) : 0) +
+      (scope.includes("tape") ? p.taped : 0);
+    return Math.min(1, done / (scope.length * p.totalSqFt));
+  }
+  return p.requiresDig
     ? Math.min(1, (dugOf(p) + framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (5 * p.totalSqFt))
     : Math.min(1, (framedOf(p) + insulatedOf(p) + projectHung(p) + p.taped) / (4 * p.totalSqFt));
+};
+
+/**
+ * The next productive task on a gig, or null when the job is parked
+ * (waiting on an inspection, or done). This is the dispatch view's
+ * brain: interleaving works because a parked gig says so plainly.
+ * It never suggests insulating over un-inspected framing.
+ */
+export function gigNextTask(p: Project): TaskId | null {
+  const scope = gigScopeOf(p);
+  const total = p.totalSqFt;
+  if (p.inspectionFaults?.length) return "fixFaults";
+  if (scope.includes("framing") && framedOf(p) < total - 0.001) return "frameWalls";
+  if (
+    scope.includes("insulation") &&
+    insulatedOf(p) < Math.min(total, framedOf(p)) - 0.001 &&
+    (!scope.includes("framing") || inspectedFramedOf(p) >= framedOf(p) - 0.001)
+  )
+    return "insulate";
+  if (scope.includes("hang") && projectHung(p) < total - 0.001) {
+    const cap = Math.min(
+      scope.includes("framing") ? inspectedFramedOf(p) : total,
+      scope.includes("insulation") ? insulatedOf(p) : total,
+    );
+    if (p.hungWalls < cap * (1 - p.ceilingShare) - 0.001) return "hangWalls";
+    if (p.hungCeilings < cap * p.ceilingShare - 0.001) return "hangCeilings";
+    // Board is parked on the close-in inspection; tape what passed.
+    if (scope.includes("tape") && p.taped < inspectedHungOf(p) - 0.001) return "tape";
+    return null;
+  }
+  if (scope.includes("tape") && p.taped < total - 0.001)
+    return p.taped < inspectedHungOf(p) - 0.001 ? "tape" : null;
+  return null;
+}
 
 /**
  * Gord's ledger effect (v1.4): a yard rep who thinks well of you
@@ -328,6 +380,23 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
   }
 
+  // A drive between gig sites ends (v1.13): you arrive, and only
+  // then can the tools come out. Gas was paid at departure.
+  if (state.travel && state.travel.arrivesAt <= state.time) {
+    state.playerSiteId = state.travel.toProjectId;
+    const dest = projectsOf(state).find((p) => p.id === state.travel!.toProjectId);
+    addLog(state, {
+      kind: "info",
+      title: "Arrived on site",
+      body: dest ? `Pulled in at ${dest.name}.` : "Pulled in.",
+    });
+    state.travel = null;
+  }
+
+  // Gig promises tick (v1.13): due warnings, penalty escalation,
+  // and — after a long, telegraphed slip — the client walks.
+  processGigPromises(state, rng);
+
   // Booked inspections resolve when their time comes, before crews start.
   for (const ip of activeProjects(state)) {
     if (ip.inspectionDueAt !== undefined && ip.inspectionDueAt <= state.time) {
@@ -363,6 +432,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   // (+2 per hour against +5 on site, v1.7).
   for (const w of state.workers) {
     if (!isAvailable(w, state.time) || w.role === "pm" || w.task !== "practice") continue;
+    if (w.isPlayer && state.travel) continue; // hands on the wheel, not the tools
     state.cash -= w.wagePerHour * hours;
     const mods = workerTraitMods(state, w);
     const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
@@ -432,6 +502,18 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
 
     const report = p.solo ? SOLO_REPORT : reports.get(p.id)!;
+    // One body, one site (v1.13): the prologue player only works
+    // the gig they are physically standing on. The other held gig
+    // waits — that waiting, planned well, is the whole game.
+    if (
+      w.isPlayer &&
+      p.solo &&
+      careerStageOf(state) === "labourer" &&
+      (state.travel || playerLocationOf(state).projectId !== p.id)
+    ) {
+      w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+      continue;
+    }
     const task = taskById(w.task);
     const lead = isLead(w, state.time);
     const mods = workerTraitMods(state, w);
@@ -637,7 +719,11 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       // rests like waiting — it no longer tires like working.
       w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     } else {
-      w.fatigue = Math.min(100, w.fatigue + 5 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
+      const strainMult = w.isPlayer && p.solo ? 1 + 0.15 * juggleStrain(state).level : 1;
+      w.fatigue = Math.min(
+        100,
+        w.fatigue + 5 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult) * strainMult,
+      );
     }
     state.cash -= w.wagePerHour * hours;
 
@@ -1506,9 +1592,10 @@ function scheduleInspection(state: GameState, p: Project): void {
   // hanging capped at the inspected area forever — a soft-lock that
   // leaves the job at 89% while wages keep running. Found by the v1.1
   // autopilot; the close-in gate had the identical gap.
+  const scope = gigScopeOf(p);
   const framed = framedOf(p);
   const inspFramed = inspectedFramedOf(p);
-  if (inspFramed < framed && framed >= 0.6 * total) {
+  if (scope.includes("framing") && inspFramed < framed && framed >= 0.6 * total) {
     p.inspectionKind = "framing";
     p.inspectionDueAt = inspectionDue(state, p, framed);
     return;
@@ -1516,7 +1603,7 @@ function scheduleInspection(state: GameState, p: Project): void {
 
   const hung = projectHung(p);
   const inspHung = inspectedHungOf(p);
-  if (inspHung < hung && hung >= 0.6 * total) {
+  if (scope.includes("hang") && inspHung < hung && hung >= 0.6 * total) {
     p.inspectionKind = "closein";
     p.inspectionDueAt = inspectionDue(state, p, hung);
   }
@@ -1537,6 +1624,8 @@ export function inspectionPassChance(state: GameState, p: Project, kind: "framin
     0,
   );
   let chance = 0.7 + 0.01 * qc + 0.01 * skillBonus;
+  // Strain dulls the eye (v1.13): double-booked work inspects worse.
+  if (p.solo) chance -= 0.02 * juggleStrain(state).level;
   const dana = peopleOf(state).dana;
   if (p.gcId === "harbourline" && dana && dana.company === "Harbourline" && dana.opinion >= 40) {
     chance += 0.03;
@@ -1659,7 +1748,9 @@ function resolveInspection(state: GameState, p: Project, rng: Rng): void {
   // framed line. A token amount (25 sq ft or less) is beneath an
   // inspector's notice; beyond that he notes it, pass or fail.
   const coveredRaw =
-    kind === "framing" ? Math.max(0, Math.min(insulatedOf(p), framedOf(p)) - base) : 0;
+    kind === "framing" && gigScopeOf(p).includes("insulation")
+      ? Math.max(0, Math.min(insulatedOf(p), framedOf(p)) - base)
+      : 0;
   const covered = coveredRaw > 25 ? coveredRaw : 0;
   const visible = attempted - covered;
 
@@ -2658,26 +2749,107 @@ function gradeFor(state: GameState, p: Project, rng: Rng): { quality: number; sp
   const player = state.workers.find((w) => w.isPlayer);
   const qc = player ? skillLevel(player, "qualityControl") : 1;
   const taping = player ? skillLevel(player, "taping") : 1;
-  const quality = clamp100(70 + (rng.next() * 2 - 1) * 10 + (qc - 3) + (taping - 5));
+  const stage = p.gig?.penaltyStage ?? 0;
+  const quality = clamp100(
+    70 + (rng.next() * 2 - 1) * 10 + (qc - 3) + (taping - 5) - stage * 5 - 3 * juggleStrain(state).level,
+  );
   const daysTaken = Math.max(0.25, (state.time - (p.startedAt ?? state.time)) / MINUTES_PER_DAY);
-  const parDays = p.totalSqFt / 250;
+  // Par scales with the scope actually sold (v1.13): a tape-only
+  // service call is judged against a service call's day, not a build's.
+  const parDays = Math.max(0.35, (p.totalSqFt * gigScopeOf(p).length) / 1000);
   const speed = clamp100(100 - (daysTaken / parDays - 0.5) * 60);
   const safety = p.incidents === 0 ? 95 : 45;
   const waste = clamp100(85 + (rng.next() * 2 - 1) * 5 - (p.inspectionsFailed ?? 0) * 20);
   return { quality, speed, safety, waste };
 }
 
+/** Top the gig board back up to three cards without replacing the
+ * ones the player is still weighing (v1.13). */
+function topUpGigBoard(state: GameState, rng: Rng): void {
+  if (careerStageOf(state) !== "labourer") return;
+  const missing = 3 - state.tenders.length;
+  if (missing <= 0) return;
+  const posted = state.tenders.map((t) => t.gig?.archetype).filter((a) => a !== undefined);
+  state.tenders = [...state.tenders, ...generateGigs(state, rng, missing, posted)];
+}
+
+/**
+ * Gig promises (v1.13): the calendar has teeth, but they are shown
+ * before they bite. Due-today warns; one day late docks 10% of pay;
+ * three days late docks 25% and word travels; six days late the
+ * client walks — no pay, word of mouth burned, the record says so.
+ * No deposit changes hands in Slice 1, so there is none to forfeit.
+ */
+function processGigPromises(state: GameState, rng: Rng): void {
+  if (careerStageOf(state) !== "labourer") return;
+  const today = dayOf(state.time);
+  for (const p of [...activeProjects(state)]) {
+    if (!p.solo || !p.gig || p.gig.promiseDay === undefined) continue;
+    const overdue = today - p.gig.promiseDay;
+    if (overdue === 0 && !p.gig.promiseWarned) {
+      p.gig.promiseWarned = true;
+      addLog(state, {
+        kind: "warn",
+        title: "Promise due today",
+        body: `${p.name} was promised by end of today (day ${p.gig.promiseDay}). Finish it, or the dock starts tomorrow: 10% of pay, then 25% and word travels, then the client walks on day ${p.gig.promiseDay + 6}.`,
+      });
+    }
+    const stage = gigPenaltyStageFor(state, p);
+    while ((p.gig.penaltyStage ?? 0) < stage) {
+      const next = ((p.gig.penaltyStage ?? 0) + 1) as 1 | 2;
+      p.gig.penaltyStage = next;
+      juggleStatsOf(state).penaltyStages++;
+      if (next === 2) state.wordOfMouth = Math.max(0, wordOfMouthOf(state) - 5);
+      addLog(state, {
+        kind: "warn",
+        title: next === 1 ? "Promise slipped — pay docked" : "Promise badly slipped",
+        body:
+          next === 1
+            ? `${p.name} is a day past its promise. The client docks 10% of the pay. Two more days and it is 25%, with word travelling.`
+            : `${p.name} is three days past its promise. Pay is docked 25% and word of mouth takes the hit. The client walks on day ${p.gig.promiseDay + 6} if it still isn't done.`,
+      });
+    }
+    if (overdue >= 6) {
+      p.completed = true;
+      p.gigWalkedOff = true;
+      juggleStatsOf(state).walkOffs++;
+      state.wordOfMouth = Math.max(0, wordOfMouthOf(state) - 10);
+      const player = state.workers.find((w) => w.isPlayer);
+      if (player && player.projectId === p.id) player.task = "idle";
+      addHistory(state, {
+        kind: "milestone",
+        text: `Client walked: ${p.name} — promise missed by six days, no pay`,
+        fault: "self",
+      });
+      addLog(state, {
+        kind: "warn",
+        title: "The client walked",
+        body: `${p.name}: six days past the promise, the ${p.gig.client.toLowerCase()} hired someone else. No pay for the work done, and the street hears about it. Buffer is not laziness.`,
+      });
+      topUpGigBoard(state, rng);
+    }
+  }
+}
+
 /**
  * A gig closes the way freelance work really closes: cash in hand, no
  * holdback, no receivables — and a grade that follows you. The visible
- * record is what the scouts judge at interview time.
+ * record is what the scouts judge at interview time. Late work pays
+ * docked (v1.13); kept promises feed word of mouth, and every finished
+ * gig nudges the town — repairs keep housing sound, renos lift it,
+ * shop work feeds jobs. Small next to a building, but it is the
+ * city's maintenance metabolism.
  */
 function completeGig(state: GameState, p: Project, rng: Rng): void {
   p.completed = true;
   state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
   state.legacyScore = legacyOf(state) + 1;
-  state.cash += p.contractValue;
-  bumpTotals(state, "billed", p.contractValue);
+  const stage = p.gig?.penaltyStage ?? 0;
+  const docked = Math.round(p.contractValue * gigDockRate(stage));
+  const payout = p.contractValue - docked;
+  if (docked > 0) juggleStatsOf(state).dockedPay += docked;
+  state.cash += payout;
+  bumpTotals(state, "billed", payout);
   maybeUnlock(state, "firstPunch");
   const g = gradeFor(state, p, rng);
   if (!state.gigRecord) state.gigRecord = { gigs: 0, quality: 0, speed: 0, safety: 0, waste: 0 };
@@ -2686,6 +2858,16 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
   state.gigRecord.speed += g.speed;
   state.gigRecord.safety += g.safety;
   state.gigRecord.waste += g.waste;
+  // Word of mouth and the town (v1.13).
+  const arch = p.gig?.archetype;
+  if (stage === 0) state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + (arch === "repair" ? 3 : 2));
+  const city = cityOf(state);
+  if (p.gig?.clientKind === "shop") city.jobs = Math.min(100, city.jobs + 0.3);
+  else
+    city.housing = Math.min(
+      100,
+      city.housing + (arch === "reno" ? 0.6 : arch === "repair" ? 0.4 : arch === "board" ? 0.3 : 0.2),
+    );
   for (const w of state.workers) {
     if (workerProject(state, w) !== p) continue;
     w.task = "idle";
@@ -2693,14 +2875,14 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
   }
   addHistory(state, {
     kind: "milestone",
-    text: `Gig complete: ${p.name} — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}`,
+    text: `Gig complete: ${p.name} — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}${docked ? `, $${docked.toLocaleString()} docked for lateness` : ""}`,
   });
   addLog(state, {
     kind: "money",
     title: "Gig complete",
-    body: `${p.name}: $${p.contractValue.toLocaleString()} cash on the spot. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.`,
+    body: `${p.name}: $${payout.toLocaleString()} cash on the spot${docked ? ` ($${docked.toLocaleString()} docked — the promise slipped)` : ""}. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.`,
   });
-  if (careerStageOf(state) === "labourer") state.tenders = generateGigs(state, rng, 3);
+  topUpGigBoard(state, rng);
 }
 
 /**

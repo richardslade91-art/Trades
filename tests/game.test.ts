@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, syncReputation, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
+import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigScopeOf, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, syncReputation, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -724,7 +724,8 @@ describe("v0.9 career start", () => {
     driveGig(s);
     expect(p.completed).toBe(true);
     expect(s.gigRecord?.gigs).toBe(1);
-    expect(s.cash).toBeCloseTo(400 + p.contractValue, 0);
+    // v1.13: the drive to the site costs gas, paid at departure.
+    expect(s.cash).toBeCloseTo(400 + p.contractValue - (s.juggleStats?.gasSpent ?? 0), 0);
     expect(s.apprenticeHours).toBeGreaterThan(0);
     expect(s.receivables).toHaveLength(0); // cash, not a receivable
     expect(s.tenders).toHaveLength(3); // the board refills
@@ -3801,3 +3802,200 @@ describe("v1.12 gameplay ease (UX only)", () => {
     expect(html).toContain(`class="task off-trade" data-action="task" data-w="${worker.id}" data-t="tape"`);
   });
 });
+describe("v1.13 site to site (the juggle, slice 1)", () => {
+  const career = (seed = 42) =>
+    newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed, careerStart: true });
+
+  it("posts three different days of work, not three sizes", () => {
+    const s = career(9);
+    expect(s.tenders).toHaveLength(3);
+    const archs = s.tenders.map((t) => t.gig!.archetype);
+    expect(new Set(archs).size).toBe(3);
+    const scopes = s.tenders.map((t) => t.gig!.scope.join("+"));
+    expect(new Set(scopes).size).toBe(3);
+    for (const t of s.tenders) {
+      expect(t.gig!.pay).toBeGreaterThan(0);
+      expect(t.gig!.promiseDays).toBeGreaterThanOrEqual(1);
+      expect(Math.hypot(t.gig!.x, t.gig!.y)).toBeGreaterThanOrEqual(1.9);
+    }
+    // The full deck across seeds covers all four archetypes.
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++)
+      for (const t of generateGigs(career(seed), createRng(seed), 3)) seen.add(t.gig!.archetype);
+    expect(seen).toEqual(new Set(["repair", "service", "board", "reno"]));
+  });
+
+  it("holds two gigs and refuses a third", () => {
+    const s = career(9);
+    expect(acceptGig(s, s.tenders[0].id).ok).toBe(true);
+    expect(acceptGig(s, s.tenders[0].id).ok).toBe(true);
+    expect(activeProjects(s).filter((p) => p.solo)).toHaveLength(2);
+    const third = acceptGig(s, s.tenders[0].id);
+    expect(third.ok).toBe(false);
+    expect(third.ok ? "" : third.reason).toContain("holding 2 gigs");
+    for (const p of activeProjects(s)) expect(p.gig!.promiseDay).toBe(dayOf(s.time) + p.gig!.promiseDays);
+  });
+
+  it("partial scopes arrive with the un-sold phases already standing", () => {
+    const s = career(9);
+    // Force a tape-only service call onto the board.
+    s.tenders = s.tenders.map((t) => ({
+      ...t,
+      gig: { ...t.gig!, archetype: "service" as const, scope: ["tape" as const], promiseDays: 2 },
+    }));
+    expect(acceptGig(s, s.tenders[0].id).ok).toBe(true);
+    const p = activeProjects(s)[0];
+    expect(projectCompletion(p)).toBe(0); // not 75% before you arrive
+    expect(gigNextTask(p)).toBe("tape");
+    const player = s.workers[0];
+    player.projectId = p.id;
+    player.task = "tape";
+    for (let i = 0; i < 48 && !p.completed; i++) advance(s, 60);
+    expect(p.completed).toBe(true);
+    expect(s.gigRecord?.gigs).toBe(1);
+    expect(s.wordOfMouth).toBe(52); // kept promise feeds the street
+  });
+
+  it("travel costs gas and clock, blocks work en route, and lands on site", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    const [a, b] = activeProjects(s);
+    // Finish the auto-drive to the first gig.
+    advance(s, 60);
+    expect(s.playerSiteId).toBe(a.id);
+    const cashBefore = s.cash;
+    const r = travelToGig(s, b.id);
+    expect(r.ok).toBe(true);
+    expect(s.cash).toBeLessThan(cashBefore);
+    expect(cashBefore - s.cash).toBeGreaterThanOrEqual(4);
+    expect(cashBefore - s.cash).toBeLessThanOrEqual(18);
+    expect(s.travel!.minutes).toBeGreaterThanOrEqual(15);
+    expect(s.travel!.minutes).toBeLessThanOrEqual(45);
+    // No teleport from the Crew tab.
+    expect(assignProject(s, s.workers[0].id, a.id).ok).toBe(false);
+    advance(s, 60);
+    expect(s.travel).toBeNull();
+    expect(s.playerSiteId).toBe(b.id);
+  });
+
+  it("cash gates the hop plainly, and the current site still pays (no soft-lock)", () => {
+    const s = career(9);
+    s.tenders = s.tenders.map((t) => ({
+      ...t,
+      gig: { ...t.gig!, archetype: "service" as const, scope: ["tape" as const], promiseDays: 4 },
+    }));
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    const [a, b] = activeProjects(s);
+    advance(s, 60); // arrive at a
+    expect(s.playerSiteId).toBe(a.id);
+    s.cash = 0;
+    const r = travelToGig(s, b.id);
+    expect(r.ok).toBe(false);
+    expect(r.ok ? "" : r.reason).toContain("Not enough for gas — finish and get paid, or wait");
+    // Stranded, not stuck: work the site under your boots to cash.
+    const player = s.workers[0];
+    player.projectId = a.id;
+    player.task = "tape";
+    for (let i = 0; i < 72 && !a.completed; i++) advance(s, 60);
+    expect(a.completed).toBe(true);
+    expect(s.cash).toBeGreaterThan(0);
+    expect(travelToGig(s, b.id).ok).toBe(true);
+  });
+
+  it("promises escalate in telegraphed stages to a walk-off", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    const p = activeProjects(s)[0];
+    p.gig!.promiseDay = dayOf(s.time); // due today
+    advance(s, 60);
+    expect(s.log.some((l) => l.title === "Promise due today")).toBe(true);
+    p.gig!.promiseDay = dayOf(s.time) - 1;
+    advance(s, 60);
+    expect(p.gig!.penaltyStage).toBe(1);
+    p.gig!.promiseDay = dayOf(s.time) - 3;
+    const wom = s.wordOfMouth!;
+    advance(s, 60);
+    expect(p.gig!.penaltyStage).toBe(2);
+    expect(s.wordOfMouth).toBe(wom - 5);
+    p.gig!.promiseDay = dayOf(s.time) - 6;
+    const cash = s.cash;
+    advance(s, 60);
+    expect(p.completed).toBe(true);
+    expect(p.gigWalkedOff).toBe(true);
+    expect(s.cash).toBe(cash); // no pay
+    expect(s.juggleStats!.walkOffs).toBe(1);
+    expect(s.tenders.length).toBe(3); // board topped back up
+  });
+
+  it("late completion pays docked, and colliding promises read as strain", () => {
+    const s = career(9);
+    s.tenders = s.tenders.map((t) => ({
+      ...t,
+      gig: { ...t.gig!, archetype: "service" as const, scope: ["tape" as const], promiseDays: 4 },
+    }));
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    const [a, b] = activeProjects(s);
+    a.gig!.promiseDay = dayOf(s.time);
+    b.gig!.promiseDay = dayOf(s.time);
+    expect(juggleStrain(s).level).toBe(2);
+    a.gig!.penaltyStage = 1;
+    const cash = s.cash;
+    advance(s, 60); // arrive
+    const player = s.workers[0];
+    player.projectId = a.id;
+    player.task = "tape";
+    for (let i = 0; i < 72 && !a.completed; i++) advance(s, 60);
+    expect(a.completed).toBe(true);
+    expect(s.cash).toBeCloseTo(cash + Math.round(a.contractValue * 0.9), 0);
+    expect(s.juggleStats!.dockedPay).toBe(Math.round(a.contractValue * 0.1));
+  });
+
+  it("dispatch, week strip, and gig cards show the terms before commitment", () => {
+    const s = career(9);
+    const board = renderGame(s, "bids", null);
+    expect(board).toContain("Promise: done by end of day");
+    expect(board).toContain("the client walks and pays nothing");
+    expect(board).toContain("gas.");
+    expect(board).toContain("hold 2 gigs at once");
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    const [a, b] = activeProjects(s);
+    a.gig!.promiseDay = dayOf(s.time) + 1;
+    b.gig!.promiseDay = dayOf(s.time) + 1;
+    const site = renderGame(s, "site", null);
+    expect(site).toContain("Dispatch");
+    expect(site).toContain("Suggested next move:");
+    expect(site).toContain("2/2 gigs held");
+    expect(site).toContain("week-strip");
+    expect(site).toContain("Promise:");
+    expect(site).toContain("Double-booked");
+    expect(site).toContain("Drive there");
+    expect(site).toContain("Word of mouth");
+  });
+
+  it("a pre-v1.13 prologue save backfills with a generous promise", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    const raw = JSON.parse(serialize(s)) as GameState;
+    // Strip every v1.13 field, as a v1.12 save would lack them.
+    delete raw.playerSiteId;
+    delete raw.travel;
+    delete raw.wordOfMouth;
+    delete raw.juggleStats;
+    for (const p of raw.projects ?? []) delete p.gig;
+    for (const t of raw.tenders) delete t.gig;
+    const loaded = deserialize(JSON.stringify(raw))!;
+    const p = activeProjects(loaded)[0];
+    expect(p.gig).toBeDefined();
+    expect(gigScopeOf(p)).toEqual(["framing", "insulation", "hang", "tape"]);
+    expect(p.gig!.promiseDay).toBe(dayOf(loaded.time) + 4);
+    expect(loaded.playerSiteId).toBe(p.id);
+    expect(loaded.wordOfMouth).toBe(50);
+    expect(() => renderGame(loaded, "site", null)).not.toThrow();
+    expect(() => renderGame(loaded, "bids", null)).not.toThrow();
+  });
+});
+
