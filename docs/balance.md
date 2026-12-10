@@ -1233,3 +1233,117 @@ existing test was modified: the one initial failure (the v1.2
 FL5 log test) was an rng-stream perturbation from the new
 daily layer, fixed by giving `dailyWorld` its own per-day rng
 rather than by touching the test.
+
+## v1.5 — Towns, Developer Flip & Legacy
+
+The last roadmap version: a second town, the developer stage,
+and the legacy system the whole career has been quietly feeding.
+
+### Towns
+
+`activeTown` (`"halston" | "portsable"`, absent = Halston, so
+every pre-v1.5 save plays identically) selects the working base.
+Port Sable is created lazily (`portCityOf`): population 620,
+housing 48, jobs 42, power 55, water 70. Switching towns
+(`switchTown`) sets the base and regenerates the plan room from
+the standard rng pattern; tenders are stamped with their town
+and projects inherit it (`projectFromTender`). Port Sable
+commercial labels come from `PORT_LABELS` (cannery offices,
+harbour warehouse refit, fish plant upgrade, marina lodge,
+ferry terminal rooms); residential uses the shared pool, and
+the needs-bias reads the *active* town's city. Completion
+effects resolve through `cityForProject`: a Port Sable job
+grows Port Sable's meters and building list, never Halston's.
+`cityOf` semantics are unchanged (existing tests rely on it);
+the daily power/water decay still applies to Halston only.
+
+### Development economics
+
+Parcels (rep ≥ 20, generated in the daily gate by
+`ensureDevelopments`, three land options kept on the table,
+none generated while one is in bidding/building):
+
+| Stage | Numbers |
+|---|---|
+| Land | 6,000–24,000 sq ft × $1.80–2.60/sq ft (≈ $11k–62k), **cash only** — the operating line cannot buy land |
+| Bids | 3 distinct firms (rivals + GCs); price = sq ft × $2.90–3.60 × firm factor 0.92–1.12; days = sq ft / 260–420 per day; reliability 0.55–0.97, shown only as Proven (≥ 0.85) / Steady (≥ 0.70) / Risky |
+| Building | Daily draw = price / days, billed every day; stall chance per day = (1 − reliability) × 0.06, rolled on its own per-day stream — a Risky builder (0.55) stalls ~2.7% of days, a Proven one (0.97) ~0.2% |
+| Sale | sq ft × $6.20–7.40 × economy factor (boom 1.12 / growth 1.05 / steady 1.00 / slowdown 0.90); profit = sale − land − build price; profit > 0 → legacy +5 and +1 headline reputation, else legacy +1 |
+
+Worked example: a 12,000 sq ft parcel at $2.20/sq ft costs
+$26,400 land. A Steady bid at $3.25/sq ft × 1.00 prices the
+build at $39,000 over ~35 days (draws of ~$1,114/day, ~1 stall
+day expected). Sold in a steady economy at $6.80/sq ft:
+$81,600 in, profit $81,600 − $26,400 − $39,000 = **+$16,200**.
+The same parcel with the dearest bid ($3.60 × 1.12 = $48,400)
+sold into a slowdown at $6.20 × 0.90 = $67,000 returns
+**−$7,800** — the spread between those outcomes is the bid
+judgment, which is the game the stage is about.
+
+### Legacy
+
+Sources: any project completion +1 (gigs included); callback
+honoured +2; development sold +5 (profit) / +1 (loss); legacy
+project funded +its value. Fundable once per town, cash only:
+
+| Project | Cost | Legacy | Town effect |
+|---|---|---|---|
+| Skate park | $5,000 | +7 | — |
+| Food bank warehouse | $6,000 | +8 | jobs +2 |
+| Arena changeroom rebuild | $8,000 | +10 | housing +1 |
+| Public library fit-out | $12,000 | +14 | jobs +3 |
+
+Record-tab titles: < 10 "Working contractor", < 30 "Known
+name", < 60 "Town builder", < 100 "Community pillar", else
+"Legend of the trades". Funded projects stand as amenity chips
+on the funding town's City tab.
+
+### Retirement (prestige groundwork)
+
+At legacy ≥ 40 the Record tab offers retirement (a
+`pendingChoice` confirmation; cancelling changes nothing).
+Confirming rebuilds the state in place as a fresh owner game —
+same player name, company, traits and difficulty, seed advanced
+by the retirement count — preserving only `prestige`:
+retirements +1 and bankedLegacy += the retired career's legacy.
+Each retirement grants +$1,500 × retirements starting cash and
+`prestigeMult` = 1 + min(0.10, 0.02 × retirements) on all field
+rates. Unretired, the multiplier is exactly 1.0.
+
+### Autopilot comparison
+
+Reconstructed phase-aware bot (serial focus; fair bids,
+smallest residential first, commercial at rep ≥ 8, hires
+journeypersons to 5 crew when cash > $8k, answers choices with
+option 0, renews tenders when the board has no residential
+work), 8 seeds × 90 days on Halston with no v1.5 interactions,
+run on both engines. The results were **byte-identical on every
+seed and every metric** — the town refactor adds no rng draws
+to tender generation (labels swap pools at equal pick counts,
+town stamping is free), `prestigeMult` is 1.0 unretired, and
+the development layer never fires below rep 20 in the gate
+before day 90 in a way that touches the stream:
+
+| seed | starter | by 60 | done | rep | min cash | incidents | bankrupt |
+|---|---|---|---|---|---|---|---|
+| 1 | 7 | 10 | 13 | 18 | −$39,984 | 0 | 0 |
+| 2 | 6 | 7 | 7 | 11 | −$37,205 | 0 | 1 |
+| 3 | 7 | 8 | 8 | 8 | −$37,526 | 2 | 2 |
+| 4 | 7 | 9 | 9 | 11 | −$37,588 | 1 | 1 |
+| 5 | 7 | 8 | 8 | 10 | −$34,415 | 2 | 2 |
+| 6 | 7 | 6 | 6 | 8 | −$32,526 | 0 | 2 |
+| 7 | 7 | 8 | 8 | 13 | −$41,931 | 1 | 1 |
+| 8 | 6 | 9 | 11 | 15 | −$40,661 | 0 | 0 |
+
+Targets: starter median 7 ≤ 10 ✓; ≥ 4 by day 60 in 8/8 ✓;
+min cash and bankruptcies identical to the v1.4 baseline under
+the same bot ✓ (parity, per the standing comparison rule — the
+absolute troughs are this reconstructed bot's known commercial
+payment-lag pattern, the same shape recorded for v1.3/v1.4).
+No tuning iterations were needed: nothing degraded, so no knob
+was turned. Scratch deleted after the run; pristine tree
+verified clean.
+
+Full suite: 184 tests (177 prior + 7 new), build green. No
+existing test was modified — the v1.5 work is purely additive,
+and `cityOf` was deliberately left semantically untouched.
