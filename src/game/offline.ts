@@ -5,7 +5,6 @@ import { skillLevel } from "./skills";
 import { addLog, logAchievements } from "./sim";
 import { growAttributes, skillDemand } from "./attributes";
 import {
-  activeCity,
   addHistory,
   adjustOpinion,
   bumpSignal,
@@ -15,17 +14,29 @@ import {
   legacyOf,
   peopleOf,
   portCityOf,
-  townOf,
   workerTraitMods,
 } from "./state";
 import { isAvailable } from "./supervision";
+import {
+  COMPONENT_UNITS,
+  PROJECT_DEFS,
+  activeMegaProject,
+  buildableComponent,
+  componentPct,
+  ensureMegaProjects,
+  industryOf,
+  projectOf,
+  projectTotalPct,
+} from "./industry";
 import type {
   GameState,
   OfflineAssignment,
   OfflineProject,
+  OfflineProjectKind,
   ReturnReport,
   SideWorkFocus,
   SkillId,
+  TradeComponentId,
   Worker,
 } from "./types";
 
@@ -127,10 +138,11 @@ export const focusOf = (state: GameState): SideWorkFocus =>
 export function assignmentOf(state: GameState, w: Worker): OfflineAssignment {
   const stored = state.sideWork?.assignments?.[w.id];
   const want: OfflineAssignment = stored ?? (w.isPlayer ? "side" : "home");
-  if (want === "mall") {
-    const mall = state.offlineProject;
-    if (!mall || mall.completedDay !== undefined || careerStageOf(state) !== "owner") return "home";
-    return "mall";
+  if (want === "mall" || want === "project") {
+    // "mall" is the v1.15 stored value; it reads as the active
+    // mega-project (or the component being localized) in v1.22.
+    if (careerStageOf(state) !== "owner") return "home";
+    return activeMegaProject(state) || buildableComponent(state) ? "project" : "home";
   }
   if (want === "side" && w.role === "pm") return "home";
   return want;
@@ -144,69 +156,79 @@ export function setAssignment(state: GameState, workerId: number, where: Offline
   const w = state.workers.find((x) => x.id === workerId);
   if (!w) return false;
   if (where === "side" && w.role === "pm") return false;
-  if (where === "mall") {
-    // Assignment only once the mall stands and is unfinished.
-    const mall = ensureOfflineProject(state);
-    if (!mall || mall.completedDay !== undefined || careerStageOf(state) !== "owner") return false;
+  if (where === "mall" || where === "project") {
+    ensureMegaProjectsAnnounced(state);
+    if (careerStageOf(state) !== "owner") return false;
+    if (!activeMegaProject(state) && !buildableComponent(state)) return false;
+    where = "project";
   }
   const sw = sideWorkOf(state);
   (sw.assignments ??= {})[workerId] = where;
   return true;
 }
 
-/* ---------- The mall ---------- */
-
-export const MALL_ZONES: { id: "structure" | "interiors" | "fitout"; name: string; units: number; skills: SkillId[] }[] = [
-  { id: "structure", name: "Structure & shell", units: 400, skills: ["framing", "layout", "logistics"] },
-  { id: "interiors", name: "Interiors", units: 350, skills: ["insulation", "boardHanging"] },
-  { id: "fitout", name: "Fit-out & finishing", units: 250, skills: ["taping", "qualityControl"] },
-];
-
-export const mallTotalPct = (mall: OfflineProject): number => {
-  let done = 0;
-  let total = 0;
-  for (const def of MALL_ZONES) {
-    const zone = mall.zones.find((z) => z.id === def.id);
-    done += (def.units * (zone?.pct ?? 0)) / 100;
-    total += def.units;
-  }
-  return Math.round((done / total) * 1000) / 10;
-};
-
-/**
- * City demand unlocks the mall: residential growth first, then the
- * town wants somewhere to shop. Halston starts at population 900 /
- * housing 55, Port Sable at 620 / 48 — the threshold is town-relative
- * (population +30 over founding, or housing satisfaction 62 — about
- * three residential completions in), so a
- * normal career reaches it in the early-mid game, bot-verified.
- */
-export function mallDemandMet(state: GameState): boolean {
-  if (careerStageOf(state) !== "owner" || state.offlineProject) return false;
-  const town = townOf(state);
-  const city = activeCity(state);
-  const foundingPop = town === "portsable" ? 620 : 900;
-  return city.population >= foundingPop + 30 || city.housing >= 62;
+/** Point the offline crew at a different mega-project (one at a
+ * time). Choosing a finished factory/farm points them at its
+ * component work instead. */
+export function setActiveProject(state: GameState, kind: OfflineProjectKind): boolean {
+  ensureMegaProjectsAnnounced(state);
+  if (!projectOf(state, kind)) return false;
+  industryOf(state).active = kind;
+  return true;
 }
 
-/** Create the mall the moment demand is met (once, ever, this slice). */
-export function ensureOfflineProject(state: GameState): OfflineProject | undefined {
-  if (state.offlineProject) return state.offlineProject;
-  if (!mallDemandMet(state)) return undefined;
-  const town = townOf(state);
-  const city = activeCity(state);
-  state.offlineProject = {
-    kind: "mall",
-    name: town === "portsable" ? "Harbourview Mall" : "Halston Crossing Mall",
-    town,
-    unlockedDay: dayOf(state.time),
-    zones: MALL_ZONES.map((z) => ({ id: z.id, name: z.name, pct: 0 })),
-  };
-  addLog(state, {
-    kind: "info",
+/** Choose the next component to localize. The decision is online;
+ * the crew build it offline once its parent project stands. */
+export function setTradeTarget(state: GameState, id: TradeComponentId): boolean {
+  ensureMegaProjectsAnnounced(state);
+  const ind = industryOf(state);
+  if (ind.components?.[id]?.local) return false;
+  ind.target = id;
+  return true;
+}
+
+/* ---------- The mega-projects (mall v1.15; factory & farm v1.22) ---------- */
+
+export const MALL_ZONES = PROJECT_DEFS.mall.zones;
+
+export const mallTotalPct = (mall: OfflineProject): number => projectTotalPct(mall);
+
+export { projectTotalPct };
+
+const UNLOCK_LINES: Record<OfflineProjectKind, { title: string; body: (name: string, city: string) => string }> = {
+  mall: {
     title: "The town wants a mall",
-    body: `${city.name} has grown enough that a shopping centre is going up on the edge of town — and the developer is hiring hands. Assign crew to it on the Crew tab; they will work it while you're away, a few percent at a time.`,
-  });
+    body: (_name, city) =>
+      `${city} has grown enough that a shopping centre is going up on the edge of town — and the developer is hiring hands. Assign crew to it on the Crew tab; they will work it while you're away, a few percent at a time.`,
+  },
+  factory: {
+    title: "The town wants a factory",
+    body: (name, city) =>
+      `Jobs in ${city} lag the rooftops, so ${name} is going up — offline work, a few percent at a time. Until its components are built locally, everything it needs rides in as imports; what it makes ships out. The trade ledger is on the City tab.`,
+  },
+  farm: {
+    title: "The town wants feeding",
+    body: (name, city) =>
+      `${city} has outgrown imported food. ${name} is being raised — barns, silos and packing sheds, worked while you're away. Feed and cold storage are imported until the crew builds them local.`,
+  },
+};
+
+/** Ensure demand-unlocked mega-projects exist, announcing new ones. */
+export function ensureMegaProjectsAnnounced(state: GameState): OfflineProjectKind[] {
+  const unlocked = ensureMegaProjects(state);
+  for (const kind of unlocked) {
+    const project = projectOf(state, kind)!;
+    const city = project.town === "portsable" ? portCityOf(state) : cityOf(state);
+    const line = UNLOCK_LINES[kind];
+    addLog(state, { kind: "info", title: line.title, body: line.body(project.name, city.name) });
+  }
+  return unlocked;
+}
+
+/** Create the mall the moment demand is met (v1.15 entry point,
+ * kept for compatibility; industry unlocks ride along). */
+export function ensureOfflineProject(state: GameState): OfflineProject | undefined {
+  ensureMegaProjectsAnnounced(state);
   return state.offlineProject;
 }
 
@@ -237,6 +259,11 @@ export interface OfflinePlan {
   /** Assigned but unable to go (training, injury, mid-drive) — they stay home. */
   stayedHome: string[];
   mallUnlockedNow: boolean;
+  /** Mega-project kinds demand unlocked at departure (v1.22). */
+  unlockedKinds: OfflineProjectKind[];
+  /** The project (or component) the project crew will work. */
+  project?: OfflineProject;
+  componentId?: TradeComponentId;
 }
 
 /**
@@ -247,13 +274,24 @@ export interface OfflinePlan {
  */
 export function planOfflineAbsence(state: GameState): OfflinePlan {
   const hadMall = state.offlineProject !== undefined;
-  ensureOfflineProject(state);
+  const unlockedKinds = ensureMegaProjectsAnnounced(state);
+  // A buildable component the player pointed at (active choice on its
+  // finished parent) wins over other unfinished projects; otherwise
+  // the active mega-project is the work.
+  const component = buildableComponent(state);
+  const project =
+    component && state.industry?.active === component.parent
+      ? undefined
+      : activeMegaProject(state);
   const plan: OfflinePlan = {
     awayIds: new Set(),
     side: [],
     mall: [],
     stayedHome: [],
     mallUnlockedNow: !hadMall && state.offlineProject !== undefined,
+    unlockedKinds,
+    project,
+    componentId: component?.id,
   };
   for (const w of state.workers) {
     const where = assignmentOf(state, w);
@@ -323,7 +361,7 @@ export function applyOfflineWork(
   startTime: number,
   minutes: number,
   fatigueBefore: Map<number, number>,
-): Pick<ReturnReport, "side" | "mall" | "fatigue" | "notes"> {
+): Pick<ReturnReport, "side" | "mall" | "fatigue" | "notes"> & { localized: string[] } {
   const shiftHours = shiftHoursBetween(startTime, minutes);
   const daysWorked = shiftHours / (SHIFT_END_HOUR - SHIFT_START_HOUR);
   const notes: string[] = [];
@@ -410,9 +448,12 @@ export function applyOfflineWork(
   }
 
   let mall: ReturnReport["mall"];
-  const project = state.offlineProject;
-  if (project && (plan.mall.length || plan.mallUnlockedNow)) {
-    const totalFrom = mallTotalPct(project);
+  const localized: string[] = [];
+  const project = plan.project;
+  const unlockedNow = project !== undefined && plan.unlockedKinds.includes(project.kind);
+  if (project && (plan.mall.length || unlockedNow)) {
+    const defs = PROJECT_DEFS[project.kind].zones;
+    const totalFrom = projectTotalPct(project);
     const zoneFrom = new Map(project.zones.map((z) => [z.id, z.pct]));
     let wages = 0;
     let completed = false;
@@ -424,7 +465,7 @@ export function applyOfflineWork(
       const perWorker: { w: Worker; unitsPerDay: number; skill: SkillId }[] = [];
       for (const w of plan.mall) {
         if (!state.workers.includes(w)) continue;
-        const zoneDef = MALL_ZONES.find(
+        const zoneDef = defs.find(
           (d) => (project.zones.find((z) => z.id === d.id)?.pct ?? 0) < 100,
         );
         const skills = zoneDef?.skills ?? ["framing"];
@@ -437,7 +478,7 @@ export function applyOfflineWork(
       }
       const potential = remainingUnits;
       let applied = 0;
-      for (const def of MALL_ZONES) {
+      for (const def of defs) {
         const zone = project.zones.find((z) => z.id === def.id)!;
         const room = (def.units * (100 - zone.pct)) / 100;
         const use = Math.min(room, remainingUnits);
@@ -446,8 +487,8 @@ export function applyOfflineWork(
         applied += use;
         if (remainingUnits <= 0) break;
       }
-      // If the mall finished mid-absence, wages/XP/fatigue only run
-      // until the doors opened — the rest of the absence was rest.
+      // If it finished mid-absence, wages/XP/fatigue only run until
+      // the doors opened — the rest of the absence was rest.
       const workedShare = potential > 0 ? applied / potential : 0;
       const effectiveHours = shiftHours * workedShare;
       for (const { w, skill } of perWorker) {
@@ -464,12 +505,13 @@ export function applyOfflineWork(
       stats.mallShiftHours += effectiveHours;
       if (project.zones.every((z) => z.pct >= 100)) {
         completed = true;
-        completeMall(state, project);
+        completeMegaProject(state, project);
       }
     } else {
       for (const w of plan.mall) applyFatigue(w, 0);
     }
     mall = {
+      kind: project.kind,
       name: project.name,
       workers: plan.mall.map((w) => w.name),
       zoneDeltas: project.zones.map((z) => ({
@@ -478,50 +520,175 @@ export function applyOfflineWork(
         to: Math.round(z.pct * 10) / 10,
       })),
       totalFrom,
-      totalTo: mallTotalPct(project),
+      totalTo: projectTotalPct(project),
       wages,
       completed,
-      unlocked: plan.mallUnlockedNow,
+      unlocked: unlockedNow,
     };
+  } else if (plan.componentId && plan.mall.length) {
+    // Component localization (v1.22): the parent stands, the player
+    // chose what to stop importing, and the crew build it in absence
+    // at the same reduced offline rate.
+    const ind = industryOf(state);
+    const compDef = buildableComponent(state);
+    const compState = ((ind.components ??= {})[plan.componentId] ??= {});
+    const from = componentPct(state, plan.componentId);
+    let wages = 0;
+    let completed = false;
+    if (shiftHours > 0 && !compState.local) {
+      const skills = compDef?.skills ?? ["framing"];
+      let remainingUnits = 0;
+      const perWorker: { w: Worker; skill: SkillId }[] = [];
+      for (const w of plan.mall) {
+        if (!state.workers.includes(w)) continue;
+        const skill = skills.reduce((a, b) => (skillLevel(w, b) > skillLevel(w, a) ? b : a), skills[0]);
+        const level = w.role === "pm" ? skillLevel(w, "supervision") : skillLevel(w, skill);
+        const factor = Math.min(1.35, 0.75 + level * 0.02) * workerTraitMods(state, w).rateMult;
+        remainingUnits += 1.15 * factor * (w.role === "pm" ? 0.6 : 1) * daysWorked;
+        perWorker.push({ w, skill: w.role === "pm" ? "supervision" : skill });
+      }
+      const room = (COMPONENT_UNITS * (100 - from)) / 100;
+      const applied = Math.min(room, remainingUnits);
+      const workedShare = remainingUnits > 0 ? applied / remainingUnits : 0;
+      const effectiveHours = shiftHours * workedShare;
+      compState.pct = Math.min(100, from + (applied / COMPONENT_UNITS) * 100);
+      for (const { w, skill } of perWorker) {
+        const mods = workerTraitMods(state, w);
+        w.xp[skill] += MALL_XP_PER_HOUR * effectiveHours * mods.xpMult * (w.isPlayer ? homeXpMult(state) : 1);
+        w.xp.safety += 0.5 * effectiveHours * mods.xpMult;
+        growAttributes(w, skillDemand(skill), effectiveHours, dayOf(startTime), 0.6);
+        wages += wageOf(w) * MALL_WAGE_RATE * effectiveHours;
+        applyFatigue(w, daysWorked * workedShare);
+      }
+      wages = Math.round(wages);
+      state.cash += Math.round(wages * CREW_LABOUR_MARGIN);
+      stats.mallWages += wages;
+      stats.mallShiftHours += effectiveHours;
+      if (compState.pct >= 100) {
+        completed = true;
+        compState.local = true;
+        compState.pct = 100;
+        if (ind.target === plan.componentId) ind.target = undefined;
+        const name = compDef?.name ?? plan.componentId;
+        localized.push(name);
+        addHistory(state, {
+          kind: "milestone",
+          text: `The ${name.toLowerCase()} went local — one import line closed for good.`,
+        });
+        addLog(state, {
+          kind: "money",
+          title: `${name} is local now`,
+          body: `The crew finished the ${name.toLowerCase()} in absence. That component no longer rides in as imports; the trade ledger keeps the difference.`,
+        });
+        resetProjectAssignments(state);
+        logAchievements(state);
+      }
+    } else {
+      for (const w of plan.mall) applyFatigue(w, 0);
+    }
+    mall = {
+      kind: compDef?.parent,
+      name: compDef ? `${compDef.name} (localizing)` : "Component work",
+      workers: plan.mall.map((w) => w.name),
+      zoneDeltas: [
+        { name: compDef?.name ?? plan.componentId, from: Math.round(from * 10) / 10, to: Math.round(componentPct(state, plan.componentId) * 10) / 10 },
+      ],
+      totalFrom: Math.round(from * 10) / 10,
+      totalTo: Math.round(componentPct(state, plan.componentId) * 10) / 10,
+      wages,
+      completed,
+      unlocked: false,
+    };
+  } else if (plan.unlockedKinds.length) {
+    // Industry was demanded at departure but nobody was assigned to
+    // it — the report still names what is hiring.
+    const kind = plan.unlockedKinds[0];
+    const unlockedProject = projectOf(state, kind);
+    if (unlockedProject) {
+      mall = {
+        kind,
+        name: unlockedProject.name,
+        workers: [],
+        zoneDeltas: unlockedProject.zones.map((z) => ({ name: z.name, from: 0, to: Math.round(z.pct * 10) / 10 })),
+        totalFrom: 0,
+        totalTo: projectTotalPct(unlockedProject),
+        wages: 0,
+        completed: false,
+        unlocked: true,
+      };
+    }
+    for (const w of plan.mall) applyFatigue(w, 0);
+  } else {
+    for (const w of plan.mall) applyFatigue(w, 0);
   }
 
-  return { side, mall, fatigue, notes };
+  return { side, mall, fatigue, notes, localized };
 }
 
-/** The mall opens: commerce and jobs jump, housing demand follows,
- * the tile settles into the normal palette as a permanent building. */
-function completeMall(state: GameState, project: OfflineProject): void {
+/** Nobody stays assigned to finished work; the next absence is
+ * theirs to plan again. */
+function resetProjectAssignments(state: GameState): void {
+  const assignments = state.sideWork?.assignments;
+  if (!assignments) return;
+  for (const id of Object.keys(assignments)) {
+    const where = assignments[Number(id)];
+    if (where === "mall" || where === "project") assignments[Number(id)] = "home";
+  }
+}
+
+/**
+ * A mega-project opens: the tile settles into the normal palette as
+ * a permanent building and the demand loop turns. The mall brings
+ * commerce; the factory brings jobs and housing hunger; the farm
+ * brings jobs and food security that settles people.
+ */
+function completeMegaProject(state: GameState, project: OfflineProject): void {
   project.completedDay = dayOf(state.time);
+  const def = PROJECT_DEFS[project.kind];
   const city = project.town === "portsable" ? portCityOf(state) : cityOf(state);
-  city.jobs = Math.min(100, city.jobs + 8);
-  city.population += 120;
-  // New jobs pull people in faster than roofs appear: housing
-  // satisfaction dips, and the plan room hears about it — residential
-  // tenders follow the demand.
-  city.housing = Math.max(10, city.housing - 4);
-  city.power = Math.max(10, city.power - 2);
-  city.water = Math.max(10, city.water - 2);
-  city.buildings.push({ name: project.name, kind: "commercial", sqFt: 60000, day: project.completedDay });
+  if (project.kind === "mall") {
+    city.jobs = Math.min(100, city.jobs + 8);
+    city.population += 120;
+    // New jobs pull people in faster than roofs appear: housing
+    // satisfaction dips, and the plan room hears about it —
+    // residential tenders follow the demand.
+    city.housing = Math.max(10, city.housing - 4);
+    city.power = Math.max(10, city.power - 2);
+    city.water = Math.max(10, city.water - 2);
+  } else if (project.kind === "factory") {
+    city.jobs = Math.min(100, city.jobs + 10);
+    city.population += 90;
+    city.housing = Math.max(10, city.housing - 5);
+    city.power = Math.max(10, city.power - 3);
+    city.water = Math.max(10, city.water - 2);
+  } else {
+    city.jobs = Math.min(100, city.jobs + 6);
+    city.population += 60;
+    // Food security settles a town: housing satisfaction steadies
+    // even as farm families arrive.
+    city.housing = Math.min(100, city.housing + 2);
+    city.water = Math.max(10, city.water - 3);
+  }
+  city.buildings.push({ name: project.name, kind: "commercial", sqFt: def.sqFt, day: project.completedDay });
   if (city.buildings.length > 60) city.buildings.splice(0, city.buildings.length - 60);
-  state.legacyScore = legacyOf(state) + 15;
+  state.legacyScore = legacyOf(state) + def.legacy;
   addHistory(state, {
     kind: "milestone",
     text: `${project.name} opened in ${city.name} — built a few percent at a time, in the hours nobody was watching.`,
   });
+  const body =
+    project.kind === "mall"
+      ? `${project.name} opened its doors in ${city.name}. Jobs up, people arriving, and every one of them needs somewhere to live — expect the plan room to feel it.`
+      : project.kind === "factory"
+        ? `${project.name} is producing in ${city.name}. Jobs up, families arriving for them, and housing demand right behind — the plan room will feel it. What it still imports is on the City tab trade ledger.`
+        : `${project.name} is feeding ${city.name}. Farm jobs, settled families, and produce shipping out — check the trade ledger, and the plan room.`;
   addLog(state, {
     kind: "money",
-    title: "The mall is open",
-    body: `${project.name} opened its doors in ${city.name}. Jobs up, people arriving, and every one of them needs somewhere to live — expect the plan room to feel it.`,
+    title: project.kind === "mall" ? "The mall is open" : `${project.name} is open`,
+    body,
   });
   logAchievements(state);
-  // Nobody is assigned to a finished mall; the next absence is theirs
-  // to plan again.
-  const assignments = state.sideWork?.assignments;
-  if (assignments) {
-    for (const id of Object.keys(assignments)) {
-      if (assignments[Number(id)] === "mall") assignments[Number(id)] = "home";
-    }
-  }
+  resetProjectAssignments(state);
 }
 
 export { skillLabel as offlineSkillLabel };

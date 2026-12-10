@@ -2325,3 +2325,66 @@ first offers, so sub pricing and hold-out behaviour are
 unit-tested, not bot-proven; record `profit` nets closing, land
 share and invested (now wage/stock-inclusive) but not office
 overhead or leftover yard stock, so it reads above net cash Δ.
+
+## v1.22 First Industry (factory, farm & town trade)
+
+Richard's rulings (2026-12-10): factory/farm unlocks relatively
+early; material import relevant to factory production — start from
+scratch, slowly build the needed components, exporting goods until
+they can be produced locally. The factory (850 work units: Site &
+shell / Production floor / Fit-out & services) and farm (700: Land
+& drainage / Barns & silos / Fit-out & packing) join the mall on
+the v1.15 template — zones in absence only, ~1.15 units/hand/day,
+dusk tiles, project wages, return-report deltas — with **one
+project worked at a time** and the player choosing the active one
+(Crew tab). Unlocks sit earlier than the mall's rooftops gate
+(population +30 / housing 62): factory at reputation 2 with jobs
+≤44, or population +10 with jobs ≤55; farm at reputation 2 with
+population +15 or housing ≥58. Completion: factory jobs +10,
+population +90, housing −5; farm jobs +6, population +60, housing
++2 (food security settles people); legacy +15/+12.
+
+**Trade.** Once construction has actually started (a demanded but
+untouched project bills nobody — engaging is the player's choice),
+the town trades daily: exports scale with completion (factory
+$90/day, farm $70/day at 100%), imports bill in full per non-local
+component (lumber mill / board plant $26/day, feed mill / cold
+storage $19/day), tariff episodes add 15% to the import bill and
+board/lumber shortages 30% to that component's line. The firm's
+distribution share is 40% of net, credited daily and shown on the
+City tab ledger with self-sufficiency. The player picks the next
+component to localize; crew build it offline (120 units) once its
+parent stands, closing that import line permanently; a local mill
+or board plant also eases yard lumber/board prices 5%. Figures at
+the extremes: both demanded at 0% — imports $90/day, exports $0,
+firm share −$36/day (starting from scratch runs red, honestly);
+both complete, all imported — net +$70/day, share +$28; both
+complete, all local — net +$160/day, share +$64/day. Bounded:
+trade smooths, it never prints.
+
+**Isolation (same tender-focused autopilot both engines, seeds
+1–8, 200 days, no industry engaged).** Identical on **every seed
+and metric** (cash, min cash, rep, completions, incidents,
+bankruptcies, city meters). The harness is harsh (bankruptcies
+common on both engines — read identity, not absolutes); industry
+machinery touches nothing until demand creates a project and crew
+start it.
+
+**Unlock reachability (same bot, demand checked daily as render
+does).** Farm demanded in 6/8 seeds (days 9–198, median ~137 under
+this harsh bot — one residential completion trips housing 58 once
+rep 2 lands), factory in 3/8 (days 81–161), mall in 1/8 (day 81).
+Industry arrives before commerce, as ruled; a played career with
+service-board income reaches rep 2 and the first completion far
+sooner than this bot.
+
+**Completion eras (established firm, capped 14-day absences).**
+Factory: 20 absences at crew 3, 12 at crew 5, 8 at crew 8. Farm:
+16 / 10 / 6. Beside the mall's 23 / 15 / 10 — early industry is a
+slightly shorter era, still an era.
+
+**Demand loop.** Residential share of generated tenders (40 seeds
+× 100 tenders, rep 8): 13.2% baseline → **61.5%** after the
+factory's completion effect (jobs +10, housing −5). Offline
+industry creates online housing work, measurably and hard; the
+farm's housing +2 steadies instead of hungering, by design.

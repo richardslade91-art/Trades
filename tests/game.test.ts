@@ -6,11 +6,12 @@ import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptGig, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
 import { assignmentOf, ensureOfflineProject, focusOf, mallTotalPct, setAssignment, shiftHoursBetween } from "../src/game/offline";
+import { buildableComponent, componentLocal, dailyTrade, ensureMegaProjects, projectTotalPct, selfSufficiency, tradeActive, tradeFigures } from "../src/game/industry";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
 import { developerTerms, lotStageLabel, nextGroundTask } from "../src/game/groundwork";
 import { askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../src/game/sales";
@@ -5758,5 +5759,206 @@ describe("v1.21 Sellable & Livable — sale, occupancy, build needs, founding", 
     expect(cleaned.subdivision!.lots[0].sale).toBeUndefined();
     expect(cleaned.subdivision!.lots[1].sub).toBeUndefined();
     expect(cleaned.founding).toBeUndefined();
+  });
+});
+
+describe("v1.22 first industry: factory, farm & town trade", () => {
+  const away = (s: GameState, minutes: number) => {
+    s.lastSavedReal = 0;
+    return catchUpOffline(s, minutes * 1000)!;
+  };
+  /** A firm the town knows, with demand for industry. */
+  const industrial = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 3;
+    cityOf(s).population = 915; // +15: farm demanded, factory too
+    cityOf(s).jobs = 50;
+    return s;
+  };
+
+  it("factory and farm unlock relatively early; a fresh town demands neither", () => {
+    const s = fresh();
+    expect(ensureMegaProjects(s)).toEqual([]);
+    expect(tradeActive(s)).toBe(false);
+    const t = industrial();
+    const unlocked = ensureMegaProjects(t);
+    expect(unlocked).toContain("factory");
+    expect(unlocked).toContain("farm");
+    expect(unlocked).not.toContain("mall"); // rooftops not there yet
+    expect(t.industry!.factory!.zones.map((z) => z.name)).toEqual([
+      "Site & shell",
+      "Production floor",
+      "Fit-out & services",
+    ]);
+    expect(t.industry!.farm!.zones.map((z) => z.name)).toEqual([
+      "Land & drainage",
+      "Barns & silos",
+      "Fit-out & packing",
+    ]);
+    // Reputation floor: an unknown firm is not handed an era.
+    const unknown = fresh();
+    cityOf(unknown).population = 940;
+    expect(ensureMegaProjects(unknown)).not.toContain("factory");
+  });
+
+  it("one project at a time: the player picks, zones move only in absence", () => {
+    const s = industrial();
+    ensureMegaProjects(s);
+    expect(setActiveMegaProject(s, "farm").ok).toBe(true);
+    for (const w of s.workers) expect(setOfflineAssignment(s, w.id, "project").ok).toBe(true);
+    expect(assignmentOf(s, s.workers[1])).toBe("project");
+    s.time = 7 * 60;
+    const summary = away(s, 14 * 1440);
+    const farm = s.industry!.farm!;
+    const factory = s.industry!.factory!;
+    expect(projectTotalPct(farm)).toBeGreaterThan(0);
+    expect(projectTotalPct(farm)).toBeLessThan(15); // reduced offline rate
+    expect(projectTotalPct(factory)).toBe(0); // not the chosen one
+    expect(summary.report!.mall!.kind).toBe("farm");
+    expect(summary.report!.mall!.wages).toBeGreaterThan(0);
+    const pct = projectTotalPct(farm);
+    advance(s, 1440);
+    expect(projectTotalPct(farm)).toBe(pct); // online time does not move it
+    // Dusk tile + trade ledger render on the City tab.
+    const html = renderGame(s, "city", null);
+    expect(html).toContain(farm.name);
+    expect(html).toContain("Town trade");
+    expect(html).toContain("Self-sufficiency");
+  });
+
+  it("factory completion brings jobs and housing hunger; farm settles", () => {
+    const s = industrial();
+    ensureMegaProjects(s);
+    const factory = s.industry!.factory!;
+    factory.zones[0].pct = 100;
+    factory.zones[1].pct = 100;
+    factory.zones[2].pct = 99;
+    const jobsBefore = cityOf(s).jobs;
+    const housingBefore = cityOf(s).housing;
+    const legacyBefore = legacyOf(s);
+    setActiveMegaProject(s, "factory");
+    for (const w of s.workers) setAssignment(s, w.id, "project");
+    s.time = 7 * 60;
+    const summary = away(s, 3 * 1440);
+    expect(factory.completedDay).toBeDefined();
+    expect(summary.report!.mall!.completed).toBe(true);
+    expect(cityOf(s).jobs).toBe(Math.min(100, jobsBefore + 10));
+    expect(cityOf(s).housing).toBe(Math.max(10, housingBefore - 5));
+    expect(legacyOf(s)).toBe(legacyBefore + 15);
+    expect(cityOf(s).buildings.some((b) => b.name === factory.name)).toBe(true);
+    expect(s.workers.every((w) => assignmentOf(s, w) !== "project")).toBe(true);
+
+    const f = industrial(7);
+    ensureMegaProjects(f);
+    const farm = f.industry!.farm!;
+    farm.zones.forEach((z) => (z.pct = 100));
+    farm.zones[2].pct = 99;
+    const farmJobs = cityOf(f).jobs;
+    const farmHousing = cityOf(f).housing;
+    setActiveMegaProject(f, "farm");
+    for (const w of f.workers) setAssignment(f, w.id, "project");
+    f.time = 7 * 60;
+    away(f, 3 * 1440);
+    expect(farm.completedDay).toBeDefined();
+    expect(cityOf(f).jobs).toBe(Math.min(100, farmJobs + 6));
+    expect(cityOf(f).housing).toBe(Math.min(100, farmHousing + 2));
+  });
+
+  it("trade starts from scratch: imports bill, exports scale, share settles daily", () => {
+    const s = industrial();
+    ensureMegaProjects(s);
+    // Nothing standing: everything imported, nothing exported, red ink.
+    const early = tradeFigures(s);
+    expect(early.exports).toBe(0);
+    expect(early.imports).toBe(26 + 26 + 19 + 19);
+    expect(early.net).toBeLessThan(0);
+    // Tariffs and shortages bite the import lines (v1.4 markets).
+    s.tariffUntilDay = dayOf(s.time) + 10;
+    expect(tradeFigures(s).imports).toBeGreaterThan(early.imports);
+    s.tariffUntilDay = undefined;
+    s.shortage = { kind: "boards", untilDay: dayOf(s.time) + 5 };
+    expect(tradeFigures(s).imports).toBeGreaterThan(early.imports);
+    s.shortage = null;
+    // Both standing complete: exports outrun imports.
+    for (const proj of [s.industry!.factory!, s.industry!.farm!]) {
+      proj.zones.forEach((z) => (z.pct = 100));
+      proj.completedDay = dayOf(s.time);
+    }
+    const mature = tradeFigures(s);
+    expect(mature.exports).toBe(160);
+    expect(mature.net).toBeGreaterThan(0);
+    // Daily settlement credits the firm's share and writes the ledger.
+    const cashBefore = s.cash;
+    advance(s, 1440);
+    expect(s.industry!.ledger!.imports).toBeGreaterThan(0);
+    expect(s.industry!.ledger!.exports).toBeGreaterThan(0);
+    expect(s.cash).not.toBe(cashBefore);
+    // No industry, no trade: a fresh town's cash is untouched by it.
+    const plain = fresh();
+    dailyTrade(plain);
+    expect(plain.industry).toBeUndefined();
+  });
+
+  it("localizing a component ends its imports and eases yard prices", () => {
+    const s = industrial();
+    ensureMegaProjects(s);
+    const factory = s.industry!.factory!;
+    factory.zones.forEach((z) => (z.pct = 100));
+    factory.completedDay = dayOf(s.time);
+    // Farm still rising: point crew at the finished factory's components.
+    expect(setComponentTarget(s, "boardPlant").ok).toBe(true);
+    expect(setActiveMegaProject(s, "factory").ok).toBe(true);
+    expect(buildableComponent(s)?.id).toBe("boardPlant");
+    const importsBefore = tradeFigures(s).imports;
+    const priceBefore = boardPrice(s);
+    for (const w of s.workers) setAssignment(s, w.id, "project");
+    s.time = 7 * 60;
+    // 120 units at ~1.15/hand/day: a few capped absences for 3 hands.
+    let summary = away(s, 14 * 1440);
+    for (let i = 0; i < 4 && !componentLocal(s, "boardPlant"); i++) {
+      for (const w of s.workers) setAssignment(s, w.id, "project");
+      summary = away(s, 14 * 1440);
+    }
+    expect(componentLocal(s, "boardPlant")).toBe(true);
+    expect(summary.report!.trade!.localized).toContain("Board plant");
+    // Market episodes may have landed during the absences; clear
+    // them so the import-line arithmetic is exact.
+    s.shortage = null;
+    s.tariffUntilDay = undefined;
+    expect(tradeFigures(s).imports).toBe(importsBefore - 26);
+    expect(boardPrice(s)).toBeLessThan(priceBefore);
+    expect(selfSufficiency(s)).toEqual({ local: 1, total: 4, pct: 25 });
+    const html = renderGame(s, "site", null, { returnReport: summary.report! });
+    expect(html).toContain("Town trade");
+  });
+
+  it("old saves backfill; malformed industry drops, never trusted", () => {
+    const s = industrial();
+    ensureMegaProjects(s);
+    const raw = JSON.parse(serialize(s));
+    delete raw.industry;
+    const loaded = deserialize(JSON.stringify(raw))!;
+    expect(loaded.industry).toBeUndefined();
+    expect(() => renderGame(loaded, "city", null)).not.toThrow();
+    raw.industry = {
+      active: "castle",
+      target: "moon",
+      factory: { kind: "factory", zones: [{ pct: 50 }, { pct: "lots" }, { pct: 0 }] },
+      farm: { kind: "farm", name: "X", town: "halston", unlockedDay: 1, zones: [
+        { id: "land", name: "Land & drainage", pct: 10 },
+        { id: "barns", name: "Barns & silos", pct: 0 },
+        { id: "fitout", name: "Fit-out & packing", pct: 0 },
+      ] },
+      components: { boardPlant: { local: "yes", pct: 140 }, moon: { local: true } },
+      ledger: { imports: "many", exports: 0, firmShare: 0 },
+    };
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.industry!.active).toBeUndefined();
+    expect(cleaned.industry!.target).toBeUndefined();
+    expect(cleaned.industry!.factory).toBeUndefined();
+    expect(cleaned.industry!.farm).toBeDefined();
+    expect(cleaned.industry!.components!.boardPlant!.local).toBeUndefined();
+    expect(cleaned.industry!.components!.boardPlant!.pct).toBeUndefined();
+    expect(cleaned.industry!.ledger).toBeUndefined();
   });
 });

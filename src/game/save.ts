@@ -166,7 +166,8 @@ export function deserialize(json: string): GameState | null {
       if (sw.focus !== undefined && !SIDE_FOCI.some((f) => f.id === sw.focus)) sw.focus = undefined;
       if (sw.assignments) {
         for (const [id, where] of Object.entries(sw.assignments)) {
-          if (where !== "home" && where !== "side" && where !== "mall") delete sw.assignments[Number(id)];
+          if (where !== "home" && where !== "side" && where !== "mall" && where !== "project")
+            delete sw.assignments[Number(id)];
         }
       }
     }
@@ -177,6 +178,52 @@ export function deserialize(json: string): GameState | null {
         mall.zones.length === 3 &&
         mall.zones.every((z) => typeof z.pct === "number" && z.pct >= 0 && z.pct <= 100);
       if (mall.kind !== "mall" || !zonesOk) parsed.offlineProject = undefined;
+    }
+    // v1.22 First Industry: absent reads as no factory/farm demanded
+    // yet. Malformed projects/components/ledger drop, never trusted.
+    if (parsed.industry !== undefined) {
+      const ind = parsed.industry;
+      const projectOk = (proj: unknown, kind: string): boolean => {
+        if (!proj || typeof proj !== "object") return false;
+        const pr = proj as { kind?: unknown; zones?: unknown };
+        return (
+          pr.kind === kind &&
+          Array.isArray(pr.zones) &&
+          pr.zones.length === 3 &&
+          pr.zones.every(
+            (z) =>
+              !!z &&
+              typeof (z as { pct?: unknown }).pct === "number" &&
+              (z as { pct: number }).pct >= 0 &&
+              (z as { pct: number }).pct <= 100,
+          )
+        );
+      };
+      if (ind.factory !== undefined && !projectOk(ind.factory, "factory")) ind.factory = undefined;
+      if (ind.farm !== undefined && !projectOk(ind.farm, "farm")) ind.farm = undefined;
+      if (ind.active !== undefined && !["mall", "factory", "farm"].includes(ind.active))
+        ind.active = undefined;
+      if (
+        ind.target !== undefined &&
+        !["lumberMill", "boardPlant", "feedMill", "coldStorage"].includes(ind.target)
+      )
+        ind.target = undefined;
+      if (ind.components) {
+        for (const [id, comp] of Object.entries(ind.components)) {
+          if (!["lumberMill", "boardPlant", "feedMill", "coldStorage"].includes(id) || !comp) {
+            delete ind.components[id as keyof typeof ind.components];
+            continue;
+          }
+          if (comp.pct !== undefined && (typeof comp.pct !== "number" || comp.pct < 0 || comp.pct > 100))
+            comp.pct = undefined;
+          if (comp.local !== undefined && typeof comp.local !== "boolean") comp.local = undefined;
+        }
+      }
+      if (ind.ledger) {
+        const l = ind.ledger;
+        const num = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v);
+        if (!num(l.imports) || !num(l.exports) || !num(l.firmShare)) ind.ledger = undefined;
+      }
     }
     // v1.16 The Body: workers from older saves grow attributes
     // derived from role/trait/skills — the same derivation new
@@ -378,6 +425,7 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
   // Delegation snapshot (v1.17): policies execute inside advance();
   // the report diffs their counters and quotes their log lines.
   const policyStatsBefore = { ...(state.delegation?.stats ?? {}) } as Record<string, number>;
+  const ledgerBefore = { ...(state.industry?.ledger ?? { imports: 0, exports: 0, firmShare: 0 }) };
   const policyUnlocksBefore = new Set(Object.keys(state.delegation?.unlocked ?? {}));
   const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds, offline: true });
   const applied = applyOfflineWork(state, plan, startTime, minutes, fatigueBefore);
@@ -437,6 +485,20 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
     },
     side: applied.side,
     mall: applied.mall,
+    trade: (() => {
+      const after = state.industry?.ledger;
+      if (!after && applied.localized.length === 0) return undefined;
+      const imports = Math.round((after?.imports ?? 0) - ledgerBefore.imports);
+      const exports = Math.round((after?.exports ?? 0) - ledgerBefore.exports);
+      if (imports === 0 && exports === 0 && applied.localized.length === 0) return undefined;
+      return {
+        imports,
+        exports,
+        net: exports - imports,
+        firmShare: Math.round((after?.firmShare ?? 0) - ledgerBefore.firmShare),
+        localized: applied.localized,
+      };
+    })(),
     levelUps,
     fatigue: applied.fatigue,
     notes: applied.notes,

@@ -475,6 +475,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "rep20", name: "General contractor", blurb: "Reputation 20. Other firms build for you now.", test: (s) => s.reputation >= 20 },
   { id: "redSeal", name: "Bled for it", blurb: "Earned the Red Seal endorsement.", test: (s) => playerOf(s)?.certs.redSeal !== undefined },
   { id: "mallOpen", name: "The mall is open", blurb: "Built in absence, a few percent at a time.", test: (s) => s.offlineProject?.completedDay !== undefined },
+  { id: "firstIndustry", name: "First industry", blurb: "A factory or farm opened — jobs the town made itself.", test: (s) => s.industry?.factory?.completedDay !== undefined || s.industry?.farm?.completedDay !== undefined },
+  { id: "madeHere", name: "Made here", blurb: "A component went local. One import line closed for good.", test: (s) => Object.values(s.industry?.components ?? {}).some((c) => c?.local) },
   { id: "billed100k", name: "Six figures billed", blurb: "$100,000 of work invoiced.", test: (s) => (s.totals?.billed ?? 0) >= 100000 },
   { id: "billed1m", name: "Million-dollar outfit", blurb: "$1,000,000 billed over the career.", test: (s) => (s.totals?.billed ?? 0) >= 1000000 },
   { id: "glassSmooth", name: "Glass-smooth", blurb: "A Level 5 finish, done by hand.", test: (s) => (s.totals?.level5 ?? 0) >= 1 },

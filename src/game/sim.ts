@@ -115,6 +115,7 @@ import {
   nextGroundTask,
   taskNeedsLead,
 } from "./groundwork";
+import { dailyTrade } from "./industry";
 import { dailySales, lotCarryPerDay } from "./sales";
 import type { CertId, EconomyPhase, GameState, GcId, GroundTaskId, InspectionFault, LivePrompt, LogEntry, Lot, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
@@ -246,6 +247,8 @@ export const boardPrice = (state: GameState): number => {
   // a tariff episode adds 15% on top. Gord's discount applies last.
   if (shortageActive(state, "boards")) price *= 1.3;
   if (state.tariffUntilDay !== undefined && dayOf(state.time) <= state.tariffUntilDay) price *= 1.15;
+  // v1.22: a local board plant takes the freight out of the price.
+  if (state.industry?.components?.boardPlant?.local) price *= 0.95;
   return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
@@ -254,6 +257,8 @@ export const lumberPrice = (state: GameState): number => {
   const scarcity = Math.max(0, (300 - stock) / 300);
   let price = (state.supplier.lumberBasePrice ?? 60) * (1 + scarcity * 0.3);
   if (shortageActive(state, "lumber")) price *= 1.3;
+  // v1.22: a local lumber mill takes the freight out of the price.
+  if (state.industry?.components?.lumberMill?.local) price *= 0.95;
   return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
@@ -383,6 +388,10 @@ function stepWorld(
         state.subdivision.lastCarryDay = today;
         dailySales(state, today);
       }
+      // Town trade settles overnight (v1.22): imports billed, exports
+      // shipped, the firm's distribution share credited. No factory
+      // and no farm, no trade — pre-industry play is untouched.
+      if (rolledDay) dailyTrade(state);
       dailySubs(state, today);
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.

@@ -584,7 +584,11 @@ export type SideWorkFocus = "framing" | "insulation" | "boardHanging" | "taping"
 /** Where a worker spends an absence: at home with the firm, hired out
  * on side work, or on the offline mega-project. Set online, executed
  * only during offline catch-up. */
-export type OfflineAssignment = "home" | "side" | "mall";
+export type OfflineAssignment = "home" | "side" | "mall" | "project";
+
+/** The offline mega-project kinds (v1.15 mall; v1.22 factory & farm).
+ * One is worked at a time; the player picks the active one. */
+export type OfflineProjectKind = "mall" | "factory" | "farm";
 
 export interface SideWorkState {
   /** The player's chosen focus trade. Absent reads as their strongest. */
@@ -606,7 +610,7 @@ export interface SideWorkState {
 /** One zone of an offline mega-project, 0..100 percent complete. Zones
  * are worked in order; each reports separately on the return report. */
 export interface OfflineZone {
-  id: "structure" | "interiors" | "fitout";
+  id: string;
   name: string;
   pct: number;
 }
@@ -618,12 +622,51 @@ export interface OfflineZone {
  * stands on the City tab in a dusk colour until it opens.
  */
 export interface OfflineProject {
-  kind: "mall";
+  kind: OfflineProjectKind;
   name: string;
   town: "halston" | "portsable";
   unlockedDay: number;
   zones: OfflineZone[];
   completedDay?: number;
+}
+
+/* ---------- First Industry: factory, farm & town trade (v1.22) ---------- */
+
+/** A production component the town can stop importing by building it
+ * locally (Richard: start from scratch, slowly build the needed
+ * components, export until they can be produced). */
+export type TradeComponentId = "lumberMill" | "boardPlant" | "feedMill" | "coldStorage";
+
+export interface TradeComponentState {
+  /** Built and producing locally — its import line is closed. */
+  local?: boolean;
+  /** Offline build progress 0..100 while crew are assigned to it. */
+  pct?: number;
+}
+
+/** The town trade ledger: cumulative imports/exports and the last
+ * settled day, so the City tab can show the bargain plainly. */
+export interface TradeLedger {
+  imports: number;
+  exports: number;
+  /** The firm's distribution share actually credited to cash. */
+  firmShare: number;
+  lastDay?: number;
+  lastImports?: number;
+  lastExports?: number;
+  lastNet?: number;
+}
+
+export interface IndustryState {
+  /** The mega-project crew work in absence (one at a time). */
+  active?: OfflineProjectKind;
+  factory?: OfflineProject;
+  farm?: OfflineProject;
+  /** Component the player chose to localize next (decision online,
+   * crew build it offline once its parent project stands). */
+  target?: TradeComponentId;
+  components?: Partial<Record<TradeComponentId, TradeComponentState>>;
+  ledger?: TradeLedger;
 }
 
 /** The dismissible return report (v1.15): what slipped at home first,
@@ -652,6 +695,7 @@ export interface ReturnReport {
     gradeLabel: string;
   };
   mall?: {
+    kind?: OfflineProjectKind;
     name: string;
     workers: string[];
     zoneDeltas: { name: string; from: number; to: number }[];
@@ -660,6 +704,15 @@ export interface ReturnReport {
     wages: number;
     completed: boolean;
     unlocked: boolean;
+  };
+  /** Town trade (v1.22): imports/exports over the absence and any
+   * component that went local while the player was away. */
+  trade?: {
+    imports: number;
+    exports: number;
+    net: number;
+    firmShare: number;
+    localized: string[];
   };
   levelUps: string[];
   fatigue: { name: string; fatigue: number }[];
@@ -1173,6 +1226,9 @@ export interface GameState {
   sideWork?: SideWorkState;
   /** The one offline mega-project (the mall), once city demand unlocks it. */
   offlineProject?: OfflineProject;
+  /* --- First Industry (v1.22). Absent = no factory/farm demanded yet;
+   * the game plays exactly as v1.21 until city demand unlocks one. --- */
+  industry?: IndustryState;
   /* --- The Body (v1.16). All optional; absent reads as defaults. --- */
   /** Break policy lever. Absent means "flexible". */
   breakPolicy?: BreakPolicy;

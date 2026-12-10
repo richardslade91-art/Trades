@@ -89,7 +89,25 @@ import { boardPrice, dugOf, framedOf, gigNextTask, inspectedFramedOf, inspectedH
 import { roundGrade } from "../game/minigame";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
-import { SIDE_FOCI, assignmentOf, ensureOfflineProject, focusOf, mallTotalPct } from "../game/offline";
+import {
+  SIDE_FOCI,
+  assignmentOf,
+  ensureMegaProjectsAnnounced,
+  focusOf,
+} from "../game/offline";
+import {
+  PROJECT_DEFS,
+  activeMegaProject,
+  allMegaProjects,
+  buildableComponent,
+  componentLocal,
+  componentPct,
+  projectTotalPct,
+  relevantComponents,
+  selfSufficiency,
+  tradeActive,
+  tradeFigures,
+} from "../game/industry";
 import {
   ACHIEVEMENTS,
   ATTRIBUTE_IDS,
@@ -1077,7 +1095,7 @@ function recordPage(state: GameState, saveCode = ""): string {
             `<div class="line"><span>${esc(c.name)}</span><span class="muted small">pop. ${Math.round(c.population).toLocaleString()} · ${c.buildings.length} buildings${(c.amenities ?? []).length ? ` · ${(c.amenities ?? []).length} community projects` : ""}</span></div>`,
         )
         .join("")}
-      ${state.offlineProject ? `<div class="line"><span>${esc(state.offlineProject.name)}</span><span class="muted small">${state.offlineProject.completedDay !== undefined ? `opened day ${state.offlineProject.completedDay}` : "rising in absence"}</span></div>` : ""}
+      ${allMegaProjects(state).map((proj) => `<div class="line"><span>${esc(proj.name)}</span><span class="muted small">${proj.completedDay !== undefined ? `opened day ${proj.completedDay}` : `rising in absence · ${projectTotalPct(proj)}%`}</span></div>`).join("")}
       <div class="line"><span>People in the ledger</span><span>${PERSON_INFO.length}</span></div>
       <div class="line"><span>Community projects funded</span><span>${(state.legacyProjects ?? []).length}</span></div>
     </section>`;
@@ -1092,6 +1110,37 @@ function recordPage(state: GameState, saveCode = ""): string {
  * its state — a pit while it digs, a crane and half-walls after.
  * Original SVG, drawn on a 2:1 isometric grid (6 x 5 plots).
  */
+/** Town trade ledger (v1.22): imports, exports, self-sufficiency.
+ * Starting from scratch means the early ledger runs red, honestly. */
+function tradeCard(state: GameState): string {
+  ensureMegaProjectsAnnounced(state);
+  if (!relevantComponents(state).length) return "";
+  const figures = tradeFigures(state);
+  const ledger = state.industry?.ledger;
+  const sufficiency = selfSufficiency(state);
+  const relevant = relevantComponents(state);
+  return `
+    <section class="card">
+      <h2>Town trade</h2>
+      <p class="muted small">The factory and farm import what the town can't make yet and export what they produce. Your firm holds the distribution contract — 40% of the net, good or bad. Build components local (Crew tab) and the import lines close one by one.${tradeActive(state) ? "" : " Trade settles once construction starts — assign crew on the Crew tab."}</p>
+      <div class="line"><span>Today's pace</span><span class="muted small">imports ${money(figures.imports)}/day · exports ${money(figures.exports)}/day · net ${figures.net >= 0 ? "+" : "−"}${money(Math.abs(figures.net))}/day</span></div>
+      ${
+        ledger?.lastDay !== undefined
+          ? `<div class="line"><span>Last settled day</span><span class="muted small">imports ${money(ledger.lastImports ?? 0)} · exports ${money(ledger.lastExports ?? 0)} · net ${(ledger.lastNet ?? 0) >= 0 ? "+" : "−"}${money(Math.abs(ledger.lastNet ?? 0))}</span></div>`
+          : ""
+      }
+      <div class="line"><span>All time</span><span class="muted small">imports ${money(ledger?.imports ?? 0)} · exports ${money(ledger?.exports ?? 0)} · your share ${(ledger?.firmShare ?? 0) >= 0 ? "+" : "−"}${money(Math.abs(ledger?.firmShare ?? 0))}</span></div>
+      <div class="progress"><span>Self-sufficiency</span>${bar(sufficiency.pct / 100, "#8e6cc8")}<span>${sufficiency.local}/${sufficiency.total} components local</span></div>
+      ${relevant
+        .map((c) => {
+          const local = componentLocal(state, c.id);
+          const pct = componentPct(state, c.id);
+          return `<div class="line"><span>${c.name}</span><span class="muted small">${local ? "local ✓ — no imports" : pct > 0 ? `building · ${Math.round(pct)}% · still importing ${money(c.importPerDay)}/day` : `imported · ${money(c.importPerDay)}/day`}</span></div>`;
+        })
+        .join("")}
+    </section>`;
+}
+
 function cityPage(state: GameState): string {
   const city = activeCity(state);
   const town = townOf(state);
@@ -1150,12 +1199,13 @@ function cityPage(state: GameState): string {
   // The offline mega-project (v1.15) stands in dusk colours with its
   // completion % until it opens, then settles into the normal palette
   // as a permanent building (it joins city.buildings on completion).
-  const mallHere =
-    state.offlineProject && state.offlineProject.town === town && state.offlineProject.completedDay === undefined
-      ? state.offlineProject
-      : undefined;
-  if (mallHere && next < cells.length) {
-    cells[next++] = { sort: "mall", name: mallHere.name, pct: mallTotalPct(mallHere) };
+  ensureMegaProjectsAnnounced(state);
+  const duskHere = allMegaProjects(state).filter(
+    (proj) => proj.town === town && proj.completedDay === undefined,
+  );
+  for (const proj of duskHere) {
+    if (next >= cells.length) break;
+    cells[next++] = { sort: "mall", name: proj.name, pct: projectTotalPct(proj) };
   }
   for (const p of activeProjects(state).filter((p) => (p.town ?? "halston") === town)) {
     if (next >= cells.length) break;
@@ -1217,7 +1267,7 @@ function cityPage(state: GameState): string {
       <h2>The town so far</h2>
       <svg class="city-svg" viewBox="0 0 384 272" role="img" aria-label="Isometric map of ${esc(city.name)}">${tiles.join("")}
       </svg>
-      <p class="muted small">Tan buildings are homes; blue-grey are workplaces. An orange outline with a crane is a job under construction; a dark pit is a hole being dug.${mallHere ? ` The violet dusk building is ${esc(mallHere.name)} — it only rises while you're away.` : ""}</p>
+      <p class="muted small">Tan buildings are homes; blue-grey are workplaces. An orange outline with a crane is a job under construction; a dark pit is a hole being dug.${duskHere.length ? ` The violet dusk building${duskHere.length > 1 ? "s are" : " is"} ${duskHere.map((proj) => esc(proj.name)).join(" and ")} — offline mega-project${duskHere.length > 1 ? "s" : ""}, only rising while you're away.` : ""}</p>
       ${
         recent.length
           ? recent
@@ -1244,7 +1294,7 @@ function cityPage(state: GameState): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + needs + map + subdivisionPanel(state) + giveBack;
+  return townButtons + needs + map + tradeCard(state) + subdivisionPanel(state) + giveBack;
 }
 
 
@@ -1887,8 +1937,12 @@ function breakPolicyCard(state: GameState): string {
 
 function sideWorkCard(state: GameState): string {
   const focus = focusOf(state);
-  const mall = ensureOfflineProject(state);
-  const mallOpen = mall !== undefined && mall.completedDay === undefined;
+  ensureMegaProjectsAnnounced(state);
+  const projects = allMegaProjects(state);
+  const active = activeMegaProject(state);
+  const component = buildableComponent(state);
+  const projectOpen = active !== undefined || component !== undefined;
+  const activeKind = state.industry?.active;
   const player = state.workers.find((w) => w.isPlayer);
   const focusButtons = SIDE_FOCI.map(
     (f) =>
@@ -1899,21 +1953,52 @@ function sideWorkCard(state: GameState): string {
       const where = assignmentOf(state, w);
       const btn = (id: string, label: string, disabled = false): string =>
         `<button class="task${where === id ? " on" : ""}" data-action="offline-assign" data-w="${w.id}" data-id="${id}" ${disabled ? "disabled" : ""}>${label}</button>`;
+      const projectLabel = active
+        ? active.name
+        : component
+          ? `the ${component.name.toLowerCase()}`
+          : "the mega-project";
       return `
-      <div class="line"><span>${esc(w.name)}${w.isPlayer ? " (you)" : ""}</span><span class="muted small">${where === "home" ? "stays home" : where === "side" ? "hires out" : "on the mall"}</span></div>
-      <div class="tasks">${btn("home", "Home")}${btn("side", "Side work", w.role === "pm")}${mallOpen ? btn("mall", "The mall") : ""}</div>`;
+      <div class="line"><span>${esc(w.name)}${w.isPlayer ? " (you)" : ""}</span><span class="muted small">${where === "home" ? "stays home" : where === "side" ? "hires out" : `on ${esc(projectLabel)}`}</span></div>
+      <div class="tasks">${btn("home", "Home")}${btn("side", "Side work", w.role === "pm")}${projectOpen ? btn("project", active ? PROJECT_DEFS[active.kind].label : component!.name) : ""}</div>`;
     })
     .join("");
-  const mallBlock = mall
-    ? `
-      <div class="line"><h3>${esc(mall.name)}</h3><span class="pixel">${mallTotalPct(mall)}%</span></div>
-      ${mall.zones
+  const choiceButtons =
+    projects.length > 1
+      ? `<h3 class="eyebrow">Offline project — one at a time</h3>
+      <div class="tasks">${projects
+        .map(
+          (proj) =>
+            `<button class="task${activeKind === proj.kind ? " on" : ""}" data-action="mega-active" data-id="${proj.kind}">${esc(proj.name)}${proj.completedDay !== undefined ? " · open" : ` · ${projectTotalPct(proj)}%`}</button>`,
+        )
+        .join("")}</div>`
+      : "";
+  const projectBlocks = projects.length
+    ? projects
+        .map(
+          (proj) => `
+      <div class="line"><h3>${esc(proj.name)}</h3><span class="pixel">${projectTotalPct(proj)}%</span></div>
+      ${proj.zones
         .map(
           (z) => `<div class="progress"><span>${esc(z.name)}</span>${bar(z.pct / 100, "#8e6cc8")}<span>${Math.round(z.pct)}%</span></div>`,
         )
         .join("")}
-      <p class="muted small">${mall.completedDay !== undefined ? `Open since day ${mall.completedDay}. It stands on the City tab in the normal palette now.` : "It only moves while you're away, a few percent at a time — an era of absences, not a weekend. Wages come from the project; when it opens, jobs jump and housing demand follows."}</p>`
-    : `<p class="muted small">No mega-project is hiring yet. When the town's housing growth demands one — a shopping mall first — it will appear here and on the City tab, in dusk colours.</p>`;
+      <p class="muted small">${proj.completedDay !== undefined ? `Open since day ${proj.completedDay}. It stands on the City tab in the normal palette now.` : "It only moves while you're away, a few percent at a time — an era of absences, not a weekend. Wages come from the project; when it opens, jobs jump and housing demand follows."}</p>`,
+        )
+        .join("")
+    : `<p class="muted small">No mega-project is hiring yet. When the town demands one — a factory or farm early, a shopping mall as rooftops grow — it will appear here and on the City tab, in dusk colours.</p>`;
+  const relevant = relevantComponents(state);
+  const componentBlock = relevant.length
+    ? `<h3 class="eyebrow">Components — stop importing, start producing</h3>
+      <p class="muted small">Pick the next component to localize; once its parent stands, crew assigned to the mega-project build it while you're away. Each one finished closes an import line for good.</p>
+      <div class="tasks">${relevant
+        .map((c) => {
+          const local = componentLocal(state, c.id);
+          const pct = componentPct(state, c.id);
+          return `<button class="task${state.industry?.target === c.id ? " on" : ""}" data-action="trade-target" data-id="${c.id}" ${local ? "disabled" : ""}>${c.name}${local ? " · local ✓" : pct > 0 ? ` · ${Math.round(pct)}%` : ` · imports ${money(c.importPerDay)}/day`}</button>`;
+        })
+        .join("")}</div>`
+    : "";
   return `
     <section class="card">
       <h2>While you're away</h2>
@@ -1922,7 +2007,9 @@ function sideWorkCard(state: GameState): string {
       <div class="tasks">${focusButtons}</div>
       <h3 class="eyebrow">Who goes where</h3>
       ${rows}
-      ${mallBlock}
+      ${choiceButtons}
+      ${projectBlocks}
+      ${componentBlock}
     </section>`;
 }
 
@@ -1950,6 +2037,12 @@ function returnReportCard(report: ReturnReport): string {
       }
       ${report.mall.completed ? `<p><strong>It opened while you were away.</strong> Jobs up, people arriving, housing demand following — check the plan room.</p>` : ""}`
     : "";
+  const trade = report.trade
+    ? `
+      <h3 class="eyebrow">Town trade</h3>
+      <p>Imports ${money(report.trade.imports)} · exports ${money(report.trade.exports)} · net ${report.trade.net >= 0 ? "+" : "−"}${money(Math.abs(report.trade.net))} — your distribution share ${report.trade.firmShare >= 0 ? "+" : "−"}${money(Math.abs(report.trade.firmShare))}.</p>
+      ${report.trade.localized.map((name) => `<p class="muted small">The ${esc(name.toLowerCase())} went local — one import line closed for good.</p>`).join("")}`
+    : "";
   const levelUps = report.levelUps.length
     ? `<p class="muted small">Level-ups: ${esc(report.levelUps.join(" · "))}</p>`
     : "";
@@ -1976,6 +2069,7 @@ function returnReportCard(report: ReturnReport): string {
       <p class="muted small">At home: cash ${report.home.cashDelta >= 0 ? "+" : "−"}${money(Math.abs(report.home.cashDelta))}${report.home.sqFt ? ` · ${report.home.sqFt.toLocaleString()} sq ft worked` : ""}${report.home.completions ? ` · ${report.home.completions} job${report.home.completions === 1 ? "" : "s"} finished` : ""}${report.home.payments ? ` · ${money(report.home.payments)} in payments landed` : ""}.</p>
       ${side}
       ${mall}
+      ${trade}
       ${policies}
       ${levelUps}
       ${fatigue}

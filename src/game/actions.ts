@@ -63,7 +63,16 @@ import {
 import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
-import { assignmentOf, ensureOfflineProject, focusLabel, setAssignment, setFocus } from "./offline";
+import {
+  assignmentOf,
+  ensureMegaProjectsAnnounced,
+  focusLabel,
+  setActiveProject,
+  setAssignment,
+  setFocus,
+  setTradeTarget,
+} from "./offline";
+import { PROJECT_DEFS, activeMegaProject, buildableComponent, componentDef, projectOf } from "./industry";
 import { delegationOf, policyDef, policyUnlocked } from "./policies";
 import { DEPOSIT_RATE, askingPriceFor, buildNeeds, logQuality } from "./sales";
 import {
@@ -80,7 +89,7 @@ import {
   nextSubdivisionLandCost,
   tradeStageLabel,
 } from "./groundwork";
-import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeId, Worker } from "./types";
+import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -921,17 +930,55 @@ export function setOfflineAssignment(
   if (!w) return fail("No such worker");
   if (where === "side" && w.role === "pm")
     return fail(`${w.name} coordinates work; project managers don't moonlight as hired hands.`);
-  if (where === "mall") {
-    const mall = ensureOfflineProject(state);
-    if (!mall) return fail("No mega-project is hiring yet — the town has to grow into one first.");
-    if (mall.completedDay !== undefined) return fail(`${mall.name} is open. Nobody is assigned to a finished mall.`);
+  if (where === "mall" || where === "project") {
+    ensureMegaProjectsAnnounced(state);
+    const active = activeMegaProject(state);
+    const component = buildableComponent(state);
+    if (!active && !component)
+      return fail("No mega-project is hiring yet — the town has to grow into one first.");
   }
   if (!setAssignment(state, workerId, where)) return fail("That assignment doesn't work.");
+  const active = activeMegaProject(state);
+  const component = buildableComponent(state);
   const label =
     where === "home" ? "stays home with the firm" :
     where === "side" ? "hires out on side work" :
-    `works on ${state.offlineProject?.name ?? "the mall"}`;
+    `works on ${active?.name ?? (component ? `the ${component.name.toLowerCase()}` : "the mega-project")}`;
   return { ok: true, message: `${w.name} ${label} while you're away.` };
+}
+
+/** Choose which mega-project the offline crew works (one at a time).
+ * Choosing a finished factory/farm points them at its components. */
+export function setActiveMegaProject(state: GameState, kind: OfflineProjectKind): ActionResult {
+  ensureMegaProjectsAnnounced(state);
+  const project = projectOf(state, kind);
+  if (!project) return fail(`No ${PROJECT_DEFS[kind].label.toLowerCase()} is demanded yet.`);
+  if (!setActiveProject(state, kind)) return fail("That choice doesn't work.");
+  return {
+    ok: true,
+    message:
+      project.completedDay !== undefined
+        ? `Offline crew pointed at ${project.name}'s components.`
+        : `Offline crew will work ${project.name} while you're away.`,
+  };
+}
+
+/** Choose the next component to localize (v1.22). Decision online,
+ * built offline once its parent project stands. */
+export function setComponentTarget(state: GameState, id: TradeComponentId): ActionResult {
+  ensureMegaProjectsAnnounced(state);
+  const def = componentDef(id);
+  if (state.industry?.components?.[id]?.local)
+    return fail(`The ${def.name.toLowerCase()} is already local.`);
+  if (!setTradeTarget(state, id)) return fail("That choice doesn't work.");
+  const parent = projectOf(state, def.parent);
+  return {
+    ok: true,
+    message:
+      parent?.completedDay !== undefined
+        ? `Next to localize: the ${def.name.toLowerCase()}. Assign crew to the mega-project and they will build it while you're away.`
+        : `Next to localize: the ${def.name.toLowerCase()} — once ${parent?.name ?? `the ${def.parent}`} stands.`,
+  };
 }
 
 export { assignmentOf };
