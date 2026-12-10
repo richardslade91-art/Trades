@@ -30,6 +30,11 @@ export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
  * that quietly seeds the developing character's first lean. */
 export type BackgroundId = "family" | "money" | "shop" | "second";
 
+/** The founding choice (v1.21 seed): first dibs on digging the
+ * first basement or framing the first structure. A lean, not a
+ * certification — those are still earned. */
+export type FoundingId = "basement" | "frame";
+
 /** Character-development stage (v1.6): "developing" — only the
  * background lean, at half strength; "primary" — the primary trait
  * has set at full strength and the secondary is developing; "set" —
@@ -686,6 +691,45 @@ export interface BuildLogEntry {
   fault?: boolean;
 }
 
+/** A buyer's offer on a listed house (v1.21). Expires if ignored —
+ * buyers walk, houses carry. */
+export interface HouseOffer {
+  amount: number;
+  family: string;
+  day: number;
+  expiresDay: number;
+}
+
+/** The sale state of a completed house (v1.21, Slice 4). Absent
+ * until listed. Sold is not livable: closing pays the balance,
+ * occupancy moves the family in days later. */
+export interface LotSale {
+  listedDay: number;
+  askingPrice: number;
+  offer?: HouseOffer;
+  /** Day the offer was accepted (firm sale, deposit paid). */
+  soldDay?: number;
+  salePrice?: number;
+  family?: string;
+  /** Day the balance lands and title changes hands. */
+  closingDay?: number;
+  closedDay?: number;
+  /** Day the family actually moves in — the livable gate. */
+  occupiedDay?: number;
+  familySize?: number;
+}
+
+/** A subcontractor engaged on a lot's next task through the
+ * build-needs lane (v1.21). Fixed price, paid in daily draws;
+ * the sub bears rework until the task verifies. */
+export interface LotSub {
+  firm: string;
+  task: GroundTaskId;
+  price: number;
+  paid: number;
+  startedDay: number;
+}
+
 /** One lot in the subdivision: a house-to-be with an ordered task
  * checklist. Slice 2 terminus is a cured, backfilled foundation;
  * later tasks render locked in the log so the full order is
@@ -721,6 +765,10 @@ export interface Lot {
   log: BuildLogEntry[];
   /** Cash sunk into this lot beyond land share (equipment, fixes). */
   invested: number;
+  /** Sale state once Complete (v1.21). Absent = unlisted. */
+  sale?: LotSale;
+  /** Subcontractor on the next task via build-needs (v1.21). */
+  sub?: LotSub;
 }
 
 /**
@@ -737,6 +785,8 @@ export interface Subdivision {
   lots: Lot[];
   /** Game day carrying costs were last charged. */
   lastCarryDay?: number;
+  /** Which subdivision this is (v1.21): 1st, 2nd… Absent = first. */
+  generation?: number;
 }
 
 /* ---------- Delegation: automation unlocks (v1.17) ---------- */
@@ -1132,6 +1182,13 @@ export interface GameState {
   /* --- Groundwork (v1.18). Absent = no subdivision bought; the
    * game plays exactly as v1.17 until the player opts in. --- */
   subdivision?: Subdivision;
+  /** Subdivision track record across generations (v1.21): houses
+   * sold and how clean their logs were. Reads into developer-stage
+   * land terms — a builder who closes gets better ground. */
+  subdivisionRecord?: { housesSold: number; housesOccupied: number; qualitySum: number; profit: number };
+  /** The founding lean chosen at creation (v1.21). Absent on older
+   * saves and formed characters. */
+  founding?: FoundingId;
   /** Achievements unlocked, id → game day earned. Absent on older
    * saves; evaluation is retroactive, so veterans get their credit. */
   achievements?: Record<string, number>;

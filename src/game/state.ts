@@ -2,9 +2,9 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { deriveAttributes, playerBodyAvg } from "./attributes";
-import { deriveTrade } from "./groundwork";
+import { deriveTrade, developerTerms } from "./groundwork";
 import { dayOf } from "./clock";
-import type { BackgroundId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
+import type { BackgroundId, FoundingId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.5;
 export const LABOUR_COST_PER_SQFT = 1.65;
@@ -442,6 +442,10 @@ export interface NewGameOptions {
    * Ignored when `trait` is given; defaults per scenario, else
    * "shop". */
   background?: BackgroundId;
+  /** The founding lean (v1.21 seed): first basement or first
+   * frame. A spec excitement, not a certification. Absent =
+   * no lean (formed characters, scenarios, old saves). */
+  founding?: FoundingId;
   seed?: number;
   /** Scenario id to start in, or undefined for the open-ended sandbox. */
   scenarioId?: string;
@@ -1442,8 +1446,13 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
  * the start's cash position is final, so it stacks honestly on the
  * prologue's $400, the owner's $6,000 or a scenario's stake. */
 function applyBackgroundBonus(state: GameState): void {
-  if (!state.background) return;
   const player = state.workers.find((w) => w.isPlayer);
+  // The founding lean (v1.21): first dibs on the first basement
+  // or the first frame — the hands remember the spec that excited
+  // you. +20 XP, same small scale as the background bonus.
+  if (player && state.founding === "basement") player.xp.excavation += 20;
+  if (player && state.founding === "frame") player.xp.framing += 20;
+  if (!state.background) return;
   switch (state.background) {
     case "family":
       adjustOpinion(state, "bev", 10, "Family in the business");
@@ -1509,6 +1518,7 @@ export function newGame(opts: NewGameOptions): GameState {
     playerTrait,
     playerTraitMinor: formed ? opts.traitMinor : undefined,
     background,
+    founding: formed ? undefined : opts.founding,
     traitStage: formed ? "set" : "developing",
     traitSignals: formed ? {} : { [playerTrait]: BACKGROUND_SIGNAL_SEED },
     tenders: [],
@@ -1652,7 +1662,9 @@ export function ensureDevelopments(state: GameState): void {
       id: state.nextId++,
       name: `${rng.pick(SITE_NAMES)} ${concept}`,
       town: townOf(state),
-      landCost: Math.round(sqft * (1.8 + rng.next() * 0.8)),
+      // Subdivision track record (v1.21): clean houses sold talk
+      // the land price down — better ground for a proven builder.
+      landCost: Math.round(sqft * (1.8 + rng.next() * 0.8) * developerTerms(state).landMult),
       buildSqFt: sqft,
       kind: concept,
       stage: "land",

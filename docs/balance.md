@@ -2261,3 +2261,67 @@ per house once the free starting stock is priced in (land share,
 wages, ~$14k materials, equipment, carrying); verification
 faults run ~2–4% of 152 checks per subdivision. Nothing sells
 yet (Slice 4): capital asleep, now with a roof on it.
+
+## v1.21 Sellable & Livable (Full Build Slice 4)
+
+Slice 4 opens Richard's gate: a Complete house lists, buyers
+arrive over days, closing pays, a family moves in. Asking is
+deliberate, not off WIP ($64–70k in v1.20): **$27 per footprint
+sq ft** base (~$32k at the average 1,200 sq ft footprint), moved
+by Finish Level (L3 +4%, L4 +8%), build-log quality
+(0.92 + score/100 × 0.11, +2% for a clean log; faults −6 score,
+floods/leaks/storms −4 more, deficiencies −1.5 each), housing
+demand (±~10% across the meter), economy phase (boom +8%,
+slowdown −7%) and season (spring +3%, winter −4%), rounded to
+$250. Offers land at 93–100% of asking plus negotiation skill
+(+0.3%/level, capped 102%), expire in 5 days, and arrive at a
+demand-scaled daily rate (base 11% + housing hunger + word of
+mouth + economy + stale-listing sharpening, clamped 4–50%:
+roughly 3 days to first offer in a housing-hungry town, ~25 in a
+satisfied one). Accept pays a 5% deposit; closing 7–14 days later
+pays the balance less 3.5% + $400; occupancy 3 days after closing
+adds a 2–5 person family, housing +1.5, word of mouth +2,
+legacy +3, and a permanent home on the city map. Carrying
+sharpens: complete-but-unsold $22/day, sold-awaiting-closing $11,
+occupied $0. Lot `invested` now also counts crew wages and yard
+stock drawn at base price, so the ledger reads all-in.
+Build-needs lane (Bids tab, max three lots posted): idle crew
+muster, or a fixed-price sub at per-unit labour rates above crew
+wages who bears rework until verification; materials/equipment
+still bill the lot, framing/drywall subs bring their own stock.
+Second subdivision only after the first is fully occupied; land
+×1.25 per generation, talked down by track record, which also
+seasons rep-20 developer land (up to −12%) and exit (up to +6%).
+Founding lean at creation: +20 excavation or framing XP.
+
+**Isolation (same crude scripted driver both engines, seeds 1–8,
+200 days, no subdivision bought).** Identical on **every seed and
+metric** (cash, min cash, rep, completions, incidents,
+bankruptcies). The driver is harsh (bankruptcies common — read
+identity, not absolutes): sale machinery, founding and developer
+terms touch nothing until a house lists or a record exists.
+
+**Subdivision lifecycle (established firm, rep 8, seeds 1–4;
+journeyperson hands across trades, stock topped at yard prices,
+list on completion, accept offers ≥92% of asking).** Land to all
+eight houses occupied:
+
+| Crew | Days land→occupied | Avg sale price | Net cash Δ | Faults | Avg log quality | Median days listed→sold |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 hands | 183–198 | $34.6–36.7k | +$52–60k | 4–9 | 89–94 | 5–7 |
+| 5 hands | 161–169 | $34.3–36.3k | +$48–54k | 3–8 | 89–94 | 3–5 |
+
+First tuning pass at $30/sq ft paid +$76–93k — a money printer
+next to the developer lane; $27 lands at ~$7k net per house,
+~$285–315/day with the crew fully occupied for half a year and
+~$170k of capital asleep along the way. That is an era's reward,
+not a tender replacement: tenders still pay the crew while the
+subdivision eats cash for months before the first closing.
+Occupancy across eight houses: population +25–30, housing
+55→67 — a sold-through subdivision by itself nearly trips the
+mall's demand gate, which is the demand loop closing. Honest
+caveats: the driver never subcontracts build needs and accepts
+first offers, so sub pricing and hold-out behaviour are
+unit-tested, not bot-proven; record `profit` nets closing, land
+share and invested (now wage/stock-inclusive) but not office
+overhead or leftover yard stock, so it reads above net cash Δ.

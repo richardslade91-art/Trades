@@ -562,3 +562,31 @@ export function subdivisionNeeds(state: GameState): { lotId: string; lotNumber: 
   }
   return needs;
 }
+
+/* ---------- Sale track record & developer terms (v1.21) ---------- */
+
+export const subdivisionRecordOf = (state: GameState) =>
+  (state.subdivisionRecord ??= { housesSold: 0, housesOccupied: 0, qualitySum: 0, profit: 0 });
+
+/**
+ * Developer-stage terms read the subdivision track record (v1.21):
+ * a builder who has sold clean houses gets better ground and a
+ * better exit. Bounded so it seasons the developer lane, never
+ * replaces it.
+ */
+export function developerTerms(state: GameState): { landMult: number; saleMult: number } {
+  const rec = state.subdivisionRecord;
+  if (!rec || rec.housesSold === 0) return { landMult: 1, saleMult: 1 };
+  const avgQuality = rec.qualitySum / rec.housesSold;
+  const landMult = 1 - Math.min(0.12, rec.housesSold * 0.015 + Math.max(0, avgQuality - 80) * 0.001);
+  const saleMult = 1 + Math.min(0.06, rec.housesSold * 0.008 + Math.max(0, avgQuality - 80) * 0.0005);
+  return { landMult, saleMult };
+}
+
+/** Land price for the next subdivision: ground gets dearer each
+ * generation, the track record talks it back down. */
+export function nextSubdivisionLandCost(state: GameState, baseCost: number): number {
+  const generation = (state.subdivision?.generation ?? 0) + 1;
+  const escalated = baseCost * Math.pow(1.25, generation - 1);
+  return Math.round((escalated * developerTerms(state).landMult) / 100) * 100;
+}

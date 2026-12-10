@@ -104,7 +104,7 @@ import {
   GROUND_MATERIAL_PER_UNIT,
   GROUND_TASK_INFO,
   GROUND_TASK_OF,
-  LOT_CARRY_PER_DAY,
+  developerTerms,
   PUMPING_PER_DAY,
   groundBlocker,
   groundFit,
@@ -115,6 +115,7 @@ import {
   nextGroundTask,
   taskNeedsLead,
 } from "./groundwork";
+import { dailySales, lotCarryPerDay } from "./sales";
 import type { CertId, EconomyPhase, GameState, GcId, GroundTaskId, InspectionFault, LivePrompt, LogEntry, Lot, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
@@ -365,14 +366,22 @@ function stepWorld(
       checkTraitMilestones(state);
       ensureDevelopments(state);
       dailyDevelopments(state, today);
-      // Subdivision carrying costs (v1.18): taxes, insurance, the
-      // fence — capital asleep still bills by the day. Only on a
-      // real day roll, only once land is owned.
+      // Subdivision carrying costs (v1.18, sharpened v1.21):
+      // raw lots bill the fence; a Complete-but-unsold house bills
+      // taxes, insurance and utilities — capital asleep with a
+      // roof on it. Occupied homes carry nothing. Only on a real
+      // day roll, only once land is owned. The sale gate (offers,
+      // closings, move-ins) runs on the same roll.
       if (rolledDay && state.subdivision) {
-        const carry = state.subdivision.lots.length * LOT_CARRY_PER_DAY;
+        let carry = 0;
+        for (const lot of state.subdivision.lots) {
+          const perDay = lotCarryPerDay(lot);
+          carry += perDay;
+          lot.invested += perDay;
+        }
         state.cash -= carry;
-        for (const lot of state.subdivision.lots) lot.invested += LOT_CARRY_PER_DAY;
         state.subdivision.lastCarryDay = today;
+        dailySales(state, today);
       }
       dailySubs(state, today);
       // The street posts overnight (v1.14): the owner service board
@@ -1053,6 +1062,7 @@ function processGroundwork(
       // Keep the worker's task pointed at the lot's current step.
       w.task = taskDef.id;
       state.cash -= w.wagePerHour * hours; // breaks are paid
+      lot.invested += w.wagePerHour * hours; // wages are house cost too (v1.21 accounting)
       const breakNow = onBreak(w);
       if (breakNow) {
         w.fatigue = Math.max(0, w.fatigue - breakNow.recoveryPerHour * hours);
@@ -1103,6 +1113,7 @@ function processGroundwork(
       const did = Math.min(rate * hours, remaining, stockLimit);
       if (did > 0 && task === "framing") {
         let bundles = did / SQFT_PER_LUMBER_BUNDLE;
+        lot.invested += bundles * 50; // yard stock at base price (v1.21 accounting)
         const fromFloor = Math.min(state.lumberFloor ?? 0, bundles);
         state.lumberFloor = (state.lumberFloor ?? 0) - fromFloor;
         bundles -= fromFloor;
@@ -1110,6 +1121,7 @@ function processGroundwork(
       }
       if (did > 0 && task === "drywall") {
         let boards = (did / SQFT_PER_BOARD) * WASTE_FACTOR;
+        lot.invested += boards * 16; // yard stock at base price (v1.21 accounting)
         const fromFloor = Math.min(state.boardsFloor, boards);
         state.boardsFloor -= fromFloor;
         boards -= fromFloor;
@@ -1153,6 +1165,28 @@ function processGroundwork(
         w.fatigue = Math.max(0, w.fatigue - 9 * hours);
       }
     }
+    // Build-needs sub (v1.21): a subcontractor on the next task
+    // works it at a two-hand pace, draws daily against the fixed
+    // price, and bears rework until verification passes. Framing
+    // and drywall subs bring their own stock — no yard draw.
+    if (lot.sub && lot.sub.task === task && !curing) {
+      const remaining = Math.max(0, lot.required[task] - lot.done[task]);
+      const subDid = Math.min(taskDef.baseRate * 1.7 * hours, remaining);
+      if (subDid > 0) {
+        lot.done[task] += subDid;
+        unitsDone += subDid;
+        lotWorked = true;
+        const draw = Math.min(
+          lot.sub.price - lot.sub.paid,
+          (lot.sub.price / Math.max(1, lot.required[task])) * subDid,
+        );
+        if (draw > 0) {
+          state.cash -= draw;
+          lot.invested += draw;
+          lot.sub.paid += draw;
+        }
+      }
+    }
     // Equipment rental: per lot worked, not per hand. A wet trench
     // also rents the pump; winter cure rents blankets and heat.
     if (lotWorked && GROUND_EQUIPMENT_PER_DAY[task] > 0) {
@@ -1181,7 +1215,24 @@ function processGroundwork(
     // next task in order covers it.
     if (lot.done[task] >= lot.required[task] - 1e-6 && lot.check?.[task] !== "passed") {
       lot.done[task] = lot.required[task];
+      const subFirm = lot.sub?.task === task ? lot.sub.firm : undefined;
       verifyGroundTask(state, lot, task, crew, season, rng);
+      if (subFirm) {
+        // The log names whose hands did it — sub included.
+        const entry = lot.log[lot.log.length - 1];
+        if (entry && entry.task === task && !entry.workers.includes(subFirm))
+          entry.workers = [...entry.workers, subFirm];
+        if ((lot.check?.[task] as string | undefined) === "passed") {
+          // Settle the fixed price and stand the sub down; a fault
+          // keeps them on the rework at their cost.
+          const owing = Math.max(0, (lot.sub?.price ?? 0) - (lot.sub?.paid ?? 0));
+          if (owing > 0) {
+            state.cash -= owing;
+            lot.invested += owing;
+          }
+          lot.sub = undefined;
+        }
+      }
     }
   }
 }
@@ -3616,7 +3667,9 @@ function dailyDevelopments(state: GameState, today: number): void {
     dev.stage = "sold";
     const phase = economyOf(state).phase;
     const economyFactor = phase === "boom" ? 1.12 : phase === "growth" ? 1.05 : phase === "slowdown" ? 0.9 : 1;
-    dev.salePrice = Math.round(dev.buildSqFt * (6.2 + rng.next() * 1.2) * economyFactor);
+    // Subdivision track record (v1.21) seasons the exit: a builder
+    // who sold clean houses gets a better price for the next one.
+    dev.salePrice = Math.round(dev.buildSqFt * (6.2 + rng.next() * 1.2) * economyFactor * developerTerms(state).saleMult);
     dev.profit = dev.salePrice - dev.landCost - bid.price;
     state.cash += dev.salePrice;
     state.legacyScore = legacyOf(state) + (dev.profit > 0 ? 5 : 1);

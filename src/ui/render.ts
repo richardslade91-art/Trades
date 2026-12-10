@@ -118,8 +118,10 @@ import {
   nextGroundTask,
   taskNeedsLead,
   tradeStageLabel,
+  nextSubdivisionLandCost,
 } from "../game/groundwork";
-import type { CertId, GameState, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
+import { COMPLETE_CARRY_PER_DAY, askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../game/sales";
+import type { CertId, GameState, Lot, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -330,6 +332,16 @@ export function renderCreation(): string {
       <label class="field"><span>Your name</span><input name="playerName" maxlength="24" required placeholder="Your name" /></label>
       <label class="field"><span>Company name</span><input name="companyName" maxlength="32" required placeholder="Northline Drywall" /></label>
       <fieldset><legend>How did you get into the trades?</legend>${backgrounds}</fieldset>
+      <fieldset><legend>First dibs — the founding</legend>
+        <label class="trait">
+          <input type="radio" name="founding" value="basement" checked />
+          <span><strong>Dig the first basement</strong><small>Earth first. +20 excavation XP — the town starts with your hole in it.</small></span>
+        </label>
+        <label class="trait">
+          <input type="radio" name="founding" value="frame" />
+          <span><strong>Frame the first structure</strong><small>Timber first. +20 framing XP — the town starts with your walls standing.</small></span>
+        </label>
+      </fieldset>
       <p class="muted small">That's the only character pick. Your traits develop from how you play: the work makes you into someone, and experience rounds you out.</p>
       <fieldset><legend>Play mode</legend>${modes}</fieldset>
       <fieldset><legend>Starting market</legend>
@@ -1243,6 +1255,53 @@ function cityPage(state: GameState): string {
  * Complete — awaiting sale; selling is Slice 4, and the panel
  * says so plainly.
  */
+/** The sale block on a Complete lot (v1.21): list, offer, closing,
+ * move-in — the gate at the end of the order of operations. */
+function saleBlock(state: GameState, lot: Lot): string {
+  const q = logQuality(lot);
+  const head = `<p class="muted small">Complete${lot.completeDay ? ` since day ${lot.completeDay}` : ""} — every task in order, final inspection walked, deficiencies closed, Finish Level ${lot.finishLevel ?? 2}, build-log quality ${q.score}/100${q.clean ? " (clean log)" : ""}.</p>`;
+  const sale = lot.sale;
+  if (!sale) {
+    return `${head}<p class="small">Sellable at last. Asking reads finish, log quality, housing demand, economy and season — about ${money(askingPriceFor(state, lot))} today. Until it sells it carries ${money(COMPLETE_CARRY_PER_DAY)}/day.</p><div class="row"><button data-action="house-list" data-lot="${lot.id}">List Lot ${lot.number} for sale</button></div>`;
+  }
+  if (sale.occupiedDay !== undefined)
+    return `${head}<p class="small">Sold for ${money(sale.salePrice ?? sale.askingPrice)} and lived in — the ${esc(sale.family ?? "new")} family (${sale.familySize ?? "?"} people) moved in day ${sale.occupiedDay}. A house built in order, now a home.</p>`;
+  if (sale.closedDay !== undefined)
+    return `${head}<p class="small">Closed at ${money(sale.salePrice ?? sale.askingPrice)}. The ${esc(sale.family ?? "buyer")} family moves in within days — sold becomes livable.</p>`;
+  if (sale.soldDay !== undefined)
+    return `${head}<p class="small">Firm sale to the ${esc(sale.family ?? "buyer")} family at ${money(sale.salePrice ?? sale.askingPrice)} — deposit in hand, closing day ${sale.closingDay}. Carrying halves until title changes hands.</p>`;
+  if (sale.offer)
+    return `${head}<p class="small">Listed day ${sale.listedDay} at ${money(sale.askingPrice)}. <strong>The ${esc(sale.offer.family)} family offers ${money(sale.offer.amount)}</strong> — stands until day ${sale.offer.expiresDay}. Carrying ${money(COMPLETE_CARRY_PER_DAY)}/day while you decide.</p><div class="row wrap"><button data-action="house-accept" data-lot="${lot.id}">Accept ${money(sale.offer.amount)}</button><button data-action="house-decline" data-lot="${lot.id}">Decline</button></div>`;
+  return `${head}<p class="small">Listed day ${sale.listedDay} at ${money(sale.askingPrice)}. Buyer traffic reads housing demand, your name and the economy. Carrying ${money(COMPLETE_CARRY_PER_DAY)}/day.</p>`;
+}
+
+/** Build-needs lane (v1.21) on the Bids tab: the subdivision's
+ * next tasks as postings — gig ordering by demand, bounded to
+ * three lots so the boards stay healthy. Crew or sub, your call. */
+function buildNeedsLane(state: GameState): string {
+  if (careerStageOf(state) !== "owner" || !state.subdivision) return "";
+  const needs = buildNeeds(state);
+  if (!needs.length) return "";
+  return `
+    <section class="card">
+      <h2>Build needs — ${esc(state.subdivision.name)}</h2>
+      <p class="muted small">Your own subdivision posts its next tasks here, in order — gig ordering by demand. Put idle crew on a need, or sub it at a fixed price (draws daily, rework theirs, materials still bill the lot).</p>
+      ${needs
+        .map(
+          (n) => `
+      <article class="card">
+        <div class="line"><h3>Lot ${n.lotNumber} — ${esc(n.label)}</h3><span class="chip">${n.subbed ? "subbed" : n.crewHere ? `${n.crewHere} crew on it` : "needs hands"}</span></div>
+        <p class="muted small">${n.remaining.toLocaleString()} units left in order. Sub quote ${money(n.subPrice)} fixed, ~${n.subDays} days.</p>
+        <div class="row wrap">
+          <button data-action="need-crew" data-lot="${n.lotId}" ${n.subbed ? "disabled" : ""}>Put idle crew on it</button>
+          <button data-action="need-sub" data-lot="${n.lotId}" ${n.subbed ? "disabled" : ""}>Sub it out — ${money(n.subPrice)}</button>
+        </div>
+      </article>`,
+        )
+        .join("")}
+    </section>`;
+}
+
 function subdivisionPanel(state: GameState): string {
   const sub = state.subdivision;
   if (!sub) {
@@ -1257,6 +1316,8 @@ function subdivisionPanel(state: GameState): string {
       ${!owner ? `<p class="warn small">Register the business first — land is an owner's decision.</p>` : !ready ? `<p class="warn small">Reputation ${state.reputation} of ${SUBDIVISION_MIN_REP} — keep finishing work.</p>` : state.cash < SUBDIVISION_LAND_COST ? `<p class="warn small">Land is cash only — you have ${money(state.cash)} in the bank.</p>` : ""}
     </section>`;
   }
+  const soldThrough = sub.lots.every((l) => l.sale?.occupiedDay !== undefined);
+  const nextLandCost = nextSubdivisionLandCost(state, SUBDIVISION_LAND_COST);
   const lots = sub.lots
     .map((lot) => {
       const next = nextGroundTask(lot);
@@ -1312,11 +1373,11 @@ function subdivisionPanel(state: GameState): string {
                   : "";
       return `
       <article class="card">
-        <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lotStageLabel(lot, state.time))}</span></div>
+        <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lot.sale?.occupiedDay !== undefined ? `Lived in — the ${lot.sale.family ?? "new"} family` : lot.sale?.closedDay !== undefined ? "Closed — moving in" : lot.sale?.soldDay !== undefined ? "Sold — awaiting closing" : lot.sale?.offer ? "Offer on the table" : lot.sale ? "Listed" : lotStageLabel(lot, state.time))}</span></div>
         <p class="muted small">${lot.footprintSqFt.toLocaleString()} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}</p>
         ${checklist}
         ${leadNote}
-        ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>` : `<p class="muted small">Complete — awaiting sale${lot.completeDay ? ` since day ${lot.completeDay}` : ""}. Every task in order, final inspection walked, deficiencies closed, Finish Level ${lot.finishLevel ?? 2}. Selling comes next; until then it carries.</p>`}
+        ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>${lot.sub ? `<p class="muted small">Subbed: ${esc(lot.sub.firm)} on ${esc(GROUND_TASK_INFO[lot.sub.task].label.toLowerCase())} — ${money(lot.sub.price)} fixed, ${money(lot.sub.paid)} drawn.</p>` : ""}` : saleBlock(state, lot)}
         <details><summary>Build log</summary>${logLines}</details>
       </article>`;
     })
@@ -1324,7 +1385,8 @@ function subdivisionPanel(state: GameState): string {
   return `
     <section class="card">
       <h2>${esc(sub.name)}</h2>
-      <p class="muted small">Your subdivision in ${sub.town === "portsable" ? "Port Sable" : "New Halston"} — bought day ${sub.boughtDay} for ${money(sub.landCost)}. Carrying ${money(sub.lots.length * LOT_CARRY_PER_DAY)}/day. Survey to final inspection — in order, logged, inspected before anything is covered. Framing draws lumber and drywall draws boards from the yard; the rest bills as it goes in. An open frame in winter storms bills too — close the house in. A house is not sellable and not livable until every task in its log is complete and in order.</p>
+      <p class="muted small">Your subdivision in ${sub.town === "portsable" ? "Port Sable" : "New Halston"} — bought day ${sub.boughtDay} for ${money(sub.landCost)}. Carrying ${money(sub.lots.reduce((sum, l) => sum + lotCarryPerDay(l), 0))}/day (complete-but-unsold houses bill ${money(COMPLETE_CARRY_PER_DAY)}/day — taxes, insurance, utilities). Survey to final inspection — in order, logged, inspected before anything is covered. A house is not sellable and not livable until every task in its log is complete and in order; then the log prices the sale, closing pays the balance, and a family moving in makes it a home.${state.subdivisionRecord?.housesSold ? ` Track record: ${state.subdivisionRecord.housesSold} sold, ${state.subdivisionRecord.housesOccupied} occupied — developer land terms read it.` : ""}</p>
+      ${soldThrough ? `<div class="row"><button data-action="sub-buy" ${state.cash >= nextLandCost ? "" : "disabled"}>Buy the next subdivision — ${money(nextLandCost)} cash</button></div><p class="muted small">This street sold through and families live here. The next field is dearer ground; your track record talks it down.</p>` : ""}
     </section>
     ${lots}`;
 }
@@ -2306,7 +2368,8 @@ function gigBoard(state: GameState): string {
           : `<button data-action="refresh">Ask around for new gigs</button>`
       }
     </section>
-    ${gigs}`;
+    ${gigs}
+    ${owner ? buildNeedsLane(state) : ""}`;
 }
 
 /** The ground under a tender: a warning and a button before the

@@ -254,8 +254,36 @@ export function deserialize(json: string): GameState | null {
         if (lot.deficiencies !== undefined && !Array.isArray(lot.deficiencies)) lot.deficiencies = undefined;
         if (lot.finishLevel !== undefined && typeof lot.finishLevel !== "number") lot.finishLevel = undefined;
         if (lot.completeDay !== undefined && typeof lot.completeDay !== "number") lot.completeDay = undefined;
+        // v1.21 sale/sub state: malformed pieces are dropped, never
+        // trusted — a corrupt offer must never print money.
+        if (lot.sale !== undefined) {
+          const sale = lot.sale;
+          const ok =
+            sale !== null && typeof sale === "object" &&
+            typeof sale.listedDay === "number" && typeof sale.askingPrice === "number" &&
+            (sale.offer === undefined ||
+              (typeof sale.offer?.amount === "number" && typeof sale.offer?.expiresDay === "number"));
+          if (!ok) lot.sale = undefined;
+        }
+        if (lot.sub !== undefined) {
+          const sub = lot.sub;
+          const ok =
+            sub !== null && typeof sub === "object" &&
+            typeof sub.price === "number" && typeof sub.paid === "number" &&
+            GROUND_ORDER.includes(sub.task);
+          if (!ok) lot.sub = undefined;
+        }
       }
     }
+    if (parsed.founding !== undefined && parsed.founding !== "basement" && parsed.founding !== "frame")
+      parsed.founding = undefined;
+    if (
+      parsed.subdivisionRecord !== undefined &&
+      (parsed.subdivisionRecord === null ||
+        typeof parsed.subdivisionRecord !== "object" ||
+        typeof parsed.subdivisionRecord.housesSold !== "number")
+    )
+      parsed.subdivisionRecord = undefined;
     for (const w of parsed.workers) {
       if (w.lotId && !parsed.subdivision?.lots.some((l) => l.id === w.lotId)) {
         w.lotId = undefined;

@@ -65,6 +65,7 @@ import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
 import { assignmentOf, ensureOfflineProject, focusLabel, setAssignment, setFocus } from "./offline";
 import { delegationOf, policyDef, policyUnlocked } from "./policies";
+import { DEPOSIT_RATE, askingPriceFor, buildNeeds, logQuality } from "./sales";
 import {
   GROUND_ORDER,
   GROUND_TASK_INFO,
@@ -76,6 +77,7 @@ import {
   lotCuring,
   lotRequired,
   nextGroundTask,
+  nextSubdivisionLandCost,
   tradeStageLabel,
 } from "./groundwork";
 import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeId, Worker } from "./types";
@@ -1908,14 +1910,24 @@ export function retireCompany(state: GameState): void {
  */
 export function buySubdivision(state: GameState): ActionResult {
   if (careerStageOf(state) !== "owner") return fail("Register the business first — land is an owner's decision.");
-  if (state.subdivision) return fail("You already own a subdivision. Finish its lots before buying more ground.");
+  const existing = state.subdivision;
+  // A second subdivision (v1.21) only once the first has sold
+  // through and families are living in it — the street finished
+  // before the next field opens. Track record talks the land down.
+  const soldThrough =
+    existing !== undefined &&
+    existing.lots.every((l) => l.sale?.occupiedDay !== undefined);
+  if (existing && !soldThrough)
+    return fail("You already own a subdivision. Sell its houses through — families living in them — before buying more ground.");
   if (state.reputation < SUBDIVISION_MIN_REP)
     return fail(`A subdivision takes Small contractor standing (reputation ${SUBDIVISION_MIN_REP}). You're at ${state.reputation}.`);
-  if (state.cash < SUBDIVISION_LAND_COST)
+  const generation = (existing?.generation ?? 0) + 1;
+  const landCost = nextSubdivisionLandCost(state, SUBDIVISION_LAND_COST);
+  if (state.cash < landCost)
     return fail(
-      `Land is bought with cash, not credit — you need $${SUBDIVISION_LAND_COST.toLocaleString()} in the bank (you have $${Math.round(state.cash).toLocaleString()}).`,
+      `Land is bought with cash, not credit — you need $${landCost.toLocaleString()} in the bank (you have $${Math.round(state.cash).toLocaleString()}).`,
     );
-  const rng = createRng((state.seed ^ 0x9e3779b9 ^ (state.nextId * 40503)) >>> 0);
+  const rng = createRng((state.seed ^ 0x9e3779b9 ^ (state.nextId * 40503) ^ (generation * 2654435761)) >>> 0);
   const name = `${rng.pick(SITE_NAMES)} Estates`;
   const lots: Lot[] = [];
   for (let i = 0; i < SUBDIVISION_LOTS; i++) {
@@ -1923,7 +1935,7 @@ export function buySubdivision(state: GameState): ActionResult {
     plot.investigated = false; // the survey is what tells you the ground
     const footprintSqFt = rng.int(9, 15) * 100;
     lots.push({
-      id: `lot${i + 1}`,
+      id: generation === 1 ? `lot${i + 1}` : `lot${generation}-${i + 1}`,
       number: i + 1,
       footprintSqFt,
       plot,
@@ -1933,21 +1945,143 @@ export function buySubdivision(state: GameState): ActionResult {
       invested: 0,
     });
   }
-  state.cash -= SUBDIVISION_LAND_COST;
+  state.cash -= landCost;
   state.subdivision = {
     name,
     town: townOf(state),
     boughtDay: Math.floor(state.time / 1440) + 1,
-    landCost: SUBDIVISION_LAND_COST,
+    landCost,
     lots,
+    generation,
   };
   addLog(state, {
     kind: "money",
-    title: "Subdivision bought",
-    body: `${name}: ${SUBDIVISION_LOTS} raw lots for $${SUBDIVISION_LAND_COST.toLocaleString()} cash. Nothing digs until it's surveyed — the order of operations starts at the survey pin.`,
+    title: generation > 1 ? "Next subdivision bought" : "Subdivision bought",
+    body: `${name}: ${SUBDIVISION_LOTS} raw lots for $${landCost.toLocaleString()} cash.${generation > 1 ? " The last street sold through and families live there — this is the next field." : ""} Nothing digs until it's surveyed — the order of operations starts at the survey pin.`,
   });
   addHistory(state, { kind: "milestone", text: `Bought ${name} — ${SUBDIVISION_LOTS} lots to build from the ground up.` });
   return { ok: true, message: `${name} is yours — ${SUBDIVISION_LOTS} lots. Survey first.` };
+}
+
+/**
+ * List a Complete house for sale (v1.21). The gate is Richard's:
+ * every task complete and in order, final inspection walked,
+ * deficiencies closed — only then is it sellable. Asking reads
+ * finish level, build-log quality, housing demand, economy and
+ * season (sales.ts), never blindly off WIP.
+ */
+export function listHouse(state: GameState, lotId: string): ActionResult {
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot) return fail("No such lot.");
+  if (nextGroundTask(lot))
+    return fail(`Lot ${lot.number} isn't sellable — every task must be complete and in order first. Next: ${GROUND_TASK_INFO[nextGroundTask(lot)!].label.toLowerCase()}.`);
+  if (lot.sale?.soldDay !== undefined) return fail(`Lot ${lot.number} is already sold.`);
+  if (lot.sale) return fail(`Lot ${lot.number} is already listed at $${lot.sale.askingPrice.toLocaleString()}.`);
+  const askingPrice = askingPriceFor(state, lot);
+  lot.sale = { listedDay: Math.floor(state.time / 1440) + 1, askingPrice };
+  const q = logQuality(lot);
+  addLog(state, {
+    kind: "money",
+    title: `Listed — Lot ${lot.number}`,
+    body: `${state.subdivision!.name}, Lot ${lot.number} listed at $${askingPrice.toLocaleString()} — Finish Level ${lot.finishLevel ?? 2}, build-log quality ${q.score}/100${q.clean ? ", a clean log" : `, ${q.faults} fault${q.faults === 1 ? "" : "s"} in the book`}. Buyers read the log. Carrying $22/day until it sells.`,
+  });
+  return { ok: true, message: `Lot ${lot.number} listed at $${askingPrice.toLocaleString()}.` };
+}
+
+/** Accept a buyer's offer: firm sale, 5% deposit in hand, closing
+ * in a week or two, family in days after that. Sold is not yet
+ * livable — the sequence finishes in order too. */
+export function acceptHouseOffer(state: GameState, lotId: string): ActionResult {
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot?.sale?.offer) return fail("No live offer on that lot.");
+  const offer = lot.sale.offer;
+  const today = Math.floor(state.time / 1440) + 1;
+  if (today > offer.expiresDay) {
+    lot.sale.offer = undefined;
+    return fail(`The ${offer.family} family's offer expired. Buyers walk; the house carries on.`);
+  }
+  const rng = createRng((state.seed ^ (today * 40503) ^ (lot.number * 2654435761) ^ 0xc105) >>> 0);
+  lot.sale.soldDay = today;
+  lot.sale.salePrice = offer.amount;
+  lot.sale.family = offer.family;
+  lot.sale.closingDay = today + 7 + Math.floor(rng.next() * 8); // 7–14 days
+  lot.sale.offer = undefined;
+  const deposit = Math.round(offer.amount * DEPOSIT_RATE);
+  state.cash += deposit;
+  state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + 1);
+  addLog(state, {
+    kind: "money",
+    title: `Sold — Lot ${lot.number}`,
+    body: `The ${offer.family} family buys Lot ${lot.number} at ${state.subdivision!.name} for $${offer.amount.toLocaleString()}. Deposit $${deposit.toLocaleString()} in hand; closing day ${lot.sale.closingDay}, keys and curtains after that.`,
+  });
+  addHistory(state, { kind: "milestone", text: `House sold: Lot ${lot.number} at ${state.subdivision!.name} to the ${offer.family} family ($${offer.amount.toLocaleString()}).` });
+  return { ok: true, message: `Sold to the ${offer.family} family — $${offer.amount.toLocaleString()}, closing day ${lot.sale.closingDay}.` };
+}
+
+/** Turn an offer down and keep carrying the house. */
+export function declineHouseOffer(state: GameState, lotId: string): ActionResult {
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot?.sale?.offer) return fail("No live offer on that lot.");
+  const family = lot.sale.offer.family;
+  lot.sale.offer = undefined;
+  return { ok: true, message: `Turned down the ${family} family. The house carries at $22/day; the next buyer reads the same log.` };
+}
+
+/**
+ * Build-needs lane, crew side (v1.21): put eligible idle hands on
+ * the lot's next task — gig ordering by demand. Manual assignment
+ * from the City panel still wins; this just musters who is free,
+ * lead first where the task is licence-gated.
+ */
+export function crewBuildNeed(state: GameState, lotId: string): ActionResult {
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot) return fail("No such lot.");
+  const task = nextGroundTask(lot);
+  if (!task) return fail(`Lot ${lot.number} is complete — no build need left. List it.`);
+  if (lot.sub?.task === task) return fail(`Lot ${lot.number}'s ${GROUND_TASK_INFO[task].label.toLowerCase()} is already subbed to ${lot.sub.firm}.`);
+  const idle = state.workers.filter(
+    (w) => w.role !== "pm" && !w.lotId && !w.travel && !(w.isPlayer && state.travel) && !groundBlocker(w, task),
+  );
+  if (idle.length === 0)
+    return fail(`No eligible idle hands for ${GROUND_TASK_INFO[task].label.toLowerCase()} on Lot ${lot.number} — specialists stay specialists. Sub it out, or free a hand.`);
+  const mustered = idle.slice(0, 3);
+  for (const w of mustered) {
+    w.lotId = lotId;
+    w.task = GROUND_TASK_OF[task];
+  }
+  return {
+    ok: true,
+    message: `${mustered.map((w) => w.name).join(", ")} → Lot ${lot.number}: ${GROUND_TASK_INFO[task].label.toLowerCase()}.`,
+  };
+}
+
+/**
+ * Build-needs lane, sub side (v1.21): fixed price, daily draws,
+ * the sub bears rework until the task verifies. Materials and
+ * equipment still bill the lot as work accrues; framing/drywall
+ * subs bring their own stock.
+ */
+export function subBuildNeed(state: GameState, lotId: string): ActionResult {
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot) return fail("No such lot.");
+  const need = buildNeeds(state).find((n) => n.lotId === lotId);
+  if (!need) return fail(`Lot ${lot.number} has no open build need on the lane.`);
+  if (lot.sub?.task === need.task) return fail(`Already subbed to ${lot.sub.firm}.`);
+  const rng = createRng((state.seed ^ (state.nextId * 40503) ^ (lot.number * 97)) >>> 0);
+  const firm = rng.pick(RIVALS).name;
+  lot.sub = {
+    firm,
+    task: need.task,
+    price: need.subPrice,
+    paid: 0,
+    startedDay: Math.floor(state.time / 1440) + 1,
+  };
+  addLog(state, {
+    kind: "money",
+    title: `Subbed — Lot ${lot.number}`,
+    body: `${firm} takes ${need.label.toLowerCase()} on Lot ${lot.number} at ${state.subdivision!.name} for $${need.subPrice.toLocaleString()} fixed, ~${need.subDays} days, draws daily. Rework is theirs until it verifies; materials still bill the lot.`,
+  });
+  return { ok: true, message: `${firm} subbed for ${need.label.toLowerCase()} — $${need.subPrice.toLocaleString()}, ~${need.subDays} days.` };
 }
 
 /**

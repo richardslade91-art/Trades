@@ -6,13 +6,14 @@ import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, acceptSub, assignGroundwork, buySubdivision, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
 import { assignmentOf, ensureOfflineProject, focusOf, mallTotalPct, setAssignment, shiftHoursBetween } from "../src/game/offline";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
-import { lotStageLabel, nextGroundTask } from "../src/game/groundwork";
+import { developerTerms, lotStageLabel, nextGroundTask } from "../src/game/groundwork";
+import { askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../src/game/sales";
 import { dayOf, daysToMinutes } from "../src/game/clock";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
@@ -5571,5 +5572,191 @@ describe("v1.20 Climb the House — framing to final inspection", () => {
       expect(w.xp.appliances).toBeGreaterThanOrEqual(0);
       expect(w.xp.finishing).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("v1.21 Sellable & Livable — sale, occupancy, build needs, founding", () => {
+  const withSubdivision = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 5;
+    s.cash = 200000;
+    s.time = 7 * 60;
+    expect(buySubdivision(s).ok).toBe(true);
+    return s;
+  };
+  const ORDER = [
+    "survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill",
+    "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
+    "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
+  ] as const;
+  const completeLot = (s: ReturnType<typeof fresh>, idx = 0) => {
+    const lot = s.subdivision!.lots[idx];
+    lot.check = {};
+    for (const t of ORDER) {
+      lot.done[t] = lot.required[t];
+      lot.check[t] = "passed";
+      lot.log.push({ task: t, day: 1, workers: ["Jay"], result: "Verified." });
+    }
+    lot.plot.investigated = true;
+    lot.finishLevel = 3;
+    lot.deficiencies = ["paint touch-ups in the hall"];
+    lot.completeDay = 1;
+    return lot;
+  };
+
+  it("the gate holds: incomplete houses cannot list; complete houses price off the log", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    const refused = listHouse(s, lot.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("isn't sellable");
+    completeLot(s);
+    const cleanAsk = askingPriceFor(s, lot);
+    expect(cleanAsk).toBeGreaterThan(lot.footprintSqFt * 25);
+    // Faults in the book price down; finish level prices up.
+    lot.log.push({ task: "plumbing", day: 1, workers: [], result: "Pressure test failed — flooded the trench.", fault: true });
+    lot.log.push({ task: "framing", day: 1, workers: [], result: "Framing inspection fault: out of plumb.", fault: true });
+    expect(logQuality(lot).score).toBeLessThan(90);
+    expect(askingPriceFor(s, lot)).toBeLessThan(cleanAsk);
+    lot.log = lot.log.filter((e) => !e.fault);
+    lot.finishLevel = 4;
+    expect(askingPriceFor(s, lot)).toBeGreaterThan(cleanAsk);
+    // Housing demand: a town short on housing pays up.
+    cityOf(s).housing = 30;
+    const hungry = askingPriceFor(s, lot);
+    cityOf(s).housing = 85;
+    expect(askingPriceFor(s, lot)).toBeLessThan(hungry);
+    expect(listHouse(s, lot.id).ok).toBe(true);
+    expect(lot.sale?.askingPrice).toBeGreaterThan(0);
+    expect(listHouse(s, lot.id).ok).toBe(false); // already listed
+  });
+
+  it("offers arrive over days, accept pays deposit, closing pays balance, family moves in", () => {
+    const s = withSubdivision(7);
+    const lot = completeLot(s);
+    cityOf(s).housing = 35; // hungry town, buyers come
+    expect(listHouse(s, lot.id).ok).toBe(true);
+    let days = 0;
+    while (!lot.sale?.offer && days < 90) {
+      advance(s, 1440);
+      days++;
+    }
+    expect(lot.sale?.offer).toBeDefined();
+    expect(lot.sale!.offer!.amount).toBeGreaterThan(lot.sale!.askingPrice * 0.85);
+    expect(lot.sale!.offer!.amount).toBeLessThanOrEqual(lot.sale!.askingPrice * 1.03);
+    const cashBefore = s.cash;
+    const popBefore = cityOf(s).population;
+    expect(acceptHouseOffer(s, lot.id).ok).toBe(true);
+    expect(s.cash).toBeGreaterThan(cashBefore); // deposit landed
+    expect(lot.sale?.soldDay).toBeDefined();
+    // Sold is not livable yet.
+    expect(lot.sale?.occupiedDay).toBeUndefined();
+    for (let d = 0; d < 40 && lot.sale?.occupiedDay === undefined; d++) advance(s, 1440);
+    expect(lot.sale?.closedDay).toBeDefined();
+    expect(lot.sale?.occupiedDay).toBeDefined();
+    expect(cityOf(s).population).toBeGreaterThan(popBefore);
+    expect(cityOf(s).buildings.some((b) => b.name.includes("Lot 1"))).toBe(true);
+    expect(lot.log.some((e) => e.result.includes("family moved in"))).toBe(true);
+    expect(s.subdivisionRecord?.housesSold).toBe(1);
+    expect(s.subdivisionRecord?.housesOccupied).toBe(1);
+    // Occupied homes carry nothing.
+    expect(lotCarryPerDay(lot)).toBe(0);
+  });
+
+  it("declined and expired offers leave the house carrying at the complete rate", () => {
+    const s = withSubdivision(11);
+    const lot = completeLot(s);
+    expect(lotCarryPerDay(lot)).toBe(22);
+    listHouse(s, lot.id);
+    lot.sale!.offer = { amount: 30000, family: "Reid", day: 1, expiresDay: 6 };
+    expect(declineHouseOffer(s, lot.id).ok).toBe(true);
+    expect(lot.sale?.offer).toBeUndefined();
+    lot.sale!.offer = { amount: 30000, family: "Reid", day: 1, expiresDay: 0 };
+    advance(s, 2 * 1440);
+    // Expired unanswered (a fresh offer may already have replaced it).
+    expect(s.log.some((e) => e.title.includes("Offer expired"))).toBe(true);
+    expect(lot.sale?.offer?.amount).not.toBe(30000);
+    // Carrying billed at the sharpened rate while complete-unsold.
+    const investedBefore = lot.invested;
+    advance(s, 1440);
+    expect(lot.invested - investedBefore).toBeGreaterThanOrEqual(22);
+  });
+
+  it("build-needs lane: crew muster and sub fixed-price both work the next task in order", () => {
+    const s = withSubdivision(3);
+    const needs = buildNeeds(s);
+    expect(needs.length).toBe(3); // bounded lane
+    expect(needs[0].task).toBe("survey");
+    expect(needs[0].subPrice).toBeGreaterThan(0);
+    // Crew side: idle eligible hands muster (player leads survey).
+    expect(crewBuildNeed(s, needs[0].lotId).ok).toBe(true);
+    expect(s.workers.some((w) => w.lotId === needs[0].lotId)).toBe(true);
+    // Sub side on lot 2: fixed price, progress accrues, log names the firm.
+    const lot2 = s.subdivision!.lots[1];
+    expect(subBuildNeed(s, lot2.id).ok).toBe(true);
+    expect(lot2.sub?.task).toBe("survey");
+    expect(subBuildNeed(s, lot2.id).ok).toBe(false); // already subbed
+    for (let d = 0; d < 20 && lot2.check?.survey !== "passed"; d++) {
+      advance(s, 8 * 60);
+      advance(s, 16 * 60);
+    }
+    expect(lot2.check?.survey).toBe("passed");
+    expect(lot2.sub).toBeUndefined(); // settled and stood down
+    expect(lot2.log.some((e) => e.task === "survey" && e.workers.length > 0)).toBe(true);
+    // Bids tab shows the lane.
+    expect(renderGame(s, "bids", null)).toContain("Build needs");
+  });
+
+  it("second subdivision only after sell-through; track record seasons developer terms", () => {
+    const s = withSubdivision(5);
+    expect(buySubdivision(s).ok).toBe(false); // not sold through
+    for (let i = 0; i < 8; i++) {
+      const lot = completeLot(s, i);
+      lot.sale = {
+        listedDay: 1, askingPrice: 36000, soldDay: 2, salePrice: 35500,
+        family: "Reid", closingDay: 9, closedDay: 9, occupiedDay: 12, familySize: 3,
+      };
+    }
+    s.subdivisionRecord = { housesSold: 8, housesOccupied: 8, qualitySum: 720, profit: 60000 };
+    const terms = developerTerms(s);
+    expect(terms.landMult).toBeLessThan(1);
+    expect(terms.saleMult).toBeGreaterThan(1);
+    s.cash = 100000;
+    expect(buySubdivision(s).ok).toBe(true);
+    expect(s.subdivision?.generation).toBe(2);
+    expect(s.subdivision!.lots).toHaveLength(8);
+    expect(s.subdivision!.lots[0].id).toContain("lot2-");
+    expect(s.subdivision!.lots[0].sale).toBeUndefined();
+  });
+
+  it("founding lean seeds excavation or framing; creation offers first dibs", () => {
+    const basement = newGame({ playerName: "Jay", companyName: "Test Co", background: "family", founding: "basement", seed: 1 });
+    const frame = newGame({ playerName: "Jay", companyName: "Test Co", background: "family", founding: "frame", seed: 1 });
+    const pB = basement.workers.find((w) => w.isPlayer)!;
+    const pF = frame.workers.find((w) => w.isPlayer)!;
+    expect(pB.xp.excavation).toBeGreaterThan(pF.xp.excavation);
+    expect(pF.xp.framing).toBeGreaterThan(pB.xp.framing);
+    expect(basement.founding).toBe("basement");
+    const html = renderCreation();
+    expect(html).toContain("Dig the first basement");
+    expect(html).toContain("Frame the first structure");
+  });
+
+  it("old saves backfill; malformed sale state dropped, never trusted", () => {
+    const s = withSubdivision(9);
+    const lot = completeLot(s);
+    listHouse(s, lot.id);
+    const raw = JSON.parse(serialize(s));
+    delete raw.founding;
+    delete raw.subdivisionRecord;
+    const loaded = deserialize(JSON.stringify(raw))!;
+    expect(loaded.subdivision!.lots[0].sale?.askingPrice).toBe(lot.sale!.askingPrice);
+    raw.subdivision.lots[0].sale = { askingPrice: "a million, honest" };
+    raw.subdivision.lots[1].sub = { price: "cheap", task: "survey" };
+    raw.founding = "castle";
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.subdivision!.lots[0].sale).toBeUndefined();
+    expect(cleaned.subdivision!.lots[1].sub).toBeUndefined();
+    expect(cleaned.founding).toBeUndefined();
   });
 });
