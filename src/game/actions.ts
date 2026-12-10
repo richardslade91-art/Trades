@@ -15,6 +15,7 @@ import {
   addRisk,
   adjustGcRep,
   adjustOpinion,
+  bumpSignal,
   canAfford,
   careerStageOf,
   certValid,
@@ -32,17 +33,17 @@ import {
   maxProjects,
   newGame,
   personalOf,
+  playerTraitMods,
   projectFromTender,
   projectsOf,
   riskOf,
   bodyOf,
   tierOf,
   townOf,
-  traitModsFor,
   truckOf,
   workerProject,
 } from "./state";
-import { addLog, applyLivePromptOutcome, boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, maybeUnlock, projectCompletion, projectHung } from "./sim";
+import { addLog, applyLivePromptOutcome, boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
 import type { CertId, GameState, Lifestyle, LiveObjective, Margin, Project, Role, SkillId, TaskId, Tender, ToolTier } from "./types";
@@ -170,6 +171,8 @@ export function hire(state: GameState, role: Role): ActionResult {
   state.rngState = rng.state();
   state.cash -= cost;
   state.workers.push(w);
+  // Character signal (v1.6): growing the crew grows the network.
+  bumpSignal(state, "networker", 1);
   addHistory(state, { kind: "hire", text: `${w.name} (${ROLE_INFO[role].label}) joined the crew` });
   const player = state.workers.find((x) => x.isPlayer);
   if (player) player.xp.hiring += 20;
@@ -190,6 +193,10 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
   if (certId === "tradeCert" && w.role === "labourer") return fail("Labourers need an apprenticeship first");
   if (!canAfford(state, def.cost)) return fail(`Not enough cash or credit ($${def.cost} needed for training)`);
   state.cash -= def.cost;
+  // Character signal (v1.6): sending anyone for training is the
+  // skill-oriented habit — and it retires the Old school call.
+  bumpSignal(state, "skillOriented", 2);
+  state.trainedEver = true;
   grantCert(w, certId, state.time + Math.round(def.hours * 60));
   w.trainingUntil = state.time + Math.round(def.hours * 60);
   w.trainingCert = certId;
@@ -206,7 +213,7 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
 export function winChance(state: GameState, margin: Margin): number {
   const player = state.workers.find((w) => w.isPlayer);
   const bidding = player ? skillLevel(player, "bidding") : 1;
-  const bonus = player ? traitModsFor(player.trait, state.playerTraitMinor).bidBonus : 0;
+  const bonus = player ? playerTraitMods(state).bidBonus : 0;
   // The economy leans on every bid (v1.3): in a boom every tender is
   // contested; in a slowdown owners take what they can get.
   const c =
@@ -268,6 +275,9 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
     );
   const tender = state.tenders.find((t) => t.id === tenderId);
   if (!tender) return fail("That tender has closed");
+  // Character signal (v1.6): how you price is who you're becoming —
+  // tightest pricing shouts money, the rest still leans that way.
+  bumpSignal(state, "moneyMotivated", margin === "tight" ? 2 : 1);
   // COR gating (v1.4): the gated GCs won't even open an envelope
   // from an uncertified firm.
   if (tender.requiresCor && !state.corCertified)
@@ -298,7 +308,7 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
     };
   }
   state.rngState = rng.state();
-  const marginBonus = player ? traitModsFor(player.trait, state.playerTraitMinor).marginBonus : 0;
+  const marginBonus = player ? playerTraitMods(state).marginBonus : 0;
   const value = tender.estimatedCost * (1 + MARGINS[margin].markup + marginBonus);
   const project = projectFromTender(state, tender, value);
   ensureProjects(state).push(project);
@@ -368,6 +378,8 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
   if (choice.id === "bribe" && optionId === "pay") {
     state.cash -= 300;
     addRisk(state, 15);
+    // Character signal (v1.6): a bribe is money talking.
+    bumpSignal(state, "moneyMotivated", 3);
     state.bribeRiskDay = dayOf(state.time);
     // The re-inspection jumps the queue: the earliest booked
     // inspection is due now and resolves on the next advance.
@@ -378,6 +390,9 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
     return finish("Paid. The inspector will be there today — and the receipt, such as it is, exists only in your head.");
   }
   if (choice.id === "bribe" && optionId === "refuse") {
+    // Character signal (v1.6): refusing a bribe is the safety-
+    // minded habit — rules over queue-jumping.
+    bumpSignal(state, "safetyMinded", 2);
     // A quarter of the time, word of the refusal travels well.
     const act = activeProjects(state).filter((p) => p.gcId !== undefined);
     if (act.length > 0 && rng.chance(0.25)) {
@@ -403,6 +418,8 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
   }
   if (choice.id === "dumping" && optionId === "dump") {
     addRisk(state, 12);
+    // Character signal (v1.6): rules are for other people.
+    bumpSignal(state, "bullHeaded", 2);
     state.dumpRiskDay = dayOf(state.time);
     state.dumpProjectId = choice.projectId;
     return finish("Dumped in the lot before dawn. Free — for now.");
@@ -411,6 +428,8 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
     const p = projectsOf(state).find((x) => x.id === choice.projectId);
     state.cash += 600;
     addRisk(state, 10);
+    // Character signal (v1.6): the shortcut is the bull-headed way.
+    bumpSignal(state, "bullHeaded", 3);
     if (p) p.shortcut = true;
     return finish("$600 saved. The photos that don't exist are nobody's problem — until the walk-through.");
   }
@@ -418,6 +437,9 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
     // Warranty work is company money (v1.3): $260 and an afternoon.
     // Half the time the GC banks it as goodwill.
     state.cash -= 260;
+    // Character signal (v1.6): standing behind the small stuff is
+    // the detail-oriented habit.
+    bumpSignal(state, "detailOriented", 2);
     // A callback honoured is part of the legacy too (v1.5).
     state.legacyScore = legacyOf(state) + 2;
     state.callbacksHonoured = (state.callbacksHonoured ?? 0) + 1;
@@ -815,6 +837,9 @@ export function registerBusiness(state: GameState): ActionResult {
     adjustOpinion(state, "bev", Math.round(state.gigRecord.quality / 8), "Ran clean gigs as a labourer");
   }
   addHistory(state, { kind: "milestone", text: "Registered the business" });
+  // Milestone 1 (v1.6): registering is the career moment the
+  // primary trait sets on, for the career path.
+  setPrimaryTrait(state);
   addLog(state, {
     kind: "info",
     title: "Business registered",
@@ -930,6 +955,9 @@ export function endLiveShift(state: GameState): ActionResult {
   const safe = live.objectives.find((o) => o.kind === "safe");
   if (safe && p && p.incidents === live.snapshot.incidents) safe.done = true;
   const done = live.objectives.filter((o) => o.done);
+  // Character signal (v1.6): showing up in person and getting
+  // something done is the passionate habit.
+  if (done.length >= 1) bumpSignal(state, "passionate", 3);
   const earned: string[] = [];
   if (done.length > 0) {
     const bonus = done.length * 150;
@@ -1035,6 +1063,10 @@ export function enrollCourse(state: GameState, courseId: string): ActionResult {
     return fail(`Tuition is $${tuition.toLocaleString()} — you don't have it yet.`);
   }
   state.cash -= tuition;
+  // Character signal (v1.6): night school is the skill-oriented
+  // habit too — and it retires the Old school call.
+  bumpSignal(state, "skillOriented", 2);
+  state.trainedEver = true;
   state.course = { id: course.id, daysLeft: course.days };
   addLog(state, {
     kind: "info",
