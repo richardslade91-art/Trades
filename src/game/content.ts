@@ -1,4 +1,4 @@
-import type { CertId, GcId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, ToolTier, TraitId } from "./types";
+import type { BackgroundId, CertId, GcId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, ToolTier, TraitId } from "./types";
 
 /** One real second is one game minute, so one real minute is one game hour. */
 export const GAME_MINUTES_PER_REAL_SECOND = 1;
@@ -150,6 +150,79 @@ export const TRAITS: TraitDef[] = [
 ];
 
 export const traitById = (id: TraitId): TraitDef => TRAITS.find((t) => t.id === id)!;
+
+/* ---------- Backgrounds & character development (v1.6) ---------- */
+
+export interface BackgroundDef {
+  id: BackgroundId;
+  label: string;
+  /** The rest of the creation line: "Family business — …". */
+  blurb: string;
+  /** The trait this start leans toward while developing. */
+  trait: TraitId;
+  /** The small starting bonus, in the player's words. */
+  bonusLabel: string;
+}
+
+/**
+ * The one pick at creation: how you got into the trades. It seeds
+ * the developing character's lean (at minor, half strength) and one
+ * small fitting bonus — the traits themselves are earned in play
+ * from here (see the signal hooks and milestones in sim.ts).
+ */
+export const BACKGROUNDS: BackgroundDef[] = [
+  {
+    id: "family",
+    label: "Family business",
+    blurb: "grew up around the tools",
+    trait: "networker",
+    bonusLabel: "Your name is already known — Bev starts warm (+10 opinion)",
+  },
+  {
+    id: "money",
+    label: "Needed the money",
+    blurb: "rent was due",
+    trait: "moneyMotivated",
+    bonusLabel: "+$300 in your pocket from day one",
+  },
+  {
+    id: "shop",
+    label: "Shop class stuck",
+    blurb: "good with my hands",
+    trait: "skillOriented",
+    bonusLabel: "+20 framing XP — the hands remember",
+  },
+  {
+    id: "second",
+    label: "Second career",
+    blurb: "walked away from a desk",
+    trait: "detailOriented",
+    bonusLabel: "+20 estimating XP — spreadsheets were good for something",
+  },
+];
+
+export const backgroundById = (id: BackgroundId): BackgroundDef => BACKGROUNDS.find((b) => b.id === id)!;
+
+/** Default background for a scenario start that doesn't pick one. */
+export const SCENARIO_BACKGROUNDS: Record<string, BackgroundId> = {
+  winterGrind: "money",
+  comeback: "second",
+  unionShop: "family",
+};
+
+/** One line per trait for the moment it sets: why the work made you
+ * this way. Keyed by trait; used for both the primary and the
+ * secondary character moments. */
+export const TRAIT_ORIGIN_LINES: Record<TraitId, string> = {
+  moneyMotivated: "Rent, invoices, holdbacks — you think in dollars first now, and the dollars have started answering.",
+  skillOriented: "You've started watching the best hands on site the way other people watch game film.",
+  passionate: "Somewhere along the way, the work stopped being just a paycheque.",
+  bullHeaded: "You've learned that the fastest way through a wall is usually straight through it.",
+  safetyMinded: "After what you've seen on site, you check everything twice now.",
+  networker: "Jobs come from people — and you've been collecting people.",
+  detailOriented: "You catch the crooked line, the missed screw, the gap nobody else saw. Every time, now.",
+  oldSchool: "No courses, no shortcuts: you learned it the way it was always learned — on the tools.",
+};
 
 export interface CertDef {
   id: CertId;
