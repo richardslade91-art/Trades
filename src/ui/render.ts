@@ -6,6 +6,7 @@ import {
   COURSES,
   GCS,
   INTERVIEW_QUESTIONS,
+  LEGACY_PROJECTS,
   LIVE_TALKS,
   PERSON_INFO,
   RESIDENTIAL_PAYMENT_DAYS,
@@ -36,11 +37,11 @@ import {
   REGISTER_HOURS,
   UNION_DUES_PER_WORKER_DAY,
   UNION_WAGE_MULT,
+  activeCity,
   activeProjects,
   bodyOf,
   careerStageOf,
   certValid,
-  cityOf,
   creditAvailable,
   creditLimitFor,
   creditUsed,
@@ -49,12 +50,14 @@ import {
   homeOf,
   labourModelOf,
   ledgerOf,
+  legacyOf,
   maxProjects,
   peopleOf,
   personalOf,
   projectsOf,
   riskOf,
   tierOf,
+  townOf,
   truckOf,
   workerProject,
 } from "../game/state";
@@ -544,7 +547,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
     <main class="content">${liveView(state)}</main>
   </div>`;
   }
-  const banner = tab === "city" ? { title: esc(cityOf(state).name), sub: BANNERS.city.sub } : BANNERS[tab];
+  const banner = tab === "city" ? { title: esc(activeCity(state).name), sub: BANNERS.city.sub } : BANNERS[tab];
   const body = `
     <section class="banner">
       ${BANNER_SCENES[tab]}
@@ -1102,6 +1105,39 @@ function recordPage(state: GameState): string {
         <div><span class="pixel">${Object.values(state.courseRepeats ?? {}).reduce((a, b) => a + b, 0)}</span><small>courses completed</small></div>
       </div>
     </section>`;
+  // Legacy (v1.5): the career's lasting mark on the towns, the
+  // title it earns, and — once the mark is deep enough — the
+  // option to bank it and start again.
+  const legacyScore = legacyOf(state);
+  const legacyTitle =
+    legacyScore < 10
+      ? "Working contractor"
+      : legacyScore < 30
+        ? "Known name"
+        : legacyScore < 60
+          ? "Town builder"
+          : legacyScore < 100
+            ? "Community pillar"
+            : "Legend of the trades";
+  const retirements = state.prestige?.retirements ?? 0;
+  const legacySection = `
+    <section class="card">
+      <h2>Legacy</h2>
+      <div class="line"><span>Legacy score</span><span class="pixel">${legacyScore}</span></div>
+      <div class="line"><span>Known as</span><span>${legacyTitle}</span></div>
+      <div class="line"><span>Community projects funded</span><span>${(state.legacyProjects ?? []).length}</span></div>
+      ${retirements ? `<div class="line"><span>Retirements</span><span>${retirements}</span></div>` : ""}
+      <p class="muted small">Legacy accrues from finished buildings, honoured callbacks, profitable developments and funded community projects. It never washes off.</p>
+    </section>`;
+  const retireCard =
+    legacyScore >= 40
+      ? `
+    <section class="card">
+      <h2>Retire the company</h2>
+      <p class="muted small">Bank this career's legacy (${state.prestige?.bankedLegacy ? `${state.prestige.bankedLegacy} already banked; ` : ""}${legacyScore} banked on retiring) and start a new company under the same name. Each retirement grants +2% crew output forever (cap +10%) and +$1,500 starting cash per retirement.</p>
+      <div class="row"><button data-action="retire-ask">Retire and start fresh</button></div>
+    </section>`
+      : "";
   const saveCard = `
     <section class="card">
       <h2>Move your save</h2>
@@ -1143,7 +1179,7 @@ function recordPage(state: GameState): string {
           : `<p class="muted small">Nothing on file yet. History is written by working.</p>`
       }
     </section>`;
-  return counters + peopleSection + learnedSection + rivalBlock + standing + ledger + saveCard;
+  return counters + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger + saveCard;
 }
 
 /**
@@ -1153,7 +1189,17 @@ function recordPage(state: GameState): string {
  * Original SVG, drawn on a 2:1 isometric grid (6 x 5 plots).
  */
 function cityPage(state: GameState): string {
-  const city = cityOf(state);
+  const city = activeCity(state);
+  const town = townOf(state);
+  const townButtons = `
+    <section class="card">
+      <h2>Where you're based</h2>
+      <div class="row wrap">
+        <button class="${town === "halston" ? "on" : ""}" data-action="town" data-id="halston" ${town === "halston" ? "disabled" : ""}>New Halston${town === "halston" ? " — based here" : ""}</button>
+        <button class="${town === "portsable" ? "on" : ""}" data-action="town" data-id="portsable" ${town === "portsable" ? "disabled" : ""}>Port Sable${town === "portsable" ? " — based here" : ""}</button>
+      </div>
+      <p class="muted small">Switching towns refreshes the plan room with local work. Jobs already running are unaffected — each one belongs to the town it was won in.</p>
+    </section>`;
   const needs = `
     <section class="card">
       <h2>What ${esc(city.name)} needs</h2>
@@ -1162,6 +1208,11 @@ function cityPage(state: GameState): string {
       <div class="progress"><span>Jobs</span>${bar(city.jobs / 100, "var(--blue)")}<span>${Math.round(city.jobs)}%</span></div>
       <div class="progress"><span>Power</span>${bar(city.power / 100, "var(--yellow)")}<span>${Math.round(city.power)}%</span></div>
       <div class="progress"><span>Water</span>${bar(city.water / 100, "var(--steel)")}<span>${Math.round(city.water)}%</span></div>
+      ${
+        (city.amenities ?? []).length
+          ? `<div class="chips">${(city.amenities ?? []).map((a) => `<span class="chip">${esc(a)}</span>`).join("")}</div>`
+          : ""
+      }
       <p class="muted small">Needs steer the plan room: a town short on housing tenders houses; short on jobs, it tenders workplaces. Power and water wear down a little daily, and dip when a big building opens.</p>
     </section>`;
 
@@ -1191,7 +1242,7 @@ function cityPage(state: GameState): string {
     cells[i] = { sort: "building", name: b.name, kind: b.kind, sqFt: b.sqFt };
   });
   let next = city.buildings.slice(-30).length;
-  for (const p of activeProjects(state)) {
+  for (const p of activeProjects(state).filter((p) => (p.town ?? "halston") === town)) {
     if (next >= cells.length) break;
     cells[next++] = {
       sort: p.requiresDig && dugOf(p) < p.totalSqFt ? "digging" : "building-up",
@@ -1255,7 +1306,22 @@ function cityPage(state: GameState): string {
           : `<p class="muted small">Nothing built yet. The first building you finish will stand here.</p>`
       }
     </section>`;
-  return needs + map;
+  const fundedHere = state.legacyProjects ?? [];
+  const giveBack = `
+    <section class="card">
+      <h2>Give back</h2>
+      <p class="muted small">Community projects in ${esc(city.name)}, paid in company cash — no tender, no holdback. Each can be funded once per town, and the town remembers.</p>
+      ${LEGACY_PROJECTS.map((p) => {
+        const funded = fundedHere.some((e) => e.id === p.id && e.town === town);
+        return `
+      <div class="line"><span>${esc(p.name)}<br><small class="muted">Legacy +${p.legacy}</small></span>${
+        funded
+          ? `<span class="chip">Funded ✓</span>`
+          : `<button data-action="legacy" data-id="${p.id}" ${state.cash < p.cost ? "disabled" : ""}>Fund — ${money(p.cost)}</button>`
+      }</div>`;
+      }).join("")}
+    </section>`;
+  return townButtons + needs + map + giveBack;
 }
 
 function scenarioCard(state: GameState): string {
@@ -1717,6 +1783,57 @@ function bids(state: GameState): string {
         })
         .join("")
     : `<p class="muted">No open tenders.</p>`;
+  const reliabilityWord = (r: number): string => (r >= 0.85 ? "Proven" : r >= 0.7 ? "Steady" : "Risky");
+  const developments =
+    state.reputation < 20
+      ? `
+    <section class="card">
+      <h2>Developments</h2>
+      <p class="muted small">Reach General Contractor (rep 20) to develop your own projects.</p>
+    </section>`
+      : `
+    <section class="card">
+      <h2>Developments</h2>
+      <p class="muted small">Your own projects, end to end: buy the land with cash, judge the builders' bids, pay the daily draws, sell the finished building. Parcels appear here as they come up.</p>
+      ${(state.developments ?? [])
+        .map((d) => {
+          if (d.stage === "land")
+            return `
+      <article class="card">
+        <div class="line"><h3>${esc(d.name)}</h3><span class="chip">${d.town === "portsable" ? "Port Sable" : "New Halston"}</span></div>
+        <p class="muted small">${esc(d.kind)} · ${d.buildSqFt.toLocaleString()} buildable sq ft · land ${money(d.landCost)} (cash only)</p>
+        <div class="row"><button data-action="dev-buy" data-id="${d.id}" ${state.cash < d.landCost ? "disabled" : ""}>Buy the land — ${money(d.landCost)}</button></div>
+      </article>`;
+          if (d.stage === "bidding")
+            return `
+      <article class="card">
+        <div class="line"><h3>${esc(d.name)}</h3><span class="chip">bids in</span></div>
+        <p class="muted small">Three builders have priced the job. They bill daily draws either way — a cheap, flaky bid can cost more than a dear, proven one.</p>
+        ${(d.bids ?? [])
+          .map(
+            (b, i) => `
+        <div class="line"><span>${esc(b.firm)}<br><small class="muted">${money(b.price)} · ~${b.days} days · ${reliabilityWord(b.reliability)}</small></span><button data-action="dev-bid" data-id="${d.id}" data-b="${i}">Hire</button></div>`,
+          )
+          .join("")}
+      </article>`;
+          if (d.stage === "building") {
+            const bid = d.chosenBid !== undefined ? d.bids?.[d.chosenBid] : undefined;
+            return `
+      <article class="card">
+        <div class="line"><h3>${esc(d.name)}</h3><span class="chip">building</span></div>
+        <p class="muted small">${bid ? `${esc(bid.firm)} · draws of ${money(bid.price / bid.days)} a day · ` : ""}day ${d.daysElapsed}</p>
+        ${bar(d.progress / d.buildSqFt, "var(--green)")}
+        <p class="muted small">${Math.round(d.progress).toLocaleString()} of ${d.buildSqFt.toLocaleString()} sq ft</p>
+      </article>`;
+          }
+          return `
+      <article class="card">
+        <div class="line"><h3>${esc(d.name)}</h3><span class="chip">sold</span></div>
+        <p class="muted small">Sold for ${money(d.salePrice ?? 0)} — profit ${(d.profit ?? 0) >= 0 ? "+" : "−"}${money(Math.abs(d.profit ?? 0))}</p>
+      </article>`;
+        })
+        .join("")}
+    </section>`;
   return `
     <section class="card">
       <h2>Tenders</h2>
@@ -1726,7 +1843,8 @@ function bids(state: GameState): string {
       <button data-action="refresh">Check the plan room for new tenders ($150)</button>
     </section>
     ${standing}
-    ${tenders}`;
+    ${tenders}
+    ${developments}`;
 }
 
 function events(state: GameState): string {
