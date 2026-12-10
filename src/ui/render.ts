@@ -1,4 +1,5 @@
 import {
+  BACKGROUNDS,
   BEV_LINES,
   CARDS,
   CERTS,
@@ -16,7 +17,6 @@ import {
   SPONSORS,
   TASKS,
   TOOL_TIERS,
-  TRAITS,
   TRUCK_TIERS,
   certById,
   gcById,
@@ -51,6 +51,7 @@ import {
   labourModelOf,
   ledgerOf,
   legacyOf,
+  leaningTrait,
   maxProjects,
   peopleOf,
   personalOf,
@@ -58,6 +59,7 @@ import {
   riskOf,
   tierOf,
   townOf,
+  traitStageOf,
   truckOf,
   workerProject,
 } from "../game/state";
@@ -445,24 +447,16 @@ const HERO_ART = `
 </svg>`;
 
 export function renderCreation(): string {
-  const traits = TRAITS.map(
-    (t, i) => `
+  // One pick seeds the character (v1.6): the background. Traits are
+  // no longer chosen from a menu — the primary sets from how you
+  // play, and the secondary develops later still.
+  const backgrounds = BACKGROUNDS.map(
+    (b, i) => `
     <label class="trait">
-      <input type="radio" name="trait" value="${t.id}" ${i === 0 ? "checked" : ""} />
-      <span><strong>${t.label}</strong><small>${t.upside} · ${t.cost}</small></span>
+      <input type="radio" name="background" value="${b.id}" ${i === 0 ? "checked" : ""} />
+      <span><strong>${b.label}</strong><small>${b.blurb} · ${b.bonusLabel}</small></span>
     </label>`,
   ).join("");
-  const minorTraits = `
-    <label class="trait">
-      <input type="radio" name="traitMinor" value="none" checked />
-      <span><strong>None</strong><small>One strength, plainly.</small></span>
-    </label>${TRAITS.map(
-      (t) => `
-    <label class="trait">
-      <input type="radio" name="traitMinor" value="${t.id}" />
-      <span><strong>${t.label}</strong><small>${t.upside} · ${t.cost} (half strength)</small></span>
-    </label>`,
-    ).join("")}`;
   const modes = `
     <label class="trait">
       <input type="radio" name="scenario" value="career" checked />
@@ -486,8 +480,8 @@ export function renderCreation(): string {
     <form id="create">
       <label class="field"><span>Your name</span><input name="playerName" maxlength="24" required placeholder="Your name" /></label>
       <label class="field"><span>Company name</span><input name="companyName" maxlength="32" required placeholder="Northline Drywall" /></label>
-      <fieldset><legend>Pick a primary trait</legend>${traits}</fieldset>
-      <fieldset><legend>Pick a minor trait</legend>${minorTraits}</fieldset>
+      <fieldset><legend>How did you get into the trades?</legend>${backgrounds}</fieldset>
+      <p class="muted small">That's the only character pick. Your traits develop from how you play: the work makes you into someone, and experience rounds you out.</p>
       <fieldset><legend>Play mode</legend>${modes}</fieldset>
       <fieldset><legend>Difficulty</legend>
         <label class="trait">
@@ -1476,6 +1470,25 @@ const loyaltyLabel = (w: Worker): string => {
   return l < 25 ? "Unhappy" : l < 50 ? "Cool" : l < 75 ? "Steady" : "Loyal";
 };
 
+/** Trait chips for a worker card. Hired hands show their one trait.
+ * The player's card tells the build's story (v1.6): while a trait is
+ * developing it shows the lean (never the signal numbers); once set
+ * it shows the trait itself, primary first, minor alongside. */
+function traitChips(state: GameState, w: Worker): string {
+  if (!w.isPlayer) return `<span class="chip trait-badge">${esc(traitById(w.trait).label)}</span>`;
+  const stage = traitStageOf(state);
+  const leaning = leaningTrait(state);
+  const leanChip = (what: string): string =>
+    leaning ? `<span class="chip">${what} — leaning ${esc(traitById(leaning).label)}</span>` : `<span class="chip">${what}</span>`;
+  if (stage === "developing") return leanChip("Developing");
+  const primary = `<span class="chip trait-badge">${esc(traitById(state.playerTrait ?? w.trait).label)}</span>`;
+  if (stage === "primary") return `${primary}${leanChip("Secondary developing")}`;
+  const minor = state.playerTraitMinor
+    ? `<span class="chip">${esc(traitById(state.playerTraitMinor).label)} · minor</span>`
+    : "";
+  return `${primary}${minor}`;
+}
+
 function crew(state: GameState): string {
   const act = activeProjects(state);
   const labourer = careerStageOf(state) === "labourer";
@@ -1571,7 +1584,7 @@ function crew(state: GameState): string {
             ${bar(w.fatigue / 100, w.fatigue > 70 ? "var(--red)" : "var(--muted)", 4)}
           </div>
         </div>
-        <div class="chips"><span class="chip trait-badge">${esc(traitById(w.trait).label)}</span>${status}</div>
+        <div class="chips">${traitChips(state, w)}${status}</div>
         <div class="chips">${certs}</div>
         ${toolRow}
         ${taskRow}
