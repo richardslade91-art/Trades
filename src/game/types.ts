@@ -59,6 +59,7 @@ export type TaskId =
   | "hangWalls"
   | "hangCeilings"
   | "tape"
+  | "fixFaults"
   | "practice";
 
 /** Tool kit quality: 0 bargain, 1 trade grade, 2 premium. Better tools
@@ -135,6 +136,25 @@ export interface Plot {
   investigated: boolean;
 }
 
+/**
+ * One fault an inspector noted on his walk-through (v1.7). Minor
+ * faults fixed inside the correction window are signed off without
+ * a return visit; a major fault — or a window that lapses — fails
+ * the phase the old way. A covered-work fault is insulation placed
+ * before sign-off: fixing it means opening the work up (tear-out),
+ * and that framing goes through inspection again in the usual way.
+ */
+export interface InspectionFault {
+  label: string;
+  severity: "minor" | "major";
+  /** Square feet of correction work the fault represents. */
+  sqFt: number;
+  /** Correction work completed so far, in sq ft. */
+  done?: number;
+  /** True for the covered-work fault (a tear-out, not a sign-off). */
+  covered?: boolean;
+}
+
 export interface Project {
   /** Unique id ("p1", "p2", ...). Assigned on load to pre-v0.7 saves. */
   id: string;
@@ -179,6 +199,23 @@ export interface Project {
   inspectionDueAt?: number;
   inspectionKind?: "framing" | "closein";
   inspectionsFailed?: number;
+  /* --- Inspection faults & the correction window (v1.7). All
+   * optional; present only while corrections are outstanding. --- */
+  /** Faults noted at the last inspection, worked in order. */
+  inspectionFaults?: InspectionFault[];
+  /** The phase the pending faults belong to. */
+  faultKind?: "framing" | "closein";
+  /** New visible sq ft at stake when the faults were noted: the
+   * amount the sign-off will add on top of `faultBase`. */
+  faultAttempted?: number;
+  /** Inspected sq ft of that phase when the inspection resolved —
+   * the floor the sign-off builds on. */
+  faultBase?: number;
+  /** Covered sq ft folded into the pending faults (framing only). */
+  faultCovered?: number;
+  /** Game minute the correction window closes. Past it, the
+   * corrections are void and the phase fails as it used to. */
+  faultFixBy?: number;
   /** How hard rivals chased this job at tender (0 to 0.15), copied from
    * the tender at award. Absent on pre-v1.1 saves (no sabotage risk). */
   rivalPressure?: number;
