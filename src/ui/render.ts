@@ -45,6 +45,8 @@ import {
   contractProjects,
   bodyOf,
   careerStageOf,
+  cityOf,
+  portCityOf,
   certValid,
   certificationRank,
   creditAvailable,
@@ -88,6 +90,14 @@ import { roundGrade } from "../game/minigame";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
 import { SIDE_FOCI, assignmentOf, ensureOfflineProject, focusOf, mallTotalPct } from "../game/offline";
+import {
+  ACHIEVEMENTS,
+  ATTRIBUTE_IDS,
+  ATTRIBUTE_LABELS,
+  attrOf,
+  breakPolicyOf,
+  sheetReading,
+} from "../game/attributes";
 import { isBiddableTender } from "../game/state";
 import type { CertId, GameState, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
@@ -1001,9 +1011,47 @@ function recordPage(state: GameState, saveCode = ""): string {
           : `<p class="muted small">Nothing on file yet. History is written by working.</p>`
       }
     </section>`;
+  // Achievements (v1.16 rider): earned marks, day-stamped. Locked
+  // ones show their terms — goals you can read are goals you chase.
+  const owned = state.achievements ?? {};
+  const achievementsSection = `
+    <section class="card">
+      <h2>Achievements</h2>
+      <div class="line"><span>Earned</span><span class="pixel">${Object.keys(owned).length} of ${ACHIEVEMENTS.length}</span></div>
+      ${ACHIEVEMENTS.map((a) =>
+        owned[a.id] !== undefined
+          ? `<div class="line"><span><strong>${esc(a.name)}</strong> <span class="muted small">${esc(a.blurb)}</span></span><span class="chip">Day ${owned[a.id]}</span></div>`
+          : `<div class="line"><span class="muted">${esc(a.name)} <span class="small">${esc(a.blurb)}</span></span><span class="muted small">not yet</span></div>`,
+      ).join("")}
+    </section>`;
+  // Codex (v1.16 rider): the collection in one place — cards,
+  // heirlooms, finish bests, towns, people.
+  const player = state.workers.find((w) => w.isPlayer);
+  const finishCounts = [0, 1, 2, 3, 4, 5].map(
+    (lvl) => projectsOf(state).filter((p) => p.completed && p.finishLevel === lvl).length,
+  );
+  const bestFinish = Math.max(0, ...projectsOf(state).filter((p) => p.completed).map((p) => p.finishLevel ?? 0));
+  const towns = [cityOf(state), ...(state.portCity ? [portCityOf(state)] : [])];
+  const codexSection = `
+    <section class="card">
+      <h2>Codex</h2>
+      <div class="line"><span>Learning cards</span><span>${unlockedCards.length} of ${CARDS.length}</span></div>
+      <div class="line"><span>Heirloom kit</span><span>${(player?.toolTier ?? 0) >= 2 ? "Premium kit in hand" : "Not yet earned"}</span></div>
+      <div class="line"><span>Best finish</span><span>Level ${bestFinish}${(t.level5 ?? 0) ? ` · ${t.level5} glass-smooth` : ""}</span></div>
+      <div class="line"><span>Finishes by level</span><span class="muted small">${finishCounts.map((n, lvl) => `L${lvl} ×${n}`).join(" · ")}</span></div>
+      ${towns
+        .map(
+          (c) =>
+            `<div class="line"><span>${esc(c.name)}</span><span class="muted small">pop. ${Math.round(c.population).toLocaleString()} · ${c.buildings.length} buildings${(c.amenities ?? []).length ? ` · ${(c.amenities ?? []).length} community projects` : ""}</span></div>`,
+        )
+        .join("")}
+      ${state.offlineProject ? `<div class="line"><span>${esc(state.offlineProject.name)}</span><span class="muted small">${state.offlineProject.completedDay !== undefined ? `opened day ${state.offlineProject.completedDay}` : "rising in absence"}</span></div>` : ""}
+      <div class="line"><span>People in the ledger</span><span>${PERSON_INFO.length}</span></div>
+      <div class="line"><span>Community projects funded</span><span>${(state.legacyProjects ?? []).length}</span></div>
+    </section>`;
   // Save card near the top (v1.12): switching devices should not
   // require scrolling past the whole career ledger.
-  return counters + saveCard + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
+  return counters + saveCard + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**
@@ -1625,6 +1673,42 @@ function traitChips(state: GameState, w: Worker): string {
  * moonlight in, and where each hand spends an absence. Defaults are
  * the safety rule: you hire out, the crew stays home.
  */
+/** The attribute sheet (v1.16): bands first, numbers as supervision
+ * earns them; your own body always exact. Bars scale to 20 — there
+ * is no cap, the bar just stops pretending past the top band. */
+function attributeSheet(state: GameState, w: Worker): string {
+  const rows = ATTRIBUTE_IDS.map((attr) => {
+    const reading = sheetReading(state, w, attr);
+    const value = attrOf(w, attr);
+    return `<div class="progress"><span>${ATTRIBUTE_LABELS[attr]}</span>${bar(Math.min(1, value / 20), "var(--blue)")}<span class="small">${esc(reading.label)}</span></div>`;
+  }).join("");
+  const player = state.workers.find((x) => x.isPlayer);
+  const sup = player ? skillLevel(player, "supervision") : 1;
+  const note = w.isPlayer
+    ? `<p class="muted small">Your body, exactly as it stands. Work builds it; disuse ebbs it toward your baseline — never in absence.</p>`
+    : sup >= 10
+      ? `<p class="muted small">Supervision ${sup}: you read this sheet exactly.</p>`
+      : sup >= 5
+        ? `<p class="muted small">Supervision ${sup}: bands with a rough range. Exact numbers at Supervision 10.</p>`
+        : `<p class="muted small">You learn a hand by watching them: bands only until Supervision 5.</p>`;
+  return `<h3 class="eyebrow">The body</h3>${rows}${note}`;
+}
+
+/** Break policy lever (v1.16): strict / flexible / push, with the
+ * bill stated before it is chosen. */
+function breakPolicyCard(state: GameState): string {
+  const policy = breakPolicyOf(state);
+  const union = labourModelOf(state) === "union";
+  const btn = (id: string, label: string): string =>
+    `<button class="task${policy === id ? " on" : ""}" data-action="break-policy" data-id="${id}">${label}</button>`;
+  return `
+    <section class="card">
+      <div class="line"><h2>Breaks</h2><span class="chip">${policy === "strict" ? "Strict" : policy === "push" ? "Push" : "Flexible"}</span></div>
+      <p class="muted small">The shift runs 07:00–15:00 with beats at 09:30, lunch at noon, and 14:00. Breaks are paid. A paced crew buys the hour back in pace; pushing trades breaks for raw minutes and pays in fatigue and loyalty${union ? " — and under a union agreement, push is a grievance" : ""}. Character shows either way: the bull-headed hand skips, the old-school hand takes his full lunch, the safety-minded hand insists.</p>
+      <div class="tasks">${btn("strict", "Strict — every break kept")}${btn("flexible", "Flexible — rhythm, character shows")}${btn("push", "Push — short lunch, no coffee")}</div>
+    </section>`;
+}
+
 function sideWorkCard(state: GameState): string {
   const focus = focusOf(state);
   const mall = ensureOfflineProject(state);
@@ -1842,6 +1926,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
           </div>
         </div>
         <div class="chips">${traitChips(state, w)}<span class="chip">${certificationRank(w, state.time)}</span>${status}</div>
+        ${attributeSheet(state, w)}
         <div class="chips">${certs}</div>
         ${toolRow}
         ${locationLine}
@@ -1854,8 +1939,9 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
   const pmLocked = tierOf(state).minRep < 5;
   // The prologue has no company to hire into and no labour model to
   // switch: just the worker cards.
-  if (labourer) return sideWorkCard(state) + workers;
+  if (labourer) return breakPolicyCard(state) + sideWorkCard(state) + workers;
   return `
+    ${breakPolicyCard(state)}
     ${sideWorkCard(state)}
     ${labourCard}
     ${supervision}

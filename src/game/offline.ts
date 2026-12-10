@@ -2,7 +2,8 @@ import { GCS, ROLE_INFO, SKILLS, SHIFT_END_HOUR, SHIFT_START_HOUR } from "./cont
 import { dayOf } from "./clock";
 import { createRng } from "./rng";
 import { skillLevel } from "./skills";
-import { addLog } from "./sim";
+import { addLog, logAchievements } from "./sim";
+import { growAttributes, skillDemand } from "./attributes";
 import {
   activeCity,
   addHistory,
@@ -361,6 +362,9 @@ export function applyOfflineWork(
       const workerWage = wageOf(w) * SIDE_WAGE_RATE * shiftHours;
       w.xp[focus] += workerXp;
       w.xp.safety += 0.5 * shiftHours * mods.xpMult;
+      // Side work maintains the body (v1.16): the focus trade's
+      // attributes grow in absence, and absence never decays.
+      growAttributes(w, skillDemand(focus), shiftHours, dayOf(startTime), 0.6);
       sqFt += workerSqFt;
       xp += workerXp;
       wages += workerWage;
@@ -450,6 +454,7 @@ export function applyOfflineWork(
         const mods = workerTraitMods(state, w);
         w.xp[skill] += MALL_XP_PER_HOUR * effectiveHours * mods.xpMult * (w.isPlayer ? homeXpMult(state) : 1);
         w.xp.safety += 0.5 * effectiveHours * mods.xpMult;
+        growAttributes(w, skillDemand(skill), effectiveHours, dayOf(startTime), 0.6);
         wages += wageOf(w) * MALL_WAGE_RATE * effectiveHours;
         applyFatigue(w, daysWorked * workedShare);
       }
@@ -508,6 +513,7 @@ function completeMall(state: GameState, project: OfflineProject): void {
     title: "The mall is open",
     body: `${project.name} opened its doors in ${city.name}. Jobs up, people arriving, and every one of them needs somewhere to live — expect the plan room to feel it.`,
   });
+  logAchievements(state);
   // Nobody is assigned to a finished mall; the next absence is theirs
   // to plan again.
   const assignments = state.sideWork?.assignments;

@@ -5,6 +5,7 @@ import { createRng } from "./rng";
 import { careerStageOf, generateGigs, serviceBoardRng, servicePostingCap, syncReputation, topUpGigBoard, topUpTenderBoard } from "./state";
 import { applyOfflineWork, planOfflineAbsence, shiftHoursBetween, SIDE_FOCI } from "./offline";
 import { skillLevel, xpForLevel } from "./skills";
+import { ATTRIBUTE_IDS, deriveAttributes } from "./attributes";
 import type { GameState, ReturnReport } from "./types";
 
 const KEY = "trades-idle-save-v1";
@@ -154,6 +155,34 @@ export function deserialize(json: string): GameState | null {
         mall.zones.every((z) => typeof z.pct === "number" && z.pct >= 0 && z.pct <= 100);
       if (mall.kind !== "mall" || !zonesOk) parsed.offlineProject = undefined;
     }
+    // v1.16 The Body: workers from older saves grow attributes
+    // derived from role/trait/skills — the same derivation new
+    // hires get, so a veteran's sheet reads like their career.
+    // Malformed values are re-derived, never trusted.
+    for (const w of parsed.workers) {
+      const valid = (rec: unknown): boolean =>
+        !!rec &&
+        typeof rec === "object" &&
+        ATTRIBUTE_IDS.every((a) => {
+          const v = (rec as Record<string, unknown>)[a];
+          return typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1000;
+        });
+      if (!valid(w.attrs)) {
+        w.attrs = deriveAttributes(w);
+        w.attrBase = { ...w.attrs };
+      } else if (!valid(w.attrBase)) {
+        w.attrBase = { ...(w.attrs as Record<string, number>) } as typeof w.attrBase;
+      }
+    }
+    if (
+      parsed.breakPolicy !== undefined &&
+      parsed.breakPolicy !== "strict" &&
+      parsed.breakPolicy !== "flexible" &&
+      parsed.breakPolicy !== "push"
+    )
+      parsed.breakPolicy = undefined;
+    if (parsed.achievements !== undefined && (typeof parsed.achievements !== "object" || parsed.achievements === null))
+      parsed.achievements = undefined;
     // v1.15 tender drought: an old save's three-card board tops up to
     // the new board size on load, with a biddable card guaranteed —
     // Richard's idle Monday–Wednesday heals on first open.
@@ -239,7 +268,7 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
     state.workers.map((w) => [w.id, new Map(SKILLS.map((sk) => [sk.id, skillLevel(w, sk.id)]))]),
   );
 
-  const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds });
+  const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds, offline: true });
   const applied = applyOfflineWork(state, plan, startTime, minutes, fatigueBefore);
   summary.cashDelta = state.cash - startCash;
 

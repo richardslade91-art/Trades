@@ -38,6 +38,15 @@ export type TraitId =
 
 export type Role = "labourer" | "apprentice" | "journeyperson" | "foreman" | "pm";
 
+/** The body under the skills (v1.16). Four attributes, no hard cap:
+ * growth resists, and what isn't used ebbs back toward the worker's
+ * personal baseline. Recovery folds into Stamina (ruled). */
+export type AttributeId = "strength" | "dexterity" | "stamina" | "focus";
+
+/** Break policy (v1.16): the player's management lever over the
+ * shift's work/rest rhythm. Worker traits modify compliance. */
+export type BreakPolicy = "strict" | "flexible" | "push";
+
 export type CertId =
   | "awareness"
   | "whmis"
@@ -91,6 +100,21 @@ export interface Worker {
   xp: Record<SkillId, number>;
   /** 0 to 100. Rises while working, falls while off. */
   fatigue: number;
+  /* --- The Body (v1.16). All optional; absent on older saves and
+   * derived on load from role/trait/skills (see attributes.ts). --- */
+  /** Attribute values, ~10 is an average hand. No hard cap. */
+  attrs?: Record<AttributeId, number>;
+  /** Personal baseline each attribute ebbs toward when unused.
+   * The floor decay never crosses — a body keeps its nature. */
+  attrBase?: Record<AttributeId, number>;
+  /** Game day the worker last did field work (decay reads it:
+   * decay ticks only on worked days, never offline). */
+  workedDay?: number;
+  /** Game day `attrUsedMask` describes. */
+  attrUsedDay?: number;
+  /** Bitmask of attributes exercised on `attrUsedDay`
+   * (strength 1, dexterity 2, stamina 4, focus 8). */
+  attrUsedMask?: number;
   /** Cert id to the game day it expires on. Infinity never expires. */
   certs: Partial<Record<CertId, number>>;
   task: TaskId;
@@ -875,6 +899,12 @@ export interface GameState {
   sideWork?: SideWorkState;
   /** The one offline mega-project (the mall), once city demand unlocks it. */
   offlineProject?: OfflineProject;
+  /* --- The Body (v1.16). All optional; absent reads as defaults. --- */
+  /** Break policy lever. Absent means "flexible". */
+  breakPolicy?: BreakPolicy;
+  /** Achievements unlocked, id → game day earned. Absent on older
+   * saves; evaluation is retroactive, so veterans get their credit. */
+  achievements?: Record<string, number>;
   /** The permanent work record, oldest first. */
   history?: HistoryEntry[];
   /** Lifetime counters for the Record tab (survive bankruptcy). */

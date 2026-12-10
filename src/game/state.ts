@@ -1,6 +1,7 @@
 import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_BACKGROUNDS, SITE_NAMES, SITE_QUIRKS, backgroundById, certById, gcById, scenarioById, seasonOfDay, traitById, type TraitDef } from "./content";
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
+import { deriveAttributes, playerBodyAvg } from "./attributes";
 import { dayOf } from "./clock";
 import type { BackgroundId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
 
@@ -513,6 +514,10 @@ export function makeWorker(
     wagePerHour: opts.isPlayer ? 0 : info.wage,
     record: [],
   };
+  // The body (v1.16): derived from role, trait and starting skills.
+  // The same derivation backfills pre-v1.16 saves on load.
+  w.attrs = deriveAttributes(w);
+  w.attrBase = { ...w.attrs };
   const time = opts.time ?? 0;
   grantCert(w, "awareness", time);
   grantCert(w, "whmis", time);
@@ -1165,7 +1170,7 @@ export interface JuggleStrain {
  * promises landing today/tomorrow — also dulls inspection luck
  * and finish quality. One gig, or two with slack, is no strain.
  */
-export function juggleStrain(state: GameState): JuggleStrain {
+function juggleStrainBase(state: GameState): JuggleStrain {
   const held = heldGigs(state).filter((p) => p.gig?.promiseDay !== undefined);
   const today = dayOf(state.time);
   const promises = held.map((p) => p.gig!.promiseDay!).sort((a, b) => a - b);
@@ -1198,6 +1203,27 @@ export function juggleStrain(state: GameState): JuggleStrain {
   if (held.length >= 4)
     return { level: 1, label: "Strained", reason: "Four service promises out at once — the board itself is a second job." };
   return { level: 0, label: "Steady", reason: "Service promises held, with slack against the contract work." };
+}
+
+/**
+ * Strain, read through the body (v1.16): the calendar squeeze is
+ * attribute debt. A honed stamina/focus absorbs double booking; a
+ * thin one pays double. The level still comes from the promises —
+ * the body sets the price (see strainBodyFactor in attributes.ts,
+ * applied to fatigue, inspection luck and finish quality).
+ */
+export function juggleStrain(state: GameState): JuggleStrain {
+  const strain = juggleStrainBase(state);
+  if (strain.level > 0) {
+    const avg = playerBodyAvg(state);
+    strain.reason +=
+      avg >= 13
+        ? " Your stamina and focus are honed — the body absorbs some of it."
+        : avg < 8
+          ? " Your stamina and focus are thin — the body pays double."
+          : " Strain is attribute debt: it spends stamina and focus.";
+  }
+  return strain;
 }
 
 /**

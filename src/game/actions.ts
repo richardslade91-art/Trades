@@ -63,7 +63,7 @@ import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf,
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
 import { assignmentOf, ensureOfflineProject, focusLabel, setAssignment, setFocus } from "./offline";
-import type { CertId, GameState, GigInfo, Lifestyle, LiveObjective, Margin, OfflineAssignment, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
+import type { BreakPolicy, CertId, GameState, GigInfo, Lifestyle, LiveObjective, Margin, OfflineAssignment, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -880,6 +880,25 @@ export function setOfflineAssignment(
 }
 
 export { assignmentOf };
+
+/* ---------- The Body: break policy (v1.16) ---------- */
+
+/** Set the crew's break policy. Strict keeps every break (and the
+ * pace rest buys); flexible lets character show; push trades breaks
+ * for raw minutes at a fatigue and loyalty bill — a grievance under
+ * a union. Changeable anytime; the crew notices either way. */
+export function setBreakPolicy(state: GameState, policy: BreakPolicy): ActionResult {
+  if (policy !== "strict" && policy !== "flexible" && policy !== "push")
+    return fail("Unknown break policy.");
+  state.breakPolicy = policy;
+  const message =
+    policy === "strict"
+      ? "Strict breaks: every beat kept, full lunch. A paced crew, and the agreement honoured."
+      : policy === "push"
+        ? "Push: short lunch, no coffee breaks. More minutes today — the bill arrives in fatigue and loyalty."
+        : "Flexible breaks: the rhythm holds, and character shows in who skips what.";
+  return { ok: true, message };
+}
 
 /* ---------- The career prologue: gigs, interview, sponsor, register ---------- */
 

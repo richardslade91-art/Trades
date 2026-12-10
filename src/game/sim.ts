@@ -79,6 +79,21 @@ import {
   workerTraitMods,
 } from "./state";
 import { isAvailable, isLead, supervisionReport, type SupervisionReport } from "./supervision";
+import {
+  ATTRIBUTE_LABELS,
+  TASK_DEMANDS,
+  breakAt,
+  breakLoyaltyDelta,
+  breakPaceMult,
+  breakPolicyOf,
+  decayAttributes,
+  evaluateAchievements,
+  fatigueRatePerHour,
+  growAttributes,
+  mismatchRiskMult,
+  skillDemand,
+  strainBodyFactor,
+} from "./attributes";
 import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
@@ -107,6 +122,10 @@ export interface AdvanceOptions {
    * wages and supervision for the whole advance. Absent = everyone home,
    * which is every online tick — byte-identical to pre-v1.15. */
   awayWorkerIds?: ReadonlySet<number>;
+  /** True during offline catch-up (v1.16): attribute decay never
+   * ticks in absence — use-it-or-lose-it reads worked days only,
+   * and offline time must not rot a crew. */
+  offline?: boolean;
 }
 
 export const projectHung = (p: Project): number => p.hungWalls + p.hungCeilings;
@@ -264,7 +283,7 @@ export function advance(state: GameState, minutes: number, options: AdvanceOptio
   let remaining = Math.max(0, minutes);
   while (remaining > 0) {
     const step = Math.min(STEP_MINUTES, remaining);
-    stepWorld(state, step, rng, summary, options.awayWorkerIds);
+    stepWorld(state, step, rng, summary, options.awayWorkerIds, options.offline ?? false);
     state.time += step;
     remaining -= step;
   }
@@ -279,6 +298,7 @@ function stepWorld(
   rng: Rng,
   summary: AdvanceSummary,
   away?: ReadonlySet<number>,
+  offline = false,
 ): void {
   const isAway = (w: Worker): boolean => away?.has(w.id) ?? false;
   const hours = step / 60;
@@ -317,6 +337,7 @@ function stepWorld(
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
       checkScenario(state);
       driftLoyalty(state, rng);
+      dailyBody(state, today, offline);
       dailyLiability(state, today, rng);
       dailyLife(state, today, rng);
       dailyWorld(state, today);
@@ -455,6 +476,11 @@ function stepWorld(
   const act = activeProjects(state);
   const player = state.workers.find((w) => w.isPlayer);
   const crewFatigueMult = player ? playerTraitMods(state).crewFatigueMult : 1;
+  // The work/rest rhythm (v1.16): break beats inside the shift,
+  // compliance by character, pace bought back by rest.
+  const breakPolicy = breakPolicyOf(state);
+  const minuteOfDay = state.time % MINUTES_PER_DAY;
+  const onBreak = (w: Worker) => breakAt(w, breakPolicy, minuteOfDay);
   // Union training culture: field skills and safety both come 10% faster.
   const xpLabourMult = labourModelOf(state) === "union" ? 1.1 : 1;
 
@@ -473,15 +499,31 @@ function stepWorld(
     if (isAway(w)) continue; // hired out (v1.15): not in the yard
     if (!isAvailable(w, state.time) || w.role === "pm" || w.task !== "practice") continue;
     if (w.travel || (w.isPlayer && state.travel)) continue; // hands on the wheel, not the tools
-    state.cash -= w.wagePerHour * hours;
+    state.cash -= w.wagePerHour * hours; // breaks are paid (v1.16)
+    const practiceBreak = onBreak(w);
+    if (practiceBreak) {
+      w.fatigue = Math.max(0, w.fatigue - practiceBreak.recoveryPerHour * hours);
+      continue;
+    }
     const mods = workerTraitMods(state, w);
     const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
     let weakest: SkillId = fieldSkills[0];
     for (const s of fieldSkills) if (skillLevel(w, s) < skillLevel(w, weakest)) weakest = s;
     const practiceHomeMult = w.isPlayer ? homeXpMult(state) : 1;
-    w.xp[weakest] += 6 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
-    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * practiceHomeMult;
-    w.fatigue = Math.min(100, w.fatigue + 2 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult));
+    const pace = breakPaceMult(breakPolicy);
+    w.xp[weakest] += 6 * hours * pace * mods.xpMult * xpLabourMult * practiceHomeMult;
+    w.xp.safety += 1 * hours * pace * mods.xpMult * xpLabourMult * practiceHomeMult;
+    // Practice fatigue is demand ÷ body at practice intensity (v1.16):
+    // the old flat +2/h for an average body on the weakest trade.
+    const practiceProfile = { ...skillDemand(weakest), intensity: 0.4 };
+    w.fatigue = Math.min(
+      100,
+      w.fatigue +
+        fatigueRatePerHour(w, practiceProfile, w.isPlayer ? bodyOf(state) : 0) *
+          hours *
+          (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult),
+    );
+    growAttributes(w, practiceProfile, hours, dayOf(state.time), 0.5);
     // Character signal (v1.6): two or more hours of the player
     // personally practising in a day feeds Passionate, once a day.
     if (w.isPlayer) {
@@ -502,7 +544,8 @@ function stepWorld(
     for (const w of state.workers) {
       if (isAway(w)) continue;
       if (isAvailable(w, state.time) && w.role === "pm") state.cash -= w.wagePerHour * hours;
-      if (w.task !== "practice") w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+      if (w.task !== "practice")
+        w.fatigue = Math.max(0, w.fatigue - (onBreak(w)?.recoveryPerHour ?? 9) * hours);
     }
     updateLiveShift(state, step, 0, rng);
     if (state.cash < 0) maybeUnlock(state, "creditCard");
@@ -533,8 +576,15 @@ function stepWorld(
 
     if (w.role === "pm") {
       // Salaried coordination: wages only — no task work, no XP.
+      // Breaks still apply; coordination is focus work (v1.16).
       state.cash -= w.wagePerHour * hours;
-      w.fatigue = Math.max(0, w.fatigue - 4 * hours);
+      const pmBreak = onBreak(w);
+      if (pmBreak) {
+        w.fatigue = Math.max(0, w.fatigue - pmBreak.recoveryPerHour * hours);
+      } else {
+        w.fatigue = Math.max(0, w.fatigue - 4 * hours);
+        growAttributes(w, skillDemand("supervision"), hours, dayOf(state.time), 0.3);
+      }
       continue;
     }
     if (w.task === "practice") continue; // handled above
@@ -575,10 +625,22 @@ function stepWorld(
     const lead = isLead(w, state.time);
     const mods = workerTraitMods(state, w);
 
-    if (lead) w.xp.supervision += 4 * hours * mods.xpMult * (w.isPlayer ? homeXpMult(state) : 1);
     if (w.task === "idle") {
-      w.fatigue = Math.max(0, w.fatigue - 4 * hours);
+      w.fatigue = Math.max(0, w.fatigue - (onBreak(w)?.recoveryPerHour ?? 4) * hours);
       continue;
+    }
+    // Break beat (v1.16): tools down, wages run, fatigue recovers at
+    // rest quality. Compliance already decided by character/policy.
+    const breakNow = onBreak(w);
+    if (breakNow) {
+      state.cash -= w.wagePerHour * hours;
+      w.fatigue = Math.max(0, w.fatigue - breakNow.recoveryPerHour * hours);
+      continue;
+    }
+    if (lead) {
+      w.xp.supervision += 4 * hours * mods.xpMult * (w.isPlayer ? homeXpMult(state) : 1);
+      // Leading is focus work: the eye trains while it watches.
+      growAttributes(w, skillDemand("supervision"), hours, dayOf(state.time), 0.4);
     }
 
     const fatigueMult = Math.max(0.6, 1 - w.fatigue / 250);
@@ -609,7 +671,7 @@ function stepWorld(
     const wear = w.isPlayer ? bodyOf(state) : 0;
     const wearMult = wear >= 80 ? 0.8 : wear >= 60 ? 0.9 : 1;
     const rate =
-      task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult * liveMult *
+      task.baseRate * breakPaceMult(breakPolicy) * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult * liveMult *
       prestigeMult(state) *
       (w.isPlayer ? truckRateMult(state) * wearMult : 1);
 
@@ -777,11 +839,20 @@ function stepWorld(
       // rests like waiting — it no longer tires like working.
       w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     } else {
-      const strainMult = isGigProject(p) ? 1 + 0.15 * juggleStrain(state).level : 1;
+      // Fatigue is personal now (v1.16): task demand ÷ the body
+      // doing it, strain spending stamina/focus at the body's rate.
+      const strainMult = isGigProject(p)
+        ? 1 + 0.15 * juggleStrain(state).level * strainBodyFactor(state)
+        : 1;
       w.fatigue = Math.min(
         100,
-        w.fatigue + 5 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult) * strainMult,
+        w.fatigue +
+          fatigueRatePerHour(w, TASK_DEMANDS[w.task], wear) *
+            hours *
+            (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult) *
+            strainMult,
       );
+      growAttributes(w, TASK_DEMANDS[w.task], hours, dayOf(state.time));
     }
     state.cash -= w.wagePerHour * hours;
 
@@ -1695,8 +1766,9 @@ export function inspectionPassChance(state: GameState, p: Project, kind: "framin
     0,
   );
   let chance = 0.7 + 0.01 * qc + 0.01 * skillBonus;
-  // Strain dulls the eye (v1.13): double-booked work inspects worse.
-  if (p.solo) chance -= 0.02 * juggleStrain(state).level;
+  // Strain dulls the eye (v1.13), at the body's rate (v1.16):
+  // double-booked work inspects worse, worse still on a thin body.
+  if (p.solo) chance -= 0.02 * juggleStrain(state).level * strainBodyFactor(state);
   const dana = peopleOf(state).dana;
   if (p.gcId === "harbourline" && dana && dana.company === "Harbourline" && dana.opinion >= 40) {
     chance += 0.03;
@@ -2398,6 +2470,9 @@ export function incidentMult(state: GameState, w: Worker, supervisionRisk: numbe
   // A current EWP card makes ceiling work off a lift meaningfully safer.
   if (w.task === "hangCeilings" && certValid(w, "ewp", state.time)) mult *= 0.7;
   if (w.fatigue > 70) mult *= 2;
+  // Mismatch (v1.16): the wrong body on the task is a hazard, the
+  // right body is protection. Never a hard block — the body votes.
+  mult *= mismatchRiskMult(w, TASK_DEMANDS[w.task], w.isPlayer ? bodyOf(state) : 0);
   mult *= 1 - Math.min(0.5, skillLevel(w, "safety") * 0.01);
   // Recovery program: retraining and supervision audits make the same
   // work measurably safer while it runs.
@@ -2835,7 +2910,7 @@ function gradeFor(state: GameState, p: Project, rng: Rng): { quality: number; sp
   const taping = eye.length ? Math.max(...eye.map((w) => skillLevel(w, "taping"))) : 1;
   const stage = p.gig?.penaltyStage ?? 0;
   const quality = clamp100(
-    70 + (rng.next() * 2 - 1) * 10 + (qc - 3) + (taping - 5) - stage * 5 - 3 * juggleStrain(state).level,
+    70 + (rng.next() * 2 - 1) * 10 + (qc - 3) + (taping - 5) - stage * 5 - 3 * juggleStrain(state).level * strainBodyFactor(state),
   );
   const daysTaken = Math.max(0.25, (state.time - (p.startedAt ?? state.time)) / MINUTES_PER_DAY);
   // Par scales with the scope actually sold (v1.13): a tape-only
@@ -3241,6 +3316,36 @@ export function dailySubs(state: GameState, today: number): void {
   }
 }
 
+/** Log any achievements the state has newly earned (v1.16 rider).
+ * Evaluation is retroactive; the log is the toast. */
+export function logAchievements(state: GameState): void {
+  for (const def of evaluateAchievements(state)) {
+    addLog(state, { kind: "info", title: `Achievement: ${def.name}`, body: def.blurb });
+    addHistory(state, { kind: "milestone", text: `Achievement earned: ${def.name}` });
+  }
+}
+
+/**
+ * The daily body gate (v1.16): yesterday's unused attributes ebb
+ * toward baseline — worked days only, and never during offline
+ * catch-up, because absence must not rot a crew. A band slipping
+ * is logged: the legible warning. Achievements settle here too.
+ */
+function dailyBody(state: GameState, today: number, offline: boolean): void {
+  if (!offline) {
+    for (const w of state.workers) {
+      for (const slip of decayAttributes(w, today - 1)) {
+        addLog(state, {
+          kind: "warn",
+          title: `${w.name}'s ${ATTRIBUTE_LABELS[slip.attr].toLowerCase()} is slipping`,
+          body: `${slip.from} to ${slip.to}. If you don't use it, you lose it — rotate ${w.isPlayer ? "yourself" : w.name} onto work that asks for it, or let the specialization stand.`,
+        });
+      }
+    }
+  }
+  logAchievements(state);
+}
+
 /**
  * Once a day, loyalty drifts: a firm that's paying its way keeps its
  * people (up to a contented 90); a firm in real distress — past half
@@ -3257,6 +3362,12 @@ function driftLoyalty(state: GameState, rng: Rng): void {
     if (state.cash > 0) w.loyalty = Math.min(90, w.loyalty + 1);
     else if (state.cash < -0.5 * creditLimitFor(state.reputation))
       w.loyalty = Math.max(0, w.loyalty - 2);
+    // Break policy bills or pleases daily (v1.16): strict is the
+    // agreement kept, push is remembered — doubly under a union.
+    w.loyalty = Math.max(
+      0,
+      Math.min(100, w.loyalty + breakLoyaltyDelta(w, breakPolicyOf(state), labourModelOf(state) === "union")),
+    );
     if (w.loyalty <= 15 && rng.chance(0.2)) {
       state.workers = state.workers.filter((x) => x !== w);
       addHistory(state, { kind: "quit", fault: "company", text: `${w.name} quit — loyalty ran out` });

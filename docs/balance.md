@@ -1945,3 +1945,72 @@ every absence and the home crew runs on stale standing orders stalls
 the firm (0 completions in the bot) and side wages dominate income —
 that is the tradeoff the assignment screen and return report exist to
 make visible, and standing orders/automation (v1.17) are its answer.
+
+## v1.16 The Body — attributes, fatigue, breaks
+
+**Design.** Four attributes (Strength/Dexterity/Stamina/Focus, ~10 =
+average hand, bands at 7/11/14/17.5), derived from role + trait +
+skills at creation/hire and backfilled identically on old saves.
+Fatigue accrual is task demand ÷ effective attribute (demand profile
+blended 75/25 with stamina), calibrated so an average body tires at
+exactly the old flat rate: 5/h field, 2/h practice (unit-locked).
+Mismatch bends incident risk ×0.85–1.25, never blocks assignment.
+Break beats 09:30 / 12:00–12:30 / 14:00 inside the shift, paid,
+recovery 12/h (lunch 16/h); policy lever strict/flexible/push with
+trait compliance; paced crew (strict/flexible) works at ×1.10 pace,
+push trades pace for +45 raw minutes. Growth 0.0032/h on a primary
+demand attribute at value 10, falling with (10/attr)² — no cap, no
+Hulk. Decay 0.012/day toward personal baseline, worked days only,
+never offline; band slips log. Strain fatigue/inspection/grade
+penalties scale by 10/(player stamina+focus avg), clamped 0.5–1.6.
+Body wear erodes the player's effective attributes up to −25%.
+
+**Autopilot (same harness both engines, seeds 1–8, 200 days,
+upper-middle medians; harsher-than-historical harness — tender bot
+that bankrupts in both engines, read deltas).** Smallest acceptable
+tender at Fair, supply ahead, phase-sequenced crew, no paid waiting.
+
+| Metric (median) | v1.15 | v1.16 flexible |
+| --- | ---: | ---: |
+| Rep 5 day | never (median) | **24** |
+| Projects completed | 3 | **4** |
+| Min cash (trough) | −$14,977 | **−$13,147** |
+| Bankruptcies (total) | 22 | **11** |
+| Incidents (total) | 13 | **12** |
+| Fatigue at 14:00, working days | 11.1 | **4.8** |
+| Registration day (prologue bot) | 11 | 11 |
+
+Pacing unchanged-or-better on every line; the crew reaches mid-
+afternoon at less than half the old fatigue because breaks shed it
+through the shift instead of overnight.
+
+**Policy experiment (controlled, cash pinned to isolate policy from
+distress drift, 60 days, medians).** Strict: 3 completions, 19,080
+sq ft, 9 incidents total, fatigue@14 4.7. Flexible: 2 completions,
+18,840 sq ft, 3 incidents, fatigue 4.9. Push: 3 completions, 21,000
+sq ft (+11% vs flexible in this run — deadline time is real),
+8 incidents, fatigue 6.5. Loyalty read ~90 under all three because
+the contented cap masks the daily policy drift (+0.12 strict,
+−0.35 push, −0.8 safety-minded under push, extra −0.3 union push —
+unit-locked); the bill lands where loyalty isn't already capped.
+Incident totals are small-number noisy; direction matches design
+(push riskiest, flexible/strict calmer).
+
+**Attribute movement (200-day bot, player).** Starting sheet reads
+Sturdy/Sturdy/Steady/Locked-in for a safety-minded foreman
+(≈12.0/13.3/11.7/14.3 derived). Deltas over the run: strength
++0.0–0.16, dexterity +0.3–0.9, stamina +0.5–0.75, focus +0.0–0.9 —
+the bot works inconsistently (bankrupt/idle stretches); a player
+working a trade daily gains roughly a band over a career, the next
+band costing more than the last. No attribute approached the top
+band (17.5) by mid-game: no Hulk. Decay never fired offline in
+testing (unit-locked); unused attributes ebb 0.012/worked day.
+
+**Isolation.** At attributes exactly 10 the fatigue curve is the
+v1.15 flat rate by construction. Full byte-isolation is not claimed:
+breaks deliberately change the shift (an hour of beats bought back
+at ×1.10 pace), and incident rolls no longer occur on break steps,
+which shifts RNG streams — one v1.9 sub test was re-seeded by search
+for that reason, assertions unchanged. Three other tests adapted:
+practice XP (pace ×1.1), practice-day fatigue (breaks shed it),
+v1.15 absence comparison window (pace finishes framing sooner).
