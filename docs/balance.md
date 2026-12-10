@@ -1809,3 +1809,70 @@ $220 + $2.70/sq ft, service $120 + $0.75, board $100 + $1.75, reno
 $100 + $2.45, ±10% jitter); sites sit 2–8.5 km from home; a hop is
 15–45 min and $4–$18 of gas by distance. No deposit changes hands in
 Slice 1, so there is none to forfeit on a walk-off.
+
+## v1.14 — The Service Board (The Juggle, Slice 2)
+
+The board survives registration: owner stage gains a Service board
+beside the plan room, in its own lane (ruling 5) — service gigs never
+eat contract slots, but strain is shared across both boards. Held
+slots: 2 prologue → 3 at registration → +1 at rep 8/14/20, cap 6.
+Postings: 3 base, +1 at rep 8/14/20, +1 at word of mouth 60+, −1
+below 30, clamped 2–6. Word of mouth shapes the owner board: at 60+
+the mix leans repair/reno, below 30 it leans service/board lowball;
+pay jitter narrows and lifts with WoM (spread 15%→8%, mean ±6%);
+rush/emergency postings roll at 8% + 0.22×WoM/100 on non-repair
+archetypes, +25% (rush) / +40% (emergency) pay, promise one day
+tighter, terms printed on the card. Owner scopes scale +2%/rep point
+to rep 20 (×1.4 cap). Crews travel: any hop touching a service site
+is a drive — time and gas quoted before committing, truck tier
+(×1.15/×1.10/×0.90/×0.80 gas) and condition (under 35 or in the shop:
++15–20% gas, +20–30% time) bending both. Gas may draw the operating
+line; the gate bites at the credit limit, and a crew standing on a
+completable gig can always finish and get paid. The client supplies
+material at every archetype, reno and board jobs included — service
+work is cash-smoothing labour, never yard logistics. A service crew
+of two runs itself under supervision (capacity floor 2, apprentice
+floor 1); a third hand needs a real lead. Service completion pays
+cash and word of mouth only: no GC standing, no legacy, no building
+counter. Asking around for fresh postings is free, once a day.
+
+**Tuning.** Owner pay runs at **0.7× freelance rates**. At prologue
+prices a service hand grosses ~$110/worked-hour with no material
+cost, roughly double contract work net of board and lumber; the
+first bot pass showed service at 62–84% of billed income. At 0.7×
+it is premium cash that smooths the payment lag without becoming a
+second business model.
+
+**Autopilot (reconstructed harness, same bot both engines, seeds
+1–8, 200 days, upper-middle medians).** Tender-focused bot: smallest
+residential-first tender at Fair, cash guard −$3,000, supply ahead of
+scope, hires apprentices when solvent; the service variant also
+holds at most 1–2 fitting gigs (pay ≥ $300, scope fits the promise)
+when cash is under $3,000, run by a spare hand. This harness is
+harsher than the historical one (deeper troughs, more bankruptcies
+on both engines — the standing caveat), so read the deltas:
+
+| Metric (median) | v1.13 tender-only | v1.14 service-off | v1.14 service-on |
+| --- | ---: | ---: | ---: |
+| Min cash (trough) | −$22,584 | −$22,584 | **−$13,337** |
+| End cash | −$3,457 | −$3,457 | $1,500 |
+| Bankruptcies (total) | 9 | 9 | 8 |
+| Rep 5 day | 59 | 59 | 48 |
+| Rep 12 day | 157 | 157 | 130 |
+| Rep 20 | not reached | not reached | 1/8 seeds (day 195) |
+| Service income | — | — | $8,585 |
+| Service share of billed | — | — | 16.4% |
+| Service gigs done | — | — | 10 |
+| Walk-offs (total) | — | — | 2 |
+
+Two isolation results matter as much as the deltas. **Service-off
+v1.14 is identical to v1.13 on every seed** — owner postings draw
+from a derived RNG stream, so the street never reshuffles tenders,
+inspections or developments. **Prologue is identical too** (same
+harness both engines: registration median day 6 under this bot's
+hourly-optimal play, cash at registration $4,056 both engines; the
+v1.13 section's day-9 median is that section's greedier bot — the
+point here is zero drift). Rep pacing improves modestly with the
+board (cash bridges keep crews employed and bidding), it does not
+leak: service work grants no GC standing by construction, and the
+share sits inside the ~25% guardrail for a tender-focused bot.

@@ -41,6 +41,8 @@ import {
   UNION_WAGE_MULT,
   activeCity,
   activeProjects,
+  canPayGas,
+  contractProjects,
   bodyOf,
   careerStageOf,
   certValid,
@@ -53,25 +55,32 @@ import {
   homeOf,
   GIG_ARCHETYPE_LABELS,
   GIG_PHASE_LABELS,
+  gigBoardOf,
   gigScopeOf,
+  gigSlotCap,
+  heldGigs,
+  isGigProject,
   juggleStrain,
   labourModelOf,
   ledgerOf,
-  MAX_HELD_GIGS,
   legacyOf,
   leaningTrait,
   maxProjects,
   peopleOf,
   personalOf,
   playerLocationOf,
+  projectLocation,
   projectsOf,
   riskOf,
+  servicePostingCap,
   tierOf,
   townOf,
   traitStageOf,
-  travelQuote,
+  travelQuoteFor,
   truckOf,
+  wordOfMouthLabel,
   wordOfMouthOf,
+  workerLocationOf,
   workerProject,
 } from "../game/state";
 import { boardPrice, dugOf, framedOf, gigNextTask, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion, subBlocksTask } from "../game/sim";
@@ -336,6 +345,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
         <span class="hchip">${seasonOfDay(dayOf(state.time))}</span>
         <span class="hchip"><span class="muted small">Economy</span> <span class="pixel">${economyOf(state).phase[0].toUpperCase() + economyOf(state).phase.slice(1)}</span></span>
         <span class="hchip"><span class="muted small">Credit</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
+        <span class="hchip"><span class="muted small">Word of mouth</span> <span class="pixel">${wordOfMouthOf(state)}</span></span>
       </div>
     </header>
     ${toast ? `<div class="toast" role="status">${esc(toast)}</div>` : ""}`;
@@ -444,16 +454,17 @@ function site(state: GameState): string {
     : "";
   const capacity = `
     <section class="card">
-      <p class="muted small">${esc(tier.name)} · Projects ${act.length}/${maxProjects(state)}${state.bankruptcies ? ` · Bankruptcies: ${state.bankruptcies}` : ""}</p>
+      <p class="muted small">${esc(tier.name)} · Contracts ${contractProjects(state).length}/${maxProjects(state)} · Service gigs ${heldGigs(state).length}/${gigSlotCap(state)} (own lane)${state.bankruptcies ? ` · Bankruptcies: ${state.bankruptcies}` : ""}</p>
     </section>`;
+  const dispatch = dispatchCard(state);
   const scenario = scenarioCard(state);
   const choice = choiceCard(state);
   const live = liveShiftCard(state);
-  if (!act.length) return live + choice + scenario + capacity + materials + finances + receivables;
+  if (!act.length) return live + choice + scenario + capacity + dispatch + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
   // Materials above the project cards (v1.12): ordering is the
   // most-tapped Site action and should not sit below every job.
-  return live + choice + scenario + capacity + materials + cards + finances + receivables;
+  return live + choice + scenario + capacity + dispatch + materials + cards + finances + receivables;
 }
 
 /** The Live Shift entry card (v1.2): what it is, what it costs
@@ -1212,24 +1223,38 @@ const gigPhaseState = (_state: GameState, p: Project): string => {
 };
 
 /**
- * Dispatch (v1.13): one body, one truck, two promises. Shows where
- * you are, what each held gig needs, what the hop costs, and one
- * suggested next move — always overridable, never a lock.
+ * Dispatch (v1.13 prologue; v1.14 owner crews): where everyone
+ * stands, what each held gig needs, who is crewing it, what the hop
+ * costs, and one suggested next move — always overridable, never a
+ * lock. The week strip shows service promises against contract
+ * inspections: double-booking across both boards, visible.
  */
 function dispatchCard(state: GameState): string {
-  const held = activeProjects(state).filter((p) => p.solo);
+  const owner = careerStageOf(state) === "owner";
+  const held = heldGigs(state);
   const loc = playerLocationOf(state);
   const strain = juggleStrain(state);
+  const player = state.workers.find((w) => w.isPlayer);
+  const playerTravel = player?.travel ?? state.travel;
   const current = held.find((p) => p.id === loc.projectId);
   const ready = held.filter((p) => gigNextTask(p));
+  const crewOn = (p: Project): Worker[] =>
+    state.workers.filter((w) => !w.travel && workerLocationOf(state, w).projectId === p.id && w.projectId === p.id);
+  const crewEnRoute = (p: Project): Worker[] =>
+    state.workers.filter((w) => (w.travel?.toProjectId ?? (w.isPlayer ? state.travel?.toProjectId : undefined)) === p.id);
+  const uncrewedReady = [...ready]
+    .filter((p) => crewOn(p).length === 0 && crewEnRoute(p).length === 0)
+    .sort((a, b) => (a.gig?.promiseDay ?? 999) - (b.gig?.promiseDay ?? 999))[0];
   const earliestReady = [...ready].sort((a, b) => (a.gig?.promiseDay ?? 999) - (b.gig?.promiseDay ?? 999))[0];
   let suggestion: string;
-  if (state.travel)
-    suggestion = `Driving to ${state.travel.toLabel} — arriving ${formatClock(state.travel.arrivesAt)}. Tools stay in the truck.`;
+  if (playerTravel)
+    suggestion = `Driving to ${playerTravel.toLabel} — arriving ${formatClock(playerTravel.arrivesAt)}. Tools stay in the truck.`;
+  else if (owner && uncrewedReady)
+    suggestion = `${uncrewedReady.name} is ready with nobody on it — dispatch a crew from the Crew tab; the hop is quoted before anyone rolls. Earliest promise first.`;
   else if (current && gigNextTask(current))
     suggestion = `Stay at ${current.name} and ${taskById(gigNextTask(current)!).label.toLowerCase()} — you're already standing there.`;
-  else if (earliestReady) {
-    const q = travelQuote(loc, earliestReady.gig ?? { x: 0, y: 0 });
+  else if (earliestReady && !owner) {
+    const q = travelQuoteFor(state, loc, projectLocation(earliestReady));
     suggestion =
       state.cash < q.gas
         ? `Not enough for gas — finish and get paid, or wait. ${earliestReady.name} is ready, but the hop is $${q.gas} and you have $${Math.max(0, Math.floor(state.cash))}.`
@@ -1237,33 +1262,45 @@ function dispatchCard(state: GameState): string {
           ? `${current.name} is parked — drive to ${earliestReady.name} and ${taskById(gigNextTask(earliestReady)!).label.toLowerCase()} while it waits.`
           : `Drive to ${earliestReady.name} and ${taskById(gigNextTask(earliestReady)!).label.toLowerCase()} — earliest promise first.`;
   } else if (held.length)
-    suggestion = "Every held gig is parked on an inspection — practise at the yard, or wait for the inspector. Buffer is not laziness.";
-  else suggestion = "No gigs held — the board on the Bids tab has three different days of work. You can hold two.";
+    suggestion = owner
+      ? "Held service work is crewed or parked on inspections — the contract board sets the pace until a promise presses."
+      : "Every held gig is parked on an inspection — practise at the yard, or wait for the inspector. Buffer is not laziness.";
+  else
+    suggestion = owner
+      ? `No service gigs held — the Service board on the Bids tab posts ${servicePostingCap(state)} at your name. Cash on completion smooths the GC payment lag.`
+      : "No gigs held — the board on the Bids tab has three different days of work. You can hold two.";
   const rows = held
     .map((p) => {
-      const here = loc.projectId === p.id && !state.travel;
-      const q = travelQuote(loc, p.gig ?? { x: 0, y: 0 });
-      const canAfford = state.cash >= q.gas;
+      const here = loc.projectId === p.id && !playerTravel;
+      const q = travelQuoteFor(state, loc, projectLocation(p));
+      const afford = canPayGas(state, q.gas);
+      const on = crewOn(p);
+      const enRoute = crewEnRoute(p);
+      const crewLine = owner
+        ? `<span class="muted">Crew: ${on.length ? on.map((w) => esc(w.name)).join(", ") : "nobody on site"}${enRoute.length ? ` · en route: ${enRoute.map((w) => esc(w.name)).join(", ")}` : ""}</span>`
+        : "";
       return `<div class="dispatch-row">
         <div class="dispatch-main">
           <strong>${esc(p.name)}</strong>
-          <span class="muted">${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} · ${esc(p.gig.client)} · ${gigScopeOf(p).map((ph) => GIG_PHASE_LABELS[ph]).join(" → ")}` : "Gig"}</span>
+          <span class="muted">${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} · ${esc(p.gig.client)} · ${gigScopeOf(p).map((ph) => GIG_PHASE_LABELS[ph]).join(" → ")} · client supplies material` : "Gig"}</span>
           <span>${gigPhaseState(state, p)}</span>
+          ${crewLine}
           <span class="${(p.gig?.penaltyStage ?? 0) > 0 ? "warn-text" : "muted"}">${promiseText(state, p)}</span>
         </div>
         <div class="dispatch-hop">
           ${
             here
               ? `<span class="chip">You're here</span>`
-              : `<span class="muted">${q.distanceKm.toFixed(1)} km · ${q.minutes} min · $${q.gas} gas</span>
-                 <button data-action="travel" data-id="${p.id}" ${state.travel || !canAfford ? "disabled" : ""}>Drive there</button>
-                 ${!canAfford ? `<span class="warn-text">Not enough for gas — finish and get paid, or wait.</span>` : ""}`
+              : `<span class="muted">Your hop: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min · $${q.gas} gas</span>
+                 <button data-action="travel" data-id="${p.id}" ${playerTravel || !afford ? "disabled" : ""}>Drive there</button>
+                 ${!afford ? `<span class="warn-text">Not enough for gas — finish and get paid, or wait.</span>` : ""}`
           }
+          ${owner ? `<span class="muted small">Crew hops: Crew tab, quoted per worker.</span>` : ""}
         </div>
       </div>`;
     })
     .join("");
-  // Week strip: promises and inspection anchors, collisions visible.
+  // Week strip: service promises and contract inspections together.
   const today = dayOf(state.time);
   const promiseDays = held.map((p) => p.gig?.promiseDay).filter((d) => d !== undefined);
   const collision = promiseDays.some((d, i) => promiseDays.indexOf(d) !== i);
@@ -1275,16 +1312,21 @@ function dispatchCard(state: GameState): string {
       if (p.inspectionDueAt && dayOf(p.inspectionDueAt) === day) marks.push(`<span class="week-mark">Inspection: ${esc(p.name.split(",")[0])}</span>`);
       if (p.faultFixBy && dayOf(p.faultFixBy) === day) marks.push(`<span class="week-mark promise">Faults due: ${esc(p.name.split(",")[0])}</span>`);
     }
+    if (owner)
+      for (const p of contractProjects(state)) {
+        if (p.inspectionDueAt && dayOf(p.inspectionDueAt) === day)
+          marks.push(`<span class="week-mark">Contract inspection: ${esc(p.name.split(",")[0])}</span>`);
+      }
     return `<div class="week-cell ${i === 0 ? "today" : ""}"><strong>Day ${day}</strong>${marks.join("") || `<span class="muted">—</span>`}</div>`;
   }).join("");
   return `<section class="card dispatch">
-    <div class="card-head"><h3>Dispatch</h3><span class="chip">${held.length}/${MAX_HELD_GIGS} gigs held</span></div>
-    <p class="muted">${state.travel ? `On the road: ${esc(state.travel.fromLabel)} → ${esc(state.travel.toLabel)}, arriving ${formatClock(state.travel.arrivesAt)}.` : `You are at: ${esc(loc.label)}.`}
-    Word of mouth ${wordOfMouthOf(state)}/100. Strain: <strong>${strain.label}</strong> — ${esc(strain.reason)}</p>
+    <div class="card-head"><h3>Dispatch</h3><span class="chip">${held.length}/${gigSlotCap(state)} ${owner ? "service gigs" : "gigs"} held</span></div>
+    <p class="muted">${playerTravel ? `On the road: ${esc(playerTravel.fromLabel)} → ${esc(playerTravel.toLabel)}, arriving ${formatClock(playerTravel.arrivesAt)}.` : `You are at: ${esc(loc.label)}.`}
+    Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}. Strain: <strong>${strain.label}</strong> — ${esc(strain.reason)}</p>
     <p class="suggestion">Suggested next move: ${esc(suggestion)}</p>
-    ${rows || `<p class="muted">Nothing held. Two slots, one calendar — pick promises you can keep.</p>`}
+    ${rows || `<p class="muted">Nothing held. ${gigSlotCap(state)} slots, one calendar — pick promises you can keep.</p>`}
     <div class="week-strip">${cells}</div>
-    ${collision || strain.level > 0 ? `<p class="warn-text">Double-booked: promises collide this week. Strain dulls the eye — slower recovery, worse inspections, rougher grades. Buffer is not laziness.</p>` : ""}
+    ${collision || strain.level > 0 ? `<p class="warn-text">Double-booked: promises collide this week. Strain dulls the eye — fatigue climbs faster, inspections and grades suffer. Buffer is not laziness.</p>` : ""}
   </section>`;
 }
 
@@ -1365,7 +1407,7 @@ function hints(state: GameState, p: Project): string {
     if (state.travel?.toProjectId === p.id)
       out.push(`You're driving here — arriving ${formatClock(state.travel.arrivesAt)}. No tools until the truck stops.`);
     else if (playerLocationOf(state).projectId !== p.id) {
-      const q = travelQuote(playerLocationOf(state), p.gig ?? { x: 0, y: 0 });
+      const q = travelQuoteFor(state, playerLocationOf(state), p.gig ?? { x: 0, y: 0 });
       out.push(
         state.cash < q.gas
           ? `You're not on this site, and the hop is $${q.gas} of gas you don't have — finish and get paid, or wait.`
@@ -1373,7 +1415,26 @@ function hints(state: GameState, p: Project): string {
       );
     }
   }
-  if (!crewW.length && !wholeSubRunning && !p.solo) out.push("Nobody is assigned to this job. Assign crew in the Crew tab.");
+  if (!crewW.length && !wholeSubRunning && !(p.solo && careerStageOf(state) === "labourer"))
+    out.push(
+      isGigProject(p)
+        ? "Nobody is dispatched to this service job. Assign crew in the Crew tab — the hop is quoted before anyone rolls."
+        : "Nobody is assigned to this job. Assign crew in the Crew tab.",
+    );
+  if (isGigProject(p) && careerStageOf(state) === "owner") {
+    const enRoute = crewW.filter((w) => w.travel?.toProjectId === p.id || (w.isPlayer && state.travel?.toProjectId === p.id));
+    const onSite = crewW.filter((w) => !w.travel && workerLocationOf(state, w).projectId === p.id);
+    const elsewhere = crewW.filter((w) => !enRoute.includes(w) && !onSite.includes(w));
+    for (const w of enRoute) out.push(`${w.name} is driving here — no tools until the truck stops.`);
+    for (const w of elsewhere) {
+      const q = travelQuoteFor(state, workerLocationOf(state, w), projectLocation(p));
+      out.push(
+        canPayGas(state, q.gas)
+          ? `${w.name} is assigned but standing at ${workerLocationOf(state, w).label} — dispatch the hop (${q.minutes} min, $${q.gas} gas) from the Crew tab.`
+          : `${w.name} is stranded at ${workerLocationOf(state, w).label}: the hop is $${q.gas} of gas the firm can't cover — finish work and get paid, or wait for a receivable. Crew on a completable gig can always finish it.`,
+      );
+    }
+  }
   for (const sub of p.subs ?? []) {
     if (sub.state !== "active") continue;
     if (crewW.some((w) => subBlocksTask(p, w.task)))
@@ -1406,7 +1467,7 @@ function hints(state: GameState, p: Project): string {
         ? "Framing is out of lumber on the floor. Stock floors to move bundles from the yard."
         : "Framing is out of lumber on the floor. Order more bundles, then stock the floors when they land.",
     );
-  if (!p.solo && crewW.length) {
+  if (crewW.length && !(p.solo && careerStageOf(state) === "labourer")) {
     const report = supervisionReport(state, p);
     if (report.supervised > report.capacity)
       out.push(
@@ -1604,14 +1665,23 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
         }>${t.label}${subBlocked ? " (subbed)" : blocked ? " (locked)" : ""}</button>`;
       }).join("");
       const certs = CERTS.map((c) => certChip(state, w, c.id)).join("");
+      const wLoc = workerLocationOf(state, w);
+      const wTravel = w.travel ?? (w.isPlayer ? state.travel : null);
+      const locationLine = `<p class="muted small">${wTravel ? `Driving to ${esc(wTravel.toLabel)} — arriving ${formatClock(wTravel.arrivesAt)}` : `At: ${esc(wLoc.label)}`}${assignedProject ? ` · assigned: ${esc(assignedProject.name.split(",")[0])}` : ""}</p>`;
       const assignRow =
         w.isPlayer && careerStageOf(state) === "labourer" && act.length > 1
           ? `<p class="muted small">One body, one site — switch gigs by driving from the Site tab dispatch, not from here.</p>`
           : act.length > 1
           ? `<div class="row wrap">${act
               .map((p) => {
-                const current = workerProject(state, w) === p;
-                return `<button data-action="assign" data-w="${w.id}" data-p="${p.id}" ${current ? "disabled" : ""}>${esc(p.name.split(",")[0])}</button>`;
+                const here = wLoc.projectId === p.id && !wTravel;
+                const current = workerProject(state, w) === p && here;
+                const standing = wLoc.projectId ? projectsOf(state).find((x) => x.id === wLoc.projectId) : undefined;
+                const hop = (isGigProject(p) || (standing !== undefined && isGigProject(standing))) && !here;
+                const q = hop ? travelQuoteFor(state, wLoc, projectLocation(p)) : null;
+                const afford = q ? canPayGas(state, q.gas) : true;
+                const label = `${esc(p.name.split(",")[0])}${q ? ` · ${q.minutes} min · $${q.gas} gas` : ""}`;
+                return `<button data-action="assign" data-w="${w.id}" data-p="${p.id}" ${current || wTravel || !afford ? "disabled" : ""} ${!afford ? `title="Not enough for gas — finish and get paid, or wait."` : ""}>${label}</button>`;
               })
               .join("")}</div>`
           : "";
@@ -1658,6 +1728,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
         <div class="chips">${traitChips(state, w)}<span class="chip">${certificationRank(w, state.time)}</span>${status}</div>
         <div class="chips">${certs}</div>
         ${toolRow}
+        ${locationLine}
         ${taskRow}
         ${assignRow}
         ${trainable ? `<details data-training-worker="${w.id}"${openTraining.has(w.id) ? " open" : ""}><summary>Training</summary><div class="tasks">${trainable}</div></details>` : ""}
@@ -1772,37 +1843,62 @@ function skills(state: GameState): string {
     </section>`;
 }
 
-/** The prologue's gig board (v1.13): three different days of work,
- * not three sizes of the same job. Every card shows the promise and
- * the price of breaking it before you accept — docked pay, then
- * grade and word-of-mouth damage, then the client walks. */
+/**
+ * The gig board (v1.13 prologue) and the Service board (v1.14
+ * owner): partial scopes in their own lane beside the plan room.
+ * Every card shows the promise, the rush premium, who supplies
+ * material, and the price of breaking the promise before you
+ * accept — docked pay, then word-of-mouth damage, then the client
+ * walks. Word of mouth shapes what posts and what it pays.
+ */
 function gigBoard(state: GameState): string {
-  const held = activeProjects(state).filter((p) => p.solo).length;
-  const full = held >= MAX_HELD_GIGS;
+  const owner = careerStageOf(state) === "owner";
+  const held = heldGigs(state).length;
+  const cap = gigSlotCap(state);
+  const full = held >= cap;
   const loc = playerLocationOf(state);
-  const gigs = state.tenders.length
-    ? state.tenders
+  const board = gigBoardOf(state);
+  const gigs = board.length
+    ? board
         .map((t) => {
           const g = t.gig;
-          const q = g ? travelQuote(loc, g) : null;
+          const q = g ? travelQuoteFor(state, loc, g) : null;
+          // Nearest crew hop, so dispatch cost is legible at accept time.
+          const crewQuotes = owner && g
+            ? state.workers
+                .filter((w) => w.role !== "pm" && !w.travel)
+                .map((w) => ({ w, q: travelQuoteFor(state, workerLocationOf(state, w), g) }))
+                .sort((a, b) => a.q.gas - b.q.gas)
+            : [];
+          const nearest = crewQuotes[0];
           const dueDay = dayOf(state.time) + (g?.promiseDays ?? 4);
+          const premium = g?.rushPremium ? ` · rush premium +${Math.round(g.rushPremium * 100)}% included` : "";
           return `
       <article class="card">
-        <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${g ? `${GIG_ARCHETYPE_LABELS[g.archetype]} · ${g.urgency}` : "gig"}</span></div>
+        <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${g ? `${GIG_ARCHETYPE_LABELS[g.archetype]} · ${g.urgency}${premium}` : "gig"}</span></div>
         ${scopeChips(t)}
-        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · ${money(g?.pay ?? t.estimatedCost * 1.15)} cash on completion · ${g ? `the ${esc(g.client.toLowerCase())}` : "homeowner"} supplies the material</p>
+        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · ${money(g?.pay ?? t.estimatedCost * 1.15)} cash on completion · ${g ? `the ${esc(g.client.toLowerCase())}` : "homeowner"} supplies the material — no yard stock drawn</p>
         <p class="small">Promise: done by end of day ${dueDay} if accepted today (${g?.promiseDays ?? 4} day${(g?.promiseDays ?? 4) === 1 ? "" : "s"}). Slip a day and pay docks 10%; three days, 25% and word travels; six days, the client walks and pays nothing.</p>
-        ${q ? `<p class="muted small">From ${esc(loc.label)}: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min drive · $${q.gas} gas.</p>` : ""}
-        <button data-action="gig" data-id="${t.id}" ${full ? "disabled" : ""}>${full ? "Holding two gigs — finish a promise first" : "Accept gig"}</button>
+        ${q ? `<p class="muted small">From ${esc(loc.label)}: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min drive · $${q.gas} gas.${nearest ? ` Nearest crew hop: ${esc(nearest.w.name)}, ${nearest.q.minutes} min · $${nearest.q.gas} gas.` : ""}</p>` : ""}
+        <button data-action="gig" data-id="${t.id}" ${full ? "disabled" : ""}>${full ? `Holding ${cap} gigs — finish a promise first` : owner ? "Accept service job" : "Accept gig"}</button>
       </article>`;
         })
         .join("")
-    : `<p class="muted">No gigs posted. Check back after the current job.</p>`;
+    : `<p class="muted">No ${owner ? "service jobs" : "gigs"} posted. Check back after the current job.</p>`;
+  const askedToday = owner && state.lastServiceRefreshDay === dayOf(state.time);
   return `
     <section class="card">
-      <h2>Gig board</h2>
-      <p class="muted small">Freelance work, paid in cash the day it's done, graded on quality, speed, safety and waste. You can hold ${MAX_HELD_GIGS} gigs at once (${held} held) — frame one, board the other while the inspector travels. Word of mouth ${wordOfMouthOf(state)}/100. Pick promises you can keep: buffer is not laziness.</p>
-      <button data-action="refresh">Ask around for new gigs</button>
+      <h2>${owner ? "Service board" : "Gig board"}</h2>
+      <p class="muted small">${
+        owner
+          ? `Partial scopes in their own lane: they never eat a contract slot, they pay cash the day they're done — the smoothing money against the 35-day GC lag — and they share strain with contract work. Hold ${cap} at your name (${held} held; slots grow at rep 8/14/20), ${servicePostingCap(state)} postings on the board. Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}: a good name draws richer scopes, rush premiums and steadier pay; a thin name gets lowball patch work. Client supplies material at every archetype.`
+          : `Freelance work, paid in cash the day it's done, graded on quality, speed, safety and waste. You can hold ${cap} gigs at once (${held} held) — frame one, board the other while the inspector travels. Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}. Pick promises you can keep: buffer is not laziness.`
+      }</p>
+      ${
+        owner
+          ? `<button data-action="refresh-service" ${askedToday ? "disabled" : ""}>${askedToday ? "Asked around today — new postings tomorrow" : "Ask around for new postings (free, once a day)"}</button>`
+          : `<button data-action="refresh">Ask around for new gigs</button>`
+      }
     </section>
     ${gigs}`;
 }
@@ -1834,7 +1930,7 @@ function plotBlock(t: GameState["tenders"][number]): string {
 
 function bids(state: GameState): string {
   if (careerStageOf(state) === "labourer") return gigBoard(state);
-  const actCount = activeProjects(state).length;
+  const actCount = contractProjects(state).length;
   const cap = maxProjects(state);
   const atCapacity = actCount >= cap;
   const margins: Margin[] = ["tight", "fair", "rich"];
@@ -1931,13 +2027,14 @@ function bids(state: GameState): string {
   return `
     <section class="card">
       <h2>Tenders</h2>
-      <p class="muted small">Project capacity ${actCount}/${cap} — win bids only up to your limit. ${
+      <p class="muted small">Contract capacity ${actCount}/${cap} — win bids only up to your limit (service gigs are their own lane). ${
         atCapacity ? "Finish a project, grow reputation, or hire a project manager to take on more." : "Tighter bids win more often but leave less margin for surprises."
       } Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule.</p>
       <button data-action="refresh">Check the plan room for new tenders ($150)</button>
     </section>
     ${standing}
     ${tenders}
+    ${gigBoard(state)}
     ${developments}`;
 }
 

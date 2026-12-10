@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigScopeOf, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, syncReputation, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, servicePostingCap, syncReputation, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptGig, acceptSub, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -3999,3 +3999,264 @@ describe("v1.13 site to site (the juggle, slice 1)", () => {
   });
 });
 
+
+describe("v1.14 the service board (the juggle, slice 2)", () => {
+  const ownerWithGig = (seed = 42) => {
+    const s = fresh(seed);
+    const t = s.serviceBoard![0];
+    expect(acceptGig(s, t.id).ok).toBe(true);
+    return { s, p: heldGigs(s)[0] };
+  };
+
+  it("the board and held gigs survive registration, promises intact", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 9, careerStart: true });
+    acceptGig(s, s.tenders[0].id);
+    const held = activeProjects(s)[0];
+    const promiseDay = held.gig!.promiseDay;
+    const unaccepted = s.tenders.map((t) => t.id);
+    s.sponsorId = "harbourlineSub";
+    s.apprenticeHours = 40;
+    s.cash = 5000;
+    expect(registerBusiness(s).ok).toBe(true);
+    expect(s.careerStage).toBe("owner");
+    // Held gig rides through, promise still ticking; nobody teleported.
+    expect(heldGigs(s).map((p) => p.id)).toContain(held.id);
+    expect(held.gig!.promiseDay).toBe(promiseDay);
+    expect(s.workers[0].travel?.toProjectId ?? s.workers[0].siteId ?? s.playerSiteId).toBe(held.id);
+    // Unaccepted postings moved to the service board, topped to 3;
+    // the plan room holds tenders only.
+    expect(s.serviceBoard!.length).toBe(3);
+    for (const id of unaccepted) expect(s.serviceBoard!.map((t) => t.id)).toContain(id);
+    expect(s.tenders.every((t) => t.gig === undefined)).toBe(true);
+    expect(gigSlotCap(s)).toBe(3);
+    expect(renderGame(s, "bids", null)).toContain("Service board");
+  });
+
+  it("held slots and postings scale with reputation and word of mouth", () => {
+    const s = fresh();
+    const at = (rep: number, wom: number) => {
+      s.reputation = rep;
+      s.wordOfMouth = wom;
+      return [gigSlotCap(s), servicePostingCap(s)];
+    };
+    expect(at(0, 50)).toEqual([3, 3]);
+    expect(at(8, 50)).toEqual([4, 4]);
+    expect(at(14, 50)).toEqual([5, 5]);
+    expect(at(20, 50)).toEqual([6, 6]);
+    expect(at(20, 90)).toEqual([6, 6]); // capped
+    expect(at(0, 90)).toEqual([3, 4]); // street loves you: one more posting
+    expect(at(0, 10)).toEqual([3, 2]); // thin name: thinner board
+    const c = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 9, careerStart: true });
+    expect(gigSlotCap(c)).toBe(2);
+    expect(servicePostingCap(c)).toBe(3);
+  });
+
+  it("word of mouth shapes the board: richer mix, rush premiums, better pay", () => {
+    const sample = (wom: number) => {
+      let rush = 0;
+      let rich = 0;
+      let payPerSqFt = 0;
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const s = fresh(seed);
+        s.wordOfMouth = wom;
+        s.reputation = 10;
+        for (const t of generateGigs(s, createRng(seed * 7919), 6)) {
+          n++;
+          if (t.gig!.rushPremium) rush++;
+          if (t.gig!.archetype === "repair" || t.gig!.archetype === "reno") rich++;
+          payPerSqFt += t.gig!.pay / t.totalSqFt;
+        }
+      }
+      return { rush: rush / n, rich: rich / n, payPerSqFt: payPerSqFt / n };
+    };
+    const loved = sample(95);
+    const thin = sample(10);
+    expect(loved.rush).toBeGreaterThan(thin.rush);
+    expect(loved.rich).toBeGreaterThan(thin.rich);
+    expect(loved.payPerSqFt).toBeGreaterThan(thin.payPerSqFt);
+  });
+
+  it("rush postings carry premium, tight promise and terms on the card", () => {
+    const s = fresh(3);
+    s.wordOfMouth = 95;
+    let rushTender: Tender | undefined;
+    for (let seed = 1; seed <= 40 && !rushTender; seed++) {
+      rushTender = generateGigs(s, createRng(seed * 104729), 6).find((t) => t.gig!.rushPremium);
+    }
+    expect(rushTender).toBeDefined();
+    expect(rushTender!.gig!.urgency).not.toBe("standard");
+    expect(rushTender!.gig!.materials).toBe("client");
+    s.serviceBoard = [rushTender!];
+    const bids = renderGame(s, "bids", null);
+    expect(bids).toContain("rush premium +");
+    expect(bids).toContain("supplies the material");
+    expect(bids).toContain("the client walks and pays nothing");
+    expect(bids).toContain("Word of mouth 95/100");
+  });
+
+  it("crews travel: hop quoted, gas paid, no work until arrival, truck bends the quote", () => {
+    const { s, p } = ownerWithGig();
+    const apprentice = s.workers[1];
+    const cashBefore = s.cash;
+    const res = assignProject(s, apprentice.id, p.id);
+    expect(res.ok).toBe(true);
+    expect(apprentice.travel).toBeTruthy();
+    expect(s.cash).toBeLessThan(cashBefore);
+    expect(s.juggleStats!.trips).toBe(1);
+    const hungBefore = p.hungWalls + p.hungCeilings;
+    advance(s, 10); // still driving (hop is 15+ min)
+    expect(p.hungWalls + p.hungCeilings).toBe(hungBefore);
+    advance(s, 60); // arrived, tools out
+    expect(apprentice.travel).toBeNull();
+    expect(apprentice.siteId).toBe(p.id);
+    // Truck tier/condition modifies owner hops.
+    const from = { x: 0, y: 0 };
+    const to = { x: 6, y: 4 };
+    s.truck = { tier: 0, condition: 90 };
+    const beater = travelQuoteFor(s, from, to);
+    s.truck = { tier: 3, condition: 90 };
+    const newTruck = travelQuoteFor(s, from, to);
+    expect(newTruck.gas).toBeLessThan(beater.gas);
+    expect(newTruck.minutes).toBeLessThanOrEqual(beater.minutes);
+    s.truck = { tier: 3, condition: 10 };
+    expect(travelQuoteFor(s, from, to).gas).toBeGreaterThan(newTruck.gas);
+  });
+
+  it("cash gates crew hops at the credit limit, and a crew on a gig can always finish and get paid", () => {
+    const { s, p } = ownerWithGig();
+    // Second gig held, apprentice standing on the first, nearly done.
+    acceptGig(s, s.serviceBoard![0].id);
+    const other = heldGigs(s).find((x) => x.id !== p.id)!;
+    const apprentice = s.workers[1];
+    apprentice.projectId = p.id;
+    apprentice.siteId = p.id;
+    apprentice.travel = null;
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.inspectedHung = p.totalSqFt;
+    p.taped = p.totalSqFt - 40;
+    apprentice.task = "tape";
+    // Firm at the credit limit: no hop is affordable.
+    s.cash = -creditLimitFor(s.reputation);
+    s.lastOverheadDay = dayOf(s.time); // bankruptcy is a day-end reckoning
+    const blocked = travelWorkerToGig(s, apprentice.id, other.id);
+    expect(blocked.ok).toBe(false);
+    // But the gig under their feet completes and pays — no soft-lock.
+    advance(s, 120);
+    expect(p.completed).toBe(true);
+    expect(s.cash).toBeGreaterThan(-creditLimitFor(s.reputation));
+    expect(travelWorkerToGig(s, apprentice.id, other.id).ok).toBe(true);
+  });
+
+  it("service gigs are their own lane: they never eat a contract slot", () => {
+    const { s } = ownerWithGig();
+    // Two contract slots at rep 5: starter + held gig, bid still open.
+    s.reputation = 5;
+    s.gcRep = { harbourline: 5, mapleCity: 5, trueNorth: 5, cornerstone: 5 };
+    expect(maxProjects(s)).toBe(2);
+    const res = submitBid(s, s.tenders[0].id, "fair");
+    expect(res.ok).toBe(true); // win or lose, the gig ate no slot
+  });
+
+  it("strain is shared across both boards", () => {
+    const { s, p } = ownerWithGig();
+    p.gig!.promiseDay = dayOf(s.time) + 1;
+    // One service promise pressing on a live contract: strained.
+    expect(juggleStrain(s).level).toBe(1);
+    // Same promise with no contract work: steady.
+    s.projects = (s.projects ?? []).filter((x) => x.id === p.id);
+    expect(juggleStrain(s).level).toBe(0);
+    // Overdue against contract work: overwhelmed.
+    const { s: s2, p: p2 } = ownerWithGig(7);
+    p2.gig!.promiseDay = dayOf(s2.time) - 1;
+    expect(juggleStrain(s2).level).toBe(2);
+  });
+
+  it("owner service completion pays cash and name, never GC standing or legacy", () => {
+    const { s, p } = ownerWithGig();
+    const apprentice = s.workers[1];
+    apprentice.projectId = p.id;
+    apprentice.siteId = p.id;
+    p.framed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+    p.hungCeilings = p.totalSqFt * p.ceilingShare;
+    p.inspectedHung = p.totalSqFt;
+    p.taped = p.totalSqFt - 30;
+    apprentice.task = "tape";
+    const repBefore = s.reputation;
+    const legacyBefore = legacyOf(s);
+    const doneBefore = s.projectsCompletedTotal ?? 0;
+    const womBefore = s.wordOfMouth ?? 50;
+    const boardsBefore = s.boardsFloor;
+    s.workers[0].task = "idle";
+    s.workers[2].task = "idle";
+    advance(s, 120);
+    expect(p.completed).toBe(true);
+    expect(s.reputation).toBe(repBefore);
+    expect(legacyOf(s)).toBe(legacyBefore);
+    expect(s.projectsCompletedTotal ?? 0).toBe(doneBefore);
+    expect(s.wordOfMouth!).toBeGreaterThan(womBefore);
+    expect(s.juggleStats!.serviceCompleted).toBe(1);
+    expect(s.juggleStats!.serviceIncome!).toBeGreaterThan(0);
+    expect(s.boardsFloor).toBe(boardsBefore); // client supplied material
+  });
+
+  it("a lone service hand is not crushed by supervision; the third hand needs a lead", () => {
+    const { s, p } = ownerWithGig();
+    const apprentice = s.workers[1];
+    apprentice.projectId = p.id;
+    apprentice.siteId = p.id;
+    apprentice.task = "tape";
+    const report = supervisionReport(s, p);
+    expect(report.capacity).toBeGreaterThanOrEqual(2);
+    expect(report.efficiency).toBe(1);
+    expect(report.apprenticeEfficiency).toBe(1);
+  });
+
+  it("asking around is free once a day, and dispatch shows crews and hops", () => {
+    const { s } = ownerWithGig();
+    expect(refreshServiceBoard(s).ok).toBe(true);
+    expect(refreshServiceBoard(s).ok).toBe(false);
+    expect(gigBoardOf(s).length).toBe(servicePostingCap(s));
+    const site = renderGame(s, "site", null);
+    expect(site).toContain("Dispatch");
+    expect(site).toContain("service gigs held");
+    expect(site).toContain("Crew:");
+    const crew = renderGame(s, "crew", null);
+    expect(crew).toContain("gas");
+    expect(crew).toContain("At:");
+  });
+
+  it("a pre-v1.14 owner save backfills board, word of mouth and worker locations", () => {
+    const { s, p } = ownerWithGig();
+    const raw = JSON.parse(serialize(s)) as GameState;
+    delete raw.serviceBoard;
+    delete raw.wordOfMouth;
+    delete raw.juggleStats;
+    delete raw.playerSiteId;
+    delete raw.travel;
+    for (const w of raw.workers) {
+      delete w.siteId;
+      delete w.travel;
+    }
+    const loaded = deserialize(JSON.stringify(raw))!;
+    expect(loaded.serviceBoard!.length).toBeGreaterThan(0);
+    expect(loaded.wordOfMouth).toBe(50);
+    expect(loaded.juggleStats).toBeDefined();
+    expect(loaded.workers.every((w) => w.siteId !== undefined)).toBe(true);
+    // The held gig's promise ticks in owner stage: slip it and the dock lands.
+    const gig = heldGigs(loaded).find((x) => x.id === p.id)!;
+    gig.gig!.promiseDay = dayOf(loaded.time) - 1;
+    advance(loaded, 60);
+    expect(gig.gig!.penaltyStage).toBe(1);
+    expect(() => renderGame(loaded, "bids", null)).not.toThrow();
+    expect(() => renderGame(loaded, "site", null)).not.toThrow();
+    expect(() => renderGame(loaded, "crew", null)).not.toThrow();
+  });
+});

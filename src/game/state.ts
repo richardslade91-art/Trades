@@ -351,10 +351,21 @@ export function ensureProjects(s: GameState): Project[] {
   return s.projects;
 }
 
-/** The project a worker is working on: their assignment, or the first active job. */
+/** The project a worker is assigned to. An explicit assignment that
+ * has finished reads as no assignment (v1.14) — a crew standing in a
+ * completed gig's driveway must not silently read as working the
+ * first active job across town. No assignment at all keeps the
+ * pre-v0.7 fallback: the first active job. */
 export const workerProject = (s: GameState, w: Worker): Project | null => {
   const act = activeProjects(s);
-  return act.find((p) => p.id === w.projectId) ?? act[0] ?? null;
+  if (w.projectId) {
+    const assigned = act.find((p) => p.id === w.projectId);
+    if (assigned) return assigned;
+  }
+  // Fallback is contract-only (v1.14): crew drift to the next GC job
+  // as they always have, but nobody auto-works a service gig they
+  // were never dispatched to.
+  return act.find((p) => !isGigProject(p)) ?? null;
 };
 
 /**
@@ -744,11 +755,63 @@ export function generateTenders(state: GameState, rng: Rng, count = 3): Tender[]
   return tenders;
 }
 
-/* ---------- The Juggle, Slice 1 (v1.13): partial-scope gigs ---------- */
+/* ---------- The Juggle: partial-scope gigs (v1.13–v1.14) ---------- */
 
-/** How many gigs the prologue player can hold at once. The third
- * slot belongs to the owner-stage service board (Slice 2). */
+/** Prologue held-gig cap. Owner stage scales from 3 — see gigSlotCap. */
 export const MAX_HELD_GIGS = 2;
+
+/** Is this project a partial-scope gig (either stage)? */
+export const isGigProject = (p: Project): boolean => p.solo === true || p.gig !== undefined;
+
+/** Held gigs right now, in their own lane. */
+export const heldGigs = (s: GameState): Project[] => activeProjects(s).filter(isGigProject);
+
+/** Active GC contract projects — the only work that eats project slots. */
+export const contractProjects = (s: GameState): Project[] =>
+  activeProjects(s).filter((p) => !isGigProject(p));
+
+/**
+ * Held service-gig slots scale with your name (v1.14, ruling 5's own
+ * lane): 2 as a labourer, 3 at registration, +1 at reputation
+ * 8/14/20, capped at 6. Reputation you can see.
+ */
+export const gigSlotCap = (s: GameState): number => {
+  if (careerStageOf(s) === "labourer") return MAX_HELD_GIGS;
+  return Math.min(6, 3 + (s.reputation >= 8 ? 1 : 0) + (s.reputation >= 14 ? 1 : 0) + (s.reputation >= 20 ? 1 : 0));
+};
+
+/**
+ * Board postings likewise grow with reputation and word of mouth
+ * (v1.14): 3 base, +1 each at rep 8/14/20, +1 when the street loves
+ * you (WoM 60+), one thinner when it doesn't (WoM under 30), capped
+ * at 6, floored at 2. The prologue board stays three cards.
+ */
+export const servicePostingCap = (s: GameState): number => {
+  if (careerStageOf(s) === "labourer") return 3;
+  const wom = wordOfMouthOf(s);
+  const n =
+    3 +
+    (s.reputation >= 8 ? 1 : 0) +
+    (s.reputation >= 14 ? 1 : 0) +
+    (s.reputation >= 20 ? 1 : 0) +
+    (wom >= 60 ? 1 : 0) -
+    (wom < 30 ? 1 : 0);
+  return Math.max(2, Math.min(6, n));
+};
+
+/** Word of mouth as a standing the player can read at a glance. */
+export const wordOfMouthLabel = (s: GameState): string => {
+  const wom = wordOfMouthOf(s);
+  return wom >= 75
+    ? "The street swears by you"
+    : wom >= 60
+      ? "Well spoken of"
+      : wom >= 45
+        ? "A fair name"
+        : wom >= 30
+          ? "Word is thin"
+          : "The street has gone quiet";
+};
 
 export interface GigArchetypeDef {
   label: string;
@@ -850,20 +913,48 @@ export interface TownPoint {
   label: string;
 }
 
+/** Deterministic place in town for a contract site with no stored
+ * coordinates (pre-v1.14 saves): derived from the project id/name so
+ * every load quotes the same hop. */
+export function projectLocation(p: Project): TownPoint & { projectId: string } {
+  if (p.gig) return { x: p.gig.x, y: p.gig.y, label: p.name, projectId: p.id };
+  if (p.siteX !== undefined && p.siteY !== undefined)
+    return { x: p.siteX, y: p.siteY, label: p.name, projectId: p.id };
+  let h = 0;
+  const key = `${p.id}:${p.name}`;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  const bearing = ((h % 628) / 100) as number;
+  const dist = 2 + ((h >> 8) % 65) / 10;
+  return {
+    x: round2(Math.cos(bearing) * dist),
+    y: round2(Math.sin(bearing) * dist),
+    label: p.name,
+    projectId: p.id,
+  };
+}
+
+/** Where a worker physically is (v1.14): their recorded site, else
+ * their assigned project (old saves), else home/the yard. A finished
+ * gig's driveway is still a place — hops start from where you stand. */
+export function workerLocationOf(state: GameState, w: Worker): TownPoint & { projectId: string | null } {
+  const siteId =
+    w.siteId !== undefined
+      ? w.siteId
+      : w.isPlayer && state.playerSiteId !== undefined
+        ? state.playerSiteId
+        : (workerProject(state, w)?.id ?? null);
+  const site = siteId ? projectsOf(state).find((p) => p.id === siteId) : undefined;
+  if (site) return projectLocation(site);
+  return { x: 0, y: 0, label: careerStageOf(state) === "labourer" ? "Home" : "The yard", projectId: null };
+}
+
 /** Where the player physically is: home (0,0), or the site they last
  * drove to — including a finished gig's driveway, which is exactly
  * where the next hop starts. Pre-v1.13 saves have no playerSiteId:
  * an active solo gig reads as "you are standing on it". */
 export function playerLocationOf(state: GameState): TownPoint & { projectId: string | null } {
-  const siteId =
-    state.playerSiteId !== undefined
-      ? state.playerSiteId
-      : careerStageOf(state) === "labourer"
-        ? (activeProjects(state).find((p) => p.solo)?.id ?? null)
-        : null;
-  const site = siteId ? projectsOf(state).find((p) => p.id === siteId) : undefined;
-  if (site?.gig) return { x: site.gig.x, y: site.gig.y, label: site.name, projectId: site.id };
-  if (site) return { x: 0, y: 0, label: site.name, projectId: site.id };
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) return workerLocationOf(state, player);
   return { x: 0, y: 0, label: "Home", projectId: null };
 }
 
@@ -888,6 +979,40 @@ export function travelQuote(from: { x: number; y: number }, to: { x: number; y: 
     gas: Math.max(4, Math.min(18, Math.round(3 + distanceKm * 0.9))),
   };
 }
+
+/**
+ * Owner-stage hops run on the firm's wheels (v1.14): the v1.3 truck
+ * tier/condition bends time and gas. No truck / a beater is slow and
+ * thirsty; reliable/new wheels sip and hurry; a neglected truck
+ * (condition under 35, or in the shop) drags every hop. The prologue
+ * quote is untouched — Slice 1 pacing stands.
+ */
+export function travelQuoteFor(
+  state: GameState,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): TravelQuote {
+  const q = travelQuote(from, to);
+  if (careerStageOf(state) === "labourer" || q.gas === 0) return q;
+  const truck = truckOf(state);
+  const down = state.truckDownUntil !== undefined && state.truckDownUntil > state.time;
+  const tierGas = [1.15, 1.1, 0.9, 0.8][truck.tier];
+  const tierMin = [1.15, 1.05, 0.95, 0.9][truck.tier];
+  const condGas = down ? 1.2 : truck.condition < 35 ? 1.15 : 1;
+  const condMin = down ? 1.3 : truck.condition < 35 ? 1.2 : 1;
+  return {
+    distanceKm: q.distanceKm,
+    minutes: Math.max(10, Math.min(60, Math.round(q.minutes * tierMin * condMin))),
+    gas: Math.max(3, Math.min(24, Math.round(q.gas * tierGas * condGas))),
+  };
+}
+
+/** Can the firm pay for this hop's gas? The prologue wallet is cash
+ * only (Slice 1); the owner firm may draw its operating line, like
+ * any other operating expense — the gate bites at the credit limit,
+ * where bankruptcy already lives. */
+export const canPayGas = (state: GameState, gas: number): boolean =>
+  careerStageOf(state) === "labourer" ? state.cash >= gas : canAfford(state, gas);
 
 /** Penalty stage a held gig is in today, from its promise day:
  * 1 the day after the promise, 2 three days after, and the client
@@ -916,17 +1041,38 @@ export interface JuggleStrain {
  * and finish quality. One gig, or two with slack, is no strain.
  */
 export function juggleStrain(state: GameState): JuggleStrain {
-  const held = activeProjects(state).filter((p) => p.solo && p.gig?.promiseDay !== undefined);
-  if (held.length < 2) return { level: 0, label: "Steady", reason: "One promise at a time is a manageable day." };
+  const held = heldGigs(state).filter((p) => p.gig?.promiseDay !== undefined);
   const today = dayOf(state.time);
   const promises = held.map((p) => p.gig!.promiseDay!).sort((a, b) => a - b);
-  if (promises[0] < today)
-    return { level: 2, label: "Overwhelmed", reason: "A promise is already overdue while another job waits — fatigue climbs faster and work gets sloppier." };
-  if (promises[1] <= today + 1)
-    return { level: 2, label: "Overwhelmed", reason: "Both promises land today or tomorrow — double-booked. Fatigue climbs faster and work gets sloppier." };
-  if (promises[1] - promises[0] <= 1 || promises[0] <= today + 1)
-    return { level: 1, label: "Strained", reason: "Two promises are crowding each other — fatigue climbs faster until one is kept." };
-  return { level: 0, label: "Steady", reason: "Two gigs held, with slack between the promises." };
+  if (careerStageOf(state) === "labourer") {
+    if (held.length < 2) return { level: 0, label: "Steady", reason: "One promise at a time is a manageable day." };
+    if (promises[0] < today)
+      return { level: 2, label: "Overwhelmed", reason: "A promise is already overdue while another job waits — fatigue climbs faster and work gets sloppier." };
+    if (promises[1] <= today + 1)
+      return { level: 2, label: "Overwhelmed", reason: "Both promises land today or tomorrow — double-booked. Fatigue climbs faster and work gets sloppier." };
+    if (promises[1] - promises[0] <= 1 || promises[0] <= today + 1)
+      return { level: 1, label: "Strained", reason: "Two promises are crowding each other — fatigue climbs faster until one is kept." };
+    return { level: 0, label: "Steady", reason: "Two gigs held, with slack between the promises." };
+  }
+  // Owner stage (v1.14): strain is shared across both boards. A
+  // service promise pressing against live GC contracts is the same
+  // overwhelm gamble as two gigs crowding — the crew is one crew.
+  const contracts = contractProjects(state).length;
+  if (held.length === 0)
+    return { level: 0, label: "Steady", reason: "No service promises out. The plan room sets the pace." };
+  if (promises[0] < today && (held.length >= 2 || contracts >= 1))
+    return { level: 2, label: "Overwhelmed", reason: "A service promise is overdue while other work waits — fatigue climbs faster and work gets sloppier." };
+  if (promises.length >= 2 && promises[1] <= today + 1)
+    return { level: 2, label: "Overwhelmed", reason: "Two service promises land today or tomorrow — double-booked. Fatigue climbs faster and work gets sloppier." };
+  if (promises[0] <= today && contracts >= 2)
+    return { level: 2, label: "Overwhelmed", reason: "A service promise lands today against two live contracts — both boards are shouting. Fatigue climbs faster." };
+  if (promises[0] <= today + 1 && contracts >= 1)
+    return { level: 1, label: "Strained", reason: "A service promise is due against live contract work — fatigue climbs faster until one side is kept." };
+  if (promises.length >= 2 && (promises[1] - promises[0] <= 1 || promises[0] <= today + 1))
+    return { level: 1, label: "Strained", reason: "Service promises are crowding each other — fatigue climbs faster until one is kept." };
+  if (held.length >= 4)
+    return { level: 1, label: "Strained", reason: "Four service promises out at once — the board itself is a second job." };
+  return { level: 0, label: "Steady", reason: "Service promises held, with slack against the contract work." };
 }
 
 /**
@@ -943,20 +1089,76 @@ export function generateGigs(
   count = 3,
   exclude: GigArchetype[] = [],
 ): Tender[] {
+  const owner = careerStageOf(state) === "owner";
+  const wom = wordOfMouthOf(state);
   const pool = (Object.keys(GIG_ARCHETYPES) as GigArchetype[]).filter((a) => !exclude.includes(a));
   // Shuffle the archetype deck so the board's mix turns over.
   for (let i = pool.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
+  // Owner stage: word of mouth shapes the mix (v1.14). A good name
+  // draws repairs and renos — the richer scopes; a thin name gets
+  // patch-and-tape lowball work. Weighted draw, duplicates avoided
+  // while the deck allows.
+  const weights: Record<GigArchetype, number> =
+    wom >= 60
+      ? { repair: 4, service: 2, board: 3, reno: 4 }
+      : wom < 30
+        ? { repair: 1, service: 5, board: 4, reno: 1 }
+        : { repair: 2, service: 3, board: 3, reno: 2 };
+  const drawn: GigArchetype[] = [];
+  const pickArchetype = (i: number): GigArchetype => {
+    if (!owner) return pool.length ? pool[i % pool.length] : "board";
+    const fresh = pool.filter((a) => !drawn.includes(a));
+    const choices = fresh.length ? fresh : pool.length ? pool : (["board"] as GigArchetype[]);
+    const total = choices.reduce((sum, a) => sum + weights[a], 0);
+    let roll = rng.next() * total;
+    for (const a of choices) {
+      roll -= weights[a];
+      if (roll <= 0) return a;
+    }
+    return choices[choices.length - 1];
+  };
   const gigs: Tender[] = [];
   for (let i = 0; i < count; i++) {
-    const archetype = pool.length ? pool[i % pool.length] : "board";
+    const archetype = pickArchetype(i);
+    drawn.push(archetype);
     const def = GIG_ARCHETYPES[archetype];
-    const sqft = rng.int(def.sqFt[0] / 50, def.sqFt[1] / 50) * 50;
+    // Owner scopes grow a little with reputation — bigger houses call
+    // a bigger name — capped so service stays the smoothing lane.
+    const scopeScale = owner ? 1 + Math.min(state.reputation, 20) * 0.02 : 1;
+    const sqft = Math.round((rng.int(def.sqFt[0] / 50, def.sqFt[1] / 50) * 50 * scopeScale) / 50) * 50;
     const label = rng.pick(def.labels);
     const shop = label.startsWith("Shop");
-    const pay = Math.round((def.callout + def.perSqFt * sqft) * (0.9 + rng.next() * 0.2));
+    // Pay jitter is word-of-mouth weather in owner stage: a good name
+    // is quoted generously and steadily; a thin name gets lowballed.
+    let pay: number;
+    let urgency = def.urgency;
+    let promiseDays = def.promiseDays + (owner && sqft > 700 ? 1 : 0);
+    let rushPremium: number | undefined;
+    if (owner) {
+      const spread = 0.15 - (wom / 100) * 0.07;
+      const jitter = 1 - spread + rng.next() * spread * 2 + ((wom - 50) / 100) * 0.12;
+      // Owner rates run below freelance rates (v1.14 tuning): the
+      // client still supplies material, so at prologue prices a
+      // service hand out-earns contract work two-to-one and the
+      // board trivializes tenders. 0.7 keeps it premium cash —
+      // smoothing money, not a second business model.
+      pay = (def.callout + def.perSqFt * sqft) * jitter * 0.7;
+      // Rush/emergency postings: likelier when the street trusts you
+      // with its bad days. Premium pay, one day tighter, terms on
+      // the card before you accept.
+      if (archetype !== "repair" && rng.chance(0.08 + (wom / 100) * 0.22)) {
+        urgency = archetype === "service" ? "emergency" : "rush";
+        rushPremium = urgency === "emergency" ? 0.4 : 0.25;
+        pay *= 1 + rushPremium;
+        promiseDays = Math.max(1, promiseDays - 1);
+      }
+      pay = Math.round(pay);
+    } else {
+      pay = Math.round((def.callout + def.perSqFt * sqft) * (0.9 + rng.next() * 0.2));
+    }
     // A place in town: 2–8.5 km from home at a random bearing.
     const bearing = rng.next() * Math.PI * 2;
     const dist = 2 + rng.next() * 6.5;
@@ -965,11 +1167,13 @@ export function generateGigs(
       scope: [...def.scope],
       client: shop ? "Shop owner" : "Homeowner",
       clientKind: shop ? "shop" : "homeowner",
-      urgency: def.urgency,
+      urgency,
+      ...(rushPremium !== undefined ? { rushPremium } : {}),
+      materials: "client",
       x: round2(Math.cos(bearing) * dist),
       y: round2(Math.sin(bearing) * dist),
       pay,
-      promiseDays: def.promiseDays,
+      promiseDays,
     };
     gigs.push({
       id: state.nextId++,
@@ -987,6 +1191,34 @@ export function generateGigs(
   }
   return gigs;
 }
+
+/** The board a stage reads its gig postings from. */
+export const gigBoardOf = (s: GameState): Tender[] =>
+  careerStageOf(s) === "labourer" ? s.tenders : (s.serviceBoard ?? []);
+
+/**
+ * Top the gig board back up to its posting cap without touching
+ * cards already under consideration. Returns how many were posted.
+ */
+export function topUpGigBoard(state: GameState, rng: Rng): number {
+  const cap = servicePostingCap(state);
+  if (careerStageOf(state) === "owner" && !state.serviceBoard) state.serviceBoard = [];
+  const board = gigBoardOf(state);
+  const missing = cap - board.length;
+  if (missing <= 0) return 0;
+  const posted = board.map((t) => t.gig?.archetype).filter((a): a is GigArchetype => a !== undefined);
+  // Owner postings draw from their own stream (v1.14): the street
+  // posting a patch job must not reshuffle GC tenders, inspections
+  // or developments downstream. Prologue keeps the Slice 1 stream.
+  const stream = careerStageOf(state) === "owner" ? serviceBoardRng(state) : rng;
+  board.push(...generateGigs(state, stream, missing, posted));
+  return missing;
+}
+
+/** Derived stream for owner service postings: varies by seed, day and
+ * board history (nextId), never touches the main sim stream. */
+export const serviceBoardRng = (state: GameState): Rng =>
+  createRng((state.seed ^ (dayOf(state.time) * 40503) ^ (state.nextId * 2654435761) ^ 0x5e17) >>> 0);
 
 export function projectFromTender(state: GameState, t: Tender, contractValue: number): Project {
   // Excavation gates only mid/big commercial new-builds. Residential
@@ -1017,6 +1249,15 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
     rivalPressure: t.rivalPressure,
     payDelta: t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0,
     gig: t.gig ? { ...t.gig, scope: [...t.gig.scope] } : undefined,
+    // Contract sites sit in the same town plane as gigs (v1.14), so a
+    // crew hop contract→gig quotes honestly. Deterministic from the
+    // tender id — no RNG spent, same place on every load.
+    ...(t.gig
+      ? {}
+      : {
+          siteX: round2(Math.cos((t.id * 137) % 628 / 100) * (2 + ((t.id * 53) % 65) / 10)),
+          siteY: round2(Math.sin((t.id * 137) % 628 / 100) * (2 + ((t.id * 53) % 65) / 10)),
+        }),
     contractValue: Math.round(contractValue),
     billedTenths: 0,
     stopWorkUntil: 0,
@@ -1188,7 +1429,19 @@ export function newGame(opts: NewGameOptions): GameState {
   player.task = "frameWalls";
   apprentice.task = "frameWalls";
   labourer.task = "stockFloors";
+  for (const w of state.workers) {
+    w.projectId = starterProject.id;
+    w.siteId = starterProject.id;
+    w.travel = null;
+  }
+  state.playerSiteId = starterProject.id;
+  state.travel = null;
   state.tenders = generateTenders(state, rng);
+  // The service board beside the plan room (v1.14): partial scopes in
+  // their own lane from day one of the owner game.
+  state.wordOfMouth = 50;
+  state.juggleStats = { gasSpent: 0, trips: 0, penaltyStages: 0, walkOffs: 0, dockedPay: 0 };
+  state.serviceBoard = generateGigs(state, serviceBoardRng(state), servicePostingCap(state));
   state.rngState = rng.state();
   const starterPayDays = Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (starterProject.payDelta ?? 0));
   state.log.push({

@@ -96,6 +96,21 @@ export interface Worker {
   task: TaskId;
   /** Project this worker is assigned to. Absent means the first active project. */
   projectId?: string;
+  /** Physical site this worker is standing on (v1.14): a project id,
+   * or null at home/the yard. Absent on old saves — reads as their
+   * assigned project. Assignment and location are different facts
+   * once crews drive to service gigs: one body, one site. */
+  siteId?: string | null;
+  /** A drive in progress to a service-gig site (v1.14). Gas was paid
+   * at departure; the worker works nothing until arrival. */
+  travel?: {
+    toProjectId: string;
+    fromLabel: string;
+    toLabel: string;
+    arrivesAt: number;
+    minutes: number;
+    gas: number;
+  } | null;
   wagePerHour: number;
   /** Game minute when current training ends, if training. */
   trainingUntil?: number;
@@ -225,6 +240,13 @@ export interface GigInfo {
   /** "shop" work feeds the city jobs meter; the rest feeds housing. */
   clientKind: "homeowner" | "shop";
   urgency: "emergency" | "rush" | "standard";
+  /** Premium already folded into `pay` for a rush/emergency posting
+   * (v1.14), as a fraction (0.25 = +25%). Shown on the card. */
+  rushPremium?: number;
+  /** Who supplies material. Service work is client-supplies at every
+   * archetype (v1.14 design call): no yard stock is drawn, so a gig
+   * can never starve a contract of board or lumber. */
+  materials?: "client";
   x: number;
   y: number;
   /** Cash paid on completion before any lateness dock. */
@@ -331,9 +353,17 @@ export interface Project {
   contractValue: number;
   /** Game minute the project was awarded (used to grade gig speed). */
   startedAt?: number;
-  /** A freelance gig from the career prologue: worked solo, the homeowner
-   * supplies material, and it pays cash in full on completion. */
+  /** A partial-scope gig (prologue freelance work, or an owner-stage
+   * service-board job since v1.14): the client supplies material and
+   * it pays cash in full on completion. It never consumes a
+   * tender/project slot — its own lane. (Field name is historical:
+   * owner service gigs can carry a whole crew.) */
   solo?: boolean;
+  /** Place in the town plane for contract sites (v1.14), so crew hops
+   * to and from service gigs can be quoted. Gig sites carry their
+   * coordinates on `gig` instead. Absent on old saves (derived). */
+  siteX?: number;
+  siteY?: number;
   /** Partial-scope gig terms (v1.13). Absent on owner projects and
    * pre-v1.13 solo gigs, which read as full-scope board work. */
   gig?: GigInfo;
@@ -734,7 +764,19 @@ export interface GameState {
     penaltyStages: number;
     walkOffs: number;
     dockedPay: number;
+    /** Owner-stage service income/completions (v1.14). Optional so
+     * Slice 1 counters backfill by reading as zero. */
+    serviceIncome?: number;
+    serviceCompleted?: number;
   };
+  /** The owner-stage service board (v1.14): partial-scope postings in
+   * their own lane beside the plan room (`tenders`). Absent on
+   * pre-v1.14 saves; backfilled on load. The prologue board still
+   * rides in `tenders`, as it always has. */
+  serviceBoard?: Tender[];
+  /** Game day the service board was last manually refreshed
+   * ("ask around" is once a day in owner stage). */
+  lastServiceRefreshDay?: number;
   /** The permanent work record, oldest first. */
   history?: HistoryEntry[];
   /** Lifetime counters for the Record tab (survive bankruptcy). */

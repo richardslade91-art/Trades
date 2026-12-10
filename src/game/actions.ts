@@ -17,7 +17,9 @@ import {
   adjustOpinion,
   bumpSignal,
   canAfford,
+  canPayGas,
   careerStageOf,
+  contractProjects,
   certValid,
   difficultyOf,
   economyWinDelta,
@@ -25,8 +27,11 @@ import {
   estimateCost,
   generateGigs,
   generateTenders,
+  gigBoardOf,
+  gigSlotCap,
   grantCert,
-  MAX_HELD_GIGS,
+  heldGigs,
+  isGigProject,
   gigPayOf,
   juggleStatsOf,
   labourModelOf,
@@ -39,14 +44,20 @@ import {
   playerLocationOf,
   playerTraitMods,
   projectFromTender,
+  projectLocation,
   projectsOf,
   riskOf,
+  serviceBoardRng,
+  servicePostingCap,
   bodyOf,
   tierOf,
+  topUpGigBoard,
   townOf,
-  travelQuote,
+  travelQuoteFor,
   truckOf,
+  workerLocationOf,
   workerProject,
+  wordOfMouthOf,
 } from "./state";
 import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
@@ -65,6 +76,11 @@ export function taskBlocker(state: GameState, workerId: number, taskId: TaskId):
   if (!task.roles.includes(w.role)) return `${ROLE_INFO[w.role].label}s can't do this`;
   if (task.requiresCert && w.certs[task.requiresCert] === undefined)
     return `Locked: needs ${certById(task.requiresCert).name}`;
+  // Service sites have no yard to stock from and no hole to dig
+  // (v1.14): the client supplies material, the scope is the scope.
+  const assigned = workerProject(state, w);
+  if (assigned && isGigProject(assigned) && (taskId === "stockFloors" || taskId === "excavate"))
+    return "No yard work on a service site — the client supplies material";
   return null;
 }
 
@@ -303,11 +319,13 @@ export function buyTools(state: GameState, workerId: number): ActionResult {
 export function submitBid(state: GameState, tenderId: number, margin: Margin): ActionResult {
   if (careerStageOf(state) === "labourer")
     return fail("You're freelancing — register a business to bid on tenders.");
-  const running = activeProjects(state).length;
+  // Service gigs are their own lane (v1.14, ruling 5): only GC
+  // contracts eat project slots.
+  const running = contractProjects(state).length;
   const limit = maxProjects(state);
   if (running >= limit)
     return fail(
-      `You're running ${running} projects — your limit as ${tierOf(state).name} is ${limit}. Finish one, grow reputation, or hire a project manager.`,
+      `You're running ${running} contracts — your limit as ${tierOf(state).name} is ${limit}. Finish one, grow reputation, or hire a project manager. (Service gigs don't eat contract slots.)`,
     );
   const tender = state.tenders.find((t) => t.id === tenderId);
   if (!tender) return fail("That tender has closed");
@@ -351,8 +369,18 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   // Brent's ledger (v1.4): taking a job he had circled — a tender
   // under real rival pressure — is remembered at QuickHang.
   if ((tender.rivalPressure ?? 0) >= 0.12) adjustOpinion(state, "brent", -3, "You took a job he wanted");
-  // The owner personally oversees the newest job; everyone else stays put.
-  if (player) player.projectId = project.id;
+  // The owner personally oversees the newest job — unless they're
+  // standing on (or driving to) a service gig: one body, one site,
+  // and a won tender doesn't teleport anyone (v1.14).
+  if (player && !player.travel && !state.travel) {
+    const standing = projectsOf(state).find((x) => x.id === workerLocationOf(state, player).projectId);
+    const assigned = workerProject(state, player);
+    if (!standing?.solo && !assigned?.solo) {
+      player.projectId = project.id;
+      player.siteId = project.id;
+      state.playerSiteId = project.id;
+    }
+  }
   addLog(state, {
     kind: "money",
     title: "Contract won",
@@ -678,16 +706,80 @@ export function seePhysio(state: GameState): ActionResult {
 }
 
 /** Move a worker (or project manager) onto another active project. */
+/**
+ * Start a drive for one worker to a project site: gas paid now,
+ * arrival on the clock, assignment follows the body. Shared by
+ * assignProject, travelToGig and acceptGig's first hop.
+ */
+function startWorkerTravel(state: GameState, w: Worker, p: Project): { minutes: number; gas: number } {
+  const from = workerLocationOf(state, w);
+  const quote = travelQuoteFor(state, from, projectLocation(p));
+  state.cash -= quote.gas;
+  const stats = juggleStatsOf(state);
+  stats.gasSpent += quote.gas;
+  stats.trips++;
+  w.fatigue = Math.min(100, w.fatigue + quote.minutes / 20);
+  w.travel = {
+    toProjectId: p.id,
+    fromLabel: from.label,
+    toLabel: p.name,
+    arrivesAt: state.time + quote.minutes,
+    minutes: quote.minutes,
+    gas: quote.gas,
+  };
+  w.projectId = p.id;
+  w.siteId = null; // on the road: standing nowhere until arrival
+  if (w.isPlayer) {
+    state.travel = { ...w.travel };
+    state.playerSiteId = null;
+  }
+  addLog(state, {
+    kind: "info",
+    title: "On the road",
+    body: `${w.name}: ${from.label} → ${p.name}: ${quote.distanceKm.toFixed(1)} km, about ${quote.minutes} min, $${quote.gas} of gas.`,
+  });
+  return quote;
+}
+
+/** Is this worker mid-drive (player legacy field included)? */
+export const workerTravelling = (state: GameState, w: Worker): boolean =>
+  w.travel != null || (w.isPlayer && state.travel != null);
+
+/**
+ * Assign a worker to a project. Contract-to-contract moves keep the
+ * old instant abstraction; any hop touching a service gig is a real
+ * drive — time and gas, quoted on the button before committing
+ * (v1.14). One worker, one site: nobody teleports to a gig, and a
+ * worker standing on a gig drives back out the same way.
+ */
 export function assignProject(state: GameState, workerId: number, projectId: string): ActionResult {
   const w = state.workers.find((x) => x.id === workerId);
   if (!w) return fail("No such worker");
   const p = activeProjects(state).find((x) => x.id === projectId);
   if (!p) return fail("That project isn't running");
+  if (workerTravelling(state, w))
+    return fail(`${w.name} is already driving — one body, one road at a time.`);
+  const here = workerLocationOf(state, w);
   // One body, one site (v1.13): the prologue player cannot teleport
   // between gigs from the Crew tab — driving there is the move.
-  if (w.isPlayer && p.solo && careerStageOf(state) === "labourer" && (state.travel || playerLocationOf(state).projectId !== p.id))
+  if (w.isPlayer && p.solo && careerStageOf(state) === "labourer" && here.projectId !== p.id)
     return fail("You're not on that site — drive there from the Site tab dispatch.");
+  const standing = here.projectId ? projectsOf(state).find((x) => x.id === here.projectId) : undefined;
+  const hopTouchesGig = isGigProject(p) || (standing !== undefined && isGigProject(standing));
+  if (hopTouchesGig && here.projectId !== p.id) {
+    const quote = travelQuoteFor(state, here, projectLocation(p));
+    if (!canPayGas(state, quote.gas))
+      return fail(
+        careerStageOf(state) === "labourer"
+          ? `Not enough for gas — finish and get paid, or wait. The hop is $${quote.gas}; you have $${Math.max(0, Math.floor(state.cash))}.`
+          : `Not enough cash or credit for gas ($${quote.gas}) — finish a job and get paid, or wait for a receivable. The crew where they stand can keep working.`,
+      );
+    const { minutes, gas } = startWorkerTravel(state, w, p);
+    return { ok: true, message: `${w.name} driving to ${p.name} — ${minutes} min, $${gas} of gas.` };
+  }
   w.projectId = projectId;
+  w.siteId = projectId;
+  if (w.isPlayer) state.playerSiteId = projectId;
   return { ok: true, message: `${w.name} → ${p.name}.` };
 }
 
@@ -736,72 +828,92 @@ export function refreshTenders(state: GameState): ActionResult {
   return { ok: true, message: "New tenders posted." };
 }
 
+/**
+ * Ask around for fresh service postings (v1.14): free, once a game
+ * day — word of mouth is not a slot machine you reroll for premiums.
+ * The plan room keeps its paid refresh; this is the street's board.
+ */
+export function refreshServiceBoard(state: GameState): ActionResult {
+  if (careerStageOf(state) !== "owner")
+    return fail("The gig board refreshes from the Bids tab while you're freelancing.");
+  const today = dayOf(state.time);
+  if (state.lastServiceRefreshDay === today)
+    return fail("You've already asked around today — new postings land tomorrow, or as jobs finish.");
+  state.lastServiceRefreshDay = today;
+  state.serviceBoard = generateGigs(state, serviceBoardRng(state), servicePostingCap(state));
+  return { ok: true, message: "Asked around — fresh service postings are up." };
+}
+
 /* ---------- The career prologue: gigs, interview, sponsor, register ---------- */
 
-/** Start a drive to a gig site: gas paid now, arrival on the clock.
- * Shared by travelToGig and acceptGig's first hop of the day. */
-function startTravel(state: GameState, p: Project): { minutes: number; gas: number } {
-  const from = playerLocationOf(state);
-  const quote = travelQuote(from, p.gig ?? { x: 0, y: 0 });
-  state.cash -= quote.gas;
-  const stats = juggleStatsOf(state);
-  stats.gasSpent += quote.gas;
-  stats.trips++;
-  const player = state.workers.find((w) => w.isPlayer);
-  if (player) player.fatigue = Math.min(100, player.fatigue + quote.minutes / 20);
-  state.travel = {
-    toProjectId: p.id,
-    fromLabel: from.label,
-    toLabel: p.name,
-    arrivesAt: state.time + quote.minutes,
-    minutes: quote.minutes,
-    gas: quote.gas,
-  };
-  if (player) player.projectId = p.id;
-  addLog(state, {
-    kind: "info",
-    title: "On the road",
-    body: `${from.label} → ${p.name}: ${quote.distanceKm.toFixed(1)} km, about ${quote.minutes} min, $${quote.gas} of gas.`,
-  });
-  return quote;
-}
-
 /**
- * Drive to a held gig (v1.13). Distance-based time and gas, shown
- * before committing; cash gates movement — if you can't pay for
- * gas, you wait it out and get paid. The site you're standing on
- * can always be worked, so the gate strands, never soft-locks.
+ * Drive a worker to a held service gig (v1.13 prologue player;
+ * v1.14 any crew). Distance-based time and gas, shown before
+ * committing; cash gates movement — if you can't pay for gas, you
+ * wait it out and get paid. A crew already standing on a completable
+ * gig can always finish it, so the gate strands, never soft-locks.
  */
-export function travelToGig(state: GameState, projectId: string): ActionResult {
-  if (careerStageOf(state) !== "labourer") return fail("Site-to-site driving is freelance work — you're past that stage.");
-  const p = activeProjects(state).find((x) => x.id === projectId && x.solo);
+export function travelWorkerToGig(state: GameState, workerId: number, projectId: string): ActionResult {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  const p = activeProjects(state).find((x) => x.id === projectId && isGigProject(x));
   if (!p) return fail("That gig isn't running.");
-  if (state.travel) return fail(`Already driving — arriving at ${state.travel.toLabel} at ${state.travel.arrivesAt}.`);
-  if (playerLocationOf(state).projectId === p.id) return fail("You're already on that site.");
-  const quote = travelQuote(playerLocationOf(state), p.gig ?? { x: 0, y: 0 });
-  if (state.cash < quote.gas)
+  if (workerTravelling(state, w))
+    return fail(`${w.name} is already driving — one body, one road at a time.`);
+  const here = workerLocationOf(state, w);
+  if (here.projectId === p.id) {
+    w.projectId = p.id;
+    w.siteId = p.id;
+    if (w.isPlayer) state.playerSiteId = p.id;
+    return fail(`${w.name} is already on that site.`);
+  }
+  const quote = travelQuoteFor(state, here, projectLocation(p));
+  if (!canPayGas(state, quote.gas))
     return fail(
-      `Not enough for gas — finish and get paid, or wait. The hop is $${quote.gas}; you have $${Math.max(0, Math.floor(state.cash))}.`,
+      careerStageOf(state) === "labourer"
+        ? `Not enough for gas — finish and get paid, or wait. The hop is $${quote.gas}; you have $${Math.max(0, Math.floor(state.cash))}.`
+        : `Not enough cash or credit for gas ($${quote.gas}) — finish a job and get paid, or wait for a receivable. The crew where they stand can keep working.`,
     );
-  const { minutes, gas } = startTravel(state, p);
-  return { ok: true, message: `Driving to ${p.name} — ${minutes} min, $${gas} of gas.` };
+  const { minutes, gas } = startWorkerTravel(state, w, p);
+  return { ok: true, message: `${w.name} driving to ${p.name} — ${minutes} min, $${gas} of gas.` };
+}
+
+/** Drive the player to a held gig (dispatch button, both stages). */
+export function travelToGig(state: GameState, projectId: string): ActionResult {
+  const player = state.workers.find((w) => w.isPlayer);
+  if (!player) return fail("No player worker.");
+  const p = activeProjects(state).find((x) => x.id === projectId && isGigProject(x));
+  if (!p) return fail("That gig isn't running.");
+  if (workerTravelling(state, player)) {
+    const t = player.travel ?? state.travel;
+    return fail(`Already driving — arriving at ${t?.toLabel ?? "the site"} soon.`);
+  }
+  if (playerLocationOf(state).projectId === p.id) return fail("You're already on that site.");
+  return travelWorkerToGig(state, player.id, projectId);
 }
 
 /**
- * Accept a freelance gig (v1.13): hold up to two at once, each a
- * partial scope with a promise stamped today. Phases outside the
- * scope arrive already done (the existing wall, the finished
- * cavity) so the phase counters tell the truth about the work sold.
- * Accepting with no other gig running heads you out the door —
- * the drive is charged like any other; accepting a second gig
- * never yanks you off the site you're standing on.
+ * Accept a partial-scope gig (v1.13 prologue; v1.14 owner service
+ * board — same machinery, own lane). Held slots scale with your
+ * name; each gig is a partial scope with a promise stamped today.
+ * Phases outside the scope arrive already done (the existing wall,
+ * the finished cavity) so the phase counters tell the truth about
+ * the work sold. The client supplies material at every archetype.
+ * Prologue: accepting with nothing running heads you out the door.
+ * Owner: accepting never yanks a crew off a site — dispatch them
+ * from the Site tab or Crew tab, hop quoted before committing.
  */
 export function acceptGig(state: GameState, tenderId: number): ActionResult {
-  if (careerStageOf(state) !== "labourer") return fail("Gigs are freelance work — you're past that stage.");
-  const held = activeProjects(state).filter((p) => p.solo);
-  if (held.length >= MAX_HELD_GIGS)
-    return fail(`You're holding ${MAX_HELD_GIGS} gigs already — finish a promise before taking another.`);
-  const t = state.tenders.find((x) => x.id === tenderId);
+  const held = heldGigs(state);
+  const cap = gigSlotCap(state);
+  if (held.length >= cap)
+    return fail(
+      careerStageOf(state) === "labourer"
+        ? `You're holding ${cap} gigs already — finish a promise before taking another.`
+        : `You're holding ${cap} service gigs already — finish a promise, or grow the name that earns another slot (rep 8/14/20).`,
+    );
+  const board = gigBoardOf(state);
+  const t = board.find((x) => x.id === tenderId);
   if (!t) return fail("That gig is gone.");
   // A pre-v1.13 board card has no terms: it accepts as legacy
   // full-scope work at a deterministic place in town.
@@ -811,6 +923,7 @@ export function acceptGig(state: GameState, tenderId: number): ActionResult {
     client: "Homeowner",
     clientKind: "homeowner",
     urgency: "standard",
+    materials: "client",
     x: ((t.id * 37) % 13) - 6,
     y: ((t.id * 53) % 13) - 6,
     pay: gigPayOf(t),
@@ -834,24 +947,32 @@ export function acceptGig(state: GameState, tenderId: number): ActionResult {
   }
   if (!gig.scope.includes("tape")) p.taped = total;
   ensureProjects(state).push(p);
-  state.tenders = state.tenders.filter((x) => x.id !== tenderId);
+  if (careerStageOf(state) === "labourer") {
+    state.tenders = state.tenders.filter((x) => x.id !== tenderId);
+  } else {
+    state.serviceBoard = (state.serviceBoard ?? []).filter((x) => x.id !== tenderId);
+  }
   const player = state.workers.find((w) => w.isPlayer);
   let travelNote = "";
-  if (held.length === 0 && !state.travel && playerLocationOf(state).projectId !== p.id) {
-    const quote = travelQuote(playerLocationOf(state), p.gig);
-    if (state.cash >= quote.gas) {
-      startTravel(state, p);
-      travelNote = ` Driving there now — ${quote.minutes} min, $${quote.gas} of gas.`;
-    } else {
-      if (player) player.projectId = p.id;
-      travelNote = ` Not enough for gas ($${quote.gas}) — you're stranded until money lands.`;
+  if (careerStageOf(state) === "labourer") {
+    if (held.length === 0 && player && !workerTravelling(state, player) && playerLocationOf(state).projectId !== p.id) {
+      const quote = travelQuoteFor(state, playerLocationOf(state), projectLocation(p));
+      if (canPayGas(state, quote.gas)) {
+        startWorkerTravel(state, player, p);
+        travelNote = ` Driving there now — ${quote.minutes} min, $${quote.gas} of gas.`;
+      } else {
+        player.projectId = p.id;
+        travelNote = ` Not enough for gas ($${quote.gas}) — you're stranded until money lands.`;
+      }
+    } else if (player && !held.some((h) => h.id === player.projectId)) {
+      player.projectId = held[0]?.id ?? p.id;
     }
-  } else if (player && !held.some((h) => h.id === player.projectId)) {
-    player.projectId = held[0]?.id ?? p.id;
+  } else {
+    travelNote = " Dispatch a crew from the Site tab — the hop is quoted before anyone rolls.";
   }
   addLog(state, {
     kind: "info",
-    title: "Gig accepted",
+    title: careerStageOf(state) === "labourer" ? "Gig accepted" : "Service job accepted",
     body: `${p.name}: ${p.totalSqFt.toLocaleString()} sq ft at $${p.contractValue.toLocaleString()}, cash on completion, promised by end of day ${p.gig.promiseDay}. The ${gig.client.toLowerCase()} supplies the material.${travelNote}`,
   });
   return { ok: true, message: `Gig accepted — promised by day ${p.gig.promiseDay}.${travelNote}` };
@@ -961,15 +1082,41 @@ export function registerBusiness(state: GameState): ActionResult {
   };
   const starterProject = projectFromTender(state, starter, starter.estimatedCost * 1.15);
   ensureProjects(state).push(starterProject);
-  state.travel = null;
-  state.playerSiteId = starterProject.id;
-  player.projectId = starterProject.id;
-  player.task = "frameWalls";
+  // The board survives registration (v1.14): held prologue gigs stay
+  // held — promises keep ticking — and unaccepted postings move to
+  // the owner service board beside the plan room. Nobody teleports:
+  // if you're standing on (or driving to) a gig, you stay there and
+  // the new crew starts the contract.
+  const held = heldGigs(state);
+  const boardCards = state.tenders.filter((t) => t.gig !== undefined);
+  const playerBusyWithGig =
+    held.length > 0 &&
+    (workerTravelling(state, player) ||
+      held.some((h) => h.id === player.projectId) ||
+      held.some((h) => h.id === playerLocationOf(state).projectId));
+  apprentice.projectId = starterProject.id;
+  apprentice.siteId = starterProject.id;
+  apprentice.travel = null;
+  labourer.projectId = starterProject.id;
+  labourer.siteId = starterProject.id;
+  labourer.travel = null;
+  if (!playerBusyWithGig) {
+    state.travel = null;
+    player.travel = null;
+    state.playerSiteId = starterProject.id;
+    player.siteId = starterProject.id;
+    player.projectId = starterProject.id;
+    player.task = "frameWalls";
+  } else if (player.travel == null && state.travel) {
+    player.travel = { ...state.travel };
+  }
   apprentice.task = "frameWalls";
   labourer.task = "stockFloors";
   state.tenders = generateTenders(state, rng);
-  state.rngState = rng.state();
   state.careerStage = "owner";
+  state.serviceBoard = boardCards;
+  topUpGigBoard(state, rng);
+  state.rngState = rng.state();
   // Bev's ledger (v1.4): the prologue's work speaks for itself —
   // the quality of the gigs you ran becomes her opening opinion of
   // the new firm, on top of the respect she already had for you.
@@ -983,7 +1130,7 @@ export function registerBusiness(state: GameState): ActionResult {
   addLog(state, {
     kind: "info",
     title: "Business registered",
-    body: `${state.companyName} is on the books. First contract: ${starterProject.name}, ${starterProject.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}.`,
+    body: `${state.companyName} is on the books. First contract: ${starterProject.name}, ${starterProject.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}. The gig board comes with you — three service slots now, in their own lane beside the plan room, and your word of mouth (${wordOfMouthOf(state)}) shapes what the street posts.`,
   });
   return { ok: true, message: "Business registered. You're a contractor now." };
 }
@@ -1036,6 +1183,8 @@ export function startLiveShift(state: GameState): ActionResult {
   const player = state.workers.find((w) => w.isPlayer);
   const p = (player ? workerProject(state, player) : null) ?? activeProjects(state)[0] ?? null;
   if (!p) return fail("No active project — win a contract first.");
+  if (player && isGigProject(p) && (workerTravelling(state, player) || workerLocationOf(state, player).projectId !== p.id))
+    return fail("You're not on that service site — drive there first, then run the shift.");
   state.liveShift = {
     projectId: p.id,
     objectives: generateObjectives(state, p),
@@ -1105,8 +1254,14 @@ export function endLiveShift(state: GameState): ActionResult {
     earned.push(`$${bonus.toLocaleString()} in objective bonuses (${done.length} of ${live.objectives.length})`);
   }
   if (p && live.objectives.length > 0 && done.length === live.objectives.length) {
-    adjustGcRep(state, p.gcId, 1);
-    earned.push(`a clean sweep — reputation with ${p.gcName ?? "the GC"} +1`);
+    if (isGigProject(p)) {
+      // Service work is cash and name, not GC standing (v1.14).
+      state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + 2);
+      earned.push("a clean sweep — word of mouth +2");
+    } else {
+      adjustGcRep(state, p.gcId, 1);
+      earned.push(`a clean sweep — reputation with ${p.gcName ?? "the GC"} +1`);
+    }
   }
   const player = state.workers.find((w) => w.isPlayer);
   if (player) {
@@ -1265,6 +1420,11 @@ export function switchTown(state: GameState, town: string): ActionResult {
   const rng = createRng(state.rngState || state.seed);
   state.tenders =
     careerStageOf(state) === "labourer" ? generateGigs(state, rng, 3) : generateTenders(state, rng);
+  if (careerStageOf(state) === "owner") {
+    // The service board is the street you're standing in: new town,
+    // new postings. Held gigs and promises ride along untouched.
+    state.serviceBoard = generateGigs(state, serviceBoardRng(state), servicePostingCap(state));
+  }
   state.rngState = rng.state();
   const name = activeCity(state).name;
   addLog(state, {
@@ -1363,7 +1523,7 @@ export const subRemaining = (p: Project, phase: SubPhase): number => {
 /** Why this phase can't be subbed right now, or null if it can. */
 export function subBlocker(state: GameState, p: Project, phase: SubPhase): string | null {
   if (p.completed) return "That job is finished.";
-  if (p.solo) return "Gig work is yours alone.";
+  if (p.solo) return "Service work is your own crew\u2019s — subs don\u2019t take partial scopes.";
   if (p.totalSqFt < 2500) return "Subcontractors won't quote under 2,500 sq ft.";
   if (activeSub(p, "whole")) return "A firm already holds the whole contract.";
   if (phase === "whole") {

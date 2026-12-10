@@ -48,14 +48,15 @@ import {
   economyOf,
   ensureDevelopments,
   ensureProjects,
-  generateGigs,
   generateTenders,
   gigDockRate,
   gigPenaltyStageFor,
   gigScopeOf,
   juggleStatsOf,
+  isGigProject,
   juggleStrain,
-  playerLocationOf,
+  topUpGigBoard,
+  workerLocationOf,
   wordOfMouthOf,
   gcRepOf,
   homeOf,
@@ -294,6 +295,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   {
     const today = dayOf(state.time);
     if (state.lastOverheadDay !== today) {
+      const rolledDay = state.lastOverheadDay !== undefined;
       state.lastOverheadDay = today;
       if (tierIndexOf(state) >= 1) state.cash -= OFFICE_OVERHEAD_PER_DAY;
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
@@ -306,6 +308,12 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       ensureDevelopments(state);
       dailyDevelopments(state, today);
       dailySubs(state, today);
+      // The street posts overnight (v1.14): the owner service board
+      // tops back up to what reputation and word of mouth earn.
+      // Prologue board behaviour is Slice 1 exactly. Only
+      // on a real day roll — the first step of a fresh save is not
+      // a new morning.
+      if (rolledDay && careerStageOf(state) === "owner") topUpGigBoard(state, rng);
       // The town's grid and water system age a little every day;
       // building is what pushes back.
       const city = cityOf(state);
@@ -380,17 +388,25 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
   }
 
-  // A drive between gig sites ends (v1.13): you arrive, and only
-  // then can the tools come out. Gas was paid at departure.
-  if (state.travel && state.travel.arrivesAt <= state.time) {
-    state.playerSiteId = state.travel.toProjectId;
-    const dest = projectsOf(state).find((p) => p.id === state.travel!.toProjectId);
+  // Drives between sites end (v1.13 player; v1.14 every crew
+  // member): arrive first, then the tools come out. Gas was paid
+  // at departure. A destination that finished mid-drive is still
+  // a driveway you pull into.
+  for (const w of state.workers) {
+    const t = w.travel ?? (w.isPlayer ? state.travel : null);
+    if (!t || t.arrivesAt > state.time) continue;
+    w.siteId = t.toProjectId;
+    w.travel = null;
+    if (w.isPlayer) {
+      state.playerSiteId = t.toProjectId;
+      state.travel = null;
+    }
+    const dest = projectsOf(state).find((p) => p.id === t.toProjectId);
     addLog(state, {
       kind: "info",
       title: "Arrived on site",
-      body: dest ? `Pulled in at ${dest.name}.` : "Pulled in.",
+      body: dest ? `${w.name} pulled in at ${dest.name}.` : `${w.name} pulled in.`,
     });
-    state.travel = null;
   }
 
   // Gig promises tick (v1.13): due warnings, penalty escalation,
@@ -432,7 +448,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
   // (+2 per hour against +5 on site, v1.7).
   for (const w of state.workers) {
     if (!isAvailable(w, state.time) || w.role === "pm" || w.task !== "practice") continue;
-    if (w.isPlayer && state.travel) continue; // hands on the wheel, not the tools
+    if (w.travel || (w.isPlayer && state.travel)) continue; // hands on the wheel, not the tools
     state.cash -= w.wagePerHour * hours;
     const mods = workerTraitMods(state, w);
     const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
@@ -468,9 +484,13 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     return;
   }
 
-  // Solo gigs have no supervision chain to report on (see SOLO_REPORT).
+  // Prologue solo gigs have no supervision chain (SOLO_REPORT).
+  // Owner service gigs run under the same supervision rules as
+  // contracts (v1.14) — a crew is a crew, whichever board fed it.
   const reports = new Map(
-    act.filter((p) => !p.solo).map((p) => [p.id, supervisionReport(state, p)]),
+    act
+      .filter((p) => !(p.solo && careerStageOf(state) === "labourer"))
+      .map((p) => [p.id, supervisionReport(state, p)]),
   );
   // Running a crew past its supervision or apprentice limits teaches a lesson.
   for (const r of reports.values()) {
@@ -493,6 +513,13 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     }
     if (w.task === "practice") continue; // handled above
 
+    // Mid-drive (v1.14): wages run, tools don't. The hop was
+    // quoted before anyone rolled; this is its price in time.
+    if (w.travel || (w.isPlayer && state.travel)) {
+      state.cash -= w.wagePerHour * hours;
+      w.fatigue = Math.max(0, w.fatigue - 4 * hours);
+      continue;
+    }
     const p = workerProject(state, w);
     if (!p) continue;
     if (p.stopWorkUntil > state.time) {
@@ -501,16 +528,20 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       continue;
     }
 
-    const report = p.solo ? SOLO_REPORT : reports.get(p.id)!;
-    // One body, one site (v1.13): the prologue player only works
-    // the gig they are physically standing on. The other held gig
-    // waits — that waiting, planned well, is the whole game.
+    const report =
+      p.solo && careerStageOf(state) === "labourer" ? SOLO_REPORT : reports.get(p.id)!;
+    // One body, one site (v1.13/v1.14): a worker only works the
+    // gig they are physically standing on. Assigned-but-elsewhere
+    // (stranded, or an old save) waits and rests — wages run, no
+    // progress teleports across town. The site you stand on can
+    // always be worked: that is the no-soft-lock discipline.
+    const standingId = workerLocationOf(state, w).projectId;
+    const standing = standingId ? projectsOf(state).find((x) => x.id === standingId) : undefined;
     if (
-      w.isPlayer &&
-      p.solo &&
-      careerStageOf(state) === "labourer" &&
-      (state.travel || playerLocationOf(state).projectId !== p.id)
+      (isGigProject(p) && standingId !== p.id) ||
+      (!isGigProject(p) && standing !== undefined && isGigProject(standing) && standingId !== p.id)
     ) {
+      state.cash -= w.wagePerHour * hours;
       w.fatigue = Math.max(0, w.fatigue - 9 * hours);
       continue;
     }
@@ -562,7 +593,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       // progress and no material drawn — the did <= 0 path below
       // rests the worker exactly like any other blocked gate, and
       // the Site tab says why.
-    } else if (w.task === "stockFloors") {
+    } else if (w.task === "stockFloors" && !isGigProject(p)) {
       // A current forklift card speeds up stocking; a rain delay stops it cold.
       // Winter cold and spring mud slow every trip across the yard.
       const forkliftMult = certValid(w, "forklift", state.time) ? 1.3 : 1;
@@ -583,7 +614,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
         : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * seasonMult * hours);
       state.lumberYard = (state.lumberYard ?? 0) - didLumber;
       state.lumberFloor = (state.lumberFloor ?? 0) + didLumber;
-    } else if (w.task === "excavate") {
+    } else if (w.task === "excavate" && !isGigProject(p)) {
       // Digging is priced in sq ft equivalents of footprint. The dirt
       // sets the pace: sand flies, clay fights, shallow rock and a high
       // water table both slow the machines down.
@@ -708,7 +739,8 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     if (did > 0 && effSkill) w.xp[effSkill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
     w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
     // Gig hours are apprenticeship hours: logged, and they count.
-    if (p.solo && w.isPlayer) state.apprenticeHours = (state.apprenticeHours ?? 0) + hours;
+    if (p.solo && w.isPlayer && careerStageOf(state) === "labourer")
+      state.apprenticeHours = (state.apprenticeHours ?? 0) + hours;
     // The daily gate reads this to write the day on the body, the
     // home front and the truck (v1.3).
     if (w.isPlayer && did > 0 && FIELD_TASKS.includes(w.task)) state.playerWorkedDay = dayOf(state.time);
@@ -719,7 +751,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       // rests like waiting — it no longer tires like working.
       w.fatigue = Math.max(0, w.fatigue - 9 * hours);
     } else {
-      const strainMult = w.isPlayer && p.solo ? 1 + 0.15 * juggleStrain(state).level : 1;
+      const strainMult = isGigProject(p) ? 1 + 0.15 * juggleStrain(state).level : 1;
       w.fatigue = Math.min(
         100,
         w.fatigue + 5 * hours * (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult) * strainMult,
@@ -1507,7 +1539,12 @@ function checkScenario(state: GameState): void {
  * with every GC who lost a contract holding it against them.
  */
 function runBankruptcy(state: GameState): void {
-  for (const p of activeProjects(state)) adjustGcRep(state, p.gcId, -3);
+  // GCs hold terminated contracts against you; service clients burn
+  // word of mouth instead (v1.14) — never GC standing by proxy.
+  for (const p of activeProjects(state)) {
+    if (isGigProject(p)) state.wordOfMouth = Math.max(0, wordOfMouthOf(state) - 10);
+    else adjustGcRep(state, p.gcId, -3);
+  }
   ensureProjects(state).length = 0;
   state.project = null;
   state.receivables = [];
@@ -1528,7 +1565,15 @@ function runBankruptcy(state: GameState): void {
   const keep = others.slice(-2);
   const laidOff = others.filter((w) => !keep.includes(w));
   state.workers = player ? [player, ...keep] : keep;
-  for (const w of state.workers) w.projectId = undefined;
+  for (const w of state.workers) {
+    w.projectId = undefined;
+    w.siteId = null;
+    w.travel = null;
+    w.task = "idle";
+  }
+  state.travel = null;
+  state.playerSiteId = null;
+  state.liveShift = null;
   // On Apprentice difficulty the fresh-start loan is bigger: bankruptcy
   // there can't wipe the owner's restart stake entirely.
   const restartCash = difficultyOf(state).bankruptcyCash;
@@ -1836,7 +1881,9 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
   // While an integrity choice waits, no new daily events are generated
   // (the choice was the day's event). The sim never blocks on it.
   if (state.pendingChoice) return;
-  const p = activeProjects(state)[0];
+  // GC-site events need a GC site (v1.14): a service-only day is a
+  // quiet day, and no homeowner walkthrough mints GC reputation.
+  const p = activeProjects(state).find((x) => !isGigProject(x));
   if (!p) return;
   if (hourOf(state.time) < 9) return;
   const today = dayOf(state.time);
@@ -2372,9 +2419,14 @@ function rollIncident(
     fault: expired ? "self" : "company",
     text: `${w.name} was injured during ${task.label.toLowerCase()}`,
   });
-  const backcharge = Math.max(1500, Math.round(p.contractValue * 0.05));
+  // A service-site injury bills like service work (v1.14) and burns
+  // word of mouth; a GC site keeps the GC backcharge and standing hit.
+  const backcharge = isGigProject(p)
+    ? Math.max(300, Math.round(p.contractValue * 0.1))
+    : Math.max(1500, Math.round(p.contractValue * 0.05));
   state.cash -= backcharge;
-  adjustGcRep(state, p.gcId, -2);
+  if (isGigProject(p)) state.wordOfMouth = Math.max(0, wordOfMouthOf(state) - 6);
+  else adjustGcRep(state, p.gcId, -2);
   p.stopWorkUntil = state.time + daysToMinutes(2);
   w.injuredUntil = state.time + daysToMinutes(10);
   w.task = "idle";
@@ -2387,7 +2439,7 @@ function rollIncident(
   addLog(state, {
     kind: "incident",
     title: `Incident: ${w.name} hurt during ${task.label.toLowerCase()}`,
-    body: `${cause} Stop-work order for 2 days. GC backcharge $${backcharge.toLocaleString()}. ${p.gcName ? `Reputation with ${p.gcName} -2.` : "Reputation -2."}`,
+    body: `${cause} Stop-work order for 2 days. ${isGigProject(p) ? `Client costs $${backcharge.toLocaleString()}. Word of mouth -6.` : `GC backcharge $${backcharge.toLocaleString()}. ${p.gcName ? `Reputation with ${p.gcName} -2.` : "Reputation -2."}`}`,
     realWorld: expired ? certById(task.requiresCert!).realWorld : certById("awareness").realWorld,
   });
 
@@ -2416,7 +2468,7 @@ function rollIncident(
   } else if (prevRisk < 40 && riskOf(state) >= 40) {
     // Crossing into audit territory: the GC's safety officer comes.
     state.cash -= 400;
-    adjustGcRep(state, p.gcId, -1);
+    if (!isGigProject(p)) adjustGcRep(state, p.gcId, -1);
     addLog(state, {
       kind: "warn",
       title: "Safety audit",
@@ -2747,8 +2799,12 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
 function gradeFor(state: GameState, p: Project, rng: Rng): { quality: number; speed: number; safety: number; waste: number } {
   const clamp100 = (n: number): number => Math.round(Math.max(0, Math.min(100, n)));
   const player = state.workers.find((w) => w.isPlayer);
-  const qc = player ? skillLevel(player, "qualityControl") : 1;
-  const taping = player ? skillLevel(player, "taping") : 1;
+  // Owner stage: the crew that ran the job sets its quality eye —
+  // best QC and taping hands among those assigned (v1.14).
+  const crew = state.workers.filter((w) => w.projectId === p.id);
+  const eye = crew.length ? crew : player ? [player] : [];
+  const qc = eye.length ? Math.max(...eye.map((w) => skillLevel(w, "qualityControl"))) : 1;
+  const taping = eye.length ? Math.max(...eye.map((w) => skillLevel(w, "taping"))) : 1;
   const stage = p.gig?.penaltyStage ?? 0;
   const quality = clamp100(
     70 + (rng.next() * 2 - 1) * 10 + (qc - 3) + (taping - 5) - stage * 5 - 3 * juggleStrain(state).level,
@@ -2763,16 +2819,6 @@ function gradeFor(state: GameState, p: Project, rng: Rng): { quality: number; sp
   return { quality, speed, safety, waste };
 }
 
-/** Top the gig board back up to three cards without replacing the
- * ones the player is still weighing (v1.13). */
-function topUpGigBoard(state: GameState, rng: Rng): void {
-  if (careerStageOf(state) !== "labourer") return;
-  const missing = 3 - state.tenders.length;
-  if (missing <= 0) return;
-  const posted = state.tenders.map((t) => t.gig?.archetype).filter((a) => a !== undefined);
-  state.tenders = [...state.tenders, ...generateGigs(state, rng, missing, posted)];
-}
-
 /**
  * Gig promises (v1.13): the calendar has teeth, but they are shown
  * before they bite. Due-today warns; one day late docks 10% of pay;
@@ -2781,7 +2827,8 @@ function topUpGigBoard(state: GameState, rng: Rng): void {
  * No deposit changes hands in Slice 1, so there is none to forfeit.
  */
 function processGigPromises(state: GameState, rng: Rng): void {
-  if (careerStageOf(state) !== "labourer") return;
+  // Shared across stages (v1.14): a promise is a promise, freelance
+  // or firm — including gigs carried through registration.
   const today = dayOf(state.time);
   for (const p of [...activeProjects(state)]) {
     if (!p.solo || !p.gig || p.gig.promiseDay === undefined) continue;
@@ -2814,8 +2861,7 @@ function processGigPromises(state: GameState, rng: Rng): void {
       p.gigWalkedOff = true;
       juggleStatsOf(state).walkOffs++;
       state.wordOfMouth = Math.max(0, wordOfMouthOf(state) - 10);
-      const player = state.workers.find((w) => w.isPlayer);
-      if (player && player.projectId === p.id) player.task = "idle";
+      for (const w of state.workers) if (w.projectId === p.id) w.task = "idle";
       addHistory(state, {
         kind: "milestone",
         text: `Client walked: ${p.name} — promise missed by six days, no pay`,
@@ -2842,13 +2888,24 @@ function processGigPromises(state: GameState, rng: Rng): void {
  */
 function completeGig(state: GameState, p: Project, rng: Rng): void {
   p.completed = true;
-  state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
-  state.legacyScore = legacyOf(state) + 1;
+  // Prologue gigs are the career record (scouts, legacy). Owner
+  // service work is cash and name (v1.14): it must not farm legacy,
+  // building counters, or GC standing — it tracks in juggle stats.
+  const owner = careerStageOf(state) === "owner";
+  if (!owner) {
+    state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
+    state.legacyScore = legacyOf(state) + 1;
+  }
   const stage = p.gig?.penaltyStage ?? 0;
   const docked = Math.round(p.contractValue * gigDockRate(stage));
   const payout = p.contractValue - docked;
   if (docked > 0) juggleStatsOf(state).dockedPay += docked;
   state.cash += payout;
+  if (owner) {
+    const stats = juggleStatsOf(state);
+    stats.serviceIncome = (stats.serviceIncome ?? 0) + payout;
+    stats.serviceCompleted = (stats.serviceCompleted ?? 0) + 1;
+  }
   bumpTotals(state, "billed", payout);
   maybeUnlock(state, "firstPunch");
   const g = gradeFor(state, p, rng);
@@ -2861,7 +2918,7 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
   // Word of mouth and the town (v1.13).
   const arch = p.gig?.archetype;
   if (stage === 0) state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + (arch === "repair" ? 3 : 2));
-  const city = cityOf(state);
+  const city = cityForProject(state, p);
   if (p.gig?.clientKind === "shop") city.jobs = Math.min(100, city.jobs + 0.3);
   else
     city.housing = Math.min(
@@ -2879,8 +2936,8 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
   });
   addLog(state, {
     kind: "money",
-    title: "Gig complete",
-    body: `${p.name}: $${payout.toLocaleString()} cash on the spot${docked ? ` ($${docked.toLocaleString()} docked — the promise slipped)` : ""}. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.`,
+    title: owner ? "Service job complete" : "Gig complete",
+    body: `${p.name}: $${payout.toLocaleString()} cash on the spot${docked ? ` ($${docked.toLocaleString()} docked — the promise slipped)` : ""}. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.${stage === 0 ? " Word of mouth +." : ""}`,
   });
   topUpGigBoard(state, rng);
 }

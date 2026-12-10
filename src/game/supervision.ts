@@ -1,5 +1,5 @@
 import { skillLevel } from "./skills";
-import { activeProjects, certValid, labourModelOf, workerProject } from "./state";
+import { activeProjects, certValid, isGigProject, labourModelOf, workerLocationOf, workerProject } from "./state";
 import type { GameState, Project, Worker } from "./types";
 
 /** Apprentices each journeyperson or foreman can supervise, open shop.
@@ -46,11 +46,25 @@ export function supervisionReport(state: GameState, project?: Project): Supervis
   const act = activeProjects(state);
   const target = project ?? act[0];
   const crew = target ? state.workers.filter((w) => workerProject(state, w) === target) : state.workers;
-  const present = crew.filter((w) => isAvailable(w, state.time));
+  // Present means present (v1.14): a hand mid-drive, or assigned to
+  // a gig they're not standing on, supervises and is supervised by
+  // nobody until they arrive.
+  const present = crew.filter(
+    (w) =>
+      isAvailable(w, state.time) &&
+      !w.travel &&
+      !(target && isGigProject(target) && workerLocationOf(state, w).projectId !== target.id),
+  );
   const isReportLead = (w: Worker): boolean => isLead(w, state.time) || w.role === "pm";
   const leads = present.filter(isReportLead);
   const supervised = present.filter((w) => !isReportLead(w) && w.task !== "idle");
-  const capacity = leads.reduce((sum, w) => sum + leadCapacity(w), 0);
+  // A service crew runs itself (v1.14): partial scopes are one or
+  // two hands with a work order, not a site needing a lead chain.
+  // The floor covers two; a third hand on a gig needs a real lead.
+  const capacity = Math.max(
+    leads.reduce((sum, w) => sum + leadCapacity(w), 0),
+    target && isGigProject(target) ? 2 : 0,
+  );
 
   let efficiency = 1;
   let riskMult = 1;
@@ -65,9 +79,12 @@ export function supervisionReport(state: GameState, project?: Project): Supervis
   // A Red Seal mentor (v1.8) carries one more apprentice than the
   // ratio allows — the endorsement is proof they can teach at that
   // load. In a union shop that's 4 per Red Seal mentor (3 + 1).
-  const apprenticeLimit = mentorCrew.reduce(
-    (sum, w) => sum + ratio + (certValid(w, "redSeal", state.time) ? 1 : 0),
-    0,
+  const apprenticeLimit = Math.max(
+    mentorCrew.reduce(
+      (sum, w) => sum + ratio + (certValid(w, "redSeal", state.time) ? 1 : 0),
+      0,
+    ),
+    target && isGigProject(target) ? 1 : 0,
   );
   const apprenticeEfficiency =
     apprentices > apprenticeLimit ? Math.max(0.5, apprenticeLimit / Math.max(1, apprentices)) : 1;
