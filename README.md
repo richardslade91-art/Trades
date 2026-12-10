@@ -8,7 +8,7 @@ This is the first playable slice of the design doc's build order: the solo core 
 
 The UI takes its layout cues from modern idle RPGs — a persistent top bar, per-page illustrated headers, skill medallions and "next unlock" tiles — with all artwork drawn fresh in a construction theme: cranes, hard hats, blueprints and hi-vis.
 
-**Art (v1.10 — First Light):** the creation screen now opens on a generated watercolour key-art plate — a small Ontario town job site at golden hour — and the four named people in the relationship ledgers (Bev, Brent, Dana, Gord) have watercolour portraits. The house style, per-act palettes and asset rules live in the *Trades Idle Art Bible* kept with the design docs; shipped art is compressed WebP embedded as data URIs in `src/ui/art.ts` (the GitHub connector channel is text-only, so the images travel inside the bundle).
+**Art (v1.10 — First Light; v1.11 — The Painted Town):** the creation screen opens on a generated watercolour key-art plate — a small Ontario town job site at golden hour — the four named people in the relationship ledgers (Bev, Brent, Dana, Gord) have watercolour portraits, and all nine tabs now lead with painted watercolour header plates (the job site, main street, the crew on coffee break, the mentor's workshop, the estimator's desk, the storm rolling in, the notebook under the lamp, the corkboard of finished jobs, home at dusk), replacing the v0.4 SVG banners. The house style, per-act palettes and asset rules live in the *Trades Idle Art Bible* kept with the design docs; shipped art is compressed WebP embedded as data URIs in `src/ui/art.ts` (the GitHub connector channel is text-only, so the images travel inside the bundle).
 
 ## Run it
 

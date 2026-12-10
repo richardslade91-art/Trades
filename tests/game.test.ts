@@ -3,7 +3,7 @@ import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, c
 import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, syncReputation, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
-import { PORTRAITS } from "../src/ui/art";
+import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
 import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
@@ -3688,5 +3688,22 @@ describe("v1.10 first light: key art & portraits (presentation only)", () => {
       expect(PORTRAITS[id]).toContain("data:image/webp;base64,");
     }
     expect(html).toContain('class="portrait" src="data:image/webp;base64,');
+  });
+});
+
+describe("v1.11 the painted town: tab header plates (presentation only)", () => {
+  it("HEADERS carries a painted plate for all nine tabs", () => {
+    for (const tab of ["site", "city", "crew", "skills", "bids", "events", "cards", "record", "life"]) {
+      expect(HEADERS[tab]).toContain("data:image/webp;base64,");
+    }
+    expect(Object.keys(HEADERS)).toHaveLength(9);
+  });
+
+  it("tab pages lead with their painted header plate", () => {
+    const s = fresh();
+    for (const tab of ["site", "crew"] as const) {
+      const html = renderGame(s, tab, null);
+      expect(html).toContain('class="tab-header" src="data:image/webp;base64,');
+    }
   });
 });

@@ -1739,3 +1739,17 @@ needed**: the v1.9 autopilot numbers above stand as-is. Shipped assets are
 WebP (key art 158 KB at 1440px; portraits 52–57 KB) embedded as data URIs in
 `src/ui/art.ts` — the GitHub connector cannot carry binary files, so the art
 travels inside the JS bundle (one-time download, cached thereafter).
+
+## v1.11 — The Painted Town: tab header plates & UI polish
+
+Presentation only — nine watercolour header plates replace the v0.4 SVG tab
+banners, plus a CSS polish pass (typography rhythm, card depth, button
+pressed states, clearer active-tab indicator). No sim, state or action code
+changed, so there is **zero balance impact and no bot run was needed**: the
+v1.9 autopilot numbers above stand as-is. Shipped header assets are WebP at
+≤ 70 KB each (site 66.7, city 69.3, crew 68.0, bids 66.3, skills 68.9,
+events 65.1, cards 68.6, record 57.6, life 64.5 KiB; 609,360 B total) embedded
+as data URIs in `src/ui/art.ts` alongside the v1.10 key art and portraits,
+which are byte-stable. The SVG banner scenes and their sky-gradient defs
+were removed as dead code; the City tab's isometric SVG and all icon SVGs
+remain.
