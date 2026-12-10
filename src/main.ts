@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, buyTools, buyTruck, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, train, type ActionResult } from "./game/actions";
+import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshTenders, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, train, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
@@ -198,6 +198,21 @@ app.addEventListener("click", (e) => {
       break;
     case "refresh":
       handle(refreshTenders(state));
+      break;
+    case "town":
+      handle(switchTown(state, d.id ?? ""));
+      break;
+    case "dev-buy":
+      handle(buyLand(state, Number(d.id)));
+      break;
+    case "dev-bid":
+      handle(chooseBid(state, Number(d.id), Number(d.b)));
+      break;
+    case "legacy":
+      handle(fundLegacy(state, d.id ?? ""));
+      break;
+    case "retire-ask":
+      handle(requestRetire(state));
       break;
     case "live-start":
       mgStrikes = [];
