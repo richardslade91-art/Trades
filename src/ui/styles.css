@@ -186,8 +186,15 @@ button.small { min-height: 40px; font-size: 12px; }
 .chip.warn { color: var(--ground); background: var(--yellow); border-color: var(--yellow); }
 .chip.bad { color: var(--ground); background: var(--red); border-color: var(--red); }
 .chip.trait-badge { color: var(--hivis); border-color: var(--hivis); background: transparent; font-weight: 600; }
+.scope-chips { align-items: center; margin: 6px 0; }
+.scope-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.chip.scope-chip { color: var(--text); border-color: var(--steel); }
+.specialist { color: var(--accent); font-size: 12px; font-weight: 700; }
 .task { min-height: 40px; font-size: 12px; }
 .task.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.task.specialty:not(.on) { border-color: rgba(255, 138, 31, 0.65); }
+.task.off-trade { opacity: 0.58; }
+.task.blocked { border-style: dashed; color: var(--yellow); }
 details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: 32px; }
 
 /* ---------- Skills: medallion & unlocks ---------- */

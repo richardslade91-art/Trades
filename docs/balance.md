@@ -1753,3 +1753,16 @@ as data URIs in `src/ui/art.ts` alongside the v1.10 key art and portraits,
 which are byte-stable. The SVG banner scenes and their sky-gradient defs
 were removed as dead code; the City tab's isometric SVG and all icon SVGs
 remain.
+
+## v1.12 — Gameplay Ease
+
+UX only — exported save codes survive redraws, the Record save card moves
+near the top, Materials leads the Site tab with the Stock floors step
+surfaced, Training disclosures stay open across redraws, three Site stall
+hints are closed (nobody assigned, framing out of lumber, supervision over
+capacity), subcontractor-held Crew tasks render blocked with the firm named,
+tender/gig cards show built-phase scope chips, and crew cards lead with
+specialist identity. Hint and identity logic is read-only derivation from
+existing state; no sim, action, balance or save-format code changed, so
+there is **zero sim impact and no bot run was needed**: the v1.9 autopilot
+numbers above stand as-is.

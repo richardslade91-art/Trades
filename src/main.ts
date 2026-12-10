@@ -16,6 +16,10 @@ let state: GameState | null = loadGame();
 let tab: Tab = "site";
 let toast: string | null = null;
 let toastTimer: number | undefined;
+/* View-only state (v1.12): held here so the full-DOM redraw cannot
+ * wipe an exported save code or close a Training menu mid-use. */
+let saveCodeText = "";
+const openTrainingWorkerIds = new Set<number>();
 
 /* Live Shift mini-game (v1.2): the marker's current position and the
  * strikes collected toward a round live here (view state only — the
@@ -52,7 +56,19 @@ function draw(): void {
     if (!document.getElementById("create")) app.innerHTML = renderCreation();
     return;
   }
-  app.innerHTML = renderGame(state, tab, toast);
+  const active = document.activeElement;
+  const saveSelection =
+    active instanceof HTMLTextAreaElement && active.id === "saveCode"
+      ? { start: active.selectionStart, end: active.selectionEnd }
+      : null;
+  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds });
+  if (saveSelection) {
+    const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
+    if (box) {
+      box.focus();
+      box.setSelectionRange(saveSelection.start, saveSelection.end);
+    }
+  }
   if (state.liveShift && !mgRaf && document.getElementById("mg-marker")) {
     mgRaf = requestAnimationFrame(mgLoop);
   }
@@ -96,6 +112,24 @@ app.addEventListener("submit", (e) => {
   saveGame(state);
   draw();
 });
+
+app.addEventListener("input", (e) => {
+  const el = e.target as HTMLElement;
+  if (el.id === "saveCode") saveCodeText = (el as HTMLTextAreaElement).value;
+});
+
+// Toggle does not reliably bubble, so listen in the capture phase.
+app.addEventListener(
+  "toggle",
+  (e) => {
+    const el = e.target as HTMLElement;
+    const workerId = el.dataset?.trainingWorker;
+    if (!workerId) return;
+    if ((el as HTMLDetailsElement).open) openTrainingWorkerIds.add(Number(workerId));
+    else openTrainingWorkerIds.delete(Number(workerId));
+  },
+  true,
+);
 
 app.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
@@ -147,21 +181,25 @@ app.addEventListener("click", (e) => {
       handle(buyTools(state, Number(d.w)));
       break;
     case "export": {
+      // Hold the code in view state first: draw() rebuilds the DOM,
+      // and renderGame re-renders it into the fresh textarea.
+      saveCodeText = exportSave(state);
+      showToast("Save code ready — copy it from the box on the Record tab.");
+      draw();
       const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
       if (box) {
-        box.value = exportSave(state);
         box.focus();
         box.select();
       }
-      showToast("Save code ready — copy it from the box on the Record tab.");
-      draw();
       break;
     }
     case "import": {
       const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
-      const imported = box ? importSave(box.value) : null;
+      if (box) saveCodeText = box.value;
+      const imported = importSave(saveCodeText);
       if (imported) {
         state = imported;
+        saveCodeText = "";
         saveGame(state);
         showToast("Save imported. Welcome to the new device.");
       } else {
@@ -263,8 +301,9 @@ window.setInterval(() => {
     if (result.ok && result.message) showToast(result.message);
     saveGame(state);
   }
-  // Don't redraw over an open training menu or a save code being edited.
-  if (!app.querySelector("details[open], textarea:focus")) draw();
+  // Training disclosures now re-render open from view state, so only
+  // a save code being edited pauses the visible redraw.
+  if (!app.querySelector("textarea:focus")) draw();
 }, 1000);
 
 window.setInterval(() => state && saveGame(state), 10_000);

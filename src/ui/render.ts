@@ -69,9 +69,19 @@ import { boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insula
 import { roundGrade } from "../game/minigame";
 import { levelFromXp, levelProgress, skillLevel, totalLevel } from "../game/skills";
 import { isAvailable, isLead, leadCapacity, supervisionReport } from "../game/supervision";
-import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillGroup, SubPhase, ToolTier, Worker } from "../game/types";
+import type { CertId, GameState, LiveObjective, Margin, Project, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
+
+/** View-only state that must survive the full-DOM redraw (v1.12).
+ * It deliberately lives outside GameState: none of this is saved,
+ * simulated, or allowed to affect balance. */
+export interface RenderUiState {
+  /** Text currently held in the Record tab's save-code box. */
+  saveCode?: string;
+  /** Worker ids whose Training disclosure is open on the Crew tab. */
+  openTrainingWorkerIds?: Iterable<number>;
+}
 
 export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -80,6 +90,69 @@ const money = (n: number): string => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(
 const pct = (n: number): string => `${Math.round(Math.min(1, Math.max(0, n)) * 100)}%`;
 const bar = (fraction: number, colour = "var(--accent)", height = 6): string =>
   `<div class="bar" style="height:${height}px"><div style="width:${pct(fraction)};background:${colour}"></div></div>`;
+
+/** Scope at a glance (v1.12): only phases the engine actually runs.
+ * Excavation follows the same rule projectFromTender applies —
+ * mid/big commercial work digs; residential work and gigs do not.
+ * Unbuilt pipeline phases are intentionally not advertised yet. */
+function scopeChips(t: Pick<Tender, "kind" | "totalSqFt">): string {
+  const phases = [
+    ...(t.kind === "commercial" && t.totalSqFt >= 4500 ? ["Excavation"] : []),
+    "Framing",
+    "Insulation",
+    "Drywall hang",
+    "Drywall tape",
+  ];
+  return `<div class="chips scope-chips" aria-label="Scope: ${phases.join(", ")}"><span class="scope-label">Scope</span>${phases
+    .map((phase) => `<span class="chip scope-chip">${phase}</span>`)
+    .join("")}</div>`;
+}
+
+/** Why a subcontractor stands this task down, if one does (v1.12).
+ * subBlocksTask remains the authority; this only names the firm. */
+function subTaskBlocker(p: Project | null, task: TaskId): string | null {
+  if (!p || !subBlocksTask(p, task)) return null;
+  const sub = (p.subs ?? []).find(
+    (s) =>
+      s.state === "active" &&
+      (s.phase === "whole" ||
+        (s.phase === "framing" && task === "frameWalls") ||
+        (s.phase === "hang" && (task === "hangWalls" || task === "hangCeilings")) ||
+        (s.phase === "taping" && task === "tape")),
+  );
+  return sub
+    ? `Subbed out — ${sub.firm} holds this phase`
+    : "Subbed out — a subcontractor holds this phase";
+}
+
+const TRADE_IDENTITIES: { skill: SkillId; identity: string; tasks: TaskId[] }[] = [
+  { skill: "framing", identity: "Framer", tasks: ["frameWalls", "fixFaults"] },
+  { skill: "layout", identity: "Layout hand", tasks: ["frameWalls"] },
+  { skill: "boardHanging", identity: "Board hanger", tasks: ["hangWalls", "hangCeilings", "fixFaults"] },
+  { skill: "taping", identity: "Taper", tasks: ["tape"] },
+  { skill: "insulation", identity: "Insulator", tasks: ["insulate"] },
+  { skill: "logistics", identity: "Material handler", tasks: ["stockFloors", "excavate"] },
+];
+
+/** Specialist identity (v1.12): a clear strongest trade leads the
+ * card; a near-tie reads honestly as a general hand. This is
+ * legibility only — it never restricts task assignment. */
+function specialistOf(w: Worker): { label: string; tasks: TaskId[] } {
+  if (w.role === "pm") return { label: "Project manager · coordination specialist", tasks: [] };
+  const ranked = TRADE_IDENTITIES.map((trade) => ({ ...trade, level: skillLevel(w, trade.skill) })).sort(
+    (a, b) => b.level - a.level,
+  );
+  const best = ranked[0];
+  const second = ranked[1];
+  const skillLabel = SKILLS.find((s) => s.id === best.skill)?.label ?? best.skill;
+  if (best.level >= 3 && best.level - second.level >= 2) {
+    return { label: `${best.identity} · ${skillLabel} Lv ${best.level}`, tasks: best.tasks };
+  }
+  return {
+    label: `General hand · strongest: ${skillLabel} Lv ${best.level}`,
+    tasks: [],
+  };
+}
 
 /* ---------- Original construction-themed SVG artwork ---------- */
 
@@ -223,7 +296,7 @@ export function renderCreation(): string {
   </main>`;
 }
 
-export function renderGame(state: GameState, tab: Tab, toast: string | null): string {
+export function renderGame(state: GameState, tab: Tab, toast: string | null, ui: RenderUiState = {}): string {
   const tabs: [Tab, string][] = [
     ["site", "Site"],
     ["city", "City"],
@@ -271,7 +344,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null): st
         <p>${banner.sub}</p>
       </div>
     </section>
-    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state) : tab === "life" ? lifePage(state) : events(state)}`;
+    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode) : tab === "life" ? lifePage(state) : events(state)}`;
   return `
   <div class="screen">
     ${header}
@@ -306,6 +379,7 @@ function site(state: GameState): string {
       </div>
       <p class="muted small">5/8" board at $${price.toFixed(2)} each · supplier has ${Math.floor(state.supplier.stock)}</p>
       ${leadLine}
+      <p class="muted small"><strong>Stock floors</strong> is the yard-to-floor step: deliveries land in the yard first, then a worker assigned to Stock floors in the Crew tab moves board and lumber onto the floor, where framing and hanging can use them.</p>
       <div class="row">
         ${[25, 50, 100].map((n) => `<button data-action="order" data-kind="boards" data-n="${n}">+${n} (${money(n * price)})</button>`).join("")}
       </div>
@@ -364,7 +438,9 @@ function site(state: GameState): string {
   const live = liveShiftCard(state);
   if (!act.length) return live + choice + scenario + capacity + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
-  return live + choice + scenario + capacity + cards + materials + finances + receivables;
+  // Materials above the project cards (v1.12): ordering is the
+  // most-tapped Site action and should not sit below every job.
+  return live + choice + scenario + capacity + materials + cards + finances + receivables;
 }
 
 /** The Live Shift entry card (v1.2): what it is, what it costs
@@ -464,7 +540,9 @@ function liveView(state: GameState): string {
       const tasks = TASKS.map((t) => {
         const blocked = taskBlocker(state, w.id, t.id);
         if (blocked && blocked.includes("can't")) return "";
-        return `<button class="task ${w.task === t.id ? "on" : ""}" data-action="task" data-w="${w.id}" data-t="${t.id}" ${blocked || !available ? "disabled" : ""}>${t.label}</button>`;
+        const subBlocked = subTaskBlocker(p, t.id);
+        const reason = subBlocked ?? blocked;
+        return `<button class="task ${w.task === t.id ? "on" : ""}${subBlocked ? " blocked" : ""}" data-action="task" data-w="${w.id}" data-t="${t.id}" ${reason || !available ? `disabled title="${esc(reason ?? "Unavailable")}"` : ""}>${t.label}${subBlocked ? " (subbed)" : ""}</button>`;
       }).join("");
       return `
       <div>
@@ -746,7 +824,7 @@ function lifePage(state: GameState): string {
   return paycheque + truckCard + bodyCard + homeCard + schoolCard + corCard;
 }
 
-function recordPage(state: GameState): string {
+function recordPage(state: GameState, saveCode = ""): string {
   const t = state.totals ?? { framed: 0, hung: 0, taped: 0, billed: 0, incidents: 0 };
   const fmt = (n: number): string => Math.round(n).toLocaleString();
   const incidentFree =
@@ -857,7 +935,7 @@ function recordPage(state: GameState): string {
     <section class="card">
       <h2>Move your save</h2>
       <p class="muted small">Export a code and paste it on another device to carry this career over. Importing replaces the career on this device.</p>
-      <textarea id="saveCode" rows="4" placeholder="Save code"></textarea>
+      <textarea id="saveCode" rows="4" placeholder="Save code">${esc(saveCode)}</textarea>
       <div class="row">
         <button data-action="export">Export save code</button>
         <button data-action="import">Import from code</button>
@@ -894,7 +972,9 @@ function recordPage(state: GameState): string {
           : `<p class="muted small">Nothing on file yet. History is written by working.</p>`
       }
     </section>`;
-  return counters + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger + saveCard;
+  // Save card near the top (v1.12): switching devices should not
+  // require scrolling past the whole career ledger.
+  return counters + saveCard + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**
@@ -1169,6 +1249,8 @@ function hints(state: GameState, p: Project): string {
   if (p.completed) return "";
   const crewW = state.workers.filter((w) => workerProject(state, w) === p);
   const out: string[] = [];
+  const wholeSubRunning = (p.subs ?? []).some((s) => s.state === "active" && s.phase === "whole");
+  if (!crewW.length && !wholeSubRunning) out.push("Nobody is assigned to this job. Assign crew in the Crew tab.");
   for (const sub of p.subs ?? []) {
     if (sub.state !== "active") continue;
     if (crewW.some((w) => subBlocksTask(p, w.task)))
@@ -1180,14 +1262,34 @@ function hints(state: GameState, p: Project): string {
   const hung = p.hungWalls + p.hungCeilings;
   if (p.requiresDig && dugOf(p) < p.totalSqFt && framedOf(p) >= dugOf(p) - 1e-9 && crewW.some((w) => w.task === "frameWalls"))
     out.push("Framing waits on excavation.");
-  if (p.requiresDig && dugOf(p) < p.totalSqFt && !crewW.some((w) => w.task === "excavate"))
+  if (crewW.length && p.requiresDig && dugOf(p) < p.totalSqFt && !crewW.some((w) => w.task === "excavate"))
     out.push("This site needs excavating first: Crew tab → Excavate.");
-  if (framedOf(p) === 0 && !crewW.some((w) => w.task === "frameWalls"))
+  if (crewW.length && framedOf(p) === 0 && !crewW.some((w) => w.task === "frameWalls"))
     out.push(
       p.solo
         ? "Frame the walls first: Crew tab → Frame walls. The homeowner supplies the material."
         : "Frame the walls first: Crew tab → Frame walls. You will need lumber on the floor.",
     );
+  if (
+    !p.solo &&
+    crewW.some((w) => w.task === "frameWalls") &&
+    !subBlocksTask(p, "frameWalls") &&
+    framedOf(p) < p.totalSqFt &&
+    framedOf(p) < dugOf(p) - 1e-9 &&
+    (state.lumberFloor ?? 0) <= 0.01
+  )
+    out.push(
+      (state.lumberYard ?? 0) > 0
+        ? "Framing is out of lumber on the floor. Stock floors to move bundles from the yard."
+        : "Framing is out of lumber on the floor. Order more bundles, then stock the floors when they land.",
+    );
+  if (!p.solo && crewW.length) {
+    const report = supervisionReport(state, p);
+    if (report.supervised > report.capacity)
+      out.push(
+        `Supervision is over capacity (${report.supervised}/${report.capacity}) — non-lead output is down to ${pct(report.efficiency)} and incident risk is up. Add or train a lead in the Crew tab.`,
+      );
+  }
   const away = crewW.filter(
     (w) =>
       w.task !== "idle" &&
@@ -1217,7 +1319,7 @@ function hints(state: GameState, p: Project): string {
     out.push("Hangers are waiting on the framing inspection.");
   if (crewW.some((w) => w.task === "tape") && p.taped >= inspectedHungOf(p) - 1e-9 && inspectedHungOf(p) < hung)
     out.push("Taping waits on the close-in inspection.");
-  if (p.hungWalls >= p.totalSqFt * (1 - p.ceilingShare) * 0.999 && p.hungCeilings < p.totalSqFt * p.ceilingShare && !crewW.some((w) => w.task === "hangCeilings"))
+  if (crewW.length && p.hungWalls >= p.totalSqFt * (1 - p.ceilingShare) * 0.999 && p.hungCeilings < p.totalSqFt * p.ceilingShare && !crewW.some((w) => w.task === "hangCeilings"))
     out.push("Walls are done. Put someone with Working at Heights on ceilings.");
   if (crewW.length > 0 && crewW.every((w) => w.task === "idle")) out.push("This crew is idle. Assign tasks in the Crew tab.");
   return out.map((h) => `<p class="warn small">${h}</p>`).join("");
@@ -1309,7 +1411,8 @@ function traitChips(state: GameState, w: Worker): string {
   return `${primary}${minor}`;
 }
 
-function crew(state: GameState): string {
+function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): string {
+  const openTraining = new Set(openTrainingWorkerIds);
   const act = activeProjects(state);
   const labourer = careerStageOf(state) === "labourer";
   const roles: Role[] = ["labourer", "apprentice", "journeyperson", "foreman", "pm"];
@@ -1358,12 +1461,24 @@ function crew(state: GameState): string {
             : w.trainingUntil && w.trainingUntil > state.time
               ? `<span class="chip">Training: ${certById(w.trainingCert!).name}</span>`
               : "";
+      const specialist = specialistOf(w);
+      const assignedProject = workerProject(state, w);
       const tasks = TASKS.map((t) => {
         const blocked = taskBlocker(state, w.id, t.id);
         if (blocked && blocked.includes("can't")) return "";
-        return `<button class="task ${w.task === t.id ? "on" : ""}" data-action="task" data-w="${w.id}" data-t="${t.id}" ${
-          blocked || !available ? `disabled title="${esc(blocked ?? "Unavailable")}"` : ""
-        }>${t.label}${blocked ? " (locked)" : ""}</button>`;
+        const subBlocked = subTaskBlocker(assignedProject, t.id);
+        const reason = subBlocked ?? blocked;
+        const specialtyClass = specialist.tasks.includes(t.id)
+          ? " specialty"
+          : specialist.tasks.length && t.id !== "idle" && t.id !== "practice" && t.id !== "stockFloors"
+            ? " off-trade"
+            : "";
+        const classes = ["task", w.task === t.id ? "on" : "", specialtyClass.trim(), subBlocked ? "blocked" : ""]
+          .filter(Boolean)
+          .join(" ");
+        return `<button class="${classes}" data-action="task" data-w="${w.id}" data-t="${t.id}" ${
+          reason || !available ? `disabled title="${esc(reason ?? "Unavailable")}"` : ""
+        }>${t.label}${subBlocked ? " (subbed)" : blocked ? " (locked)" : ""}</button>`;
       }).join("");
       const certs = CERTS.map((c) => certChip(state, w, c.id)).join("");
       const assignRow =
@@ -1410,6 +1525,7 @@ function crew(state: GameState): string {
           <div class="avatar ${w.isPlayer ? "you" : ""}">${w.isPlayer ? "YOU" : esc(w.name.slice(0, 2).toUpperCase())}</div>
           <div class="grow">
             <div class="line"><strong>${esc(w.name)}</strong><span class="muted small">${ROLE_INFO[w.role].label}${lead ? ` · leads ${leadCapacity(w)}` : ""}</span></div>
+            <span class="specialist">${esc(specialist.label)}</span>
             <span class="muted small">${w.isPlayer ? "owner" : `$${w.wagePerHour}/h`} · fatigue ${Math.round(w.fatigue)}${w.isPlayer ? "" : ` · ${loyaltyLabel(w)}`}</span>
             ${bar(w.fatigue / 100, w.fatigue > 70 ? "var(--red)" : "var(--muted)", 4)}
           </div>
@@ -1419,7 +1535,7 @@ function crew(state: GameState): string {
         ${toolRow}
         ${taskRow}
         ${assignRow}
-        ${trainable ? `<details><summary>Training</summary><div class="tasks">${trainable}</div></details>` : ""}
+        ${trainable ? `<details data-training-worker="${w.id}"${openTraining.has(w.id) ? " open" : ""}><summary>Training</summary><div class="tasks">${trainable}</div></details>` : ""}
       </article>`;
     })
     .join("");
@@ -1541,6 +1657,7 @@ function gigBoard(state: GameState): string {
           (t) => `
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">gig</span></div>
+        ${scopeChips(t)}
         <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · ${money(t.estimatedCost * 1.15)} cash on completion · homeowner supplies the material</p>
         <button data-action="gig" data-id="${t.id}" ${busy ? "disabled" : ""}>Accept gig</button>
       </article>`,
@@ -1610,6 +1727,7 @@ function bids(state: GameState): string {
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
         <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}</div>
+        ${scopeChips(t)}
         <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}
         ${plotBlock(t)}

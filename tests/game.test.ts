@@ -3707,3 +3707,97 @@ describe("v1.11 the painted town: tab header plates (presentation only)", () => 
     }
   });
 });
+
+describe("v1.12 gameplay ease (UX only)", () => {
+  it("keeps an exported save code in the redrawn Record tab, near the top", () => {
+    const s = fresh();
+    const html = renderGame(s, "record", null, { saveCode: "TEST-SAVE-CODE-123" });
+    expect(html).toContain('id="saveCode" rows="4" placeholder="Save code">TEST-SAVE-CODE-123</textarea>');
+    expect(html.indexOf("Move your save")).toBeLessThan(html.indexOf("<h2>People</h2>"));
+    expect(html.indexOf("Move your save")).toBeLessThan(html.indexOf("<h2>The ledger</h2>"));
+  });
+
+  it("puts Materials above project cards and explains the yard-to-floor step", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    const html = renderGame(s, "site", null);
+    expect(html.indexOf("<h2>Materials</h2>")).toBeLessThan(html.indexOf(`<h2>${p.name}</h2>`));
+    expect(html).toContain("<strong>Stock floors</strong> is the yard-to-floor step");
+    expect(html).toContain("deliveries land in the yard first");
+  });
+
+  it("re-renders a worker's Training disclosure open from view state", () => {
+    const s = fresh();
+    const worker = s.workers[1];
+    const closed = renderGame(s, "crew", null);
+    expect(closed).toContain(`<details data-training-worker="${worker.id}">`);
+    const open = renderGame(s, "crew", null, { openTrainingWorkerIds: [worker.id] });
+    expect(open).toContain(`<details data-training-worker="${worker.id}" open>`);
+  });
+
+  it("names the nobody-assigned, lumber-exhausted and supervision stalls on Site", () => {
+    const unassigned = fresh();
+    const first = projectsOf(unassigned)[0];
+    const second = { ...first, id: "p-unassigned", name: "Unassigned job", framed: 100 };
+    unassigned.projects = [first, second];
+    for (const w of unassigned.workers) w.projectId = first.id;
+    expect(renderGame(unassigned, "site", null)).toContain("Nobody is assigned to this job");
+
+    const lumber = fresh();
+    const lp = projectsOf(lumber)[0];
+    lp.framed = 500;
+    lumber.lumberFloor = 0;
+    lumber.lumberYard = 5;
+    lumber.workers[0].task = "frameWalls";
+    const lumberHtml = renderGame(lumber, "site", null);
+    expect(lumberHtml).toContain("Framing is out of lumber on the floor");
+    expect(lumberHtml).toContain("Stock floors to move bundles from the yard");
+
+    const supervised = fresh();
+    supervised.workers[0].role = "journeyperson";
+    delete supervised.workers[0].certs.supervisor;
+    for (const w of supervised.workers) w.task = "frameWalls";
+    expect(renderGame(supervised, "site", null)).toContain("Supervision is over capacity");
+  });
+
+  it("marks subcontractor-held Crew tasks disabled with the reason", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.totalSqFt = 4000;
+    p.framed = 0;
+    expect(requestSubOffers(s, p.id, "framing").ok).toBe(true);
+    expect(acceptSub(s, p.id, 0).ok).toBe(true);
+    const firm = p.subs![0].firm;
+    const html = renderGame(s, "crew", null);
+    expect(html).toMatch(/data-t="frameWalls" disabled title="Subbed out — [^"]+ holds this phase">Frame walls \(subbed\)/);
+    expect(html).toContain(firm);
+  });
+
+  it("shows only built phases as scope chips on tender and gig cards", () => {
+    const s = fresh();
+    s.tenders = [{ ...s.tenders[0], kind: "commercial", totalSqFt: 5000 }];
+    const tenderHtml = renderGame(s, "bids", null);
+    for (const phase of ["Excavation", "Framing", "Insulation", "Drywall hang", "Drywall tape"]) {
+      expect(tenderHtml).toContain(`<span class="chip scope-chip">${phase}</span>`);
+    }
+    expect(tenderHtml).not.toContain("Plumbing");
+
+    s.careerStage = "labourer";
+    s.tenders = [{ ...s.tenders[0], kind: "residential", totalSqFt: 500 }];
+    const gigHtml = renderGame(s, "bids", null);
+    expect(gigHtml).toContain('<span class="chip scope-chip">Framing</span>');
+    expect(gigHtml).not.toContain('<span class="chip scope-chip">Excavation</span>');
+  });
+
+  it("leads crew cards with specialist identity and de-emphasizes off-trade tasks", () => {
+    const s = fresh();
+    const worker = s.workers[1];
+    worker.task = "idle";
+    for (const skill of Object.keys(worker.xp) as (keyof typeof worker.xp)[]) worker.xp[skill] = 0;
+    worker.xp.framing = xpForLevel(10);
+    const html = renderGame(s, "crew", null);
+    expect(html).toContain('<span class="specialist">Framer · Framing Lv 10</span>');
+    expect(html).toContain(`class="task specialty" data-action="task" data-w="${worker.id}" data-t="frameWalls"`);
+    expect(html).toContain(`class="task off-trade" data-action="task" data-w="${worker.id}" data-t="tape"`);
+  });
+});
