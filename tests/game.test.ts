@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustOpinion, bodyOf, certValid, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, driftCheck, dugOf, framedOf, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, tryNpcMove } from "../src/game/sim";
+import { activeCity, activeProjects, adjustOpinion, bodyOf, bumpSignal, certValid, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
-import { renderGame } from "../src/ui/render";
+import { renderCreation, renderGame } from "../src/ui/render";
 import type { GameState, Plot, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
 import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
@@ -2975,5 +2975,157 @@ describe("v1.5 towns, developments, legacy & retirement", () => {
     const record = renderGame(s, "record", null);
     expect(record).toContain("Legacy");
     expect(record).toContain("Working contractor");
+  });
+});
+
+describe("v1.6 character development", () => {
+  it("creation offers one background pick and no trait menus", () => {
+    const html = renderCreation();
+    expect(html).toContain("How did you get into the trades?");
+    expect(html).toContain('name="background"');
+    expect(html).not.toContain('name="trait"');
+    expect(html).not.toContain('name="traitMinor"');
+  });
+
+  it("a background seeds the lean, the signal head start and one small bonus", () => {
+    const money = newGame({ playerName: "Jay", companyName: "Test Co", background: "money", seed: 42 });
+    expect(money.cash).toBe(6300); // $6,000 owner start + $300
+    expect(money.playerTrait).toBe("moneyMotivated");
+    expect(money.playerTraitMinor).toBeUndefined();
+    expect(money.traitStage).toBe("developing");
+    expect(money.traitSignals).toEqual({ moneyMotivated: 4 });
+
+    const pro = newGame({ playerName: "Jay", companyName: "Test Co", background: "money", seed: 42, careerStart: true });
+    expect(pro.cash).toBe(700); // $400 prologue start + $300
+
+    const fam = newGame({ playerName: "Jay", companyName: "Test Co", background: "family", seed: 42 });
+    expect(fam.playerTrait).toBe("networker");
+    expect(peopleOf(fam).bev.opinion).toBe(35); // 25 default + 10 family warmth
+
+    const shop = newGame({ playerName: "Jay", companyName: "Test Co", background: "shop", seed: 42 });
+    expect(shop.playerTrait).toBe("skillOriented");
+    expect(shop.workers[0].xp.framing - fam.workers[0].xp.framing).toBe(20);
+
+    const second = newGame({ playerName: "Jay", companyName: "Test Co", background: "second", seed: 42 });
+    expect(second.playerTrait).toBe("detailOriented");
+    expect(second.workers[0].xp.estimating - fam.workers[0].xp.estimating).toBe(20);
+  });
+
+  it("a developing character runs the background trait at minor (half) strength", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "shop", seed: 42 });
+    expect(playerTraitMods(s)).toEqual(traitModsFor(undefined, "skillOriented"));
+    expect(playerTraitMods(s).xpMult).toBeCloseTo(1.125);
+    const m = newGame({ playerName: "Jay", companyName: "Test Co", background: "money", seed: 42 });
+    expect(playerTraitMods(m).marginBonus).toBeCloseTo(0.025);
+    // A formed (explicit-trait) start keeps the classic full blend.
+    const formed = newGame({ playerName: "Jay", companyName: "Test Co", trait: "skillOriented", seed: 42 });
+    expect(formed.traitStage).toBe("set");
+    expect(playerTraitMods(formed).xpMult).toBeCloseTo(1.25);
+  });
+
+  it("pricing signals accumulate: tight bids shout money, the rest lean that way", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "shop", seed: 42 });
+    s.projects = []; // free the single owner-operator slot
+    const t1 = s.tenders.find((t) => !t.requiresCor)!;
+    submitBid(s, t1.id, "tight");
+    expect(s.traitSignals?.moneyMotivated).toBe(2);
+    s.projects = [];
+    const t2 = s.tenders.find((t) => !t.requiresCor)!;
+    submitBid(s, t2.id, "fair");
+    expect(s.traitSignals?.moneyMotivated).toBe(3);
+    expect(s.traitSignals?.skillOriented).toBe(4); // background seed untouched
+  });
+
+  it("training feeds skill-oriented and retires the old-school call", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "money", seed: 42 });
+    const r = train(s, s.workers[1].id, "firstAid");
+    expect(r.ok).toBe(true);
+    expect(s.traitSignals?.skillOriented).toBe(2);
+    expect(s.trainedEver).toBe(true);
+  });
+
+  it("registration sets the primary trait to the signal winner", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "money", seed: 5, careerStart: true });
+    s.traitSignals = { safetyMinded: 9 };
+    s.trainedEver = true; // keep the old-school +4 out of this assertion
+    s.sponsorId = "harbourlineSub";
+    s.apprenticeHours = 40;
+    s.cash = 2000;
+    const r = registerBusiness(s);
+    expect(r.ok).toBe(true);
+    expect(s.traitStage).toBe("primary");
+    expect(s.playerTrait).toBe("safetyMinded");
+    expect(s.workers[0].trait).toBe("safetyMinded");
+    expect(s.traitSignals).toEqual({}); // secondary develops from later play
+    expect(s.traitSetDay).toBe(dayOf(s.time));
+  });
+
+  it("an owner-start's primary sets at day 30, ties going to the background", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "family", seed: 42 });
+    s.time += daysToMinutes(29); // day 30
+    checkTraitMilestones(s);
+    expect(s.traitStage).toBe("primary");
+    // Networker 4 (seed) vs Old school 4 (never trained): background wins.
+    expect(s.playerTrait).toBe("networker");
+    expect(playerTraitMods(s)).toEqual(traitModsFor("networker", undefined));
+  });
+
+  it("the secondary sets at reputation 8, never repeating the primary", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "shop", seed: 42 });
+    s.traitStage = "primary";
+    s.playerTrait = "safetyMinded";
+    s.workers[0].trait = "safetyMinded";
+    s.traitSetDay = 1;
+    s.reputation = 8;
+    s.traitSignals = { safetyMinded: 9, networker: 5 };
+    s.time += daysToMinutes(40); // 30+ days since the primary set
+    checkTraitMilestones(s);
+    expect(s.traitStage).toBe("set");
+    expect(s.playerTraitMinor).toBe("networker");
+    expect(s.traitSignals).toEqual({});
+  });
+
+  it("the secondary still lands by day 160 in a quiet career", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "money", seed: 42 });
+    s.traitStage = "primary";
+    s.traitSetDay = 30;
+    s.traitSignals = { passionate: 3 };
+    s.time += daysToMinutes(165);
+    checkTraitMilestones(s);
+    expect(s.traitStage).toBe("set");
+    expect(s.playerTraitMinor).toBe("passionate");
+  });
+
+  it("pre-v1.6 saves backfill to a set character with their traits untouched", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "bullHeaded", traitMinor: "networker", seed: 42 });
+    delete s.traitStage;
+    delete s.traitSignals;
+    delete s.background;
+    const back = deserialize(serialize(s));
+    expect(back).not.toBeNull();
+    expect(back!.traitStage).toBe("set");
+    expect(back!.playerTrait).toBe("bullHeaded");
+    expect(back!.playerTraitMinor).toBe("networker");
+    expect(playerTraitMods(back!)).toEqual(traitModsFor("bullHeaded", "networker"));
+  });
+
+  it("development state survives a serialize round-trip", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "second", seed: 42 });
+    bumpSignal(s, "networker", 3);
+    const back = deserialize(serialize(s));
+    expect(back).not.toBeNull();
+    expect(back!.traitStage).toBe("developing");
+    expect(back!.background).toBe("second");
+    expect(back!.traitSignals).toEqual({ detailOriented: 4, networker: 3 });
+  });
+
+  it("the character sheet shows the lean while developing, the traits once set", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "money", seed: 42 });
+    expect(renderGame(s, "crew", null)).toContain("Developing — leaning Money-motivated");
+    setPrimaryTrait(s); // money seed 4 vs old-school 4: background wins the tie
+    expect(s.playerTrait).toBe("moneyMotivated");
+    const sheet = renderGame(s, "crew", null);
+    expect(sheet).toContain("Money-motivated");
+    expect(sheet).toContain("Secondary developing");
   });
 });
