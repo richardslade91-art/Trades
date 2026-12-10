@@ -1,8 +1,8 @@
-import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SITE_NAMES, SITE_QUIRKS, certById, gcById, scenarioById, seasonOfDay, traitById, type TraitDef } from "./content";
+import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_BACKGROUNDS, SITE_NAMES, SITE_QUIRKS, backgroundById, certById, gcById, scenarioById, seasonOfDay, traitById, type TraitDef } from "./content";
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { dayOf } from "./clock";
-import type { CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, Truck, Worker } from "./types";
+import type { BackgroundId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
 
 export const MATERIAL_COST_PER_SQFT = 1.5;
 export const LABOUR_COST_PER_SQFT = 1.65;
@@ -100,12 +100,76 @@ export function traitModsFor(primary?: TraitId, minor?: TraitId): TraitMods {
   };
 }
 
+/** Character-development stage (v1.6). Pre-v1.6 saves carry no
+ * stage: their creation-picked traits stand, so they read "set". */
+export const traitStageOf = (s: GameState): TraitStage => s.traitStage ?? "set";
+
+/**
+ * The mods the player actually works under, by development stage:
+ * - "developing": the background trait only, at MINOR (half) strength
+ *   — the character is still just leaning that way;
+ * - "primary": the set primary trait at full strength, no minor yet;
+ * - "set": primary + minor, the classic blend.
+ * An explicit-trait start (tests, retirement) is born "set", so its
+ * behaviour is exactly the pre-v1.6 blend.
+ */
+export function playerTraitMods(state: GameState): TraitMods {
+  const player = state.workers.find((w) => w.isPlayer);
+  const primary = state.playerTrait ?? player?.trait;
+  const stage = traitStageOf(state);
+  if (stage === "developing") return traitModsFor(undefined, primary);
+  if (stage === "primary") return traitModsFor(primary, undefined);
+  return traitModsFor(primary, state.playerTraitMinor);
+}
+
 /** The mods a worker actually works under: hired hands use their own
- * trait at full strength; the player combines primary + minor. */
+ * trait at full strength; the player uses the staged build above. */
 export const workerTraitMods = (state: GameState, w: Worker): TraitMods =>
-  w.isPlayer
-    ? traitModsFor(state.playerTrait ?? w.trait, state.playerTraitMinor)
-    : traitModsFor(w.trait);
+  w.isPlayer ? playerTraitMods(state) : traitModsFor(w.trait);
+
+/* ---------- Trait signals (v1.6) ---------- */
+
+/** The background's signal seed: the head start a lean gets before
+ * play starts speaking for itself. Also the tie-break anchor. */
+export const BACKGROUND_SIGNAL_SEED = 4;
+
+/**
+ * Record play speaking: `n` points toward `trait` for whichever
+ * trait sets next. Signals only accumulate while a trait is still
+ * developing (stage !== "set"); a finished character doesn't drift
+ * on this track (the older driftCheck system is separate).
+ */
+export function bumpSignal(state: GameState, trait: TraitId, n: number): void {
+  if (traitStageOf(state) === "set") return;
+  const signals = (state.traitSignals ??= {});
+  signals[trait] = (signals[trait] ?? 0) + n;
+}
+
+/**
+ * The trait the signals currently favour. Ties go to the background
+ * trait — where you came from is the default story. `exclude` skips
+ * a trait entirely (the secondary never repeats the primary).
+ * Returns undefined when nothing has been signalled.
+ */
+export function argmaxSignal(state: GameState, exclude?: TraitId): TraitId | undefined {
+  const signals = state.traitSignals ?? {};
+  let best: TraitId | undefined;
+  let bestVal = 0;
+  for (const [id, v] of Object.entries(signals)) {
+    const trait = id as TraitId;
+    if (trait === exclude || v <= 0) continue;
+    if (v > bestVal || (v === bestVal && state.background && trait === backgroundById(state.background).trait)) {
+      best = trait;
+      bestVal = v;
+    }
+  }
+  return best;
+}
+
+/** The trait the character is visibly leaning toward right now —
+ * what the character sheet shows while a trait is developing. */
+export const leaningTrait = (state: GameState): TraitId | undefined =>
+  argmaxSignal(state, traitStageOf(state) === "primary" ? (state.playerTrait ?? undefined) : undefined);
 
 /** Career stage accessor: anything but an explicit prologue is an owner. */
 export const careerStageOf = (s: GameState): "labourer" | "owner" => s.careerStage ?? "owner";
@@ -331,9 +395,18 @@ export const difficultyOf = (s: GameState): DifficultyDef => DIFFICULTIES[s.diff
 export interface NewGameOptions {
   playerName: string;
   companyName: string;
-  trait: TraitId;
+  /** Explicit primary trait for a formed character (retirement,
+   * tests): a start that passes one is born fully "set", with the
+   * classic primary + minor blend from day one. Regular creation
+   * passes a background instead and develops its traits in play. */
+  trait?: TraitId;
   /** Minor trait at half strength. Absent means no minor trait. */
   traitMinor?: TraitId;
+  /** How the player got into the trades (v1.6): seeds the
+   * developing lean, its signal head start and one small bonus.
+   * Ignored when `trait` is given; defaults per scenario, else
+   * "shop". */
+  background?: BackgroundId;
   seed?: number;
   /** Scenario id to start in, or undefined for the open-ended sandbox. */
   scenarioId?: string;
@@ -700,14 +773,45 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
   };
 }
 
+/** The background's one small starting bonus (v1.6). Applied after
+ * the start's cash position is final, so it stacks honestly on the
+ * prologue's $400, the owner's $6,000 or a scenario's stake. */
+function applyBackgroundBonus(state: GameState): void {
+  if (!state.background) return;
+  const player = state.workers.find((w) => w.isPlayer);
+  switch (state.background) {
+    case "family":
+      adjustOpinion(state, "bev", 10, "Family in the business");
+      break;
+    case "money":
+      state.cash += 300;
+      break;
+    case "shop":
+      if (player) player.xp.framing += 20;
+      break;
+    case "second":
+      if (player) player.xp.estimating += 20;
+      break;
+  }
+}
+
 export function newGame(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
   const rng = createRng(seed);
   const time = 6 * 60 + 30; // Day 1, 06:30
   const career = opts.careerStart ?? false;
+  // Character build (v1.6): an explicit trait means a formed
+  // character, born "set". Otherwise the background seeds the lean —
+  // its trait runs at half strength while the real primary develops
+  // from how the player actually plays (signals in sim.ts).
+  const formed = opts.trait !== undefined;
+  const background: BackgroundId | undefined = formed
+    ? undefined
+    : (opts.background ?? (opts.scenarioId ? SCENARIO_BACKGROUNDS[opts.scenarioId] : undefined) ?? "shop");
+  const playerTrait: TraitId = opts.trait ?? backgroundById(background as BackgroundId).trait;
   // The prologue player is green: an apprentice's skills and no crew.
   // The owner start is the established foreman of the pre-v0.9 game.
-  const player = makeWorker(1, opts.playerName || "You", career ? "apprentice" : "foreman", opts.trait, {
+  const player = makeWorker(1, opts.playerName || "You", career ? "apprentice" : "foreman", playerTrait, {
     isPlayer: true,
     time,
   });
@@ -737,8 +841,11 @@ export function newGame(opts: NewGameOptions): GameState {
     projects: [],
     projectCounter: 0,
     bankruptcies: 0,
-    playerTrait: opts.trait,
-    playerTraitMinor: opts.traitMinor,
+    playerTrait,
+    playerTraitMinor: formed ? opts.traitMinor : undefined,
+    background,
+    traitStage: formed ? "set" : "developing",
+    traitSignals: formed ? {} : { [playerTrait]: BACKGROUND_SIGNAL_SEED },
     tenders: [],
     boardsYard: career ? 0 : 30,
     boardsFloor: career ? 0 : 10,
@@ -771,6 +878,7 @@ export function newGame(opts: NewGameOptions): GameState {
       title: "Cheque to cheque",
       body: "No company, no crew — just you and a gig board. Work the small jobs, keep your grades up, and the scouts will notice.",
     });
+    applyBackgroundBonus(state);
     return state;
   }
   state.careerStage = "owner";
@@ -819,6 +927,7 @@ export function newGame(opts: NewGameOptions): GameState {
     }
     state.scenario = { id: scenario.id, startedDay: dayOf(time), status: "active" };
   }
+  applyBackgroundBonus(state);
   player.task = "frameWalls";
   apprentice.task = "frameWalls";
   labourer.task = "stockFloors";
