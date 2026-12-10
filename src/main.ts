@@ -6,7 +6,7 @@ import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { CertId, Difficulty, GameState, Margin, Role, TaskId, TraitId } from "./game/types";
+import type { BackgroundId, CertId, Difficulty, GameState, Margin, Role, TaskId } from "./game/types";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -85,12 +85,10 @@ app.addEventListener("submit", (e) => {
   e.preventDefault();
   const data = new FormData(form);
   const mode = String(data.get("scenario") ?? "career");
-  const minor = String(data.get("traitMinor") ?? "none");
   state = newGame({
     playerName: String(data.get("playerName") ?? "").trim(),
     companyName: String(data.get("companyName") ?? "").trim(),
-    trait: String(data.get("trait")) as TraitId,
-    traitMinor: minor === "none" ? undefined : (minor as TraitId),
+    background: String(data.get("background") ?? "shop") as BackgroundId,
     scenarioId: mode === "career" || mode === "quick" ? undefined : mode,
     careerStart: mode === "career",
     difficulty: String(data.get("difficulty") ?? "journeyperson") as Difficulty,
