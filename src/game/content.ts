@@ -354,6 +354,19 @@ export const TASKS: TaskDef[] = [
   },
   { id: "tape", label: "Tape", skill: "taping", baseRate: 100, roles: ["apprentice", "journeyperson", "foreman"], risk: 0.7 },
   {
+    // Correcting the faults an inspector noted on his walk-through
+    // (v1.7). The sim works the assigned project's fault list in
+    // order; the skill that applies (framing / board hanging)
+    // follows the phase the faults belong to, so the nominal skill
+    // here is only a fallback. No materials — corrections are labour.
+    id: "fixFaults",
+    label: "Fix inspection faults",
+    skill: "framing",
+    baseRate: 85,
+    roles: ["labourer", "apprentice", "journeyperson", "foreman"],
+    risk: 0.8,
+  },
+  {
     // Yard practice trains the worker's weakest field skill instead of
     // producing square feet — the sim special-cases it (skill/baseRate
     // here are placeholders). It works with no project running, so the
