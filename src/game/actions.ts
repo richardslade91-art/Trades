@@ -1,4 +1,4 @@
-import { FIRST_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
+import { FIRST_NAMES, GCS, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, legacyProjectById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
 import type { CourseDef } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
@@ -9,6 +9,7 @@ import {
   REGISTER_CASH,
   REGISTER_HOURS,
   UNION_WAGE_MULT,
+  activeCity,
   activeProjects,
   addHistory,
   addRisk,
@@ -26,14 +27,17 @@ import {
   grantCert,
   labourModelOf,
   ledgerOf,
+  legacyOf,
   makeWorker,
   maxProjects,
+  newGame,
   personalOf,
   projectFromTender,
   projectsOf,
   riskOf,
   bodyOf,
   tierOf,
+  townOf,
   traitModsFor,
   truckOf,
   workerProject,
@@ -343,6 +347,18 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
   if (!choice || choice.id !== choiceId) return fail("No decision is waiting.");
   if (!choice.options.some((o) => o.id === optionId)) return fail("That isn't one of the options.");
   state.pendingChoice = null;
+  if (choice.id === "retire") {
+    // Handled before any rng is drawn: retiring replaces the whole
+    // state, stream and all.
+    if (optionId === "confirm") {
+      retireCompany(state);
+      return {
+        ok: true,
+        message: `Retired. The legacy is banked, and ${state.companyName} starts again — same name, wiser hands.`,
+      };
+    }
+    return { ok: true, message: "Not yet. The tools stay out of the box a while longer." };
+  }
   const rng = createRng(state.rngState || state.seed);
   const finish = (message: string): ActionResult => {
     state.rngState = rng.state();
@@ -402,6 +418,8 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
     // Warranty work is company money (v1.3): $260 and an afternoon.
     // Half the time the GC banks it as goodwill.
     state.cash -= 260;
+    // A callback honoured is part of the legacy too (v1.5).
+    state.legacyScore = legacyOf(state) + 2;
     state.callbacksHonoured = (state.callbacksHonoured ?? 0) + 1;
     // Dana's ledger (v1.4): warranty honoured without a fight is
     // exactly what a superintendent files away for later.
@@ -1059,4 +1077,168 @@ export function applyForCor(state: GameState): ActionResult {
     body: `The application is in, with the $${COR_FEE.toLocaleString()} fee. Auditors will spend the next ${COR_AUDIT_DAYS} days in your paperwork — and on your sites.`,
   });
   return { ok: true, message: "COR application filed — the audit begins." };
+}
+
+/* ---------- Towns, developments, legacy & retirement (v1.5) ---------- */
+
+/**
+ * Move the firm's base to another town. The plan room there posts
+ * its own work; jobs already running are untouched — a contract
+ * doesn't care where your office is this week.
+ */
+export function switchTown(state: GameState, town: string): ActionResult {
+  if (town !== "halston" && town !== "portsable") return fail("No such town.");
+  if (townOf(state) === town) return fail(`You're already working out of ${activeCity(state).name}.`);
+  state.activeTown = town;
+  const rng = createRng(state.rngState || state.seed);
+  state.tenders =
+    careerStageOf(state) === "labourer" ? generateGigs(state, rng, 3) : generateTenders(state, rng);
+  state.rngState = rng.state();
+  const name = activeCity(state).name;
+  addLog(state, {
+    kind: "info",
+    title: "On the road",
+    body: `Working out of ${name} now. New town, new plan room — the crews there will learn your name the same way Halston did: one finished job at a time.`,
+  });
+  return { ok: true, message: `Working out of ${name} now.` };
+}
+
+/**
+ * Buy a development parcel with company cash. Land is never bought
+ * on the operating line — the one asset you can't hand back needs
+ * money that's actually yours. Three builders then bid the job.
+ */
+export function buyLand(state: GameState, devId: number): ActionResult {
+  const dev = (state.developments ?? []).find((d) => d.id === devId);
+  if (!dev) return fail("That parcel is gone.");
+  if (dev.stage !== "land") return fail("That parcel is already past the buying stage.");
+  if (state.cash < dev.landCost)
+    return fail(
+      `Land is bought with cash, not credit — you need $${dev.landCost.toLocaleString()} in the bank (you have $${Math.round(state.cash).toLocaleString()}).`,
+    );
+  state.cash -= dev.landCost;
+  dev.stage = "bidding";
+  const rng = createRng(state.rngState || state.seed);
+  const pool = [...RIVALS.map((r) => r.name), ...GCS.map((g) => g.name)];
+  const firms: string[] = [];
+  while (firms.length < 3 && pool.length > 0) firms.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
+  dev.bids = firms.map((firm) => {
+    const price = Math.round(dev.buildSqFt * (2.9 + rng.next() * 0.7) * (0.92 + rng.next() * 0.2));
+    return {
+      firm,
+      price,
+      days: Math.max(10, Math.round(dev.buildSqFt / rng.int(260, 420))),
+      reliability: Math.round((0.55 + rng.next() * 0.42) * 100) / 100,
+    };
+  });
+  state.rngState = rng.state();
+  addLog(state, {
+    kind: "money",
+    title: "Land bought",
+    body: `${dev.name}: the parcel is yours for $${dev.landCost.toLocaleString()} — cash, no lender. Three builders are pricing the job.`,
+  });
+  return { ok: true, message: `Land bought for $${dev.landCost.toLocaleString()}. Three bids are coming in.` };
+}
+
+/**
+ * Hire the builder for your development. From here the sim's daily
+ * gate pays the draws and counts the days — choose on more than
+ * price: a cheap, flaky builder bills you daily either way.
+ */
+export function chooseBid(state: GameState, devId: number, bidIndex: number): ActionResult {
+  const dev = (state.developments ?? []).find((d) => d.id === devId);
+  if (!dev) return fail("That parcel is gone.");
+  if (dev.stage !== "bidding" || !dev.bids) return fail("That development isn't out for bids.");
+  const bid = dev.bids[bidIndex];
+  if (!bid) return fail("No such bid.");
+  dev.chosenBid = bidIndex;
+  dev.stage = "building";
+  dev.progress = 0;
+  dev.daysElapsed = 0;
+  addLog(state, {
+    kind: "info",
+    title: "Builder hired",
+    body: `${bid.firm} will build ${dev.name} for $${bid.price.toLocaleString()} over about ${bid.days} days, paid in daily draws. Now you know how the GCs felt.`,
+  });
+  return { ok: true, message: `${bid.firm} hired — construction starts tomorrow.` };
+}
+
+/**
+ * Fund a community project in the active town: company cash in
+ * full, the town's needs move, the amenity stands with your name
+ * on it, and the legacy grows. Once per project per town.
+ */
+export function fundLegacy(state: GameState, projectId: string): ActionResult {
+  const project = legacyProjectById(projectId);
+  if (!project) return fail("No such project.");
+  const town = townOf(state);
+  const done = (state.legacyProjects ??= []);
+  if (done.some((e) => e.id === projectId && e.town === town))
+    return fail(`${activeCity(state).name} already has its ${project.name.toLowerCase()} — you built it.`);
+  if (state.cash < project.cost)
+    return fail(
+      `Community work is paid in cash — $${project.cost.toLocaleString()} needed (you have $${Math.round(state.cash).toLocaleString()}).`,
+    );
+  state.cash -= project.cost;
+  const city = activeCity(state);
+  if (project.effect.jobs) city.jobs = Math.min(100, city.jobs + project.effect.jobs);
+  if (project.effect.housing) city.housing = Math.min(100, city.housing + project.effect.housing);
+  (city.amenities ??= []).push(project.name);
+  done.push({ id: projectId, town });
+  state.legacyScore = legacyOf(state) + project.legacy;
+  addHistory(state, { kind: "milestone", text: `Funded the ${project.name} in ${city.name}` });
+  addLog(state, {
+    kind: "info",
+    title: "Give back",
+    body: `${project.name} in ${city.name}: funded at $${project.cost.toLocaleString()}. No tender, no holdback — some jobs you do because the town is yours too.`,
+  });
+  return { ok: true, message: `${project.name} funded in ${city.name}. Legacy +${project.legacy}.` };
+}
+
+/**
+ * Ask to retire: raises the confirmation choice. Below a legacy
+ * of 40 there is nothing worth banking yet, and the game says so.
+ */
+export function requestRetire(state: GameState): ActionResult {
+  if (legacyOf(state) < 40)
+    return fail("A legacy of 40 is worth banking — yours is still being written.");
+  state.pendingChoice = {
+    id: "retire",
+    title: "Retire the company?",
+    body: "Bank this career's legacy and start fresh: a new company under the same name, the starter contract, the first crew. Every retirement leaves its mark — +2% crew output (up to +10%) and +$1,500 starting cash per retirement, forever.",
+    options: [
+      { id: "confirm", label: "Retire and start fresh" },
+      { id: "cancel", label: "Not yet" },
+    ],
+  };
+  return { ok: true };
+}
+
+/**
+ * Retire the company in place: build the fresh owner game (same
+ * player, company, traits, difficulty; seed advanced by the
+ * retirement count), carry the prestige record across, add the
+ * per-retirement starting-cash bonus, and swap the state's
+ * contents wholesale so every reference the UI holds stays valid.
+ */
+export function retireCompany(state: GameState): void {
+  const retirements = state.prestige?.retirements ?? 0;
+  const player = state.workers.find((w) => w.isPlayer);
+  const fresh = newGame({
+    playerName: player?.name ?? "You",
+    companyName: state.companyName,
+    trait: state.playerTrait ?? player?.trait ?? "safetyMinded",
+    traitMinor: state.playerTraitMinor,
+    difficulty: state.difficulty,
+    seed: state.seed + retirements + 1,
+    careerStart: false,
+  });
+  const newRetirements = retirements + 1;
+  fresh.prestige = {
+    retirements: newRetirements,
+    bankedLegacy: (state.prestige?.bankedLegacy ?? 0) + legacyOf(state),
+  };
+  fresh.cash += 1500 * newRetirements;
+  for (const key of Object.keys(state)) delete (state as unknown as Record<string, unknown>)[key];
+  Object.assign(state, fresh);
 }
