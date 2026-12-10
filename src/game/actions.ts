@@ -1,4 +1,4 @@
-import { FIRST_NAMES, GCS, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, legacyProjectById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
+import { FIRST_NAMES, GCS, SITE_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, legacyProjectById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
 import type { CourseDef } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
@@ -26,6 +26,7 @@ import {
   ensureProjects,
   estimateCost,
   generateGigs,
+  generatePlot,
   generateTenders,
   gigBoardOf,
   gigSlotCap,
@@ -64,7 +65,16 @@ import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
 import { assignmentOf, ensureOfflineProject, focusLabel, setAssignment, setFocus } from "./offline";
 import { delegationOf, policyDef, policyUnlocked } from "./policies";
-import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, Lifestyle, LiveObjective, Margin, OfflineAssignment, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, Worker } from "./types";
+import {
+  GROUND_TASK_INFO,
+  SUBDIVISION_LAND_COST,
+  SUBDIVISION_LOTS,
+  SUBDIVISION_MIN_REP,
+  groundBlocker,
+  nextGroundTask,
+  tradeStageLabel,
+} from "./groundwork";
+import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -76,6 +86,10 @@ export function taskBlocker(state: GameState, workerId: number, taskId: TaskId):
   if (!w) return "No such worker";
   const task = taskById(taskId);
   if (!task.roles.includes(w.role)) return `${ROLE_INFO[w.role].label}s can't do this`;
+  // Groundwork is assigned lot by lot from the City tab (v1.18):
+  // trade+stage eligibility lives there, not in the task row.
+  if (taskId === "surveyLot" || taskId === "clearLot" || taskId === "digLot")
+    return "Assign groundwork from the subdivision panel on the City tab";
   if (task.requiresCert && w.certs[task.requiresCert] === undefined)
     return `Locked: needs ${certById(task.requiresCert).name}`;
   // Service sites have no yard to stock from and no hole to dig
@@ -91,6 +105,7 @@ export function assignTask(state: GameState, workerId: number, taskId: TaskId): 
   if (blocker) return fail(blocker);
   const w = state.workers.find((x) => x.id === workerId)!;
   w.task = taskId;
+  w.lotId = undefined; // a new task means leaving the lot (v1.18)
   const req = taskById(taskId).requiresCert;
   if (req && !certValid(w, req, state.time)) {
     return { ok: true, message: `Warning: ${w.name}'s ${certById(req).name} has expired.` };
@@ -180,6 +195,25 @@ export function hire(state: GameState, role: Role): ActionResult {
   const name = pool.length ? rng.pick(pool) : `Worker ${state.nextId}`;
   const trait = rng.pick(TRAITS).id;
   const w = makeWorker(state.nextId++, name, role, trait, { time: state.time, loyalty: 55 + rng.int(0, 29) });
+  // New hires arrive as who they are (v1.18): an apprentice plumber
+  // is a plumber from day one, even before plumbing scopes exist.
+  // Deterministic hash, not the sim stream — hiring must not
+  // reshuffle inspections downstream. Labourers stay undecided:
+  // they are earning hours toward choosing.
+  if (role !== "labourer" && role !== "pm") {
+    const roll = (w.id * 2654435761 + name.length * 40503) % 100;
+    const arrived: TradeId =
+      roll < 30 ? "drywall" : roll < 50 ? "framing" : roll < 60 ? "insulation" :
+      roll < 70 ? "plumbing" : roll < 80 ? "electrical" : roll < 88 ? "excavation" :
+      roll < 93 ? "surveying" : "general";
+    w.trade = arrived;
+    // Their trade's skill arrives with them where the skill exists.
+    const lvl = ROLE_INFO[role].baseLevel;
+    if (arrived === "excavation") w.xp.excavation = Math.max(w.xp.excavation, xpForLevel(Math.max(1, lvl - 2)));
+    if (arrived === "surveying") w.xp.surveying = Math.max(w.xp.surveying, xpForLevel(Math.max(1, lvl - 2)));
+    if (arrived === "framing") w.xp.framing = Math.max(w.xp.framing, xpForLevel(lvl));
+    if (arrived === "insulation") w.xp.insulation = Math.max(w.xp.insulation, xpForLevel(lvl));
+  }
   // Union shops pay the union rate from day one.
   if (labourModelOf(state) === "union") w.wagePerHour = round2(ROLE_INFO[role].wage * UNION_WAGE_MULT);
   // Better crews join reputable companies: experienced hands come with real field XP.
@@ -196,7 +230,7 @@ export function hire(state: GameState, role: Role): ActionResult {
   state.workers.push(w);
   // Character signal (v1.6): growing the crew grows the network.
   bumpSignal(state, "networker", 1);
-  addHistory(state, { kind: "hire", text: `${w.name} (${ROLE_INFO[role].label}) joined the crew` });
+  addHistory(state, { kind: "hire", text: `${w.name} (${tradeStageLabel(w)}) joined the crew` });
   const player = state.workers.find((x) => x.isPlayer);
   if (player) player.xp.hiring += 20;
   addLog(state, {
@@ -781,6 +815,8 @@ export function assignProject(state: GameState, workerId: number, projectId: str
   }
   w.projectId = projectId;
   w.siteId = projectId;
+  w.lotId = undefined;
+  if (["surveyLot", "clearLot", "digLot"].includes(w.task)) w.task = "idle";
   if (w.isPlayer) state.playerSiteId = projectId;
   return { ok: true, message: `${w.name} → ${p.name}.` };
 }
@@ -1842,3 +1878,102 @@ export function retireCompany(state: GameState): void {
   for (const key of Object.keys(state)) delete (state as unknown as Record<string, unknown>)[key];
   Object.assign(state, fresh);
 }
+
+/* ---------- Groundwork: the subdivision (v1.18) ---------- */
+
+/**
+ * Buy the small subdivision: eight raw lots, cash only, at Small
+ * contractor (rep 5). This is the Full Build's front door — lots
+ * advance survey → clear → excavate in order, each task logged on
+ * the house-to-be. Nothing here is sellable or livable yet; that
+ * gate is the whole point, and later slices climb toward it.
+ * Generation draws from a derived stream so buying land never
+ * reshuffles the sim's inspections or tenders.
+ */
+export function buySubdivision(state: GameState): ActionResult {
+  if (careerStageOf(state) !== "owner") return fail("Register the business first — land is an owner's decision.");
+  if (state.subdivision) return fail("You already own a subdivision. Finish its lots before buying more ground.");
+  if (state.reputation < SUBDIVISION_MIN_REP)
+    return fail(`A subdivision takes Small contractor standing (reputation ${SUBDIVISION_MIN_REP}). You're at ${state.reputation}.`);
+  if (state.cash < SUBDIVISION_LAND_COST)
+    return fail(
+      `Land is bought with cash, not credit — you need $${SUBDIVISION_LAND_COST.toLocaleString()} in the bank (you have $${Math.round(state.cash).toLocaleString()}).`,
+    );
+  const rng = createRng((state.seed ^ 0x9e3779b9 ^ (state.nextId * 40503)) >>> 0);
+  const name = `${rng.pick(SITE_NAMES)} Estates`;
+  const lots: Lot[] = [];
+  for (let i = 0; i < SUBDIVISION_LOTS; i++) {
+    const plot = generatePlot(rng, "residential");
+    plot.investigated = false; // the survey is what tells you the ground
+    const footprintSqFt = rng.int(9, 15) * 100;
+    lots.push({
+      id: `lot${i + 1}`,
+      number: i + 1,
+      footprintSqFt,
+      plot,
+      required: {
+        survey: 96,
+        clear: Math.round(80 + plot.trees * 12 + (plot.slope === "steep" ? 36 : plot.slope === "gentle" ? 16 : 0)),
+        excavate: Math.round(footprintSqFt / 5),
+      },
+      done: { survey: 0, clear: 0, excavate: 0 },
+      log: [],
+      invested: 0,
+    });
+  }
+  state.cash -= SUBDIVISION_LAND_COST;
+  state.subdivision = {
+    name,
+    town: townOf(state),
+    boughtDay: Math.floor(state.time / 1440) + 1,
+    landCost: SUBDIVISION_LAND_COST,
+    lots,
+  };
+  addLog(state, {
+    kind: "money",
+    title: "Subdivision bought",
+    body: `${name}: ${SUBDIVISION_LOTS} raw lots for $${SUBDIVISION_LAND_COST.toLocaleString()} cash. Nothing digs until it's surveyed — the order of operations starts at the survey pin.`,
+  });
+  addHistory(state, { kind: "milestone", text: `Bought ${name} — ${SUBDIVISION_LOTS} lots to build from the ground up.` });
+  return { ok: true, message: `${name} is yours — ${SUBDIVISION_LOTS} lots. Survey first.` };
+}
+
+const GROUND_TASK_OF: Record<GroundTaskId, TaskId> = {
+  survey: "surveyLot",
+  clear: "clearLot",
+  excavate: "digLot",
+};
+
+/**
+ * Assign a worker to a lot's next task in order. Eligibility is
+ * trade+stage (groundwork.ts): specialists stay specialists, and
+ * survey/dig crews need a lead on the lot before progress accrues
+ * — assignment itself is allowed so the crew can muster, the sim
+ * simply won't move dirt without a lead, and the panel says why.
+ */
+export function assignGroundwork(state: GameState, workerId: number, lotId: string): ActionResult {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot) return fail("No such lot — buy the subdivision first.");
+  const task = nextGroundTask(lot);
+  if (!task) return fail(`Lot ${lot.number} is excavated — underground services are the next slice of work.`);
+  const blocker = groundBlocker(w, task);
+  if (blocker) return fail(blocker);
+  w.lotId = lotId;
+  w.task = GROUND_TASK_OF[task];
+  return {
+    ok: true,
+    message: `${w.name} (${tradeStageLabel(w)}) → Lot ${lot.number}: ${GROUND_TASK_INFO[task].label.toLowerCase()}.`,
+  };
+}
+
+/** Pull a worker off groundwork back to idle. */
+export function unassignGroundwork(state: GameState, workerId: number): ActionResult {
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  w.lotId = undefined;
+  if (["surveyLot", "clearLot", "digLot"].includes(w.task)) w.task = "idle";
+  return { ok: true, message: `${w.name} off the lot.` };
+}
+

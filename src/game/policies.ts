@@ -334,6 +334,7 @@ function runForemanBoard(state: GameState, away: ReadonlySet<number>): void {
 
   for (const w of state.workers) {
     if (w.isPlayer || away.has(w.id) || !isAvailable(w, state.time) || w.role === "pm") continue; // the owner assigns themselves
+    if (w.lotId) continue; // groundwork crew are placed by hand (v1.18); the board never yanks a lot
     if (w.travel || (w.isPlayer && state.travel)) continue;
     if (w.fatigue >= 85) continue; // a wrecked hand rests; the board doesn't spend bodies
     const current = workerProject(state, w);

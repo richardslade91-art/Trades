@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setPolicyRule, setSideFocus, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptGig, acceptSub, assignGroundwork, buySubdivision, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setPolicyRule, setSideFocus, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
@@ -273,6 +273,15 @@ app.addEventListener("click", (e) => {
       break;
     case "town":
       handle(switchTown(state, d.id ?? ""));
+      break;
+    case "sub-buy":
+      handle(buySubdivision(state));
+      break;
+    case "ground-assign":
+      handle(assignGroundwork(state, Number(d.w), String(d.lot ?? "")));
+      break;
+    case "ground-unassign":
+      handle(unassignGroundwork(state, Number(d.w)));
       break;
     case "dev-buy":
       handle(buyLand(state, Number(d.id)));

@@ -12,7 +12,9 @@ export type SkillId =
   | "supervision"
   | "bidding"
   | "negotiation"
-  | "hiring";
+  | "hiring"
+  | "surveying"
+  | "excavation";
 
 export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
 
@@ -37,6 +39,24 @@ export type TraitId =
   | "oldSchool";
 
 export type Role = "labourer" | "apprentice" | "journeyperson" | "foreman" | "pm";
+
+/** Trade identity (v1.18): apprenticeship differentiates the crew.
+ * A worker is a trade at a stage (role); the trade decides whose
+ * apprentice/journeyperson work is theirs on the ordered build.
+ * "undecided" is the labourer earning hours toward a trade;
+ * "general" is the general hand / coordination path. Plumbing and
+ * electrical identities exist before their scopes do (later slices)
+ * so hires can arrive as who they are. */
+export type TradeId =
+  | "undecided"
+  | "framing"
+  | "insulation"
+  | "drywall"
+  | "plumbing"
+  | "electrical"
+  | "excavation"
+  | "surveying"
+  | "general";
 
 /** The body under the skills (v1.16). Four attributes, no hard cap:
  * growth resists, and what isn't used ebbs back toward the worker's
@@ -70,7 +90,14 @@ export type TaskId =
   | "hangCeilings"
   | "tape"
   | "fixFaults"
-  | "practice";
+  | "practice"
+  | "surveyLot"
+  | "clearLot"
+  | "digLot";
+
+/** Groundwork tasks on a subdivision lot (v1.18, Full Build Slice 1),
+ * in order. Later slices extend the checklist; the order is law. */
+export type GroundTaskId = "survey" | "clear" | "excavate";
 
 /** Tool kit quality: 0 bargain, 1 trade grade, 2 premium. Better tools
  * are the game's loot — they multiply a worker's field output. */
@@ -89,6 +116,12 @@ export interface Worker {
   name: string;
   isPlayer: boolean;
   role: Role;
+  /** Trade identity (v1.18). Absent on older saves; derived on load
+   * from role/strongest field skill (see groundwork.ts). */
+  trade?: TradeId;
+  /** Subdivision lot this worker is assigned to (v1.18), when their
+   * task is surveyLot/clearLot/digLot. Absent = not on groundwork. */
+  lotId?: string;
   trait: TraitId;
   /** How the worker feels about the firm, 0 to 100. Absent on pre-v0.9
    * saves (reads as a neutral 70). Neglected workers eventually quit. */
@@ -588,6 +621,59 @@ export interface ReturnReport {
   };
 }
 
+/* ---------- Groundwork: the subdivision (v1.18) ---------- */
+
+/** One logged task on a house-to-be: who did it, when, how it
+ * checked out. The build log is the house's biography. */
+export interface BuildLogEntry {
+  task: GroundTaskId;
+  /** Game day the task completed (or the fault was noted). */
+  day: number;
+  workers: string[];
+  /** Verification result: "passed", or the fault found. */
+  result: string;
+  fault?: boolean;
+}
+
+/** One lot in the subdivision: a house-to-be with an ordered task
+ * checklist. Slice 1 terminus is excavated; later tasks render
+ * locked in the log so the full order is visible from day one. */
+export interface Lot {
+  id: string;
+  /** Lot number on the street (1-based). */
+  number: number;
+  /** House footprint the basement dig is sized to, sq ft. */
+  footprintSqFt: number;
+  plot: Plot;
+  /** Work units required per Slice 1 task (sized by lot/conditions). */
+  required: Record<GroundTaskId, number>;
+  /** Work units done per task. Order enforced: a task only accrues
+   * once every task before it is complete and verified. */
+  done: Record<GroundTaskId, number>;
+  /** Verification state per task: pending check, passed, or fault
+   * outstanding (rework units added back to `done` shortfall). */
+  check?: Partial<Record<GroundTaskId, "passed" | "fault">>;
+  log: BuildLogEntry[];
+  /** Cash sunk into this lot beyond land share (equipment, fixes). */
+  invested: number;
+}
+
+/**
+ * The subdivision (v1.18): land the firm owns, lots advancing
+ * independently through the order of operations. A house is not
+ * sellable and not livable until every task is complete and in
+ * order — Slice 1 cannot reach that gate, and says so.
+ */
+export interface Subdivision {
+  name: string;
+  town: "halston" | "portsable";
+  boughtDay: number;
+  landCost: number;
+  lots: Lot[];
+  /** Game day carrying costs were last charged. */
+  lastCarryDay?: number;
+}
+
 /* ---------- Delegation: automation unlocks (v1.17) ---------- */
 
 export type PolicyId = "standingOrders" | "foremanBoard" | "serviceDispatch" | "bidPolicy";
@@ -978,6 +1064,9 @@ export interface GameState {
   /* --- Delegation (v1.17). Absent = nothing earned, nothing on:
    * old saves play identically until the player opts in. --- */
   delegation?: DelegationState;
+  /* --- Groundwork (v1.18). Absent = no subdivision bought; the
+   * game plays exactly as v1.17 until the player opts in. --- */
+  subdivision?: Subdivision;
   /** Achievements unlocked, id → game day earned. Absent on older
    * saves; evaluation is retroactive, so veterans get their credit. */
   achievements?: Record<string, number>;

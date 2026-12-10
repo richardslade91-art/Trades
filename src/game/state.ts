@@ -2,6 +2,7 @@ import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_
 import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { deriveAttributes, playerBodyAvg } from "./attributes";
+import { deriveTrade } from "./groundwork";
 import { dayOf } from "./clock";
 import type { BackgroundId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
 
@@ -497,6 +498,10 @@ export function makeWorker(
   xp.logistics = xpForLevel(Math.max(1, Math.round(lvl / 2)));
   xp.safety = xpForLevel(Math.max(1, Math.round(lvl / 2)));
   xp.supervision = xpForLevel(role === "foreman" || role === "pm" ? 12 : role === "journeyperson" ? 5 : 1);
+  // Groundwork skills (v1.18): the eye and the dirt. Surveying
+  // starts near layout, excavation near logistics — kin skills.
+  xp.surveying = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 4));
+  xp.excavation = xpForLevel(Math.max(1, Math.round(lvl / 2)));
   const w: Worker = {
     id,
     name,
@@ -516,6 +521,9 @@ export function makeWorker(
   };
   // The body (v1.16): derived from role, trait and starting skills.
   // The same derivation backfills pre-v1.16 saves on load.
+  // Trade identity (v1.18): derived from role and strongest field
+  // skill; hiring may overwrite it with an arrived trade.
+  w.trade = deriveTrade(w);
   w.attrs = deriveAttributes(w);
   w.attrBase = { ...w.attrs };
   const time = opts.time ?? 0;

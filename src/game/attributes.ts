@@ -151,6 +151,11 @@ export const TASK_DEMANDS: Record<TaskId, DemandProfile> = {
   tape: { weights: { dexterity: 0.5, focus: 0.5 }, intensity: 0.8 },
   fixFaults: { weights: { dexterity: 0.4, focus: 0.3, strength: 0.3 }, intensity: 0.9 },
   practice: { weights: { dexterity: 0.5, stamina: 0.5 }, intensity: 0.4 },
+  // Groundwork (v1.18): surveying is eye-and-instrument work;
+  // clearing and digging are strength and stamina in the dirt.
+  surveyLot: { weights: { focus: 0.6, dexterity: 0.4 }, intensity: 0.7 },
+  clearLot: { weights: { strength: 0.55, stamina: 0.45 }, intensity: 1.1 },
+  digLot: { weights: { strength: 0.5, stamina: 0.5 }, intensity: 1.15 },
 };
 
 /** Demand profile for a skill, for practice / side work / mall work
@@ -169,6 +174,10 @@ export function skillDemand(skill: SkillId): DemandProfile {
       return { weights: { dexterity: 0.5, focus: 0.5 }, intensity: 0.7 };
     case "logistics":
       return TASK_DEMANDS.stockFloors;
+    case "surveying":
+      return TASK_DEMANDS.surveyLot;
+    case "excavation":
+      return TASK_DEMANDS.digLot;
     case "safety":
       return { weights: { focus: 0.6, stamina: 0.4 }, intensity: 0.6 };
     default:

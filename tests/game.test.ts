@@ -6,7 +6,7 @@ import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, acceptSub, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptGig, acceptSub, assignGroundwork, buySubdivision, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -4925,5 +4925,163 @@ describe("v1.17 Delegation — automation unlocks", () => {
     expect(earned).toContain("Earned · off");
     setPolicyEnabled(s, "standingOrders", true);
     expect(renderGame(s, "crew", null)).toContain("Board floor");
+  });
+});
+
+describe("v1.18 Groundwork — trade identity, surveying, clearing, lots", () => {
+  const withSubdivision = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 5;
+    s.cash = 40000;
+    s.time = 7 * 60; // shift start
+    expect(buySubdivision(s).ok).toBe(true);
+    return s;
+  };
+
+  it("workers carry trade identity; labourers are undecided, cards lead with trade+stage", () => {
+    const s = fresh();
+    for (const w of s.workers) expect(w.trade).toBeDefined();
+    const labourer = s.workers.find((w) => w.role === "labourer");
+    if (labourer) expect(labourer.trade).toBe("undecided");
+    const html = renderGame(s, "crew", null);
+    expect(html).toMatch(/Apprentice|Journeyperson|Foreman|Labourer/);
+    // A hired apprentice arrives as who they are.
+    s.cash = 10000;
+    const before = s.workers.length;
+    expect(hire(s, "apprentice").ok).toBe(true);
+    expect(s.workers.length).toBe(before + 1);
+    expect(s.workers[s.workers.length - 1].trade).toBeDefined();
+    expect(s.workers[s.workers.length - 1].trade).not.toBe("undecided");
+  });
+
+  it("subdivision unlocks at rep 5, cash only, eight raw lots", () => {
+    const s = fresh();
+    s.cash = 40000;
+    expect(buySubdivision(s).ok).toBe(false); // rep gate
+    s.reputation = 5;
+    s.cash = 1000;
+    expect(buySubdivision(s).ok).toBe(false); // cash only, no credit
+    s.cash = 40000;
+    expect(buySubdivision(s).ok).toBe(true);
+    expect(s.subdivision!.lots).toHaveLength(8);
+    expect(s.cash).toBe(40000 - 8000);
+    expect(buySubdivision(s).ok).toBe(false); // one at a time
+    for (const lot of s.subdivision!.lots) {
+      expect(lot.done.survey).toBe(0);
+      expect(lot.log).toHaveLength(0);
+    }
+  });
+
+  it("order is law: survey before clear before dig, each verified and logged", () => {
+    const s = withSubdivision();
+    const player = s.workers.find((w) => w.isPlayer)!;
+    const lot = s.subdivision!.lots[0];
+    expect(assignGroundwork(s, player.id, lot.id).ok).toBe(true);
+    expect(player.task).toBe("surveyLot");
+    // Work shifts until the lot is excavated (faults may send the
+    // crew back; the order never changes).
+    for (let day = 0; day < 40 && (lot.check?.excavate as string | undefined) !== "passed"; day++) {
+      advance(s, 8 * 60);
+      advance(s, 16 * 60); // overnight to next shift
+      if (!player.lotId && (lot.check?.excavate as string | undefined) !== "passed") assignGroundwork(s, player.id, lot.id);
+    }
+    expect(lot.check?.survey).toBe("passed");
+    expect(lot.check?.clear).toBe("passed");
+    expect(lot.check?.excavate).toBe("passed");
+    expect(lot.plot.investigated).toBe(true);
+    const passed = lot.log.filter((e) => !e.fault).map((e) => e.task);
+    expect(passed).toEqual(["survey", "clear", "excavate"]);
+    expect(lot.log[0].workers).toContain(player.name);
+  });
+
+  it("specialists stay specialists: a framer cannot survey or dig, anyone can clear", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    const framer = s.workers.find((w) => !w.isPlayer)!;
+    framer.trade = "framing";
+    framer.role = "journeyperson";
+    const refused = assignGroundwork(s, framer.id, lot.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("surveyors' work");
+    // Once surveyed, clearing is anyone's labour.
+    lot.done.survey = lot.required.survey;
+    lot.check = { survey: "passed" };
+    expect(assignGroundwork(s, framer.id, lot.id).ok).toBe(true);
+    expect(framer.task).toBe("clearLot");
+    // But the dig refuses him again.
+    lot.done.clear = lot.required.clear;
+    lot.check = { survey: "passed", clear: "passed" };
+    const refused2 = assignGroundwork(s, framer.id, lot.id);
+    expect(refused2.ok).toBe(false);
+    if (!refused2.ok) expect(refused2.reason).toContain("operators' work");
+  });
+
+  it("apprentices assist a lead: no lead, no progress; lead arrives, dirt moves", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    const apprentice = s.workers.find((w) => !w.isPlayer)!;
+    apprentice.trade = "surveying";
+    apprentice.role = "apprentice";
+    expect(assignGroundwork(s, apprentice.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.survey).toBe(0); // mustered, unsigned grade
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(assignGroundwork(s, player.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.survey).toBeGreaterThan(0);
+  });
+
+  it("carrying costs bill daily once land is owned", () => {
+    const s = withSubdivision();
+    const cashBefore = s.cash;
+    advance(s, 2 * 1440);
+    // Two day-rolls of carry (8 lots × $6) at minimum leave the till,
+    // alongside any wages/overhead — check the lot ledger directly.
+    const invested = s.subdivision!.lots.reduce((sum, l) => sum + l.invested, 0);
+    expect(invested).toBeGreaterThanOrEqual(8 * 6);
+    expect(s.cash).toBeLessThan(cashBefore);
+  });
+
+  it("old saves backfill trade and groundwork skills; malformed subdivision dropped", () => {
+    const s = fresh();
+    const raw = JSON.parse(serialize(s));
+    for (const w of raw.workers) {
+      delete w.trade;
+      delete w.xp.surveying;
+      delete w.xp.excavation;
+    }
+    const loaded = deserialize(JSON.stringify(raw))!;
+    for (const w of loaded.workers) {
+      expect(w.trade).toBeDefined();
+      expect(w.xp.surveying).toBeGreaterThanOrEqual(0);
+      expect(w.xp.excavation).toBeGreaterThanOrEqual(0);
+    }
+    raw.subdivision = { lots: "eight, honest" };
+    expect(deserialize(JSON.stringify(raw))!.subdivision).toBeUndefined();
+  });
+
+  it("city tab shows the subdivision, the order, and the sellable gate", () => {
+    const s = fresh();
+    expect(renderGame(s, "city", null)).toContain("Build from the ground up");
+    const t = withSubdivision();
+    const html = renderGame(t, "city", null);
+    expect(html).toContain("Lot 1");
+    expect(html).toContain("Surveying");
+    expect(html).toContain("not sellable and not livable");
+    expect(html).toContain("Build log");
+  });
+
+  it("unassigning stands a worker down; assigning a task leaves the lot", () => {
+    const s = withSubdivision();
+    const player = s.workers.find((w) => w.isPlayer)!;
+    const lot = s.subdivision!.lots[0];
+    assignGroundwork(s, player.id, lot.id);
+    expect(player.lotId).toBe(lot.id);
+    expect(unassignGroundwork(s, player.id).ok).toBe(true);
+    expect(player.lotId).toBeUndefined();
+    expect(player.task).toBe("idle");
+    assignGroundwork(s, player.id, lot.id);
+    assignTask(s, player.id, "idle");
+    expect(player.lotId).toBeUndefined();
   });
 });

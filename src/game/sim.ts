@@ -95,7 +95,17 @@ import {
   strainBodyFactor,
 } from "./attributes";
 import { runPolicies } from "./policies";
-import type { CertId, EconomyPhase, GameState, GcId, InspectionFault, LivePrompt, LogEntry, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
+import {
+  GROUND_EQUIPMENT_PER_DAY,
+  GROUND_TASK_INFO,
+  LOT_CARRY_PER_DAY,
+  groundBlocker,
+  groundFit,
+  isGroundLead,
+  lotCrew,
+  nextGroundTask,
+} from "./groundwork";
+import type { CertId, EconomyPhase, GameState, GcId, GroundTaskId, InspectionFault, LivePrompt, LogEntry, Lot, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
 const MAX_LOG = 60;
@@ -345,6 +355,15 @@ function stepWorld(
       checkTraitMilestones(state);
       ensureDevelopments(state);
       dailyDevelopments(state, today);
+      // Subdivision carrying costs (v1.18): taxes, insurance, the
+      // fence — capital asleep still bills by the day. Only on a
+      // real day roll, only once land is owned.
+      if (rolledDay && state.subdivision) {
+        const carry = state.subdivision.lots.length * LOT_CARRY_PER_DAY;
+        state.cash -= carry;
+        for (const lot of state.subdivision.lots) lot.invested += LOT_CARRY_PER_DAY;
+        state.subdivision.lastCarryDay = today;
+      }
       dailySubs(state, today);
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.
@@ -545,13 +564,21 @@ function stepWorld(
     }
   }
 
+  // Groundwork (v1.18): crew assigned to subdivision lots work the
+  // ordered checklist — survey, clear, excavate — whether or not a
+  // contract is running. No subdivision / nobody assigned = this
+  // loop touches nothing and draws no RNG: isolation by construction.
+  if (state.subdivision) {
+    processGroundwork(state, hours, season, breakPolicy, onBreak, crewFatigueMult, xpLabourMult, isAway, rng, summary);
+  }
+
   if (act.length === 0) {
     // Nothing to run: the field crew isn't paid, but project managers are
     // salaried — their wages run through shifts regardless.
     for (const w of state.workers) {
       if (isAway(w)) continue;
       if (isAvailable(w, state.time) && w.role === "pm") state.cash -= w.wagePerHour * hours;
-      if (w.task !== "practice")
+      if (w.task !== "practice" && !w.lotId)
         w.fatigue = Math.max(0, w.fatigue - (onBreak(w)?.recoveryPerHour ?? 9) * hours);
     }
     updateLiveShift(state, step, 0, rng);
@@ -595,6 +622,7 @@ function stepWorld(
       continue;
     }
     if (w.task === "practice") continue; // handled above
+    if (w.lotId) continue; // groundwork crew handled above (v1.18)
 
     // Mid-drive (v1.14): wages run, tools don't. The hop was
     // quoted before anyone rolled; this is its price in time.
@@ -832,6 +860,9 @@ function stepWorld(
     if (liveShift && liveShift.projectId === p.id && did > 0) liveProgress += did;
     const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
     if (did > 0 && effSkill) w.xp[effSkill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+    // Digging a commercial hole teaches excavation too (v1.18) —
+    // the operator skill deepens wherever the dirt moves.
+    if (did > 0 && w.task === "excavate") w.xp.excavation += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
     w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
     // Gig hours are apprenticeship hours: logged, and they count.
     if (p.solo && w.isPlayer && careerStageOf(state) === "labourer")
@@ -875,6 +906,189 @@ function stepWorld(
 
   // Ending a step in the red means the credit line is doing its job.
   if (state.cash < 0) maybeUnlock(state, "creditCard");
+}
+
+
+/* ---------- Groundwork processing (v1.18) ---------- */
+
+const GROUND_FAULTS: Record<GroundTaskId, string[]> = {
+  survey: ["a corner pin sits 40 mm off the plan", "the benchmark doesn't close", "a grade stake was knocked and re-set by eye"],
+  clear: ["stumps left proud of grade", "topsoil stockpile mixed with brush", "a protected tree was clipped by the mulcher"],
+  excavate: ["the footing trench is 150 mm shallow at the back corner", "over-dig under the bearing line", "groundwater standing in the dig at inspection"],
+};
+
+/**
+ * Work the subdivision lots for one step. Order is law: only the
+ * lot's next unverified task accrues, and survey/dig accrue only
+ * with a lead on site (player or matching-trade journeyperson).
+ * Completion triggers the verification check — survey check,
+ * clearing walk, depth & grade check — and either logs the task
+ * into the house's biography or notes a fault and sends the crew
+ * back for rework. Crew roll onto the next task when their trade
+ * allows; specialists stand down rather than cross-train.
+ */
+function processGroundwork(
+  state: GameState,
+  hours: number,
+  season: string,
+  breakPolicy: ReturnType<typeof breakPolicyOf>,
+  onBreak: (w: Worker) => ReturnType<typeof breakAt>,
+  crewFatigueMult: number,
+  xpLabourMult: number,
+  isAway: (w: Worker) => boolean,
+  rng: Rng,
+  summary: AdvanceSummary,
+): void {
+  const sub = state.subdivision!;
+  for (const lot of sub.lots) {
+    const task = nextGroundTask(lot);
+    const crew = lotCrew(state, lot.id).filter(
+      (w) => !isAway(w) && isAvailable(w, state.time) && w.role !== "pm" && !w.travel && !(w.isPlayer && state.travel),
+    );
+    if (!task) {
+      // Slice 1 terminus: stand the crew down.
+      for (const w of crew) { w.lotId = undefined; w.task = "idle"; }
+      continue;
+    }
+    const info = GROUND_TASK_INFO[task];
+    const taskDef = taskById(task === "survey" ? "surveyLot" : task === "clear" ? "clearLot" : "digLot");
+    const hasLead = task === "clear" || crew.some((w) => isGroundLead(w, task));
+    let lotWorked = false;
+    for (const w of crew) {
+      // Keep the worker's task pointed at the lot's current step.
+      w.task = taskDef.id;
+      state.cash -= w.wagePerHour * hours; // breaks are paid
+      const breakNow = onBreak(w);
+      if (breakNow) {
+        w.fatigue = Math.max(0, w.fatigue - breakNow.recoveryPerHour * hours);
+        continue;
+      }
+      if (!hasLead) {
+        // Mustered without a lead: waiting rests, wages run, and
+        // the panel says why. No dirt moves on an unsigned grade.
+        w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+        continue;
+      }
+      const mods = workerTraitMods(state, w);
+      const fit = groundFit(w, task);
+      const level = skillLevel(w, info.skill);
+      const fatigueMult = Math.max(0.6, 1 - w.fatigue / 250);
+      const soilMult =
+        task === "excavate"
+          ? (SOIL_DIG_MULT[lot.plot.soil] ?? 1) * (lot.plot.bedrock === "shallow" ? 0.7 : 1) * (lot.plot.water === "high" ? 0.85 : 1)
+          : 1;
+      const seasonMult = season === "Winter" && task !== "survey" ? 0.8 : 1;
+      const rate =
+        taskDef.baseRate * breakPaceMult(breakPolicy) * (1 + level * 0.02) * mods.rateMult *
+        fit.rate * fatigueMult * soilMult * seasonMult * prestigeMult(state);
+      const remaining = Math.max(0, lot.required[task] - lot.done[task]);
+      const did = Math.min(rate * hours, remaining);
+      if (did > 0) {
+        lot.done[task] += did;
+        lotWorked = true;
+        const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
+        w.xp[info.skill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+        w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+        if (w.isPlayer) state.playerWorkedDay = dayOf(state.time);
+        const wear = w.isPlayer ? bodyOf(state) : 0;
+        w.fatigue = Math.min(
+          100,
+          w.fatigue +
+            fatigueRatePerHour(w, TASK_DEMANDS[taskDef.id], wear) * hours * fit.fatigue *
+              (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult),
+        );
+        growAttributes(w, TASK_DEMANDS[taskDef.id], hours, dayOf(state.time));
+        // Incident roll: groundwork is field work, with field risk.
+        const risk =
+          BASE_INCIDENT_RATE * taskDef.risk * mods.riskMult *
+          mismatchRiskMult(w, TASK_DEMANDS[taskDef.id], wear) *
+          (w.fatigue > 70 ? 2 : 1) * hours;
+        if (rng.chance(risk)) {
+          summary.incidents += 1;
+          const days = 1 + Math.floor(rng.next() * 3);
+          w.injuredUntil = state.time + days * MINUTES_PER_DAY;
+          addLog(state, {
+            kind: "incident",
+            title: "Incident on the lots",
+            body: `${w.name} was hurt ${task === "survey" ? "surveying" : task === "clear" ? "clearing" : "digging"} Lot ${lot.number} at ${sub.name} and is off ${days} day${days === 1 ? "" : "s"}. The lot waits; the person matters more.`,
+          });
+          addHistory(state, { kind: "incident", text: `${w.name} injured on groundwork at ${sub.name}, Lot ${lot.number}.` });
+        }
+      } else {
+        w.fatigue = Math.max(0, w.fatigue - 9 * hours);
+      }
+    }
+    // Equipment rental: per lot worked, not per hand.
+    if (lotWorked && GROUND_EQUIPMENT_PER_DAY[task] > 0) {
+      const rent = (GROUND_EQUIPMENT_PER_DAY[task] / 8) * hours;
+      state.cash -= rent;
+      lot.invested += rent;
+    }
+    // Verification: the task is worked out — check it.
+    if (lot.done[task] >= lot.required[task] - 1e-6 && lot.check?.[task] !== "passed") {
+      lot.done[task] = lot.required[task];
+      verifyGroundTask(state, lot, task, crew, rng);
+    }
+  }
+}
+
+function verifyGroundTask(state: GameState, lot: Lot, task: GroundTaskId, crew: Worker[], rng: Rng): void {
+  const sub = state.subdivision!;
+  const info = GROUND_TASK_INFO[task];
+  const lead = crew.find((w) => isGroundLead(w, task)) ?? crew[0];
+  const leadLevel = lead ? skillLevel(lead, info.skill) : 1;
+  let passChance =
+    task === "survey" ? 0.85 + leadLevel * 0.01 :
+    task === "clear" ? 0.95 :
+    0.8 + leadLevel * 0.01 - (lot.plot.bedrock === "shallow" ? 0.05 : 0) - (lot.plot.water === "high" ? 0.05 : 0);
+  passChance = Math.max(0.6, Math.min(0.98, passChance));
+  const names = crew.map((w) => w.name);
+  lot.check = { ...(lot.check ?? {}) };
+  if (rng.chance(passChance)) {
+    lot.check[task] = "passed";
+    if (task === "survey") lot.plot.investigated = true;
+    const result =
+      task === "survey"
+        ? `Pins set, grades staked — ${lot.plot.soil} soil${lot.plot.bedrock === "shallow" ? ", shallow bedrock" : ""}${lot.plot.water === "high" ? ", high water table" : ""}.`
+        : task === "clear"
+          ? "Cleared and stripped to grade."
+          : "Basement dug to depth and grade.";
+    lot.log.push({ task, day: dayOf(state.time), workers: names, result });
+    addLog(state, {
+      kind: "info",
+      title: `${info.checkLabel} passed — Lot ${lot.number}`,
+      body: `${sub.name}, Lot ${lot.number}: ${result} Logged in the build book under ${names.join(", ") || "the crew"}.`,
+    });
+    // Roll the crew onto the next task in order where their trade
+    // allows; specialists stand down instead of cross-training.
+    const next = nextGroundTask(lot);
+    for (const w of lotCrew(state, lot.id)) {
+      if (!next || groundBlocker(w, next)) {
+        w.lotId = undefined;
+        w.task = "idle";
+      } else {
+        w.task = next === "survey" ? "surveyLot" : next === "clear" ? "clearLot" : "digLot";
+      }
+    }
+    if (!next) {
+      addLog(state, {
+        kind: "info",
+        title: `Lot ${lot.number} excavated`,
+        body: `${sub.name}, Lot ${lot.number} is surveyed, cleared and dug — every task in order, every name in the log. Not sellable, not livable: underground services come next.`,
+      });
+    }
+  } else {
+    const fault = rng.pick(GROUND_FAULTS[task]);
+    const rework = Math.round(lot.required[task] * 0.15);
+    lot.check[task] = "fault";
+    lot.done[task] = Math.max(0, lot.required[task] - rework);
+    lot.log.push({ task, day: dayOf(state.time), workers: names, result: `${info.checkLabel} fault: ${fault}. Rework ordered.`, fault: true });
+    addLog(state, {
+      kind: "warn",
+      title: `${info.checkLabel} fault — Lot ${lot.number}`,
+      body: `${sub.name}, Lot ${lot.number}: ${fault}. The crew goes back and makes it right before the next task in order.`,
+    });
+  }
 }
 
 /**

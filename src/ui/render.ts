@@ -100,6 +100,23 @@ import {
 } from "../game/attributes";
 import { isBiddableTender } from "../game/state";
 import { POLICY_DEFS, delegationOf, policyUnlocked } from "../game/policies";
+import {
+  BUILD_ORDER,
+  GROUND_ORDER,
+  GROUND_TASK_INFO,
+  LOT_CARRY_PER_DAY,
+  SUBDIVISION_LAND_COST,
+  SUBDIVISION_LOTS,
+  SUBDIVISION_MIN_REP,
+  groundBlocker,
+  lotCrew,
+  lotHasLead,
+  lotStageLabel,
+  lotTaskDone,
+  lotWipValue,
+  nextGroundTask,
+  tradeStageLabel,
+} from "../game/groundwork";
 import type { CertId, GameState, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
@@ -577,7 +594,7 @@ function liveView(state: GameState): string {
         return `
       <div class="line"><span><strong>${esc(w.name)}</strong> <span class="muted small">Project manager</span></span><span class="muted small">coordinating (+5%)</span></div>`;
       const available = isAvailable(w, state.time);
-      const tasks = TASKS.map((t) => {
+      const tasks = TASKS.filter((t) => !["surveyLot", "clearLot", "digLot"].includes(t.id)).map((t) => {
         const blocked = taskBlocker(state, w.id, t.id);
         if (blocked && blocked.includes("can't")) return "";
         const subBlocked = subTaskBlocker(p, t.id);
@@ -1213,7 +1230,85 @@ function cityPage(state: GameState): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + needs + map + giveBack;
+  return townButtons + needs + map + subdivisionPanel(state) + giveBack;
+}
+
+
+/**
+ * The subdivision (v1.18): eight lots advancing through the order
+ * of operations, each house-to-be carrying its build log. The
+ * sellable/livable gate is shown as the terminus it is — Slice 1
+ * ends at excavated, and the panel says so plainly.
+ */
+function subdivisionPanel(state: GameState): string {
+  const sub = state.subdivision;
+  if (!sub) {
+    const owner = careerStageOf(state) === "owner";
+    const ready = owner && state.reputation >= SUBDIVISION_MIN_REP;
+    return `
+    <section class="card">
+      <h2>Build from the ground up</h2>
+      <p class="muted small">A small subdivision — ${SUBDIVISION_LOTS} raw lots that need surveying, clearing and digging, in that order, every task logged on the house-to-be. A house is not sellable and not livable until every task is complete and in order; this is where that road starts.</p>
+      <p class="muted small">Unlocks at Small contractor (reputation ${SUBDIVISION_MIN_REP}) · land ${money(SUBDIVISION_LAND_COST)} cash · carrying ${money(LOT_CARRY_PER_DAY)}/lot/day once owned.</p>
+      <div class="row"><button data-action="sub-buy" ${ready && state.cash >= SUBDIVISION_LAND_COST ? "" : "disabled"}>Buy the subdivision — ${money(SUBDIVISION_LAND_COST)}</button></div>
+      ${!owner ? `<p class="warn small">Register the business first — land is an owner's decision.</p>` : !ready ? `<p class="warn small">Reputation ${state.reputation} of ${SUBDIVISION_MIN_REP} — keep finishing work.</p>` : state.cash < SUBDIVISION_LAND_COST ? `<p class="warn small">Land is cash only — you have ${money(state.cash)} in the bank.</p>` : ""}
+    </section>`;
+  }
+  const lots = sub.lots
+    .map((lot) => {
+      const next = nextGroundTask(lot);
+      const crew = lotCrew(state, lot.id);
+      const checklist = BUILD_ORDER.map((row) => {
+        if (row.slice > 1)
+          return `<div class="line"><span class="muted small">🔒 ${esc(row.label)}</span><span class="muted small">later slice</span></div>`;
+        const task = row.id as (typeof GROUND_ORDER)[number];
+        const doneTask = lotTaskDone(lot, task);
+        const frac = Math.min(1, lot.done[task] / lot.required[task]);
+        const stateLabel = doneTask
+          ? "✓ verified"
+          : lot.check?.[task] === "fault"
+            ? "fault — rework"
+            : next === task
+              ? lot.done[task] > 0 ? `${pct(frac)}` : "next"
+              : "waiting its turn";
+        return `<div class="line"><span class="small">${doneTask ? "✓" : next === task ? "▸" : "·"} ${esc(row.label)}</span><span class="muted small">${stateLabel}</span></div>${next === task && lot.done[task] > 0 && !doneTask ? bar(frac, "var(--accent)", 4) : ""}`;
+      }).join("");
+      const logLines = lot.log.length
+        ? lot.log.slice(-4).map((e) => `<p class="muted small">Day ${e.day} · ${esc(GROUND_TASK_INFO[e.task].label)} — ${esc(e.result)} <span class="muted">(${esc(e.workers.join(", "))})</span></p>`).join("")
+        : `<p class="muted small">Build log is blank. The first entry is the survey.</p>`;
+      const assignButtons = next
+        ? state.workers
+            .filter((w) => w.role !== "pm")
+            .map((w) => {
+              const here = w.lotId === lot.id;
+              const blocker = groundBlocker(w, next);
+              return here
+                ? `<button class="task on" data-action="ground-unassign" data-w="${w.id}">${esc(w.name)} · on lot ✕</button>`
+                : `<button class="task" data-action="ground-assign" data-w="${w.id}" data-lot="${lot.id}" ${blocker ? `disabled title="${esc(blocker)}"` : ""}>${esc(w.name)} · ${esc(tradeStageLabel(w))}</button>`;
+            })
+            .join("")
+        : "";
+      const leadNote =
+        next && next !== "clear" && crew.length > 0 && !lotHasLead(state, lot)
+          ? `<p class="warn small">No lead on this lot — ${next === "survey" ? "surveying" : "digging"} needs you, or a journeyperson ${next === "survey" ? "surveyor" : "operator"}, before progress accrues. Apprentices assist a lead; they don't sign off a grade.</p>`
+          : "";
+      return `
+      <article class="card">
+        <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lotStageLabel(lot))}</span></div>
+        <p class="muted small">${lot.footprintSqFt.toLocaleString()} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}</p>
+        ${checklist}
+        ${leadNote}
+        ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>` : `<p class="muted small">Excavated and verified. Underground services are the next slice — this house is not sellable and not livable until every task above is done, in order.</p>`}
+        <details><summary>Build log</summary>${logLines}</details>
+      </article>`;
+    })
+    .join("");
+  return `
+    <section class="card">
+      <h2>${esc(sub.name)}</h2>
+      <p class="muted small">Your subdivision in ${sub.town === "portsable" ? "Port Sable" : "New Halston"} — bought day ${sub.boughtDay} for ${money(sub.landCost)}. Carrying ${money(sub.lots.length * LOT_CARRY_PER_DAY)}/day. Survey, clear, excavate — in order, logged, verified. Equipment rents by the day worked: clearing $60, excavator $180. No house here is sellable and livable — it is not sellable and not livable until every task in its log is complete and in order.</p>
+    </section>
+    ${lots}`;
 }
 
 function scenarioCard(state: GameState): string {
@@ -1936,7 +2031,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
               : "";
       const specialist = specialistOf(w);
       const assignedProject = workerProject(state, w);
-      const tasks = TASKS.map((t) => {
+      const tasks = TASKS.filter((t) => !["surveyLot", "clearLot", "digLot"].includes(t.id)).map((t) => {
         const blocked = taskBlocker(state, w.id, t.id);
         if (blocked && blocked.includes("can't")) return "";
         const subBlocked = subTaskBlocker(assignedProject, t.id);
@@ -2008,8 +2103,8 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
         <div class="line sheet-head">
           <div class="avatar ${w.isPlayer ? "you" : ""}">${w.isPlayer ? "YOU" : esc(w.name.slice(0, 2).toUpperCase())}</div>
           <div class="grow">
-            <div class="line"><strong>${esc(w.name)}</strong><span class="muted small">${ROLE_INFO[w.role].label}${lead ? ` · leads ${leadCapacity(w)}` : ""}</span></div>
-            <span class="specialist">${esc(specialist.label)}</span>
+            <div class="line"><strong>${esc(w.name)}</strong><span class="muted small">${esc(tradeStageLabel(w))}${lead ? ` · leads ${leadCapacity(w)}` : ""}</span></div>
+            <span class="specialist">${esc(specialist.label)}${w.lotId ? ` · on ${esc(w.lotId.replace("lot", "Lot "))} (${esc(taskById(w.task).label.toLowerCase())})` : ""}</span>
             <span class="muted small">${w.isPlayer ? "owner" : `$${w.wagePerHour}/h`} · fatigue ${Math.round(w.fatigue)}${w.isPlayer ? "" : ` · ${loyaltyLabel(w)}`}</span>
             ${bar(w.fatigue / 100, w.fatigue > 70 ? "var(--red)" : "var(--muted)", 4)}
           </div>

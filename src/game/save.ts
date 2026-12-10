@@ -6,6 +6,7 @@ import { careerStageOf, generateGigs, serviceBoardRng, servicePostingCap, syncRe
 import { applyOfflineWork, planOfflineAbsence, shiftHoursBetween, SIDE_FOCI } from "./offline";
 import { skillLevel, xpForLevel } from "./skills";
 import { ATTRIBUTE_IDS, deriveAttributes } from "./attributes";
+import { TRADE_IDS, deriveTrade } from "./groundwork";
 import type { GameState, ReturnReport } from "./types";
 
 const KEY = "trades-idle-save-v1";
@@ -25,9 +26,17 @@ export function deserialize(json: string): GameState | null {
     // keep working unchanged. Project framing/inspection fields stay
     // undefined on purpose: the sim's accessors grandfather them.
     for (const w of parsed.workers) {
+      // Groundwork skills (v1.18) seed from their kin: surveying
+      // from layout, excavation from logistics — a veteran's sheet
+      // reads like their career, not like day one.
+      if (w.xp.surveying === undefined) w.xp.surveying = Math.floor((w.xp.layout ?? 0) / 2);
+      if (w.xp.excavation === undefined) w.xp.excavation = Math.floor((w.xp.logistics ?? 0) / 2);
       for (const s of SKILLS) {
         if (w.xp[s.id] === undefined) w.xp[s.id] = xpForLevel(1);
       }
+      // Trade identity (v1.18): absent or malformed derives from
+      // role and strongest field skill.
+      if (!w.trade || !TRADE_IDS.includes(w.trade)) w.trade = deriveTrade(w);
     }
     if (parsed.supplier.lumberStock === undefined) parsed.supplier.lumberStock = 300;
     if (parsed.supplier.lumberBasePrice === undefined) parsed.supplier.lumberBasePrice = 60;
@@ -202,6 +211,24 @@ export function deserialize(json: string): GameState | null {
         for (const id of ["standingOrders", "foremanBoard", "serviceDispatch", "bidPolicy"] as const) {
           if (d.unlocked?.[id] === undefined) d[id].enabled = false;
         }
+      }
+    }
+    // v1.18 Groundwork: a malformed subdivision is dropped, never
+    // trusted — land you can't read is land you don't own. Lot
+    // assignments pointing at vanished lots stand down.
+    if (parsed.subdivision !== undefined) {
+      const sub = parsed.subdivision;
+      const ok =
+        sub !== null && typeof sub === "object" && Array.isArray(sub.lots) &&
+        sub.lots.every(
+          (l) => l && typeof l.id === "string" && l.required && l.done && Array.isArray(l.log) && !!l.plot,
+        );
+      if (!ok) parsed.subdivision = undefined;
+    }
+    for (const w of parsed.workers) {
+      if (w.lotId && !parsed.subdivision?.lots.some((l) => l.id === w.lotId)) {
+        w.lotId = undefined;
+        if (["surveyLot", "clearLot", "digLot"].includes(w.task)) w.task = "idle";
       }
     }
     // v1.15 tender drought: an old save's three-card board tops up to

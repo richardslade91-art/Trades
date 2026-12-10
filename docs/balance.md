@@ -2096,3 +2096,63 @@ bankruptcy per career still lands in this extreme pattern (fewer
 than the stalled firm, which also went under). Policies keep the
 firm *working*; they do not make absence free, and the cash guards
 are the player's lever on how hard it may spend while they are gone.
+
+## v1.18 — Groundwork (trade identity, surveying, clearing, lots)
+
+**Design calls.** Subdivision unlocks at **Small contractor (rep 5)**, owner
+stage, **$8,000 cash** for eight lots — earlier than the rep-20 developer
+flip on purpose, so groundwork is visible while the firm is still small.
+Land price was tuned down from a $16,000 draft: in the harsh harness below
+peak cash medians ~$7.6k (the bot never touches the service board, which
+is ~16% of billed income in played games), so $16k cash-only would have
+been a wall, not a goal. Carrying **$6/lot/day**; equipment rents by the
+day worked (clearing $60, excavator $180, charged per lot-hour/8).
+Task sizes: survey 96 units, clear 80 + 12/tree + slope, dig footprint/5
+(900–1,500 sq ft footprints), soil/bedrock/water multipliers as v1.0 digs.
+
+**Eligibility bite points.** Hard: surveying is surveyors' work and the
+dig is operators' (player exempt — the owner can always pick up the
+tools; undecided labourers and general hands assist). Survey/dig progress
+requires a lead on the lot (player or matching-trade journeyperson/
+foreman); apprentices assist, they don't sign off a grade. Soft:
+clearing is anyone's labour at trade-fit rates — specialist
+journeyperson 1.15× rate / 0.9× fatigue, matching apprentice 0.8×,
+undecided labourer 0.7×, off-trade journeyperson 0.75× / 1.15× fatigue.
+Existing phases are numerically untouched, which is what makes the
+isolation below exact. Gig-ordering lane is data-only this slice
+(`subdivisionNeeds`); boards untouched.
+
+**Isolation (same harness, seeds 1–8, 200 days, no subdivision bought).**
+Manual bot (smallest biddable tender at Fair, supply ahead,
+phase-sequenced crew, foreman when affordable; ignores the service
+board, so read deltas, not absolutes):
+
+| Metric (median) | v1.17 | v1.18 |
+| --- | ---: | ---: |
+| Completions | 3 | 3 |
+| Final reputation | 3 | 3 |
+| Min cash (trough) | −$13,631 | −$13,631 |
+| Bankruptcies (total) | 23 | 23 |
+| Incidents (total) | 13 | 13 |
+
+Identical on every seed and metric — trade identity, new skills and the
+unbought subdivision touch no RNG, cash or assignment. Rep 5 arrived
+day 15–16 in the two seeds that reached it in this harness; peak cash
+median ~$7.6k without service income, which is what set the $8,000
+land price.
+
+**Subdivision pacing (established firm, rep 8, groundwork only,
+seeds 1–4).** All eight lots surveyed, cleared, excavated and verified:
+
+| Crew | Days to excavate all 8 lots | Total spend (incl. $8k land) | Verification faults |
+| --- | ---: | ---: | ---: |
+| Player solo | 25–28 | ~$11.8–12.3k | 1–3 |
+| 3 hands | 16–18 | ~$12.5–13.1k | 0–3 |
+| 5 hands | 16–18 | ~$12.8–13.5k | 1–3 |
+
+Five hands barely beat three: only the player leads survey and dig, so
+parallel lots wait on a lead — hiring a journeyperson surveyor/operator
+is the unlock, exactly the apprenticeship differentiation intended.
+Carrying over ~17 days is ~$816 of the spend; the rest is wages and
+equipment. Nothing sells yet (Slice 4), so this is capital asleep by
+design — the WIP value per lot is shown, not banked.

@@ -26,6 +26,8 @@ export const SKILLS: { id: SkillId; label: string; group: SkillGroup }[] = [
   { id: "boardHanging", label: "Board hanging", group: "Field" },
   { id: "taping", label: "Taping and finishing", group: "Field" },
   { id: "insulation", label: "Insulation", group: "Field" },
+  { id: "surveying", label: "Surveying", group: "Field" },
+  { id: "excavation", label: "Excavation", group: "Field" },
   { id: "safety", label: "Safety", group: "Oversight" },
   { id: "qualityControl", label: "Quality control", group: "Oversight" },
   { id: "supervision", label: "Supervision", group: "Oversight" },
@@ -375,6 +377,12 @@ export const TASKS: TaskDef[] = [
     roles: ["labourer", "apprentice", "journeyperson", "foreman"],
     risk: 0.8,
   },
+  // Groundwork (v1.18): assigned from the City tab's subdivision
+  // panel, never from the crew task row — eligibility is trade+stage
+  // (see groundwork.ts), so these defs carry rate/skill/risk only.
+  { id: "surveyLot", label: "Survey lot", skill: "surveying", baseRate: 14, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.5 },
+  { id: "clearLot", label: "Clear lot", skill: "excavation", baseRate: 22, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
+  { id: "digLot", label: "Dig basement", skill: "excavation", baseRate: 26, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.4 },
   {
     // Yard practice trains the worker's weakest field skill instead of
     // producing square feet — the sim special-cases it (skill/baseRate
