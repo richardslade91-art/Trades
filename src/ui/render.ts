@@ -1397,6 +1397,7 @@ function projectCard(state: GameState, p: Project): string {
           ? `<p class="muted small">Inspections passed: framing ${pct(inspectedFramedOf(p) / p.totalSqFt)} · close-in ${pct(inspectedHungOf(p) / p.totalSqFt)} · failed ${p.inspectionsFailed ?? 0}</p>`
           : ""
       }
+      ${faultCard(state, p)}
       ${stopped ? `<p class="danger">Stop-work order until ${formatClock(p.stopWorkUntil)}</p>` : ""}
       ${p.completed ? `<p class="good">Complete. Pick your next job in Bids.</p>` : ""}
       ${p.requiresDig ? `<div class="progress"><span>Excavated</span>${bar(dugOf(p) / p.totalSqFt, "#9a7b4f")}<span>${pct(dugOf(p) / p.totalSqFt)}</span></div>` : ""}
@@ -1407,6 +1408,39 @@ function projectCard(state: GameState, p: Project): string {
       <div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>
       ${hints(state, p)}
     </section>`;
+}
+
+/** The correction sheet (v1.7): while faults are outstanding, the
+ * card names them, their severity and size, and how long is left in
+ * the window before the corrections are void. */
+function faultCard(state: GameState, p: Project): string {
+  const faults = p.inspectionFaults;
+  if (!faults?.length || p.completed) return "";
+  const label = p.faultKind === "closein" ? "Close-in" : "Framing";
+  const minsLeft = Math.max(0, (p.faultFixBy ?? state.time) - state.time);
+  const hoursLeft = Math.floor(minsLeft / 60);
+  const daysLeft = Math.floor(hoursLeft / 24);
+  const leftText =
+    hoursLeft < 24
+      ? `${hoursLeft} h left`
+      : hoursLeft % 24 === 0
+        ? `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
+        : `${daysLeft} day${daysLeft === 1 ? "" : "s"} ${hoursLeft % 24} h left`;
+  return `
+      <div class="fault-list">
+        <p class="warn small"><strong>${label} inspection — corrections noted.</strong> Fix them inside the window and the inspector signs off without a return visit (${leftText}).</p>
+        ${faults
+          .map(
+            (f) =>
+              `<p class="small">${esc(f.label)} — ${f.severity} · ${Math.round(f.sqFt).toLocaleString()} sq ft${
+                (f.done ?? 0) > 0
+                  ? ` · ${Math.round(Math.min(f.done ?? 0, f.sqFt)).toLocaleString()} sq ft fixed`
+                  : ""
+              }</p>`,
+          )
+          .join("")}
+        <p class="muted small">Assign crew to Fix inspection faults in the Crew tab.</p>
+      </div>`;
 }
 
 function hints(state: GameState, p: Project): string {
@@ -1442,6 +1476,11 @@ function hints(state: GameState, p: Project): string {
     );
   if (crewW.some((w) => w.task === "insulate") && insulatedOf(p) >= framedOf(p) - 1e-9 && framedOf(p) < p.totalSqFt)
     out.push("Insulation waits on framing — it can only cover walls that exist.");
+  const coverer = crewW.find((w) => w.task === "insulate");
+  if (coverer && insulatedOf(p) >= inspectedFramedOf(p) && framedOf(p) > inspectedFramedOf(p))
+    out.push(
+      `${coverer.name} is insulating over un-inspected framing — the inspector can't sign off what he can't see.`,
+    );
   if (hanging && !p.solo && state.boardsFloor < 1) out.push("Hangers are waiting on board. Stock the floors or order more.");
   if (hanging && hung >= insulatedOf(p) - 1e-9 && insulatedOf(p) < framedOf(p))
     out.push("Board waits on insulation.");
