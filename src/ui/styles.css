@@ -314,7 +314,12 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
 
 .creation { padding: 20px 16px 32px; gap: 12px; }
 .hero { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
-.hero-art { display: block; width: 100%; height: 118px; }
+.art-hero { display: block; width: 100%; height: auto; }
+
+/* ---------- People: ledger portraits (v1.10) ---------- */
+
+.person-id { display: flex; align-items: center; gap: 10px; }
+.portrait { width: 72px; height: 72px; object-fit: cover; object-position: 50% 20%; border: 1px solid var(--line); border-radius: 10px; flex-shrink: 0; }
 .creation h1 { font-size: 34px; margin: 2px 0 0; color: var(--accent); }
 .creation form { display: flex; flex-direction: column; gap: 14px; }
 .creation button.primary { min-height: 52px; font-size: 16px; border-radius: 12px; }

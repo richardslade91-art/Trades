@@ -403,49 +403,9 @@ const BANNERS: Record<Tab, { title: string; sub: string }> = {
   life: { title: "Off the clock", sub: "The career is the job. This is the life it has to fit inside." },
 };
 
-const HERO_ART = `
-<svg class="hero-art" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <defs>
-    <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2b4a73"/>
-      <stop offset="1" stop-color="#1d2f45"/>
-    </linearGradient>
-  </defs>
-  <rect width="400" height="120" fill="url(#heroSky)"/>
-  <circle cx="336" cy="26" r="17" fill="#e8d44d"/>
-  <g fill="#35577f">
-    <ellipse cx="70" cy="24" rx="34" ry="8"/>
-    <ellipse cx="196" cy="14" rx="26" ry="6"/>
-    <ellipse cx="286" cy="34" rx="30" ry="7"/>
-  </g>
-  <g stroke="#ff8a1f" stroke-width="4" fill="none">
-    <path d="M96 112V26"/><path d="M58 23h150"/><path d="M96 23 68 12M96 23l26-11"/>
-  </g>
-  <path d="M188 23v30" stroke="#a9b0ba" stroke-width="1.8"/>
-  <rect x="174" y="53" width="28" height="10" fill="#e8d44d"/>
-  <g stroke="#e8d44d" stroke-width="3.4" fill="none">
-    <path d="M292 112V44"/><path d="M264 41h104"/><path d="M292 41l-20-9M292 41l18-9"/>
-  </g>
-  <path d="M352 41v20" stroke="#a9b0ba" stroke-width="1.6"/>
-  <rect x="341" y="61" width="22" height="8" fill="#3e7cb1"/>
-  <g fill="#14181d">
-    <rect x="16" y="66" width="56" height="46"/>
-    <rect x="128" y="48" width="72" height="64"/>
-    <rect x="216" y="76" width="52" height="36"/>
-    <rect x="316" y="58" width="66" height="54"/>
-  </g>
-  <g fill="#e8d44d" opacity="0.6">
-    <rect x="24" y="74" width="9" height="8"/><rect x="42" y="74" width="9" height="8"/><rect x="24" y="90" width="9" height="8"/>
-    <rect x="138" y="58" width="10" height="9"/><rect x="158" y="58" width="10" height="9"/><rect x="178" y="58" width="10" height="9"/>
-    <rect x="138" y="76" width="10" height="9"/><rect x="178" y="76" width="10" height="9"/><rect x="158" y="94" width="10" height="9"/>
-    <rect x="326" y="68" width="10" height="9"/><rect x="346" y="68" width="10" height="9"/><rect x="336" y="86" width="10" height="9"/>
-    <rect x="224" y="84" width="9" height="8"/>
-  </g>
-  <rect x="0" y="110" width="400" height="10" fill="#0d1116"/>
-  <g fill="#e8d44d">
-    <circle cx="86" cy="106" r="3"/><circle cx="248" cy="106" r="3"/><circle cx="306" cy="106" r="3"/>
-  </g>
-</svg>`;
+// Creation hero (v1.10): the watercolour key art replaced the
+// v0.4 SVG banner in this slot — see public/art/keyart-act1.webp
+// and the Art Bible. The .hero frame styling is unchanged.
 
 export function renderCreation(): string {
   // One pick seeds the character (v1.6): the background. Traits are
@@ -475,7 +435,7 @@ export function renderCreation(): string {
     ).join("")}`;
   return `
   <main class="screen creation">
-    <div class="hero">${HERO_ART}</div>
+    <div class="hero"><img class="art-hero" src="art/keyart-act1.webp" alt="A small Ontario town job site at golden hour" /></div>
     <h1 class="pixel">Trades Idle</h1>
     <p class="muted">Start with $400 and a tool belt. Hang board, keep your cards current, and grow from labourer to contractor.</p>
     <form id="create">
@@ -1068,7 +1028,7 @@ function recordPage(state: GameState): string {
         if (!person) return "";
         const entries = [...(ledgerOf(state)[info.id] ?? [])].slice(-3).reverse();
         return `
-      <div class="line"><span>${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
+      <div class="line"><span class="person-id"><img class="portrait" src="art/portrait-${info.id}.webp" alt="Portrait of ${esc(info.name)}" />${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
       <div class="progress"><span>${opinionWord(person.opinion)}</span>${bar((person.opinion + 100) / 200, person.opinion < -10 ? "#e0483e" : person.opinion >= 45 ? "#58b368" : "#e8a33d")}<span>${person.opinion > 0 ? "+" : ""}${person.opinion}</span></div>
       ${entries.map((e) => `<div class="line"><span class="small muted">Day ${e.day} · ${esc(e.reason)}</span><span class="small">${e.delta > 0 ? `+${e.delta}` : e.delta}</span></div>`).join("")}`;
       }).join("")}

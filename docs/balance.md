@@ -1729,3 +1729,11 @@ mean formula by construction; it now computes
 round((mean + best) / 2). No other existing test was modified —
 imports extended only. Bot scratch deleted from both trees;
 pristine v1.8 verified clean.
+
+## v1.10 — First Light: key art & portraits
+
+Presentation only — the watercolour Act I key art on the creation screen and
+portraits for Bev, Brent, Dana and Gord in the People ledger. No sim, state or
+action code changed, so there is **zero balance impact and no bot run was
+needed**: the v1.9 autopilot numbers above stand as-is. Shipped assets are
+WebP under `public/art/` (key art 158 KB at 1440px; portraits 52–57 KB).

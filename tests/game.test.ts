@@ -3672,3 +3672,19 @@ describe("v1.9 The Long Climb — subcontracting out", () => {
     expect(html).toContain('data-phase="framing"');
   });
 });
+
+describe("v1.10 first light: key art & portraits (presentation only)", () => {
+  it("the creation screen leads with the watercolour key art", () => {
+    const html = renderCreation();
+    expect(html).toContain('class="art-hero"');
+    expect(html).toContain('src="art/keyart-act1.webp"');
+  });
+
+  it("the people ledger shows a portrait for each of the named four", () => {
+    const s = fresh();
+    const html = renderGame(s, "record", null);
+    for (const id of ["bev", "brent", "dana", "gord"]) {
+      expect(html).toContain(`src="art/portrait-${id}.webp"`);
+    }
+  });
+});
