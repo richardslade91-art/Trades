@@ -60,9 +60,15 @@ export function supervisionReport(state: GameState, project?: Project): Supervis
   }
 
   const apprentices = supervised.filter((w) => w.role === "apprentice").length;
-  const mentors = present.filter((w) => w.role === "journeyperson" || w.role === "foreman").length;
+  const mentorCrew = present.filter((w) => w.role === "journeyperson" || w.role === "foreman");
   const ratio = labourModelOf(state) === "union" ? UNION_APPRENTICE_RATIO : APPRENTICE_RATIO;
-  const apprenticeLimit = mentors * ratio;
+  // A Red Seal mentor (v1.8) carries one more apprentice than the
+  // ratio allows — the endorsement is proof they can teach at that
+  // load. In a union shop that's 4 per Red Seal mentor (3 + 1).
+  const apprenticeLimit = mentorCrew.reduce(
+    (sum, w) => sum + ratio + (certValid(w, "redSeal", state.time) ? 1 : 0),
+    0,
+  );
   const apprenticeEfficiency =
     apprentices > apprenticeLimit ? Math.max(0.5, apprenticeLimit / Math.max(1, apprentices)) : 1;
 

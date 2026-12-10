@@ -46,6 +46,7 @@ export type CertId =
   | "ewp"
   | "forklift"
   | "tradeCert"
+  | "redSeal"
   | "supervisor"
   | "energyAdvisor"
   | "firestopping";

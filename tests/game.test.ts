@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustOpinion, bodyOf, bumpSignal, certValid, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { activeCity, activeProjects, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
+import { acceptGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -3321,5 +3321,110 @@ describe("v1.7 inspections & site realities", () => {
     expect(bp.faultFixBy).toBe(p.faultFixBy);
     expect(bp.faultAttempted).toBe(p.faultAttempted);
     expect(bp.faultKind).toBe("framing");
+  });
+});
+
+describe("v1.8 earned, not picked: starting market & the Red Seal", () => {
+  it("creation offers a starting market — credentials are not on the menu", () => {
+    const html = renderCreation();
+    expect(html).toContain("Starting market");
+    expect(html).toContain("Soft market");
+    expect(html).toContain("Fair market");
+    expect(html).toContain("Hard market");
+    expect(html).toContain("earned on the tools, not picked here");
+    expect(html).not.toContain("<legend>Difficulty</legend>");
+    expect(html).not.toContain(">Red Seal<");
+    // the underlying values are unchanged, for save compatibility
+    expect(html).toContain('name="difficulty" value="apprentice"');
+    expect(html).toContain('name="difficulty" value="journeyperson"');
+    expect(html).toContain('name="difficulty" value="redseal"');
+  });
+
+  it("certification rank is derived from the cards actually held", () => {
+    const s = fresh();
+    const player = s.workers[0]; // owner-start foreman: tradeCert from day one
+    expect(certificationRank(player, s.time)).toBe("Journeyperson");
+    const hand = s.workers[2]; // the labourer holds no certificate
+    expect(certificationRank(hand, s.time)).toBe("Apprentice");
+    player.certs.redSeal = Infinity;
+    expect(certificationRank(player, s.time)).toBe("Red Seal");
+    delete player.certs.redSeal;
+    player.certs.tradeCert = dayOf(s.time); // expired: validity needs exp > today
+    expect(certificationRank(player, s.time)).toBe("Apprentice");
+  });
+
+  it("Red Seal enrolment is refused without a trade certificate — no training, no charge", () => {
+    const s = fresh();
+    const hand = s.workers[2];
+    // field skills well past the bar, so only the certificate gate can speak
+    for (const sk of ["framing", "boardHanging", "taping", "insulation"] as const) hand.xp[sk] = xpForLevel(10);
+    const cash = s.cash;
+    const res = train(s, hand.id, "redSeal");
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toMatch(/Trade Certificate/);
+    expect(hand.trainingUntil).toBeUndefined();
+    expect(hand.certs.redSeal).toBeUndefined();
+    expect(s.cash).toBe(cash);
+  });
+
+  it("Red Seal enrolment is refused below the combined field-skill threshold", () => {
+    const s = fresh();
+    const player = s.workers[0]; // holds the trade certificate
+    for (const sk of ["framing", "boardHanging", "taping", "insulation"] as const) player.xp[sk] = xpForLevel(2); // 8 combined
+    const cash = s.cash;
+    const res = train(s, player.id, "redSeal");
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toMatch(/24\+/);
+    expect(player.trainingUntil).toBeUndefined();
+    expect(player.certs.redSeal).toBeUndefined();
+    expect(s.cash).toBe(cash);
+  });
+
+  it("the exam path: five days away, then the endorsement, +10 legacy and a record line", () => {
+    const s = fresh(); // player field skills: 10 + 12 + 8 + 1 = 31 combined
+    const player = s.workers[0];
+    expect(redSealBlocker(s, player)).toBeNull();
+    s.projects = [];
+    for (const w of s.workers) w.task = "idle";
+    const legacyBefore = legacyOf(s);
+    const res = train(s, player.id, "redSeal");
+    expect(res.ok).toBe(true);
+    expect(s.cash).toBe(6000 - 2500);
+    expect(player.trainingUntil).toBe(s.time + 120 * 60);
+    advance(s, daysToMinutes(5) + 60); // completion resolves on the step after the deadline
+    expect(player.trainingUntil).toBeUndefined();
+    expect(certValid(player, "redSeal", s.time)).toBe(true);
+    expect(certificationRank(player, s.time)).toBe("Red Seal");
+    expect(legacyOf(s)).toBe(legacyBefore + 10);
+    expect(s.history?.some((h) => h.kind === "milestone" && h.text.includes("Earned the Red Seal"))).toBe(true);
+    expect(player.record.some((r) => r.includes("Red Seal Endorsement"))).toBe(true);
+    // the endorsement never expires, so the exam is never re-sat
+    expect(train(s, player.id, "redSeal").ok).toBe(false);
+  });
+
+  it("a Red Seal player bids +3% stronger on any tender", () => {
+    const s = fresh();
+    const tender = s.tenders[0];
+    const before = bidWinChance(s, tender, "fair");
+    s.workers[0].certs.redSeal = Infinity;
+    expect(bidWinChance(s, tender, "fair")).toBeCloseTo(Math.min(0.95, before + 0.03), 5);
+  });
+
+  it("a Red Seal mentor carries one more apprentice than the ratio", () => {
+    const s = fresh();
+    const base = supervisionReport(s).apprenticeLimit;
+    s.workers[0].certs.redSeal = Infinity; // the foreman on site
+    expect(supervisionReport(s).apprenticeLimit).toBe(base + 1);
+  });
+
+  it("the endorsement survives a serialize round-trip via the __inf__ marker", () => {
+    const s = fresh();
+    s.workers[0].certs.redSeal = Infinity;
+    const json = serialize(s);
+    expect(json).toContain("__inf__");
+    const back = deserialize(json);
+    expect(back).not.toBeNull();
+    expect(back!.workers[0].certs.redSeal).toBe(Infinity);
+    expect(certificationRank(back!.workers[0], back!.time)).toBe("Red Seal");
   });
 });

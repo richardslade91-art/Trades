@@ -295,6 +295,15 @@ export const CERTS: CertDef[] = [
     realWorld: "A certificate of qualification shows a journeyperson has passed the trade's exam.",
   },
   {
+    id: "redSeal",
+    name: "Red Seal Endorsement",
+    validityDays: Infinity,
+    cost: 2500,
+    hours: 120,
+    realWorld:
+      "The Red Seal is the interprovincial standard of excellence for the skilled trades: an endorsement earned by examination on top of a certificate of qualification, recognized across Canada. Nobody is handed one — it is bled for.",
+  },
+  {
     id: "supervisor",
     name: "Supervisor training",
     validityDays: 1825,

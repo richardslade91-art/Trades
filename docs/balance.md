@@ -1553,3 +1553,67 @@ Full suite: 206 tests (196 prior + 10 new), build green. No
 existing test was modified — imports were extended only; no
 prior test encoded the old immediate-rework outcome. Bot scratch
 deleted from both trees; pristine v1.6 verified clean.
+
+## v1.8 — Earned, not picked: starting market & the Red Seal
+
+Richard's doctrine, from his v1.6/v1.7 playtest: certifications
+are "bled for," never chosen. v1.6 took trait-picking off the
+creation screen; the difficulty picker still offered Apprentice /
+Journeyperson / Red Seal as menu items — credential names worn by
+a challenge setting. v1.8 fixes both halves.
+
+**The rename (UI only).** The creation fieldset is now **Starting
+market**: Soft market (the old apprentice values), Fair market
+(journeyperson), Hard market (redseal). One line under it: "You
+choose the weather you start in — nothing more. Your
+certifications are earned on the tools, not picked here." The
+radio values, the Difficulty type and every multiplier are
+untouched, so saves — including the internal difficulty id — are
+bit-for-bit compatible. You choose your circumstances, not your
+credentials.
+
+**Certification rank (derived).** Every worker card now shows a
+rank derived from the cards currently held, expiry-aware
+(`certificationRank` in state.ts): Red Seal endorsement → **Red
+Seal**; valid trade certificate → **Journeyperson**; otherwise
+**Apprentice**. An expired trade certificate drops the rank back
+until the card is current again. Nothing is stored; the rank is
+read off the training file.
+
+**The Red Seal Endorsement (new cert).** Fee $2,500, 5-day exam
+absence (120 training hours), never expires. Enrolment is gated,
+COR-style, with the blocker shown in the training UI before
+anyone clicks: a **valid trade certificate** (an expired card
+doesn't count) and **combined field skills ≥ 24** (framing +
+board hanging + taping + insulation). The owner-start player
+opens at 31 combined, so the exam is reachable early for a
+starting foreman and a real climb for everyone else. Effects:
+the **player's** endorsement adds **+0.03 win chance** on all
+bids (wired beside the COR bonus in bidWinChance); a **Red Seal
+mentor** carries **one extra apprentice** beyond the ratio (in
+supervisionReport — in a union shop that's 4 per Red Seal
+mentor, 3 + 1); and when the player earns it, **+10 legacy**
+and a permanent milestone line, "Earned the Red Seal." The
+per-mentor site in the supervision report was chosen over an
+XP trickle because mentorship in this engine is exactly that
+one ratio — one expression, no new assignment machinery.
+
+**Autopilot.** Reconstructed phase-aware bot (serial focus,
+fair bids, smallest residential first, commercial at rep ≥ 8,
+hires to 5 crew when cash > $8k, choices = option 0, tender
+renewal, need-based orders; background "money"), 8 seeds × 90
+days, run on **both** engines with the identical harness. The
+bot never trains, so it never sits the exam — and the results
+are **byte-identical on every seed and every metric** (starter
+days 67/—/87/8/—/17/54/—, by-60 completions, rep, min cash,
+incidents, 94 total bankruptcies): v1.8 moves nothing the bot
+can reach. This harness is cruder than the one behind v1.7's
+recorded actuals (flat 300-board orders and journeyperson hires
+at the first cash spike produce bankruptcy cascades on both
+engines equally) — per the standing rule, the same-harness
+delta is the honest comparison, and here it is exactly zero.
+No tuning was applied or needed.
+
+Full suite: 214 tests (206 prior + 8 new), build green. No
+existing test was modified — imports extended only. Bot scratch
+deleted from both trees; pristine v1.7 verified clean.

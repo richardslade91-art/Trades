@@ -46,7 +46,7 @@ import {
 import { addLog, applyLivePromptOutcome, boardPrice, framedOf, inspectedFramedOf, inspectedHungOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
 import { TRAITS } from "./content";
-import type { CertId, GameState, Lifestyle, LiveObjective, Margin, Project, Role, SkillId, TaskId, Tender, ToolTier } from "./types";
+import type { CertId, GameState, Lifestyle, LiveObjective, Margin, Project, Role, SkillId, TaskId, Tender, ToolTier, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -184,6 +184,28 @@ export function hire(state: GameState, role: Role): ActionResult {
   return { ok: true, message: `${w.name} hired.` };
 }
 
+/** Field skills the Red Seal exam examines, combined (v1.8). */
+export const RED_SEAL_FIELD_SKILLS: SkillId[] = ["framing", "boardHanging", "taping", "insulation"];
+/** Combined field-skill levels the Red Seal exam demands. */
+export const RED_SEAL_FIELD_MIN = 24;
+
+/**
+ * Why a worker can't yet sit the Red Seal exam, or null when they
+ * can (v1.8). The endorsement sits on top of a certificate of
+ * qualification — an expired card doesn't count — and the exam
+ * presumes real field depth across the four board skills. The
+ * training UI shows the same blocker text, so the refusal never
+ * comes as a surprise.
+ */
+export function redSealBlocker(state: GameState, w: Worker): string | null {
+  if (!certValid(w, "tradeCert", state.time))
+    return `${w.name} needs a valid Trade Certificate before the Red Seal exam — the endorsement sits on top of the certificate.`;
+  const combined = RED_SEAL_FIELD_SKILLS.reduce((sum, s) => sum + skillLevel(w, s), 0);
+  if (combined < RED_SEAL_FIELD_MIN)
+    return `The Red Seal exam needs field skills of ${RED_SEAL_FIELD_MIN}+ combined (framing, hanging, taping, insulation) — ${w.name} is at ${combined}.`;
+  return null;
+}
+
 export function train(state: GameState, workerId: number, certId: CertId): ActionResult {
   const w = state.workers.find((x) => x.id === workerId);
   if (!w) return fail("No such worker");
@@ -191,6 +213,10 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
   const def = certById(certId);
   if (certValid(w, certId, state.time) && def.validityDays === Infinity) return fail("Already certified");
   if (certId === "tradeCert" && w.role === "labourer") return fail("Labourers need an apprenticeship first");
+  if (certId === "redSeal") {
+    const blocker = redSealBlocker(state, w);
+    if (blocker) return fail(blocker);
+  }
   if (!canAfford(state, def.cost)) return fail(`Not enough cash or credit ($${def.cost} needed for training)`);
   state.cash -= def.cost;
   // Character signal (v1.6): sending anyone for training is the
@@ -239,6 +265,11 @@ export function bidWinChance(state: GameState, tender: Tender, margin: Margin): 
   // COR holders (v1.4) bid gated work against a much shorter
   // shortlist — most firms can't bid it at all.
   if (tender.requiresCor && state.corCertified) c += 0.04;
+  // A Red Seal player (v1.8) carries the interprovincial standard
+  // into every room: GCs know the work will be done right, and the
+  // endorsement pulls envelopes up the pile on all work, gated
+  // or not.
+  if (player && certValid(player, "redSeal", state.time)) c += 0.03;
   return Math.max(0.05, Math.min(0.95, c));
 }
 

@@ -310,6 +310,15 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
         // courses pull the hidden risk score down the most, any
         // completed training helps a little.
         addRisk(state, SAFETY_CERTS.includes(cert) ? -5 : -2);
+        // The Red Seal (v1.8) is the career's loudest credential:
+        // when the PLAYER earns it, the towns remember (+10 legacy,
+        // once) and the permanent record says so. The endorsement
+        // never expires, so the exam is never re-sat and this can
+        // only fire once.
+        if (cert === "redSeal" && w.isPlayer) {
+          state.legacyScore = legacyOf(state) + 10;
+          addHistory(state, { kind: "milestone", text: "Earned the Red Seal." });
+        }
       }
     }
     if (w.injuredUntil !== undefined && w.injuredUntil <= state.time) {

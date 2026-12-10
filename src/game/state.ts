@@ -428,6 +428,17 @@ export const certExpired = (w: Worker, cert: CertId, time: number): boolean => {
   return exp !== undefined && exp <= dayOf(time);
 };
 
+/**
+ * The certification rank a worker has actually earned (v1.8).
+ * Certifications are bled for, never picked: the rank is derived
+ * from the cards currently held, and an expired trade certificate
+ * doesn't count — the rank falls back until the card is current
+ * again. Time is a parameter because validity is judged against
+ * the game clock (the same certValid helper the sim uses).
+ */
+export const certificationRank = (w: Worker, time: number): "Apprentice" | "Journeyperson" | "Red Seal" =>
+  certValid(w, "redSeal", time) ? "Red Seal" : certValid(w, "tradeCert", time) ? "Journeyperson" : "Apprentice";
+
 export function grantCert(w: Worker, cert: CertId, time: number): void {
   const def = certById(cert);
   w.certs[cert] = def.validityDays === Infinity ? Infinity : dayOf(time) + def.validityDays;

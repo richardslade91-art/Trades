@@ -28,7 +28,7 @@ import {
   truckTierDef,
 } from "../game/content";
 import { dayOf, formatClock } from "../game/clock";
-import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, taskBlocker, winChance } from "../game/actions";
+import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, taskBlocker, winChance } from "../game/actions";
 import {
   INTERVIEW_GIGS,
   MARGINS,
@@ -42,6 +42,7 @@ import {
   bodyOf,
   careerStageOf,
   certValid,
+  certificationRank,
   creditAvailable,
   creditLimitFor,
   creditUsed,
@@ -483,20 +484,21 @@ export function renderCreation(): string {
       <fieldset><legend>How did you get into the trades?</legend>${backgrounds}</fieldset>
       <p class="muted small">That's the only character pick. Your traits develop from how you play: the work makes you into someone, and experience rounds you out.</p>
       <fieldset><legend>Play mode</legend>${modes}</fieldset>
-      <fieldset><legend>Difficulty</legend>
+      <fieldset><legend>Starting market</legend>
         <label class="trait">
           <input type="radio" name="difficulty" value="apprentice" />
-          <span><strong>Apprentice</strong><small>Gentler incidents, patient payers, and a bankruptcy that can't take your restart stake.</small></span>
+          <span><strong>Soft market</strong><small>Work is plentiful, payers are patient, and the season is forgiving while you find your feet.</small></span>
         </label>
         <label class="trait">
           <input type="radio" name="difficulty" value="journeyperson" checked />
-          <span><strong>Journeyperson</strong><small>The trade as it is. Standard risk, standard terms.</small></span>
+          <span><strong>Fair market</strong><small>The trade as it is. Standard risk, standard terms.</small></span>
         </label>
         <label class="trait">
           <input type="radio" name="difficulty" value="redseal" />
-          <span><strong>Red Seal</strong><small>Lean margins, strict terms, permanent records. For careers that want it earned.</small></span>
+          <span><strong>Hard market</strong><small>Lean margins, strict terms, thin work. For careers that want it earned the hard way.</small></span>
         </label>
       </fieldset>
+      <p class="muted small">You choose the weather you start in — nothing more. Your certifications are earned on the tools, not picked here.</p>
       <button class="primary" type="submit">Start work</button>
     </form>
   </main>`;
@@ -1600,7 +1602,17 @@ function crew(state: GameState): string {
           : `<div class="tasks">${tasks}</div>`;
       const trainable = CERTS.filter((c) => c.id !== "awareness" && !(c.id === "tradeCert" && w.role === "labourer"))
         .filter((c) => !certValid(w, c.id, state.time) || (expiresInDays(state, w.certs[c.id]) ?? 999) <= 30)
-        .map((c) => `<button class="small" data-action="train" data-w="${w.id}" data-c="${c.id}">${c.name} · ${money(c.cost)} · ${c.hours}h</button>`)
+        .map((c) => {
+          // The Red Seal (v1.8) shows its gates up front, COR-style:
+          // requirements in plain text and the precise reason when
+          // they're unmet, so the refusal never surprises anyone.
+          if (c.id === "redSeal") {
+            const blocker = redSealBlocker(state, w);
+            return `<button class="small" data-action="train" data-w="${w.id}" data-c="redSeal" ${blocker ? `disabled title="${esc(blocker)}"` : ""}>${c.name} · ${money(c.cost)} · 5 days</button>
+            <p class="muted small">Requires: Trade Certificate · field skills 24+ combined · $2,500 · 5 days${blocker ? ` — ${esc(blocker)}` : ""}</p>`;
+          }
+          return `<button class="small" data-action="train" data-w="${w.id}" data-c="${c.id}">${c.name} · ${money(c.cost)} · ${c.hours}h</button>`;
+        })
         .join("");
       const lead = isLead(w, state.time);
       const toolTier: ToolTier = w.toolTier ?? 0;
@@ -1623,7 +1635,7 @@ function crew(state: GameState): string {
             ${bar(w.fatigue / 100, w.fatigue > 70 ? "var(--red)" : "var(--muted)", 4)}
           </div>
         </div>
-        <div class="chips">${traitChips(state, w)}${status}</div>
+        <div class="chips">${traitChips(state, w)}<span class="chip">${certificationRank(w, state.time)}</span>${status}</div>
         <div class="chips">${certs}</div>
         ${toolRow}
         ${taskRow}
