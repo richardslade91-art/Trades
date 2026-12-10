@@ -1347,3 +1347,99 @@ verified clean.
 Full suite: 184 tests (177 prior + 7 new), build green. No
 existing test was modified — the v1.5 work is purely additive,
 and `cityOf` was deliberately left semantically untouched.
+
+## v1.6 — Character: traits as character development
+
+**Design.** Creation no longer presents 17 trait radios. The two
+trait fieldsets are gone; in their place is one question — "How
+did you get into the trades?" — with four backgrounds, each seeding
+a lean and one small bonus:
+
+| Background | Lean (half strength) | Bonus |
+| --- | --- | --- |
+| Family business | Networker | Bev opinion +10 |
+| Needed the money | Money-motivated | +$300 cash |
+| Shop class stuck | Skill-oriented | +20 framing XP |
+| Second career | Detail-oriented | +20 estimating XP |
+
+Scenario starts default to money (Winter Grind), second (The
+Comeback) and family (Union Shop) when no background is passed.
+While developing, the player runs on the background trait at minor
+strength (`traitModsFor(undefined, trait)`); `playerTraitMods` in
+state.ts stages the blend: developing → primary-only at the first
+milestone → the classic primary + minor blend once set. An
+explicit-trait start (retirement, tests) is born "set" and behaves
+exactly as pre-v1.6.
+
+**Signals.** Play accumulates into `traitSignals` via
+`bumpSignal` (only while stage ≠ "set"; never rendered as numbers
+— the character sheet shows only the leaning trait's name):
+
+| Hook | Signal |
+| --- | --- |
+| Bid at Tight margin | Money-motivated +2 |
+| Bid at Fair or Rich | Money-motivated +1 |
+| Training started (any worker) | Skill-oriented +2 |
+| Night-school enrolment | Skill-oriented +2 |
+| Incident (injury) | Safety-minded +3 |
+| Stop-work order (same event) | Safety-minded +2 |
+| Choice: shortcut taken | Bull-headed +3 |
+| Choice: illegal dumping | Bull-headed +2 |
+| Choice: bribe paid | Money-motivated +3 |
+| Choice: bribe refused | Safety-minded +2 |
+| Choice: callback fixed | Detail-oriented +2 |
+| Completion, finish ≥ 4, no deficiency | Detail-oriented +2 |
+| Hire | Networker +1 |
+| Live Shift ended, ≥ 1 objective | Passionate +3 |
+| Player yard practice ≥ 2 h in a day | Passionate +1 (once/day) |
+| No training ever by primary milestone | Old school +4 (at set time) |
+
+The background trait starts with a seed of 4 and wins ties.
+
+**Milestones.** Primary sets at business registration (career
+path) or day 30 (owner path), logged as "The work is making you
+into someone" with a per-trait origin line; signals then reset so
+the secondary develops from later play only. Secondary sets at
+reputation ≥ 8 with ≥ 30 days since the primary, else at day 160;
+it never repeats the primary, and a signalless career simply stays
+single-traited. Pre-v1.6 saves backfill to "set" on load — chosen
+traits untouched.
+
+**Autopilot.** Reconstructed phase-aware bot (serial focus, fair
+bids, smallest residential first, commercial at rep ≥ 8, hires
+journeypersons to 5 crew when cash > $8k, choices = option 0,
+tender renewal, need-based material orders with one pending order
+per kind), 8 seeds × 90 days, games started with background
+"money". The identical harness was also run on the pristine v1.5
+engine (formed moneyMotivated starts) for the standing comparison:
+
+| Metric | v1.5 engine | v1.6 engine | Target |
+| --- | --- | --- | --- |
+| Starter median | day 8.5 | day 8.5 | ≤ 10 ✓ |
+| ≥4 projects by day 60 | 8/8 seeds | 8/8 seeds | ≥ 6/8 ✓ |
+| Bankruptcies (total) | 9 | 9 | parity ✓ |
+| Min cash | −$31k…−$42k | −$29k…−$44k | — |
+
+v1.6 per-seed (starter / by-60 / done / rep / min / incidents /
+bankr): 1: 12/8/8/9/−$31,575/3/1 · 2: 8/9/9/13/−$44,171/0/1 ·
+3: 8/7/7/8/−$28,755/3/1 · 4: 9/9/9/12/−$41,279/1/1 ·
+5: 8/10/11/13/−$40,330/3/1 · 6: 9/8/8/9/−$34,159/1/2 ·
+7: 8/8/9/12/−$40,184/1/1 · 8: 13/8/10/13/−$40,904/2/1.
+
+**Reading:** pacing targets met; bankruptcies at exact parity
+with v1.5 under the same harness (one fold per seed in the deep
+commercial payment-lag trough, the standing pattern — the
+absolute troughs sit at the grown credit cap on both engines).
+The per-seed bankruptcy shape is a property of this bot's
+aggressive commercial growth, not of the trait change: trait mods
+touch margins, bids and XP, not wages or payment timing, and the
+two permitted knobs (signal seed, milestone timing) cannot move
+cash outcomes — none were turned. The build visibly responds to
+play: seeds 1 and 3 took early incidents and developed
+Safety-minded primaries instead of Money-motivated, ending fully
+"set" inside 90 days.
+
+Full suite: 196 tests (184 prior + 12 new), build green. No
+existing test was modified — imports were extended only, and the
+explicit-trait newGame path keeps every prior call site honest.
+Bot scratch deleted from both trees; pristine verified clean.
