@@ -866,6 +866,11 @@ export const PERSON_INFO: PersonInfo[] = [
   { id: "brent", name: "Brent", role: "Owner, QuickHang Bros" },
   { id: "dana", name: "Dana", role: "Superintendent" },
   { id: "gord", name: "Gord", role: "Supplier yard rep" },
+  // The founding fathers (v1.23): patrons of the young town who
+  // draft and fund the daily contract until the torch passes.
+  { id: "crowe", name: "Elias Crowe", role: "Founding father — sawmill money" },
+  { id: "venn", name: "Marta Venn", role: "Founding father — storekeeper, town ledger" },
+  { id: "thibault", name: "August Thibault", role: "Founding father — retired section foreman" },
 ];
 
 export const personById = (id: string): PersonInfo | undefined => PERSON_INFO.find((p) => p.id === id);

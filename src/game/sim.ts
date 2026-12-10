@@ -116,6 +116,15 @@ import {
   taskNeedsLead,
 } from "./groundwork";
 import { dailyTrade } from "./industry";
+import {
+  STREAK_GIFT_BOARDS,
+  STREAK_MILESTONE_EVERY,
+  checkTorch,
+  dailyOf,
+  ensureDaily,
+  expireDaily,
+  founderById,
+} from "./founders";
 import { dailySales, lotCarryPerDay } from "./sales";
 import type { CertId, EconomyPhase, GameState, GcId, GroundTaskId, InspectionFault, LivePrompt, LogEntry, Lot, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
@@ -392,6 +401,35 @@ function stepWorld(
       // shipped, the firm's distribution share credited. No factory
       // and no farm, no trade — pre-industry play is untouched.
       if (rolledDay) dailyTrade(state);
+      // The founding fathers draft at dawn (v1.23): yesterday's
+      // unfinished contract lapses with the player's share refunded
+      // in full, the torch may pass, and a fresh contract waits on
+      // the Bids tab. Drafting draws a derived stream only —
+      // ignoring dailies leaves v1.22 untouched.
+      if (rolledDay) {
+        const lapsed = expireDaily(state);
+        if (lapsed?.daily) {
+          addLog(state, {
+            kind: "info",
+            title: "Founders' contract lapsed",
+            body: `${lapsed.name} didn't finish by nightfall. ${founderById(lapsed.daily.founderId).name} shrugs — the town work will keep — and your $${lapsed.daily.playerPaid.toLocaleString()} share is returned in full. A daily invites, never punishes.`,
+          });
+        }
+        if (checkTorch(state)) {
+          for (const f of ["crowe", "venn", "thibault"] as const)
+            adjustOpinion(state, f, 10, "Passed the torch — the town's funding is yours now");
+          addHistory(state, {
+            kind: "milestone",
+            text: "The founding fathers passed the torch — funding the town's daily work is your place now",
+          });
+          addLog(state, {
+            kind: "money",
+            title: "The torch passes",
+            body: "Crowe, Venn and Thibault have watched the town outgrow their purse. From tomorrow, the daily contract is drafted in their names but funded by you — the place they made room for, taken. Their names stay in the ledger; the town remembers who started it, and who carried it.",
+          });
+        }
+        ensureDaily(state);
+      }
       dailySubs(state, today);
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.
@@ -3131,7 +3169,11 @@ function rollIncident(
     ? Math.max(300, Math.round(p.contractValue * 0.1))
     : Math.max(1500, Math.round(p.contractValue * 0.05));
   state.cash -= backcharge;
-  if (isGigProject(p)) state.wordOfMouth = Math.max(0, wordOfMouthOf(state) - 6);
+  if (p.daily) {
+    // Hurt on the founders' work: the founder who drafted it hears
+    // first, and their regard carries it — not the street's.
+    adjustOpinion(state, p.daily.founderId, -3, "A worker was hurt on the founders' contract");
+  } else if (isGigProject(p)) state.wordOfMouth = Math.max(0, wordOfMouthOf(state) - 6);
   else adjustGcRep(state, p.gcId, -2);
   p.stopWorkUntil = state.time + daysToMinutes(2);
   w.injuredUntil = state.time + daysToMinutes(10);
@@ -3145,7 +3187,7 @@ function rollIncident(
   addLog(state, {
     kind: "incident",
     title: `Incident: ${w.name} hurt during ${task.label.toLowerCase()}`,
-    body: `${cause} Stop-work order for 2 days. ${isGigProject(p) ? `Client costs $${backcharge.toLocaleString()}. Word of mouth -6.` : `GC backcharge $${backcharge.toLocaleString()}. ${p.gcName ? `Reputation with ${p.gcName} -2.` : "Reputation -2."}`}`,
+    body: `${cause} Stop-work order for 2 days. ${p.daily ? `Town costs $${backcharge.toLocaleString()}. The founders' regard cools.` : isGigProject(p) ? `Client costs $${backcharge.toLocaleString()}. Word of mouth -6.` : `GC backcharge $${backcharge.toLocaleString()}. ${p.gcName ? `Reputation with ${p.gcName} -2.` : "Reputation -2."}`}`,
     realWorld: expired ? certById(task.requiresCert!).realWorld : certById("awareness").realWorld,
   });
 
@@ -3539,7 +3581,9 @@ function processGigPromises(state: GameState, rng: Rng): void {
   // or firm — including gigs carried through registration.
   const today = dayOf(state.time);
   for (const p of [...activeProjects(state)]) {
-    if (!p.solo || !p.gig || p.gig.promiseDay === undefined) continue;
+    // Founders' dailies carry no promise penalties (v1.23) — they
+    // expire at day end with a refund, handled on the daily roll.
+    if (!p.solo || !p.gig || p.gig.promiseDay === undefined || p.daily) continue;
     const overdue = today - p.gig.promiseDay;
     if (overdue === 0 && !p.gig.promiseWarned) {
       p.gig.promiseWarned = true;
@@ -3594,7 +3638,65 @@ function processGigPromises(state: GameState, rng: Rng): void {
  * shop work feeds jobs. Small next to a building, but it is the
  * city's maintenance metabolism.
  */
+/**
+ * A founders' daily closes (v1.23): the founders pay their share,
+ * the town meter the work served nudges up, the drafting founder's
+ * regard warms, and the streak counts. Every seventh consecutive
+ * day is marked — legacy, regard, and boards for the yard. Once
+ * the player funds the majority, each completion is philanthropy
+ * and legacy notices. No GC standing, no gig record, no service
+ * stats: this lane is the town's, not the market's.
+ */
+function completeDaily(state: GameState, p: Project): void {
+  const info = p.daily!;
+  const founder = founderById(info.founderId);
+  const daily = dailyOf(state);
+  const today = dayOf(state.time);
+  p.completed = true;
+  const founderPays = p.contractValue;
+  state.cash += founderPays;
+  daily.founderFunded += founderPays;
+  daily.playerFunded += info.playerPaid;
+  daily.completed++;
+  daily.streak = daily.lastCompletedDay === today - 1 ? daily.streak + 1 : 1;
+  daily.bestStreak = Math.max(daily.bestStreak, daily.streak);
+  daily.lastCompletedDay = today;
+  const milestone = daily.streak % STREAK_MILESTONE_EVERY === 0;
+  const city = cityForProject(state, p);
+  city[info.meter] = Math.min(100, city[info.meter] + info.meterGain);
+  state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + 2);
+  adjustOpinion(state, info.founderId, 3, `Finished the founders' contract: ${p.name}`);
+  let legacyGain = info.founderShare <= 0.5 ? 1 : 0;
+  if (milestone) {
+    // Weekly marks earn regard and boards; legacy only at the
+    // 28-day marks — a streak must not farm what buildings earn.
+    if (daily.streak % (STREAK_MILESTONE_EVERY * 4) === 0) legacyGain += 1;
+    state.boardsYard += STREAK_GIFT_BOARDS;
+    adjustOpinion(state, info.founderId, 4, `${daily.streak} days running on the founders' contracts`);
+  }
+  if (legacyGain > 0) state.legacyScore = legacyOf(state) + legacyGain;
+  bumpTotals(state, "billed", founderPays);
+  for (const w of state.workers) {
+    if (workerProject(state, w) !== p) continue;
+    w.task = "idle";
+    w.record.push(`${formatClock(state.time)}: completed founders' contract ${p.name}`);
+  }
+  addHistory(state, {
+    kind: "milestone",
+    text: `Founders' contract complete: ${p.name} — funded ${Math.round(info.founderShare * 100)}% by the founders, streak ${daily.streak}`,
+  });
+  addLog(state, {
+    kind: "money",
+    title: "Founders' contract complete",
+    body: `${p.name}: ${founder.name} pays $${founderPays.toLocaleString()}${info.playerPaid ? ` against your $${info.playerPaid.toLocaleString()} share` : ""}. The town's ${info.meter} steadies (+${info.meterGain}). Streak: ${daily.streak} day${daily.streak === 1 ? "" : "s"}.${milestone ? ` ${daily.streak} days running — the founders mark it: ${STREAK_GIFT_BOARDS} boards for the yard, with their thanks${daily.streak % (STREAK_MILESTONE_EVERY * 4) === 0 ? ", and legacy +1" : ""}.` : ""}${info.founderShare <= 0.5 ? " You fund this town now, and it knows it." : ""}`,
+  });
+}
+
 function completeGig(state: GameState, p: Project, rng: Rng): void {
+  if (p.daily) {
+    completeDaily(state, p);
+    return;
+  }
   p.completed = true;
   // Prologue gigs are the career record (scouts, legacy). Owner
   // service work is cash and name (v1.14): it must not farm legacy,

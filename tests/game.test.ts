@@ -6,7 +6,8 @@ import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptGig, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptDaily, acceptGig, declineDaily, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { FOUNDERS, activeDailyProject, checkTorch, currentStreak, dailyOf, ensureDaily, founderShareFor, townMaturity } from "../src/game/founders";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -2356,7 +2357,8 @@ describe("v1.4 education, markets & ledgers", () => {
 
   it("people lazy-init with the story spine's starting opinions", () => {
     const s = fresh();
-    expect(PERSON_INFO.map((p) => p.id)).toEqual(["bev", "brent", "dana", "gord"]);
+    // v1.23: the founding fathers joined the ledger.
+    expect(PERSON_INFO.map((p) => p.id)).toEqual(["bev", "brent", "dana", "gord", "crowe", "venn", "thibault"]);
     expect(peopleOf(s).bev).toMatchObject({ company: "Interiors Plus", opinion: 25 });
     expect(peopleOf(s).brent).toMatchObject({ company: "QuickHang Bros", opinion: -5 });
     expect(peopleOf(s).dana).toMatchObject({ company: "Harbourline", opinion: 5 });
@@ -5960,5 +5962,197 @@ describe("v1.22 first industry: factory, farm & town trade", () => {
     expect(cleaned.industry!.components!.boardPlant!.local).toBeUndefined();
     expect(cleaned.industry!.components!.boardPlant!.pct).toBeUndefined();
     expect(cleaned.industry!.ledger).toBeUndefined();
+  });
+});
+
+describe("v1.23 the founding fathers — daily contracts", () => {
+  /** Accept today's daily and snap its scope done, so the next
+   * step's completion check closes it. */
+  const acceptAndFinish = (s: GameState) => {
+    const contract = ensureDaily(s)!;
+    expect(acceptDaily(s).ok).toBe(true);
+    const p = activeDailyProject(s)!;
+    const total = p.totalSqFt;
+    p.framed = total;
+    p.inspectedFramed = total;
+    p.insulated = total;
+    p.hungWalls = total * (1 - p.ceilingShare);
+    p.hungCeilings = total * p.ceilingShare;
+    p.inspectedHung = total;
+    p.taped = total;
+    advance(s, 15);
+    expect(p.completed).toBe(true);
+    return contract;
+  };
+
+  it("a founder drafts each morning, funded 90% by the founders in a young town", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    const contract = ensureDaily(s)!;
+    expect(contract.day).toBe(1);
+    expect(FOUNDERS.map((f) => f.id)).toContain(contract.founderId);
+    expect(contract.founderShare).toBe(0.9);
+    expect(contract.value).toBeGreaterThan(0);
+    expect(ensureDaily(s)).toBe(contract); // same draft all day
+    // Tomorrow drafts fresh; yesterday's card is gone.
+    advance(s, 1440);
+    const next = ensureDaily(s)!;
+    expect(next.day).toBe(2);
+  });
+
+  it("drafting touches no sim RNG — ignoring dailies is v1.22 exactly", () => {
+    const a = fresh(11);
+    const b = fresh(11);
+    for (let d = 0; d < 5; d++) {
+      ensureDaily(a); // drafted and ignored
+      advance(a, 1440);
+      advance(b, 1440);
+    }
+    expect(a.rngState).toBe(b.rngState);
+    expect(a.cash).toBe(b.cash);
+    expect(a.reputation).toBe(b.reputation);
+    expect(cityOf(a)).toEqual(cityOf(b));
+    expect(a.log.map((l) => l.title)).toEqual(b.log.map((l) => l.title));
+  });
+
+  it("declining costs nothing — no cash, no opinion, no second draft", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    const contract = ensureDaily(s)!;
+    const cash = s.cash;
+    const opinion = peopleOf(s)[contract.founderId].opinion;
+    const wom = s.wordOfMouth ?? 50;
+    expect(declineDaily(s).ok).toBe(true);
+    expect(s.cash).toBe(cash);
+    expect(peopleOf(s)[contract.founderId].opinion).toBe(opinion);
+    expect(s.wordOfMouth ?? 50).toBe(wom);
+    expect(ensureDaily(s)).toBeUndefined();
+    advance(s, 1440);
+    expect(ensureDaily(s)?.day).toBe(2);
+  });
+
+  it("accept escrows the player's share; completion pays, nudges the meter, warms regard", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    const contract = ensureDaily(s)!;
+    const cashBefore = s.cash;
+    const meterBefore = cityOf(s)[contract.meter];
+    const opinionBefore = peopleOf(s)[contract.founderId].opinion;
+    const playerPaid = Math.round(contract.value * (1 - contract.founderShare));
+    const done = acceptAndFinish(s);
+    expect(done.id).toBe(contract.id);
+    // Escrow out, founders' share in; wages/gas may also have moved,
+    // so read the funding ledger for the exact split.
+    const daily = dailyOf(s);
+    expect(daily.completed).toBe(1);
+    expect(daily.streak).toBe(1);
+    expect(daily.playerFunded).toBe(playerPaid);
+    expect(daily.founderFunded).toBe(contract.value - playerPaid);
+    expect(cityOf(s)[contract.meter]).toBeCloseTo(
+      Math.min(100, meterBefore + contract.meterGain),
+      5,
+    );
+    expect(peopleOf(s)[contract.founderId].opinion).toBe(opinionBefore + 3);
+    expect(s.cash).toBeGreaterThan(cashBefore); // founder subsidy lands
+    expect(ensureDaily(s)).toBeUndefined(); // settled for today
+  });
+
+  it("an unfinished day lapses with the player's share refunded in full", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    const contract = ensureDaily(s)!;
+    const playerPaid = Math.round(contract.value * (1 - contract.founderShare));
+    expect(acceptDaily(s).ok).toBe(true);
+    const p = activeDailyProject(s)!;
+    for (const w of s.workers) w.task = "idle";
+    const cashAfterAccept = s.cash;
+    advance(s, 1440); // the day rolls; nobody worked it
+    expect(p.completed).toBe(true);
+    // Refund landed (other daily flows may move cash too, but the
+    // escrow is back and no dock/penalty was taken).
+    expect(s.log.some((l) => l.title === "Founders' contract lapsed")).toBe(true);
+    expect(dailyOf(s).completed).toBe(0);
+    expect(s.cash).toBeGreaterThan(cashAfterAccept + playerPaid - 200);
+    expect(ensureDaily(s)?.day).toBe(2);
+  });
+
+  it("streaks count consecutive days; the seventh is marked with legacy and boards", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    s.cash = 100000;
+    for (let d = 0; d < 7; d++) {
+      acceptAndFinish(s);
+      if (d < 6) advance(s, 1440 - 15);
+    }
+    const daily = dailyOf(s);
+    expect(daily.streak).toBe(7);
+    expect(daily.bestStreak).toBe(7);
+    expect(daily.completed).toBe(7);
+    expect(s.boardsYard).toBeGreaterThanOrEqual(15);
+    // Weekly marks earn boards and regard; legacy waits for 28.
+    expect(legacyOf(s)).toBe(0);
+    expect(currentStreak(s)).toBe(7);
+    // A skipped day quietly lapses the streak — no other penalty.
+    advance(s, 1440 * 2);
+    expect(currentStreak(s)).toBe(0);
+  });
+
+  it("the funding split inverts as the town matures, then the torch passes", () => {
+    const young = fresh();
+    expect(founderShareFor(young)).toBe(0.9);
+    const grown = fresh();
+    grown.reputation = 20;
+    grown.legacyScore = 80;
+    cityOf(grown).population = 1400;
+    expect(townMaturity(grown)).toBeGreaterThan(0.8);
+    expect(founderShareFor(grown)).toBe(0.1);
+    // Torch needs the arc walked: no completions, no passing.
+    expect(checkTorch(grown)).toBe(false);
+    grown.time = 7 * 60;
+    grown.cash = 100000;
+    acceptAndFinish(grown);
+    expect(checkTorch(grown)).toBe(true);
+    expect(dailyOf(grown).torchPassedDay).toBeDefined();
+    expect(founderShareFor(grown)).toBe(0);
+    expect(checkTorch(grown)).toBe(false); // once only
+  });
+
+  it("policies never accept dailies; the return report mentions the waiting contract", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    s.lastSavedReal = 0;
+    const summary = catchUpOffline(s, 3 * 1440 * 1000)!;
+    expect(activeDailyProject(s)).toBeUndefined();
+    expect(dailyOf(s).completed).toBe(0);
+    expect(summary.report!.notes.some((n) => n.includes("founders' contract waits"))).toBe(true);
+  });
+
+  it("the Bids tab shows the card with its funding split; founders stand in the ledger", () => {
+    const s = fresh();
+    s.time = 7 * 60;
+    const contract = ensureDaily(s)!;
+    const html = renderGame(s, "bids", null);
+    expect(html).toContain("The founding fathers");
+    expect(html).toContain(contract.title);
+    expect(html).toContain("90% by the founders");
+    expect(html).toContain("daily-accept");
+    const record = renderGame(s, "record", null);
+    for (const f of FOUNDERS) expect(record).toContain(f.name);
+  });
+
+  it("save backfill: pre-v1.23 saves grow founders; malformed daily state drops", () => {
+    const s = fresh();
+    const raw = JSON.parse(serialize(s));
+    delete raw.daily;
+    delete raw.people.crowe;
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.daily).toBeUndefined();
+    expect(peopleOf(cleaned).crowe).toBeDefined();
+    expect(ensureDaily(cleaned)).toBeDefined();
+
+    const bad = JSON.parse(serialize(s));
+    bad.daily = { streak: "many", drafted: { day: 1, value: -5, founderShare: 2, founderId: "moon", scope: [] } };
+    const dropped = deserialize(JSON.stringify(bad))!;
+    expect(dropped.daily).toBeUndefined();
   });
 });

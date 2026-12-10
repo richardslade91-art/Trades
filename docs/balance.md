@@ -2388,3 +2388,61 @@ slightly shorter era, still an era.
 factory's completion effect (jobs +10, housing −5). Offline
 industry creates online housing work, measurably and hard; the
 farm's housing +2 steadies instead of hungering, by design.
+
+## v1.23 The Founding Fathers (daily contracts)
+
+Richard's rulings (2026-12-10): daily contracts are drafted by the
+founding fathers; starting a small city destined for metropolis is
+expensive, the founders help fund the initial build, making room
+for the user to take their place in funding later on. Three
+founders — Elias Crowe (sawmill money, structure), Marta Venn
+(storekeeper, commerce), August Thibault (retired section foreman,
+services) — draft one town-building contract each morning on the
+Bids tab, in both stages. Town maturity (reputation 45%, legacy
+30%, population growth 25%) drives the draft pool and the funding
+split: founders carry 90% in a young town, falling to a 10% floor,
+and at rep 20 + legacy 60 + population +300 (with at least one
+daily completed) they pass the torch and the player funds the
+daily entire. The player's share escrows at acceptance and refunds
+in full on a lapsed day; declining costs nothing; no policy
+accepts a daily. Scope is a morning's work (140–310 phase-sq-ft),
+value roughly $140–230 early with a founder premium (~1.25×)
+settling to honest rates as the player's share grows. Completion
+nudges the served city meter 0.04–0.12, word of mouth +2, drafting
+founder's regard +3; streaks mark every 7 days (15 boards, regard)
+and legacy +1 only at 28-day marks, plus +1 per completion once
+the player funds the majority.
+
+**Tuning passes (bot caught all three).** First draft paid
+~$680/day gross: founder funding was 71% of billed and housing
+inflated +20 over 200 days. Second pass still 45% of billed.
+Shipped tuning lands founder payout ≈ $20k over 200 days
+(~$123/day, ~$85/day net of the player's share) in the harness
+below. Weekly-milestone legacy farmed +14 median; legacy moved
+to 28-day marks (median +1 over ignoring).
+
+**Isolation (same tender/service autopilot both engines, seeds
+1–8, 200 days, dailies ignored).** Identical on **every seed and
+metric** (cash, min cash, rep, completions, bankruptcies,
+incidents, billed, city meters, legacy) — drafting draws a
+derived per-day stream and touches nothing else. Medians both
+engines: cash −$2,776, min cash −$15,058, rep 4, completions 3,
+billed $19,462, bankruptcies 19 total. The harness is harsh
+(bankruptcies common on both engines — read identity and deltas,
+not absolutes).
+
+**Doing dailies (same bot, accepts every morning, whole crew
+prioritizes the daily).** Completed 152–171 of 200 days (median
+~163, best streaks 15–37). Founder-funded median ≈ $20.1k,
+player-funded ≈ $5.7k; founder payout is a median ~33% of billed
+in this depressed-billed harness (a played career bills far more;
+per worked hour the daily sits above owner service rates early,
+as ruled, and below prologue freelance). Completions 4 vs 3,
+bankruptcies 14 vs 19 total, housing 71.6 vs 68, jobs 55.8 vs 50,
+legacy 4 vs 3. Cash median is worse (−$11,439 vs −$2,776): the
+bot sends the whole crew to a two-hour job and pays the escrow —
+opportunity cost made visible; a player sending one or two hands
+keeps the smoothing without the diversion. Founder share at day
+200 still 0.74–0.87 in this harness because reputation stalls at
+1–6; at rep 12 / legacy 30 / pop +100 the split reads ~52/48, so
+the inversion tracks a played career, not the bot's.

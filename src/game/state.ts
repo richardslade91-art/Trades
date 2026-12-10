@@ -220,6 +220,12 @@ const defaultPeople = (): Record<string, PersonState> => ({
   brent: { company: "QuickHang Bros", opinion: -5 },
   dana: { company: "Harbourline", opinion: 5 },
   gord: { company: "Supplier", opinion: 10 },
+  // The founding fathers (v1.23) — patrons of the young town, in
+  // the ledger from the start. Older saves grow them via
+  // ensureFounders on first daily touch.
+  crowe: { company: "The founding fathers", opinion: 10 },
+  venn: { company: "The founding fathers", opinion: 15 },
+  thibault: { company: "The founding fathers", opinion: 5 },
 });
 
 /**
@@ -917,8 +923,11 @@ export const MAX_HELD_GIGS = 2;
 /** Is this project a partial-scope gig (either stage)? */
 export const isGigProject = (p: Project): boolean => p.solo === true || p.gig !== undefined;
 
-/** Held gigs right now, in their own lane. */
-export const heldGigs = (s: GameState): Project[] => activeProjects(s).filter(isGigProject);
+/** Held gigs right now, in their own lane. Founders' daily
+ * contracts (v1.23) ride the gig machinery but sit in a lane of
+ * their own — no held slot, no promise, no strain. */
+export const heldGigs = (s: GameState): Project[] =>
+  activeProjects(s).filter((p) => isGigProject(p) && !p.daily);
 
 /** Active GC contract projects — the only work that eats project slots. */
 export const contractProjects = (s: GameState): Project[] =>

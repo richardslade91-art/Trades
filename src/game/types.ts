@@ -375,6 +375,82 @@ export interface GigInfo {
   promiseWarned?: boolean;
 }
 
+/* ---------- The Founding Fathers: daily contracts (v1.23) ---------- */
+
+/** The town founders who draft and fund the daily contract. */
+export type FounderId = "crowe" | "venn" | "thibault";
+
+/** Which city meter a finished daily contract nudges. */
+export type DailyMeter = "housing" | "jobs" | "power" | "water";
+
+/**
+ * One day's drafted contract (v1.23): town-building work written by
+ * a founding father, funded mostly by the founders while the town
+ * is young and increasingly by the player as it matures. Drafted
+ * fresh each morning from a derived RNG stream; expires at day
+ * end; declining costs nothing — a daily invites, never punishes.
+ */
+export interface DailyContract {
+  id: string;
+  /** Game day it was drafted for; it expires when the day does. */
+  day: number;
+  founderId: FounderId;
+  title: string;
+  blurb: string;
+  archetype: GigArchetype;
+  scope: GigPhase[];
+  totalSqFt: number;
+  ceilingShare: number;
+  /** Full value of the work. The founders pay `founderShare` of it
+   * on completion; the player escrows the rest at acceptance. */
+  value: number;
+  /** 0..1 — the founders' share of the funding. Starts near 0.9 in
+   * a young town and falls toward 0 as the player takes their
+   * place in funding the town (Richard's arc, 2026-12-10). */
+  founderShare: number;
+  meter: DailyMeter;
+  meterGain: number;
+  /** Town-plane coordinates, like gig sites (v1.13). */
+  x: number;
+  y: number;
+  town: string;
+}
+
+/** Terms stamped on an accepted daily contract's project. */
+export interface DailyInfo {
+  founderId: FounderId;
+  day: number;
+  value: number;
+  founderShare: number;
+  /** Player's funding share, escrowed at acceptance and refunded
+   * in full if the day lapses unfinished — never a penalty. */
+  playerPaid: number;
+  meter: DailyMeter;
+  meterGain: number;
+}
+
+/**
+ * Daily-contract state (v1.23). Absent on pre-v1.23 saves; the
+ * first morning drafts a contract and play is otherwise untouched.
+ */
+export interface DailyState {
+  /** Today's drafted contract, waiting on the Bids tab. */
+  drafted?: DailyContract;
+  /** Game day the player last declined — no second draft that day. */
+  declinedDay?: number;
+  /** Consecutive days with a completed daily, as of last completion. */
+  streak: number;
+  bestStreak: number;
+  lastCompletedDay?: number;
+  completed: number;
+  /** Lifetime funding by each side of the split. */
+  founderFunded: number;
+  playerFunded: number;
+  /** Game day the founders passed the torch (funding the town is
+   * the player's place now). Absent while they still fund. */
+  torchPassedDay?: number;
+}
+
 export interface Project {
   /** Unique id ("p1", "p2", ...). Assigned on load to pre-v0.7 saves. */
   id: string;
@@ -480,6 +556,10 @@ export interface Project {
   /** Partial-scope gig terms (v1.13). Absent on owner projects and
    * pre-v1.13 solo gigs, which read as full-scope board work. */
   gig?: GigInfo;
+  /** A founding-fathers daily contract (v1.23): rides the gig
+   * machinery in its own lane — no held slot, no promise penalties,
+   * expires at day end with the player's share refunded. */
+  daily?: DailyInfo;
   /** The client walked after a long, telegraphed slip (v1.13).
    * The project is also marked completed so it leaves the active
    * list; this flag keeps the failure legible in the record. */
@@ -1229,6 +1309,10 @@ export interface GameState {
   /* --- First Industry (v1.22). Absent = no factory/farm demanded yet;
    * the game plays exactly as v1.21 until city demand unlocks one. --- */
   industry?: IndustryState;
+  /* --- The Founding Fathers (v1.23). Absent = no daily drafted
+   * yet; drafting touches no sim RNG and ignoring dailies leaves
+   * the game exactly as v1.22. --- */
+  daily?: DailyState;
   /* --- The Body (v1.16). All optional; absent reads as defaults. --- */
   /** Break policy lever. Absent means "flexible". */
   breakPolicy?: BreakPolicy;

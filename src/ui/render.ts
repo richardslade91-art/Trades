@@ -139,6 +139,14 @@ import {
   nextSubdivisionLandCost,
 } from "../game/groundwork";
 import { COMPLETE_CARRY_PER_DAY, askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../game/sales";
+import {
+  FOUNDERS,
+  activeDailyProject,
+  currentStreak,
+  dailyOf,
+  ensureDaily,
+  founderById,
+} from "../game/founders";
 import type { CertId, GameState, Lot, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
@@ -954,7 +962,7 @@ function recordPage(state: GameState, saveCode = ""): string {
         if (!person) return "";
         const entries = [...(ledgerOf(state)[info.id] ?? [])].slice(-3).reverse();
         return `
-      <div class="line"><span class="person-id"><img class="portrait" src="${PORTRAITS[info.id] ?? ""}" alt="Portrait of ${esc(info.name)}" />${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
+      <div class="line"><span class="person-id">${PORTRAITS[info.id] ? `<img class="portrait" src="${PORTRAITS[info.id]}" alt="Portrait of ${esc(info.name)}" />` : ""}${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
       <div class="progress"><span>${opinionWord(person.opinion)}</span>${bar((person.opinion + 100) / 200, person.opinion < -10 ? "#e0483e" : person.opinion >= 45 ? "#58b368" : "#e8a33d")}<span>${person.opinion > 0 ? "+" : ""}${person.opinion}</span></div>
       ${entries.map((e) => `<div class="line"><span class="small muted">Day ${e.day} · ${esc(e.reason)}</span><span class="small">${e.delta > 0 ? `+${e.delta}` : e.delta}</span></div>`).join("")}`;
       }).join("")}
@@ -1097,6 +1105,7 @@ function recordPage(state: GameState, saveCode = ""): string {
         .join("")}
       ${allMegaProjects(state).map((proj) => `<div class="line"><span>${esc(proj.name)}</span><span class="muted small">${proj.completedDay !== undefined ? `opened day ${proj.completedDay}` : `rising in absence · ${projectTotalPct(proj)}%`}</span></div>`).join("")}
       <div class="line"><span>People in the ledger</span><span>${PERSON_INFO.length}</span></div>
+      <div class="line"><span>Founding fathers</span><span class="muted small">${FOUNDERS.map((f) => esc(f.name)).join(" · ")}${dailyOf(state).torchPassedDay !== undefined ? ` · torch passed day ${dailyOf(state).torchPassedDay}` : ""} · ${dailyOf(state).completed} daily contracts done</span></div>
       <div class="line"><span>Community projects funded</span><span>${(state.legacyProjects ?? []).length}</span></div>
     </section>`;
   // Save card near the top (v1.12): switching devices should not
@@ -2413,6 +2422,63 @@ function skills(state: GameState): string {
  * accept — docked pay, then word-of-mouth damage, then the client
  * walks. Word of mouth shapes what posts and what it pays.
  */
+/**
+ * The founding fathers' daily contract (v1.23): one piece of
+ * town-building work drafted each morning, funded mostly by the
+ * founders while the town is young and increasingly by you as it
+ * matures — the split is printed on the card so the arc is legible.
+ * Declining costs nothing; an unfinished day refunds your share.
+ */
+function dailyCard(state: GameState): string {
+  const daily = dailyOf(state);
+  const streak = currentStreak(state);
+  const running = activeDailyProject(state);
+  const contract = running ? undefined : ensureDaily(state);
+  const foundersLine = FOUNDERS.map((f) => esc(f.name)).join(" · ");
+  const head = `
+    <section class="card">
+      <h2>The founding fathers</h2>
+      <p class="muted small">${foundersLine} — the town's first money. Starting a city is expensive, so they draft and mostly fund one piece of town work a day. As the town and your name grow, your share of the funding grows with it, until the place they made room for is yours.${daily.torchPassedDay !== undefined ? ` <strong>The torch passed on day ${daily.torchPassedDay}</strong> — the daily work is drafted in their names and funded by you.` : ""}</p>
+      <div class="line"><span>Streak</span><span class="pixel">${streak} day${streak === 1 ? "" : "s"}${daily.bestStreak > streak ? ` · best ${daily.bestStreak}` : ""}</span></div>
+      <div class="line"><span>Contracts completed</span><span class="pixel">${daily.completed}</span></div>
+      <div class="line"><span>Funded so far</span><span class="muted small">founders ${money(daily.founderFunded)} · you ${money(daily.playerFunded)}</span></div>
+    </section>`;
+  if (running?.daily) {
+    const founder = founderById(running.daily.founderId);
+    return `${head}
+    <article class="card">
+      <div class="line"><h2>${esc(running.name)}</h2><span class="chip">founders' contract · running</span></div>
+      ${scopeChips(running)}
+      <p class="muted small">Drafted by ${esc(founder.name)} · ${running.totalSqFt.toLocaleString()} sq ft · ${money(running.daily.value)} of town work, funded ${Math.round(running.daily.founderShare * 100)}% by the founders / ${Math.round((1 - running.daily.founderShare) * 100)}% by you. ${Math.round(projectCompletion(running) * 100)}% done — finish by tonight or it lapses and your ${money(running.daily.playerPaid)} share comes back in full.</p>
+    </article>`;
+  }
+  if (!contract) {
+    return `${head}
+    <section class="card">
+      <p class="muted small">${daily.lastCompletedDay === dayOf(state.time) ? "Today's contract is done and the town is better for it. Another will be drafted tomorrow." : "You passed on today's contract — no hard feelings. Another will be drafted tomorrow."}</p>
+    </section>`;
+  }
+  const founder = founderById(contract.founderId);
+  const playerPaid = Math.round(contract.value * (1 - contract.founderShare));
+  const founderPays = contract.value - playerPaid;
+  const loc = playerLocationOf(state);
+  const q = travelQuoteFor(state, loc, contract);
+  return `${head}
+    <article class="card">
+      <div class="line"><h2>${esc(contract.title)}</h2><span class="chip">founders' contract · today only</span></div>
+      <div class="chips scope-chips" aria-label="Scope: ${contract.scope.map((ph) => GIG_PHASE_LABELS[ph]).join(", ")}"><span class="scope-label">Scope</span>${contract.scope.map((ph) => `<span class="chip scope-chip">${GIG_PHASE_LABELS[ph]}</span>`).join("")}</div>
+      <p class="small">${esc(contract.blurb)}</p>
+      <p class="muted small">Drafted by ${esc(founder.name)} — ${esc(founder.flavour)}</p>
+      <p class="muted small">${contract.totalSqFt.toLocaleString()} sq ft · ${money(contract.value)} of town work · material supplied by the town. Funded <strong>${Math.round(contract.founderShare * 100)}% by the founders (${money(founderPays)} on completion)</strong> / ${Math.round((1 - contract.founderShare) * 100)}% by you (${money(playerPaid)} escrowed now, refunded if the day lapses). Feeds the town's ${contract.meter}.</p>
+      ${bar(contract.founderShare, "var(--green)")}
+      <p class="muted small">From ${esc(loc.label)}: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min drive · $${q.gas} gas. Done by tonight or it quietly expires — a daily invites, never punishes.</p>
+      <div class="row wrap">
+        <button data-action="daily-accept">Accept founders' contract</button>
+        <button data-action="daily-decline">Pass — no hard feelings</button>
+      </div>
+    </article>`;
+}
+
 function gigBoard(state: GameState): string {
   const owner = careerStageOf(state) === "owner";
   const held = heldGigs(state).length;
@@ -2492,7 +2558,7 @@ function plotBlock(t: GameState["tenders"][number]): string {
 }
 
 function bids(state: GameState): string {
-  if (careerStageOf(state) === "labourer") return gigBoard(state);
+  if (careerStageOf(state) === "labourer") return dailyCard(state) + gigBoard(state);
   const actCount = contractProjects(state).length;
   const cap = maxProjects(state);
   const atCapacity = actCount >= cap;
@@ -2597,6 +2663,7 @@ function bids(state: GameState): string {
     </section>
     ${standing}
     ${tenders}
+    ${dailyCard(state)}
     ${gigBoard(state)}
     ${developments}`;
 }

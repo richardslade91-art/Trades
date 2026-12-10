@@ -7,6 +7,7 @@ import { applyOfflineWork, planOfflineAbsence, shiftHoursBetween, SIDE_FOCI } fr
 import { skillLevel, xpForLevel } from "./skills";
 import { ATTRIBUTE_IDS, deriveAttributes } from "./attributes";
 import { GROUND_ORDER, GROUND_TASK_OF, TRADE_IDS, deriveTrade, lotRequired } from "./groundwork";
+import { ensureDaily, ensureFounders, founderById } from "./founders";
 import type { GameState, ReturnReport } from "./types";
 
 const KEY = "trades-idle-save-v1";
@@ -337,6 +338,48 @@ export function deserialize(json: string): GameState | null {
         if (GROUND_ORDER.some((t) => GROUND_TASK_OF[t] === w.task)) w.task = "idle";
       }
     }
+    // v1.23 The Founding Fathers: absent reads as no daily yet —
+    // the first morning drafts one. Malformed daily state drops
+    // wholesale, never trusted; a malformed daily stamp on a
+    // project drops the stamp (the job itself stands). Founders
+    // join the people ledger on load.
+    if (parsed.daily !== undefined) {
+      const d = parsed.daily;
+      const num = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v);
+      const ok =
+        d !== null &&
+        typeof d === "object" &&
+        num(d.streak) &&
+        num(d.bestStreak) &&
+        num(d.completed) &&
+        num(d.founderFunded) &&
+        num(d.playerFunded) &&
+        (d.drafted === undefined ||
+          (d.drafted !== null &&
+            typeof d.drafted === "object" &&
+            num(d.drafted.day) &&
+            num(d.drafted.value) &&
+            num(d.drafted.founderShare) &&
+            d.drafted.founderShare >= 0 &&
+            d.drafted.founderShare <= 1 &&
+            ["crowe", "venn", "thibault"].includes(d.drafted.founderId) &&
+            Array.isArray(d.drafted.scope)));
+      if (!ok) parsed.daily = undefined;
+    }
+    for (const p of parsed.projects ?? []) {
+      if (p.daily !== undefined) {
+        const info = p.daily;
+        const ok =
+          info !== null &&
+          typeof info === "object" &&
+          typeof info.day === "number" &&
+          typeof info.value === "number" &&
+          typeof info.playerPaid === "number" &&
+          ["crowe", "venn", "thibault"].includes(info.founderId);
+        if (!ok) p.daily = undefined;
+      }
+    }
+    ensureFounders(parsed);
     // v1.15 tender drought: an old save's three-card board tops up to
     // the new board size on load, with a biddable card guaranteed —
     // Richard's idle Monday–Wednesday heals on first open.
@@ -470,6 +513,16 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
       const now = skillLevel(w, sk.id);
       if (now > (before.get(sk.id) ?? 0)) levelUps.push(`${w.name}: ${sk.label} ${now}`);
     }
+  }
+
+  // A founders' contract drafted while away waits on the Bids tab
+  // (v1.23) — mentioned, never auto-accepted: policies don't take
+  // dailies, and neither does absence.
+  const waitingDaily = ensureDaily(state);
+  if (waitingDaily) {
+    applied.notes.push(
+      `A founders' contract waits on the Bids tab: ${waitingDaily.title}, drafted by ${founderById(waitingDaily.founderId).name} — $${waitingDaily.value.toLocaleString()} of town work, funded ${Math.round(waitingDaily.founderShare * 100)}% by the founders. It expires tonight; declining costs nothing.`,
+    );
   }
 
   const report: ReturnReport = {

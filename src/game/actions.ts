@@ -74,6 +74,7 @@ import {
 } from "./offline";
 import { PROJECT_DEFS, activeMegaProject, buildableComponent, componentDef, projectOf } from "./industry";
 import { delegationOf, policyDef, policyUnlocked } from "./policies";
+import { dailyOf, ensureDaily, founderById } from "./founders";
 import { DEPOSIT_RATE, askingPriceFor, buildNeeds, logQuality } from "./sales";
 import {
   GROUND_ORDER,
@@ -1195,6 +1196,110 @@ export function acceptGig(state: GameState, tenderId: number): ActionResult {
     body: `${p.name}: ${p.totalSqFt.toLocaleString()} sq ft at $${p.contractValue.toLocaleString()}, cash on completion, promised by end of day ${p.gig.promiseDay}. The ${gig.client.toLowerCase()} supplies the material.${travelNote}`,
   });
   return { ok: true, message: `Gig accepted — promised by day ${p.gig.promiseDay}.${travelNote}` };
+}
+
+/**
+ * Accept today's founding-fathers daily contract (v1.23). The
+ * player's funding share is escrowed now and refunded in full if
+ * the day lapses; the founders pay their share on completion.
+ * Own lane: no held-gig slot, no promise penalties, expires at
+ * day end. Material is town-supplied, like service work.
+ */
+export function acceptDaily(state: GameState): ActionResult {
+  const contract = ensureDaily(state);
+  if (!contract) return fail("No founders' contract is waiting today.");
+  const founder = founderById(contract.founderId);
+  const playerPaid = Math.round(contract.value * (1 - contract.founderShare));
+  const founderPays = contract.value - playerPaid;
+  if (!canAfford(state, playerPaid))
+    return fail(
+      `Your share of the funding is $${playerPaid.toLocaleString()} — the town work waits until the firm can carry it. Declining costs nothing.`,
+    );
+  state.cash -= playerPaid;
+  const gig: GigInfo = {
+    archetype: contract.archetype,
+    scope: [...contract.scope],
+    client: founder.name,
+    clientKind: contract.meter === "jobs" ? "shop" : "homeowner",
+    urgency: "standard",
+    materials: "client",
+    x: contract.x,
+    y: contract.y,
+    pay: founderPays,
+    promiseDays: 0,
+    promiseDay: contract.day,
+    penaltyStage: 0,
+  };
+  const tender: Tender = {
+    id: -contract.day,
+    name: contract.title,
+    kind: "residential",
+    totalSqFt: contract.totalSqFt,
+    ceilingShare: contract.ceilingShare,
+    estimatedCost: contract.value,
+    quirk: { id: "open", label: "Town work, good access", stockMult: 1, extraLeadHours: 0 },
+    town: contract.town,
+    gcId: "harbourline",
+    gcName: founder.name,
+    gig,
+  };
+  const p = projectFromTender(state, tender, founderPays);
+  p.solo = true;
+  p.gcId = undefined;
+  p.gcName = founder.name;
+  p.daily = {
+    founderId: contract.founderId,
+    day: contract.day,
+    value: contract.value,
+    founderShare: contract.founderShare,
+    playerPaid,
+    meter: contract.meter,
+    meterGain: contract.meterGain,
+  };
+  const total = p.totalSqFt;
+  if (!contract.scope.includes("framing")) {
+    p.framed = total;
+    p.inspectedFramed = total;
+  }
+  if (!contract.scope.includes("insulation")) p.insulated = total;
+  if (!contract.scope.includes("hang")) {
+    p.hungWalls = total * (1 - p.ceilingShare);
+    p.hungCeilings = total * p.ceilingShare;
+    p.inspectedHung = total;
+  }
+  if (!contract.scope.includes("tape")) p.taped = total;
+  ensureProjects(state).push(p);
+  dailyOf(state).drafted = undefined;
+  const player = state.workers.find((w) => w.isPlayer);
+  let travelNote = " Dispatch a crew from the Site tab — the hop is quoted before anyone rolls.";
+  if (player && !workerTravelling(state, player) && playerLocationOf(state).projectId !== p.id) {
+    const quote = travelQuoteFor(state, playerLocationOf(state), projectLocation(p));
+    if (canPayGas(state, quote.gas)) {
+      startWorkerTravel(state, player, p);
+      travelNote = ` Driving there now — ${quote.minutes} min, $${quote.gas} of gas.`;
+    }
+  }
+  addLog(state, {
+    kind: "info",
+    title: "Founders' contract accepted",
+    body: `${contract.title}, drafted by ${founder.name}: $${contract.value.toLocaleString()} of town work, funded ${Math.round(contract.founderShare * 100)}% by the founders and ${Math.round((1 - contract.founderShare) * 100)}% by you ($${playerPaid.toLocaleString()} escrowed, refunded if the day lapses). Done by tonight, or it quietly expires — a daily invites, never punishes.${travelNote}`,
+  });
+  return { ok: true, message: `Founders' contract accepted — done by tonight.${travelNote}` };
+}
+
+/** Decline today's founders' contract. No penalty, no opinion
+ * movement, no second draft today — the founders understand a
+ * full board when they see one. */
+export function declineDaily(state: GameState): ActionResult {
+  const contract = ensureDaily(state);
+  if (!contract) return fail("No founders' contract is waiting today.");
+  const daily = dailyOf(state);
+  daily.drafted = undefined;
+  daily.declinedDay = dayOf(state.time);
+  return {
+    ok: true,
+    message: `${founderById(contract.founderId).name} nods and files it away. Another contract will be drafted tomorrow.`,
+  };
 }
 
 /** Book the graded interview once the scouts have seen enough gigs. */
