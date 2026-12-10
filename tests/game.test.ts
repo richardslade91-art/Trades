@@ -3,6 +3,7 @@ import { advance, applyHoistLine, applyOtherTradeDamage, applyRfi, boardPrice, c
 import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateTenders, homeOf, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, syncReputation, townOf, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
+import { PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
 import { acceptGig, acceptSub, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, winChance } from "../src/game/actions";
@@ -3677,14 +3678,15 @@ describe("v1.10 first light: key art & portraits (presentation only)", () => {
   it("the creation screen leads with the watercolour key art", () => {
     const html = renderCreation();
     expect(html).toContain('class="art-hero"');
-    expect(html).toContain('src="art/keyart-act1.webp"');
+    expect(html).toContain('src="data:image/webp;base64,');
   });
 
   it("the people ledger shows a portrait for each of the named four", () => {
     const s = fresh();
     const html = renderGame(s, "record", null);
     for (const id of ["bev", "brent", "dana", "gord"]) {
-      expect(html).toContain(`src="art/portrait-${id}.webp"`);
+      expect(PORTRAITS[id]).toContain("data:image/webp;base64,");
     }
+    expect(html).toContain('class="portrait" src="data:image/webp;base64,');
   });
 });

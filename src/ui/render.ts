@@ -27,6 +27,7 @@ import {
   traitById,
   truckTierDef,
 } from "../game/content";
+import { KEYART_ACT1, PORTRAITS } from "./art";
 import { dayOf, formatClock } from "../game/clock";
 import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
 import {
@@ -404,7 +405,7 @@ const BANNERS: Record<Tab, { title: string; sub: string }> = {
 };
 
 // Creation hero (v1.10): the watercolour key art replaced the
-// v0.4 SVG banner in this slot — see public/art/keyart-act1.webp
+// v0.4 SVG banner in this slot — see src/ui/art.ts (Art Bible key art)
 // and the Art Bible. The .hero frame styling is unchanged.
 
 export function renderCreation(): string {
@@ -435,7 +436,7 @@ export function renderCreation(): string {
     ).join("")}`;
   return `
   <main class="screen creation">
-    <div class="hero"><img class="art-hero" src="art/keyart-act1.webp" alt="A small Ontario town job site at golden hour" /></div>
+    <div class="hero"><img class="art-hero" src="${KEYART_ACT1}" alt="A small Ontario town job site at golden hour" /></div>
     <h1 class="pixel">Trades Idle</h1>
     <p class="muted">Start with $400 and a tool belt. Hang board, keep your cards current, and grow from labourer to contractor.</p>
     <form id="create">
@@ -1028,7 +1029,7 @@ function recordPage(state: GameState): string {
         if (!person) return "";
         const entries = [...(ledgerOf(state)[info.id] ?? [])].slice(-3).reverse();
         return `
-      <div class="line"><span class="person-id"><img class="portrait" src="art/portrait-${info.id}.webp" alt="Portrait of ${esc(info.name)}" />${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
+      <div class="line"><span class="person-id"><img class="portrait" src="${PORTRAITS[info.id] ?? ""}" alt="Portrait of ${esc(info.name)}" />${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
       <div class="progress"><span>${opinionWord(person.opinion)}</span>${bar((person.opinion + 100) / 200, person.opinion < -10 ? "#e0483e" : person.opinion >= 45 ? "#58b368" : "#e8a33d")}<span>${person.opinion > 0 ? "+" : ""}${person.opinion}</span></div>
       ${entries.map((e) => `<div class="line"><span class="small muted">Day ${e.day} · ${esc(e.reason)}</span><span class="small">${e.delta > 0 ? `+${e.delta}` : e.delta}</span></div>`).join("")}`;
       }).join("")}

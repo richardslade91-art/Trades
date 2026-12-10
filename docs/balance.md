@@ -1736,4 +1736,6 @@ Presentation only — the watercolour Act I key art on the creation screen and
 portraits for Bev, Brent, Dana and Gord in the People ledger. No sim, state or
 action code changed, so there is **zero balance impact and no bot run was
 needed**: the v1.9 autopilot numbers above stand as-is. Shipped assets are
-WebP under `public/art/` (key art 158 KB at 1440px; portraits 52–57 KB).
+WebP (key art 158 KB at 1440px; portraits 52–57 KB) embedded as data URIs in
+`src/ui/art.ts` — the GitHub connector cannot carry binary files, so the art
+travels inside the JS bundle (one-time download, cached thereafter).
