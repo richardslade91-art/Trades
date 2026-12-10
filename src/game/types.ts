@@ -35,6 +35,24 @@ export type BackgroundId = "family" | "money" | "shop" | "second";
  * certification — those are still earned. */
 export type FoundingId = "basement" | "frame";
 
+/** Town evolution stages (v1.24, The Founding): the base building
+ * blocks that lead to a metropolis. Derived from population and
+ * standing; existing careers grandfather in at Town (Halston's
+ * ~900) and play unchanged — gates bind Founding starts only. */
+export type TownStageId = "field" | "hamlet" | "village" | "town" | "city" | "metropolis";
+
+/** Founding-start town state (v1.24). Absent on every career that
+ * did not choose The Founding — including all pre-v1.24 saves,
+ * which grandfather in at Town with no gates and no settler clock. */
+export interface FoundingTownState {
+  /** Highest stage whose stage-up moment has fired. */
+  stageSeen: TownStageId;
+  /** Game day the first structure was completed, once it stands. */
+  firstStructureDay?: number;
+  /** Settlers who arrived on the daily founding clock, lifetime. */
+  settlersArrived: number;
+}
+
 /** Character-development stage (v1.6): "developing" — only the
  * background lean, at half strength; "primary" — the primary trait
  * has set at full strength and the secondary is developing; "set" —
@@ -560,6 +578,11 @@ export interface Project {
    * machinery in its own lane — no held slot, no promise penalties,
    * expires at day end with the player's share refunded. */
   daily?: DailyInfo;
+  /** The town's first structure (v1.24, Founding start): the
+   * founding choice made physical — first basement or first frame,
+   * pre-accepted at creation, founder-funded, logged into the
+   * town's buildings on completion. Absent everywhere else. */
+  firstStructure?: boolean;
   /** The client walked after a long, telegraphed slip (v1.13).
    * The project is also marked completed so it leaves the active
    * list; this flag keeps the failure legible in the record. */
@@ -1313,6 +1336,12 @@ export interface GameState {
    * yet; drafting touches no sim RNG and ignoring dailies leaves
    * the game exactly as v1.22. --- */
   daily?: DailyState;
+  /* --- The Founding (v1.24). Absent = a grandfathered career:
+   * town reads at its derived stage (Town for Halston), no stage
+   * gates, no settler clock, play exactly as v1.23. --- */
+  /** True only for careers created with The Founding start. */
+  foundingStart?: boolean;
+  foundingTown?: FoundingTownState;
   /* --- The Body (v1.16). All optional; absent reads as defaults. --- */
   /** Break policy lever. Absent means "flexible". */
   breakPolicy?: BreakPolicy;

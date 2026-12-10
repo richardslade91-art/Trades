@@ -2446,3 +2446,54 @@ keeps the smoothing without the diversion. Founder share at day
 200 still 0.74–0.87 in this harness because reputation stalls at
 1–6; at rep 12 / legacy 30 / pop +100 the split reads ~52/48, so
 the inversion tracks a played career, not the bot's.
+
+## v1.24 The Founding (town stages)
+
+Richard's vision (2026-12-10): the starting town in very new
+development at very small scale, base building blocks leading to a
+metropolis; first dibs on the first basement or first structure;
+live within it as it develops. Stages derive from population and
+standing — Field (<50), Hamlet (50), Village (140), Town (420),
+City (1,600 + standing 14), Metropolis (4,200 + standing 28 +
+legacy 80), standing counting buildings + amenities×2 + completed
+mega-projects×6. Halston's founding 900 and Port Sable's 620 both
+read Town, so existing careers grandfather in with stage as
+display only: no gates, no settler clock, no stage-up rewards.
+The Founding start is the career prologue at Field scale (pop 36,
+housing 34, jobs 30): founders present, dailies from day one, the
+first structure pre-accepted and founder-funded (basement 700 sq ft
+/ $950, frame 900 / $1,200, no dock or walk-off — the founders do
+not walk on their own first building), service board gated to
+Village, GC plan room and Port Sable gated to Town. Settlers
+arrive overnight (2/day at Field rising to 12 at Metropolis, ±1
+for housing/jobs health, floor 1 — a founding town never fully
+stalls); finished gigs house +2 people, dailies +3, the first
+structure +16 and a permanent building. Stage-ups bank legacy
+(2/3/5/10/25) and founder regard.
+
+**Isolation (same autopilot both engines, seeds 1–8, 200 days).**
+Grandfathered owner start and normal career start are both
+**identical on every seed and metric** (cash, min cash, rep,
+completions, bankruptcies, incidents, billed, legacy, population)
+between v1.23 pristine and v1.24. The harness is harsh
+(bankruptcies common in career mode on both engines — read
+identity and deltas, not absolutes).
+
+**Founding viability (same autopilot, seeds 1–8, 200 days,
+founding vs normal career).** Zero no-work days in every seed —
+dailies plus the gig board always carry the young town.
+Registration median day 13 vs 10 (range 8–17): the first
+structure and founder dailies split the prologue, honestly a
+slower start. Cash trough median −$7,417 vs −$6,509, bankruptcies
+44 vs 43 total — a shade harder in the trough, not a trap. Billed
+median $87,594 vs $77,022: founder funding and the first structure
+pay for the delay. Legacy median 16 vs 3 — the town remembers.
+Stage pacing: Hamlet day 4–5, Village day 17–22 (service board
+opens), Town day 49–56 (plan room opens), population ~2,000 by
+day 200 but stage still Town in this harness — City also asks for
+standing 14 and the harsh bot completes few buildings; a played
+career with subdivision houses and mega-projects carries more
+standing. First structure stands day 5–31 depending on choice
+(frame slower than basement). Tuning pass: at 1,400 sq ft the
+first frame pushed registration past day 20; 700/900 sq ft keeps
+the landmark inside a fortnight of founding work.

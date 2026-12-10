@@ -8,6 +8,7 @@ import { skillLevel, xpForLevel } from "./skills";
 import { ATTRIBUTE_IDS, deriveAttributes } from "./attributes";
 import { GROUND_ORDER, GROUND_TASK_OF, TRADE_IDS, deriveTrade, lotRequired } from "./groundwork";
 import { ensureDaily, ensureFounders, founderById } from "./founders";
+import { stageGateOpen } from "./founding";
 import type { GameState, ReturnReport } from "./types";
 
 const KEY = "trades-idle-save-v1";
@@ -153,7 +154,10 @@ export function deserialize(json: string): GameState | null {
     }
     if (careerStageOf(parsed) === "owner") {
       if (parsed.serviceBoard === undefined) {
-        parsed.serviceBoard = generateGigs(parsed, serviceBoardRng(parsed), servicePostingCap(parsed));
+        // v1.24: a young founding town has no service board yet.
+        parsed.serviceBoard = stageGateOpen(parsed, "village")
+          ? generateGigs(parsed, serviceBoardRng(parsed), servicePostingCap(parsed))
+          : [];
       } else {
         for (const t of parsed.serviceBoard) if (t.gig && t.gig.materials === undefined) t.gig.materials = "client";
         if (parsed.serviceBoard.length === 0) topUpGigBoard(parsed, createRng(parsed.seed));
@@ -325,6 +329,27 @@ export function deserialize(json: string): GameState | null {
     }
     if (parsed.founding !== undefined && parsed.founding !== "basement" && parsed.founding !== "frame")
       parsed.founding = undefined;
+    // v1.24 The Founding: absent = grandfathered career at Town, no
+    // gates, no settler clock. Malformed founding state drops
+    // wholesale — a corrupt stage must never gate a veteran's boards.
+    if (parsed.foundingStart !== undefined && parsed.foundingStart !== true)
+      parsed.foundingStart = undefined;
+    if (parsed.foundingTown !== undefined) {
+      const ft = parsed.foundingTown;
+      const ok =
+        ft !== null &&
+        typeof ft === "object" &&
+        ["field", "hamlet", "village", "town", "city", "metropolis"].includes(ft.stageSeen) &&
+        typeof ft.settlersArrived === "number" &&
+        Number.isFinite(ft.settlersArrived) &&
+        (ft.firstStructureDay === undefined || typeof ft.firstStructureDay === "number");
+      if (!ok) parsed.foundingTown = undefined;
+    }
+    if (parsed.foundingStart && !parsed.foundingTown)
+      parsed.foundingTown = { stageSeen: "field", settlersArrived: 0 };
+    for (const p of parsed.projects ?? []) {
+      if (p.firstStructure !== undefined && p.firstStructure !== true) p.firstStructure = undefined;
+    }
     if (
       parsed.subdivisionRecord !== undefined &&
       (parsed.subdivisionRecord === null ||

@@ -75,6 +75,7 @@ import {
 import { PROJECT_DEFS, activeMegaProject, buildableComponent, componentDef, projectOf } from "./industry";
 import { delegationOf, policyDef, policyUnlocked } from "./policies";
 import { dailyOf, ensureDaily, founderById } from "./founders";
+import { stageGateOpen, townStageOf } from "./founding";
 import { DEPOSIT_RATE, askingPriceFor, buildNeeds, logQuality } from "./sales";
 import {
   GROUND_ORDER,
@@ -383,6 +384,9 @@ export function buyTools(state: GameState, workerId: number): ActionResult {
 export function submitBid(state: GameState, tenderId: number, margin: Margin): ActionResult {
   if (careerStageOf(state) === "labourer")
     return fail("You're freelancing — register a business to bid on tenders.");
+  // The Founding (v1.24): no GC plan room until the town is a Town.
+  if (!stageGateOpen(state, "town"))
+    return fail("No plan room yet — the GCs come when the settlement is a Town. Founder dailies and the service board carry the young town.");
   // Service gigs are their own lane (v1.14, ruling 5): only GC
   // contracts eat project slots.
   const running = contractProjects(state).length;
@@ -886,6 +890,8 @@ export function refreshTenders(state: GameState): ActionResult {
     state.rngState = rng.state();
     return { ok: true, message: "New gigs posted." };
   }
+  if (!stageGateOpen(state, "town"))
+    return fail("No plan room yet — the GCs come when the settlement is a Town.");
   const fee = 150;
   if (!canAfford(state, fee)) return fail(`Not enough cash or credit ($${fee} needed for plan room access)`);
   state.cash -= fee;
@@ -902,6 +908,8 @@ export function refreshTenders(state: GameState): ActionResult {
 export function refreshServiceBoard(state: GameState): ActionResult {
   if (careerStageOf(state) !== "owner")
     return fail("The gig board refreshes from the Bids tab while you're freelancing.");
+  if (!stageGateOpen(state, "village"))
+    return fail("The street isn't posting service work yet — that comes when the settlement is a Village. Founder dailies carry the young town.");
   const today = dayOf(state.time);
   if (state.lastServiceRefreshDay === today)
     return fail("You've already asked around today — new postings land tomorrow, or as jobs finish.");
@@ -1393,18 +1401,26 @@ export function registerBusiness(state: GameState): ActionResult {
   state.boardsFloor = 10;
   state.lumberYard = 6;
   state.lumberFloor = 2;
+  // The Founding (v1.24): in a settlement younger than a Town there
+  // is no Cornerstone yet — the first contract is the founders'
+  // hall, funded by the three names on the town's first stake.
+  const youngFounding = !stageGateOpen(state, "town");
   const starter: Tender = {
     id: state.nextId++,
-    name: "Basement finish, Riverside",
+    name: youngFounding ? "The founders' hall, Lot 2" : "Basement finish, Riverside",
     kind: "residential",
     totalSqFt: 2400,
     ceilingShare: 0.35,
     estimatedCost: estimateCost(2400),
     quirk: SITE_QUIRKS[0],
     gcId: "cornerstone",
-    gcName: "Cornerstone Homes",
+    gcName: youngFounding ? "The founding fathers" : "Cornerstone Homes",
   };
   const starterProject = projectFromTender(state, starter, starter.estimatedCost * 1.15);
+  if (youngFounding) {
+    starterProject.gcId = undefined;
+    starterProject.payDelta = 0;
+  }
   ensureProjects(state).push(starterProject);
   // The board survives registration (v1.14): held prologue gigs stay
   // held — promises keep ticking — and unaccepted postings move to
@@ -1436,7 +1452,9 @@ export function registerBusiness(state: GameState): ActionResult {
   }
   apprentice.task = "frameWalls";
   labourer.task = "stockFloors";
-  state.tenders = generateTenders(state, rng);
+  // No plan room in a young founding town (v1.24) — the board
+  // opens when the settlement is a Town.
+  state.tenders = youngFounding ? [] : generateTenders(state, rng);
   state.careerStage = "owner";
   state.serviceBoard = boardCards;
   topUpGigBoard(state, rng);
@@ -1454,7 +1472,9 @@ export function registerBusiness(state: GameState): ActionResult {
   addLog(state, {
     kind: "info",
     title: "Business registered",
-    body: `${state.companyName} is on the books. First contract: ${starterProject.name}, ${starterProject.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}. The gig board comes with you — three service slots now, in their own lane beside the plan room, and your word of mouth (${wordOfMouthOf(state)}) shapes what the street posts.`,
+    body: youngFounding
+      ? `${state.companyName} is on the books — the first registered firm in a ${townStageOf(state)} still finding its feet. First contract: ${starterProject.name}, ${starterProject.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}, founder-funded. The service board opens when the settlement is a Village, the GC plan room at a Town; until then the founders' dailies and the street carry you.`
+      : `${state.companyName} is on the books. First contract: ${starterProject.name}, ${starterProject.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}. The gig board comes with you — three service slots now, in their own lane beside the plan room, and your word of mouth (${wordOfMouthOf(state)}) shapes what the street posts.`,
   });
   return { ok: true, message: "Business registered. You're a contractor now." };
 }
@@ -1740,6 +1760,10 @@ export function applyForCor(state: GameState): ActionResult {
 export function switchTown(state: GameState, town: string): ActionResult {
   if (town !== "halston" && town !== "portsable") return fail("No such town.");
   if (townOf(state) === town) return fail(`You're already working out of ${activeCity(state).name}.`);
+  // The Founding (v1.24): you live within the town you're raising.
+  // Until it's a Town, the founders' stake — and your home — are here.
+  if (!stageGateOpen(state, "town"))
+    return fail("You live in the town you're founding. Port Sable can wait until New Halston is a Town.");
   state.activeTown = town;
   const rng = createRng(state.rngState || state.seed);
   state.tenders =

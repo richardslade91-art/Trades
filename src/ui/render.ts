@@ -147,6 +147,17 @@ import {
   ensureDaily,
   founderById,
 } from "../game/founders";
+import {
+  HOME_VALUE_BY_STAGE,
+  PORCH_LINES,
+  TOWN_STAGES,
+  isFoundingStart,
+  nextStageTerms,
+  stageDef,
+  stageGateOpen,
+  stageIndex,
+  townStageOf,
+} from "../game/founding";
 import type { CertId, GameState, Lot, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
@@ -338,6 +349,10 @@ export function renderCreation(): string {
     <label class="trait">
       <input type="radio" name="scenario" value="career" checked />
       <span><strong>Career</strong><small>Start as a labourer with $400. Work gigs, pass the interview, sign a sponsor, register the company.</small></span>
+    </label>
+    <label class="trait">
+      <input type="radio" name="scenario" value="founding" />
+      <span><strong>The Founding</strong><small>The town is a surveyed field of 36 souls and the founding fathers stake its first building on your hands. Live in it as it grows — Hamlet, Village, Town, City, Metropolis — with systems unlocking as the settlement earns them. A harder, richer start.</small></span>
     </label>
     <label class="trait">
       <input type="radio" name="scenario" value="quick" />
@@ -918,7 +933,17 @@ function lifePage(state: GameState): string {
     </section>`
       : "";
 
-  return paycheque + truckCard + bodyCard + homeCard + schoolCard + corCard;
+  // Live within it (v1.24): home sits in the town, and the porch
+  // reads its stage. The house appreciates because the town did.
+  const townStage = townStageOf(state);
+  const porchCard = `
+    <section class="card">
+      <h2>Home in ${esc(activeCity(state).name)}</h2>
+      <div class="line"><span>${esc(stageDef(townStage).name)} stage</span><span class="muted small">home worth about ${money(HOME_VALUE_BY_STAGE[townStage])}</span></div>
+      <p class="muted small">${esc(PORCH_LINES[townStage])}</p>
+    </section>`;
+
+  return porchCard + paycheque + truckCard + bodyCard + homeCard + schoolCard + corCard;
 }
 
 function recordPage(state: GameState, saveCode = ""): string {
@@ -1150,6 +1175,39 @@ function tradeCard(state: GameState): string {
     </section>`;
 }
 
+/** Town stage (v1.24): where the settlement stands on the road
+ * from surveyed field to metropolis, and what the next stage asks.
+ * Display for every career; gates bind Founding starts only. */
+function stageCard(state: GameState): string {
+  const city = activeCity(state);
+  const stage = townStageOf(state);
+  const def = stageDef(stage);
+  const next = nextStageTerms(state);
+  const founding = isFoundingStart(state);
+  const ladder = TOWN_STAGES.map(
+    (s) =>
+      `<span class="chip${s.id === stage ? " on" : ""}"${stageIndex(s.id) < stageIndex(stage) ? ' style="opacity:.55"' : ""}>${esc(s.name)}</span>`,
+  ).join("");
+  return `
+    <section class="card">
+      <div class="line"><h2>${esc(city.name)} — ${esc(def.name)}</h2><span class="chip">pop. ${Math.round(city.population).toLocaleString()}</span></div>
+      <div class="chips">${ladder}</div>
+      <p class="muted small">${esc(def.blurb)}</p>
+      ${
+        next
+          ? `<p class="small">Next: <strong>${esc(next.next.name)}</strong> — ${next.terms
+              .map((t) => `${esc(t.label)} ${t.current.toLocaleString()} / ${t.target.toLocaleString()}${t.met ? " ✓" : ""}`)
+              .join(" · ")}</p>`
+          : `<p class="small">The skyline your build logs wrote. There is no next stage — only keeping it standing.</p>`
+      }
+      ${
+        founding
+          ? `<p class="muted small">Settlers follow the work: ${(state.foundingTown?.settlersArrived ?? 0).toLocaleString()} have arrived since you took first dibs${state.foundingTown?.firstStructureDay ? `, and the first structure has stood since day ${state.foundingTown.firstStructureDay}` : ""}. ${!stageGateOpen(state, "village") ? "The service board opens at Village; the GC plan room at Town. Founder dailies and the gig board carry you meanwhile." : !stageGateOpen(state, "town") ? "The GC plan room opens when the settlement is a Town." : "Every system the town can support is open — what it becomes next is your build log."}</p>`
+          : ""
+      }
+    </section>`;
+}
+
 function cityPage(state: GameState): string {
   const city = activeCity(state);
   const town = townOf(state);
@@ -1263,13 +1321,41 @@ function cityPage(state: GameState): string {
       <rect x="${cx + 12}" y="${cyTop - 20}" width="8" height="6" fill="#e8d44d"/>
     </g>`);
     } else {
+      // The ground itself densifies with the town's stage (v1.24):
+      // open field, then lots with fences and gardens, then streets
+      // and pavement — CSS/SVG only, no new art.
+      const stageIdx = stageIndex(townStageOf(state));
+      const ground = ["#2e4a2f", "#33512f", "#3a5531", "#3a4149", "#333a44", "#2c323c"][stageIdx];
+      const fence =
+        stageIdx >= 1 && stageIdx <= 3
+          ? `<path d="M${cx - 26} ${cyTop + 20} L${cx} ${cyTop + 7} L${cx + 26} ${cyTop + 20}" stroke="#8a6f4d" stroke-width="1.2" fill="none" opacity="0.7"/>`
+          : "";
+      const street =
+        stageIdx >= 3
+          ? `<path d="M${cx - 32} ${cyTop + 16} L${cx + 32} ${cyTop + 16}" stroke="#59636f" stroke-width="2" opacity="0.55"/>`
+          : "";
       tiles.push(`
-    <g><title>Empty plot</title>
-      <polygon points="${diamond(cx, cyTop)}" fill="#2e4a2f" stroke="#223a24"/>
+    <g><title>${stageIdx === 0 ? "Surveyed lot — nothing standing yet" : stageIdx < 3 ? "Empty lot, fenced and waiting" : "Empty plot on a made street"}</title>
+      <polygon points="${diamond(cx, cyTop)}" fill="${ground}" stroke="#223a24"/>
+      ${fence}${street}
     </g>`);
     }
   }
 
+  // You live within it (v1.24): your home stands on the map from
+  // the Field onward, in the corner lot by the road allowance.
+  {
+    const col = COLS - 1;
+    const row = ROWS - 1;
+    const cx = OX + (col - row) * 32;
+    const cyTop = OY + (col + row) * 16;
+    tiles.push(`
+    <g><title>Your home — you live in the town you're raising (${esc(stageDef(townStageOf(state)).name)} stage)</title>
+      ${box(cx, cyTop, 16, "#e8c98a", "#c9a35f", "#a9823f", `stroke="#f2ddae" stroke-width="1.5"`)}
+      <path d="M${cx - 20} ${cyTop - 2} L${cx} ${cyTop - 26} L${cx + 20} ${cyTop - 2}" stroke="#7a4a2b" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <rect x="${cx - 3}" y="${cyTop + 2}" width="6" height="9" fill="#5d3a1f"/>
+    </g>`);
+  }
   const recent = city.buildings.slice(-5).reverse();
   const map = `
     <section class="card">
@@ -1303,7 +1389,7 @@ function cityPage(state: GameState): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + needs + map + tradeCard(state) + subdivisionPanel(state) + giveBack;
+  return townButtons + stageCard(state) + needs + map + tradeCard(state) + subdivisionPanel(state) + giveBack;
 }
 
 
@@ -2518,8 +2604,10 @@ function gigBoard(state: GameState): string {
     <section class="card">
       <h2>${owner ? "Service board" : "Gig board"}</h2>
       <p class="muted small">${
-        owner
-          ? `Partial scopes in their own lane: they never eat a contract slot, they pay cash the day they're done — the smoothing money against the 35-day GC lag — and they share strain with contract work. Hold ${cap} at your name (${held} held; slots grow at rep 8/14/20), ${servicePostingCap(state)} postings on the board. Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}: a good name draws richer scopes, rush premiums and steadier pay; a thin name gets lowball patch work. Client supplies material at every archetype.`
+        owner && !stageGateOpen(state, "village")
+          ? `The street isn't posting service work yet — that comes when the settlement is a Village (population 140). Cards already posted stay acceptable; the founders' daily contracts carry the young town meanwhile.`
+          : owner
+            ? `Partial scopes in their own lane: they never eat a contract slot, they pay cash the day they're done — the smoothing money against the 35-day GC lag — and they share strain with contract work. Hold ${cap} at your name (${held} held; slots grow at rep 8/14/20), ${servicePostingCap(state)} postings on the board. Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}: a good name draws richer scopes, rush premiums and steadier pay; a thin name gets lowball patch work. Client supplies material at every archetype.`
           : `Freelance work, paid in cash the day it's done, graded on quality, speed, safety and waste. You can hold ${cap} gigs at once (${held} held) — frame one, board the other while the inspector travels. Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}. Pick promises you can keep: buffer is not laziness.`
       }</p>
       ${
@@ -2653,13 +2741,18 @@ function bids(state: GameState): string {
         })
         .join("")}
     </section>`;
+  const planRoomOpen = stageGateOpen(state, "town");
   return `
     <section class="card">
       <h2>Tenders</h2>
-      <p class="muted small">Contract capacity ${actCount}/${cap} — win bids only up to your limit (service gigs are their own lane). ${
-        atCapacity ? "Finish a project, grow reputation, or hire a project manager to take on more." : "Tighter bids win more often but leave less margin for surprises."
-      } Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule.</p>
-      <button data-action="refresh">Check the plan room for new tenders ($150)</button>
+      ${
+        planRoomOpen
+          ? `<p class="muted small">Contract capacity ${actCount}/${cap} — win bids only up to your limit (service gigs are their own lane). ${
+              atCapacity ? "Finish a project, grow reputation, or hire a project manager to take on more." : "Tighter bids win more often but leave less margin for surprises."
+            } Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule.</p>
+      <button data-action="refresh">Check the plan room for new tenders ($150)</button>`
+          : `<p class="muted small">No plan room yet — the GCs come when the settlement is a Town (population 420). Until then the founders' daily contracts and ${stageGateOpen(state, "village") ? "the service board below" : "the work already posted"} carry the firm. Settlers follow the work; raise the town and the tenders follow.</p>`
+      }
     </section>
     ${standing}
     ${tenders}

@@ -117,8 +117,9 @@ app.addEventListener("submit", (e) => {
     companyName: String(data.get("companyName") ?? "").trim(),
     background: String(data.get("background") ?? "shop") as BackgroundId,
     founding: String(data.get("founding") ?? "basement") as "basement" | "frame",
-    scenarioId: mode === "career" || mode === "quick" ? undefined : mode,
-    careerStart: mode === "career",
+    scenarioId: mode === "career" || mode === "quick" || mode === "founding" ? undefined : mode,
+    careerStart: mode === "career" || mode === "founding",
+    foundingStart: mode === "founding",
     difficulty: String(data.get("difficulty") ?? "journeyperson") as Difficulty,
   });
   saveGame(state);

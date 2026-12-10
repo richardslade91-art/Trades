@@ -6,8 +6,9 @@ import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptDaily, acceptGig, declineDaily, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptDaily, acceptGig, declineDaily, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, refreshTenders, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { FOUNDERS, activeDailyProject, checkTorch, currentStreak, dailyOf, ensureDaily, founderShareFor, townMaturity } from "../src/game/founders";
+import { TOWN_STAGES, foundingStageOf, isFoundingStart, nextStageTerms, settlersPerDay, stageGateOpen, townStageFor, townStageOf } from "../src/game/founding";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
 import { isAvailable, supervisionReport } from "../src/game/supervision";
 import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "../src/game/save";
@@ -6154,5 +6155,180 @@ describe("v1.23 the founding fathers — daily contracts", () => {
     bad.daily = { streak: "many", drafted: { day: 1, value: -5, founderShare: 2, founderId: "moon", scope: [] } };
     const dropped = deserialize(JSON.stringify(bad))!;
     expect(dropped.daily).toBeUndefined();
+  });
+});
+
+describe("v1.24 the founding (town stages)", () => {
+  const founding = (seed = 42, choice: "basement" | "frame" = "basement") =>
+    newGame({ playerName: "Jay", companyName: "Test Co", background: "shop", founding: choice, seed, careerStart: true, foundingStart: true });
+  const city = (population: number, buildings = 0) => ({
+    name: "New Halston", population, housing: 55, jobs: 50, power: 60, water: 60,
+    buildings: Array.from({ length: buildings }, (_, i) => ({ name: `B${i}`, kind: "residential", sqFt: 1000, day: 1 })),
+  });
+
+  it("stages derive from population and standing; Halston grandfathers at Town", () => {
+    expect(townStageFor(city(36), { buildings: 0, legacy: 0 })).toBe("field");
+    expect(townStageFor(city(50), { buildings: 0, legacy: 0 })).toBe("hamlet");
+    expect(townStageFor(city(140), { buildings: 0, legacy: 0 })).toBe("village");
+    expect(townStageFor(city(420), { buildings: 0, legacy: 0 })).toBe("town");
+    expect(townStageFor(city(900), { buildings: 0, legacy: 0 })).toBe("town");
+    expect(townStageFor(city(620), { buildings: 0, legacy: 0 })).toBe("town");
+    // City and Metropolis ask for standing, not just headcount.
+    expect(townStageFor(city(2000), { buildings: 3, legacy: 0 })).toBe("town");
+    expect(townStageFor(city(2000), { buildings: 14, legacy: 0 })).toBe("city");
+    expect(townStageFor(city(5000), { buildings: 30, legacy: 40 })).toBe("city");
+    expect(townStageFor(city(5000), { buildings: 30, legacy: 80 })).toBe("metropolis");
+    expect(TOWN_STAGES.map((s) => s.id)).toEqual(["field", "hamlet", "village", "town", "city", "metropolis"]);
+    // A grandfathered career reads Town and keeps every system.
+    const s = fresh();
+    expect(isFoundingStart(s)).toBe(false);
+    expect(townStageOf(s)).toBe("town");
+    expect(stageGateOpen(s, "village")).toBe(true);
+    expect(stageGateOpen(s, "town")).toBe(true);
+    expect(settlersPerDay(s)).toBe(0);
+    const next = nextStageTerms(s)!;
+    expect(next.next.id).toBe("city");
+    expect(next.terms[0]).toMatchObject({ label: "Population", current: 900, target: 1600, met: false });
+  });
+
+  it("the founding start: Field scale, founders present, first structure waiting", () => {
+    const s = founding(7, "basement");
+    expect(isFoundingStart(s)).toBe(true);
+    expect(s.careerStage).toBe("labourer");
+    expect(s.city?.population).toBe(36);
+    expect(foundingStageOf(s)).toBe("field");
+    expect(s.foundingTown).toEqual({ stageSeen: "field", settlersArrived: 0 });
+    for (const f of FOUNDERS) expect(peopleOf(s)[f.id]).toBeDefined();
+    const first = activeProjects(s).find((p) => p.firstStructure)!;
+    expect(first.name).toContain("first basement");
+    expect(first.solo).toBe(true);
+    expect(first.gcName).toBe("The founding fathers");
+    expect(s.workers[0].projectId).toBe(first.id);
+    // Work from day one: gig board plus a founders' daily.
+    expect(s.tenders.length).toBe(3);
+    expect(ensureDaily(s)).toBeDefined();
+    const frame = founding(7, "frame");
+    expect(activeProjects(frame).find((p) => p.firstStructure)?.name).toContain("first structure");
+    // Creation screen offers the start.
+    expect(renderCreation()).toContain("The Founding");
+  });
+
+  it("raising the first structure logs it into the town and houses people", () => {
+    const s = founding(11, "frame");
+    const first = activeProjects(s).find((p) => p.firstStructure)!;
+    const player = s.workers[0];
+    const popBefore = s.city!.population;
+    const cashBefore = s.cash;
+    for (let i = 0; i < 24 * 30 && !first.completed; i++) {
+      const total = first.totalSqFt;
+      const inspF = inspectedFramedOf(first);
+      const inspH = inspectedHungOf(first);
+      const hung = first.hungWalls + first.hungCeilings;
+      if (framedOf(first) < total * 0.999) player.task = "frameWalls";
+      else if (insulatedOf(first) < total * 0.999) player.task = "insulate";
+      else if (hung < total * 0.999) {
+        if (first.hungWalls < inspF * (1 - first.ceilingShare) * 0.999) player.task = "hangWalls";
+        else if (first.hungCeilings < inspF * first.ceilingShare * 0.999) player.task = "hangCeilings";
+        else if (first.taped < inspH * 0.999) player.task = "tape";
+        else player.task = "idle";
+      } else if (first.taped < total * 0.999) player.task = "tape";
+      else player.task = "idle";
+      advance(s, 60);
+    }
+    expect(first.completed).toBe(true);
+    expect(first.gigWalkedOff).toBeUndefined();
+    expect(s.foundingTown?.firstStructureDay).toBeGreaterThan(0);
+    expect(s.city!.buildings.some((b) => b.name === first.name)).toBe(true);
+    expect(s.city!.population).toBeGreaterThan(popBefore + 14);
+    expect(s.cash).toBeGreaterThan(cashBefore);
+    expect(s.history?.some((e) => /first structure stands/.test(e.text))).toBe(true);
+  });
+
+  it("stage gates bind founding starts only, without soft-locking work", () => {
+    const s = founding(5);
+    // Register early (test shortcut): a Hamlet firm has no plan room
+    // and no service board, but dailies and posted cards remain.
+    s.gigRecord = { gigs: 3, quality: 240, speed: 230, safety: 285, waste: 250 };
+    startInterview(s);
+    for (let i = 0; i < 3; i++) {
+      const iv = s.interview!;
+      answerInterview(s, INTERVIEW_QUESTIONS[iv.qlist![iv.step]].answer);
+    }
+    chooseSponsor(s, "unionHall");
+    s.apprenticeHours = 40;
+    s.cash = 2000;
+    expect(registerBusiness(s).ok).toBe(true);
+    expect(s.careerStage).toBe("owner");
+    expect(s.tenders).toHaveLength(0); // no plan room before Town
+    expect(submitBid(s, 999, "fair").ok).toBe(false);
+    expect(refreshTenders(s).ok).toBe(false);
+    expect(refreshServiceBoard(s).ok).toBe(false); // no service board before Village
+    expect(switchTown(s, "portsable").ok).toBe(false); // you live within it
+    expect(ensureDaily(s)).toBeDefined(); // founders' work never dries up
+    // The settlement grows into its systems.
+    s.city!.population = 150;
+    expect(foundingStageOf(s)).toBe("village");
+    expect(stageGateOpen(s, "village")).toBe(true);
+    expect(stageGateOpen(s, "town")).toBe(false);
+    expect(refreshServiceBoard(s).ok).toBe(true);
+    expect(s.serviceBoard!.length).toBeGreaterThan(0);
+    s.city!.population = 430;
+    expect(stageGateOpen(s, "town")).toBe(true);
+    expect(refreshTenders(s).ok).toBe(true);
+    expect(s.tenders.length).toBeGreaterThan(0);
+    expect(switchTown(s, "portsable").ok).toBe(true);
+  });
+
+  it("settlers arrive overnight and stage-ups are moments", () => {
+    const s = founding(3);
+    expect(settlersPerDay(s)).toBeGreaterThan(0);
+    const pop0 = s.city!.population;
+    advance(s, 60 * 24 * 10);
+    expect(s.city!.population).toBeGreaterThan(pop0);
+    expect(s.foundingTown!.settlersArrived).toBeGreaterThan(0);
+    // Hamlet moment: history, legacy, founders' regard.
+    expect(s.foundingTown!.stageSeen).toBe("hamlet");
+    expect(s.history?.some((e) => /became a Hamlet/.test(e.text))).toBe(true);
+    expect(legacyOf(s)).toBeGreaterThanOrEqual(2);
+    // A grandfathered town hears no settler clock.
+    const g = fresh(3);
+    const gpop = g.city!.population;
+    advance(g, 60 * 24 * 6);
+    expect(g.city!.population).toBe(gpop);
+  });
+
+  it("city and life tabs read the stage; save backfill drops malformed founding state", () => {
+    const s = founding(9);
+    const cityHtml = renderGame(s, "city", null);
+    expect(cityHtml).toContain("The Field");
+    expect(cityHtml).toContain("Next:");
+    expect(cityHtml).toContain("Your home");
+    const lifeHtml = renderGame(s, "life", null);
+    expect(lifeHtml).toContain("Home in New Halston");
+    expect(lifeHtml).toContain("surveyed lots");
+    const bidsHtml = renderGame(s, "bids", null);
+    expect(bidsHtml).toContain("The founding fathers");
+
+    // Round-trip keeps the founding arc.
+    const back = deserialize(serialize(s))!;
+    expect(back.foundingStart).toBe(true);
+    expect(back.foundingTown?.stageSeen).toBe("field");
+    expect(activeProjects(back).some((p) => p.firstStructure)).toBe(true);
+
+    // Pre-v1.24 saves: absent reads grandfathered, boards ungated.
+    const raw = JSON.parse(serialize(fresh(9)));
+    delete raw.foundingStart;
+    delete raw.foundingTown;
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.foundingStart).toBeUndefined();
+    expect(stageGateOpen(cleaned, "town")).toBe(true);
+
+    // Malformed founding state drops; a corrupt stage never gates.
+    const bad = JSON.parse(serialize(s));
+    bad.foundingTown = { stageSeen: "moon", settlersArrived: "many" };
+    bad.projects[0].firstStructure = "yes";
+    const dropped = deserialize(JSON.stringify(bad))!;
+    expect(dropped.foundingTown).toEqual({ stageSeen: "field", settlersArrived: 0 });
+    expect(activeProjects(dropped).some((p) => p.firstStructure)).toBe(false);
   });
 });

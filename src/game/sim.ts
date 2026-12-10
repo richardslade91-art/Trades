@@ -126,6 +126,14 @@ import {
   founderById,
 } from "./founders";
 import { dailySales, lotCarryPerDay } from "./sales";
+import {
+  STAGE_UP_LEGACY,
+  foundingStageOf,
+  isFoundingStart,
+  settlersPerDay,
+  stageDef,
+  stageIndex,
+} from "./founding";
 import type { CertId, EconomyPhase, GameState, GcId, GroundTaskId, InspectionFault, LivePrompt, LogEntry, Lot, Project, ReturnReport, SkillId, SubContract, SubPhase, TaskId, ToolTier, Worker } from "./types";
 
 const STEP_MINUTES = 15;
@@ -430,6 +438,10 @@ function stepWorld(
         }
         ensureDaily(state);
       }
+      // The Founding (v1.24): settlers arrive overnight and the
+      // settlement may climb a stage. Founding starts only — a
+      // grandfathered town's population moves exactly as v1.23.
+      if (rolledDay && isFoundingStart(state)) dailyFounding(state, today);
       dailySubs(state, today);
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.
@@ -3583,7 +3595,9 @@ function processGigPromises(state: GameState, rng: Rng): void {
   for (const p of [...activeProjects(state)]) {
     // Founders' dailies carry no promise penalties (v1.23) — they
     // expire at day end with a refund, handled on the daily roll.
-    if (!p.solo || !p.gig || p.gig.promiseDay === undefined || p.daily) continue;
+    // The first structure (v1.24) likewise: the founders staked the
+    // town on it; they do not dock or walk on their own first building.
+    if (!p.solo || !p.gig || p.gig.promiseDay === undefined || p.daily || p.firstStructure) continue;
     const overdue = today - p.gig.promiseDay;
     if (overdue === 0 && !p.gig.promiseWarned) {
       p.gig.promiseWarned = true;
@@ -3647,6 +3661,47 @@ function processGigPromises(state: GameState, rng: Rng): void {
  * and legacy notices. No GC standing, no gig record, no service
  * stats: this lane is the town's, not the market's.
  */
+/**
+ * The founding town overnight (v1.24): settlers follow the work,
+ * and a stage climbed is a moment — history, legacy, and the
+ * founders' regard. Founding starts only; grandfathered careers
+ * derive a stage for display and never hear this clock tick.
+ */
+function dailyFounding(state: GameState, today: number): void {
+  const town = (state.foundingTown ??= { stageSeen: "field", settlersArrived: 0 });
+  const city = cityOf(state);
+  const settlers = settlersPerDay(state);
+  city.population += settlers;
+  town.settlersArrived += settlers;
+  const stage = foundingStageOf(state);
+  if (stageIndex(stage) <= stageIndex(town.stageSeen)) return;
+  town.stageSeen = stage;
+  const def = stageDef(stage);
+  const legacyGain = STAGE_UP_LEGACY[stage];
+  if (legacyGain > 0) state.legacyScore = legacyOf(state) + legacyGain;
+  for (const f of ["crowe", "venn", "thibault"] as const)
+    adjustOpinion(state, f, 4, `The town became a ${def.name} under your hands`);
+  addHistory(state, {
+    kind: "milestone",
+    text: `New Halston became a ${def.name} (population ${Math.round(city.population).toLocaleString()}, day ${today})`,
+  });
+  const unlock =
+    stage === "village"
+      ? " The street starts posting service work — the service board is open."
+      : stage === "town"
+        ? " GCs have found the road in — the plan room is open, and Port Sable is a trip you can make."
+        : stage === "city"
+          ? " Districts now, and a skyline with your build logs in it."
+          : stage === "metropolis"
+            ? " From one basement or one frame to this. The town remembers who started it."
+            : " First houses occupied, a road with a name — a place, not just a claim.";
+  addLog(state, {
+    kind: "info",
+    title: `New Halston is a ${def.name}`,
+    body: `${def.blurb} Population ${Math.round(city.population).toLocaleString()}.${unlock}${legacyGain ? ` Legacy +${legacyGain}.` : ""}`,
+  });
+}
+
 function completeDaily(state: GameState, p: Project): void {
   const info = p.daily!;
   const founder = founderById(info.founderId);
@@ -3664,6 +3719,9 @@ function completeDaily(state: GameState, p: Project): void {
   const milestone = daily.streak % STREAK_MILESTONE_EVERY === 0;
   const city = cityForProject(state, p);
   city[info.meter] = Math.min(100, city[info.meter] + info.meterGain);
+  // Founding work houses people (v1.24): a finished daily is a
+  // family deciding the town is real enough to move to.
+  if (isFoundingStart(state)) city.population += 3;
   state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + 2);
   adjustOpinion(state, info.founderId, 3, `Finished the founders' contract: ${p.name}`);
   let legacyGain = info.founderShare <= 0.5 ? 1 : 0;
@@ -3735,6 +3793,27 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
       100,
       city.housing + (arch === "reno" ? 0.6 : arch === "repair" ? 0.4 : arch === "board" ? 0.3 : 0.2),
     );
+  if (isFoundingStart(state)) {
+    // Founding work houses people (v1.24), and the first structure
+    // is the town's first building — logged, occupied, remembered.
+    city.population += 2;
+    if (p.firstStructure) {
+      const town = (state.foundingTown ??= { stageSeen: "field", settlersArrived: 0 });
+      town.firstStructureDay = dayOf(state.time);
+      city.population += 14;
+      city.housing = Math.min(100, city.housing + 4);
+      city.buildings.push({ name: p.name, kind: "residential", sqFt: p.totalSqFt, day: dayOf(state.time) });
+      state.legacyScore = legacyOf(state) + 3;
+      for (const f of ["crowe", "venn", "thibault"] as const)
+        adjustOpinion(state, f, 5, "Raised the town's first structure");
+      const player = state.workers.find((w) => w.isPlayer);
+      if (player && state.founding === "basement") player.xp.excavation += 30;
+      addHistory(state, {
+        kind: "milestone",
+        text: `The town's first structure stands: ${p.name} — your hands in its log`,
+      });
+    }
+  }
   for (const w of state.workers) {
     if (workerProject(state, w) !== p) continue;
     w.task = "idle";

@@ -3,6 +3,7 @@ import { createRng, type Rng } from "./rng";
 import { blankXp, xpForLevel } from "./skills";
 import { deriveAttributes, playerBodyAvg } from "./attributes";
 import { deriveTrade, developerTerms } from "./groundwork";
+import { stageGateOpen } from "./founding";
 import { dayOf } from "./clock";
 import type { BackgroundId, FoundingId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
 
@@ -458,6 +459,10 @@ export interface NewGameOptions {
   /** Start in the career prologue: a lone labourer with $400, working
    * gigs toward an interview, a sponsor and business registration. */
   careerStart?: boolean;
+  /** The Founding start (v1.24): the career prologue in a town at
+   * Field scale — founders present, first structure waiting, systems
+   * unlocking as the settlement grows. Implies careerStart. */
+  foundingStart?: boolean;
   /** Difficulty mode. Absent means journeyperson (standard). */
   difficulty?: Difficulty;
 }
@@ -893,6 +898,10 @@ export function generateTenders(state: GameState, rng: Rng, count?: number): Ten
  */
 export function topUpTenderBoard(state: GameState): number {
   if (careerStageOf(state) !== "owner") return 0;
+  // The Founding (v1.24): no GC plan room until the settlement is a
+  // Town. Founder dailies and the service board carry the young
+  // town; grandfathered careers never see this gate.
+  if (!stageGateOpen(state, "town")) return 0;
   const rng = tenderBoardRng(state);
   const missing = tenderBoardSize(state) - state.tenders.length;
   let added = 0;
@@ -1385,6 +1394,12 @@ export const gigBoardOf = (s: GameState): Tender[] =>
  * cards already under consideration. Returns how many were posted.
  */
 export function topUpGigBoard(state: GameState, rng: Rng): number {
+  // The Founding (v1.24): the owner service board appears when the
+  // settlement is a Village — before that, the street is three
+  // founders and a road allowance. Prologue gigs and founder
+  // dailies guarantee work meanwhile; cards already posted at
+  // registration stay acceptable (finite founding work).
+  if (careerStageOf(state) === "owner" && !stageGateOpen(state, "village")) return 0;
   const cap = servicePostingCap(state);
   if (careerStageOf(state) === "owner" && !state.serviceBoard) state.serviceBoard = [];
   const board = gigBoardOf(state);
@@ -1478,11 +1493,117 @@ function applyBackgroundBonus(state: GameState): void {
   }
 }
 
+/**
+ * The Founding start (v1.24): the prologue, but the town is a
+ * surveyed field of 36 souls and the founding fathers are already
+ * at the table. The founding choice becomes the town's first
+ * structure — pre-accepted, founder-funded, yours to raise — and
+ * the gig board reads as founding work. Systems unlock as the
+ * settlement grows (service board at Village, plan room at Town);
+ * founder dailies draft from day one, so work never runs dry.
+ */
+function applyFoundingStart(state: GameState, rng: Rng, time: number): void {
+  state.foundingStart = true;
+  state.foundingTown = { stageSeen: "field", settlersArrived: 0 };
+  if (!state.founding) state.founding = "basement";
+  // Very new development, very small scale: a road allowance, a few
+  // families, services that are more promise than plant.
+  state.city = {
+    name: "New Halston",
+    population: 36,
+    housing: 34,
+    jobs: 30,
+    power: 45,
+    water: 50,
+    buildings: [],
+  };
+  // The founders are present from day one, and they know your name:
+  // you are the hand they staked the first structure on.
+  const people = peopleOf(state);
+  for (const id of ["crowe", "venn", "thibault"] as const) {
+    if (people[id]) people[id].opinion += 5;
+  }
+  // Prologue gigs flavour as founding work: settlers and town lots,
+  // not homeowners in a town that barely exists yet.
+  for (const t of state.tenders) {
+    if (!t.gig) continue;
+    t.gig.client = t.gig.clientKind === "shop" ? "First shopkeeper" : "Settler family";
+    t.gcName = t.gig.client;
+  }
+  // First dibs, made physical: the first basement or the first
+  // frame, founder-funded, material supplied, promised generously —
+  // the town's first building carries your hands in its log.
+  const basement = state.founding === "basement";
+  // A small first building: big enough to be the town's landmark,
+  // small enough that one apprentice raises it inside a fortnight
+  // of founding work (bot-tuned — at 1,400 sq ft registration
+  // slipped past day 20).
+  const sqft = basement ? 700 : 900;
+  const pay = basement ? 950 : 1200;
+  const gig: GigInfo = {
+    archetype: "board",
+    scope: ["framing", "insulation", "hang", "tape"],
+    client: "The founding fathers",
+    clientKind: "homeowner",
+    urgency: "standard",
+    materials: "client",
+    x: 0.6,
+    y: 0.4,
+    pay,
+    promiseDays: 14,
+  };
+  const tender: Tender = {
+    id: state.nextId++,
+    name: basement ? "The first basement, Lot 1" : "The first structure, Lot 1",
+    kind: "residential",
+    totalSqFt: sqft,
+    ceilingShare: 0.3,
+    estimatedCost: pay,
+    quirk: SITE_QUIRKS[0],
+    town: "halston",
+    gcId: "cornerstone",
+    gcName: gig.client,
+    rivalPressure: 0,
+    gig,
+  };
+  const p = projectFromTender(state, tender, pay);
+  p.solo = true;
+  p.gcId = undefined;
+  p.gcName = gig.client;
+  p.firstStructure = true;
+  p.gig = { ...gig, scope: [...gig.scope], promiseDay: dayOf(time) + gig.promiseDays, penaltyStage: 0 };
+  ensureProjects(state).push(p);
+  const player = state.workers.find((w) => w.isPlayer);
+  if (player) {
+    player.projectId = p.id;
+    player.siteId = p.id;
+    player.travel = null;
+    player.task = "frameWalls";
+  }
+  state.playerSiteId = p.id;
+  state.travel = null;
+  addHistory(state, {
+    kind: "milestone",
+    text: basement
+      ? "Took first dibs on the first basement in a town of 36 souls."
+      : "Took first dibs on the first structure in a town of 36 souls.",
+  });
+  state.log.push({
+    time,
+    kind: "info",
+    title: "The Founding",
+    body: `New Halston is a surveyed field, a road allowance and 36 people. Crowe, Venn and Thibault have staked the town's first building on your hands: ${p.name.toLowerCase()}, $${pay.toLocaleString()} founder-funded, material supplied. Their daily contracts draft from this morning, and settlers follow the work — raise the town and the town raises your business.`,
+  });
+  state.rngState = rng.state();
+}
+
 export function newGame(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
   const rng = createRng(seed);
   const time = 6 * 60 + 30; // Day 1, 06:30
-  const career = opts.careerStart ?? false;
+  // The Founding (v1.24) is the career prologue at Field scale.
+  const foundingStart = opts.foundingStart === true && !opts.scenarioId;
+  const career = (opts.careerStart ?? false) || foundingStart;
   // Character build (v1.6): an explicit trait means a formed
   // character, born "set". Otherwise the background seeds the lean —
   // its trait runs at half strength while the real primary develops
@@ -1566,6 +1687,7 @@ export function newGame(opts: NewGameOptions): GameState {
       title: "Cheque to cheque",
       body: "No company, no crew — just you and a gig board. Hold two gigs at once, drive site to site around the inspections, keep your promises, and the scouts will notice.",
     });
+    if (foundingStart) applyFoundingStart(state, rng, time);
     applyBackgroundBonus(state);
     return state;
   }
