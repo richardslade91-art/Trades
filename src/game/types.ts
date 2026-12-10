@@ -16,6 +16,16 @@ export type SkillId =
 
 export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
 
+/** How the player got into the trades (v1.6): the one creation pick
+ * that quietly seeds the developing character's first lean. */
+export type BackgroundId = "family" | "money" | "shop" | "second";
+
+/** Character-development stage (v1.6): "developing" — only the
+ * background lean, at half strength; "primary" — the primary trait
+ * has set at full strength and the secondary is developing; "set" —
+ * both traits are fixed. Absent on pre-v1.6 saves, which read "set". */
+export type TraitStage = "developing" | "primary" | "set";
+
 export type TraitId =
   | "moneyMotivated"
   | "skillOriented"
@@ -532,6 +542,24 @@ export interface GameState {
    * minor trait at half strength. Absent on pre-v0.9 saves. */
   playerTrait?: TraitId;
   playerTraitMinor?: TraitId;
+  /* --- Character development (v1.6). All optional; pre-v1.6 saves
+   * have no traitStage and read as "set" — their chosen traits
+   * stand exactly as picked. --- */
+  /** The background picked at creation (or seeded by a scenario). */
+  background?: BackgroundId;
+  /** Where the character build stands. Absent means "set". */
+  traitStage?: TraitStage;
+  /** Play-style signals accumulating toward the next trait setting.
+   * Keys are TraitIds; values are never rendered as numbers. */
+  traitSignals?: Record<string, number>;
+  /** Game day the primary trait set (paces the secondary). */
+  traitSetDay?: number;
+  /** True once any training or night school has ever been started;
+   * its absence at the primary milestone feeds Old school. */
+  trainedEver?: boolean;
+  /** The player's yard-practice hours today, for the once-a-day
+   * Passionate signal. `counted` latches once the signal lands. */
+  practiceDay?: { day: number; hours: number; counted: boolean };
   /** Hours the player has logged toward apprenticeship (prologue). */
   apprenticeHours?: number;
   /** Running SUMS of gig grades (0..100 each), divided by `gigs` for
