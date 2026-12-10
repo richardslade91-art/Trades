@@ -37,10 +37,12 @@ import {
   careerStageOf,
   certExpired,
   certValid,
+  cityForProject,
   cityOf,
   creditLimitFor,
   difficultyOf,
   economyOf,
+  ensureDevelopments,
   ensureProjects,
   generateGigs,
   generateTenders,
@@ -48,8 +50,10 @@ import {
   homeOf,
   homeXpMult,
   labourModelOf,
+  legacyOf,
   peopleOf,
   personalOf,
+  prestigeMult,
   projectsOf,
   riskOf,
   tierIndexOf,
@@ -241,6 +245,8 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
       dailyLiability(state, today, rng);
       dailyLife(state, today, rng);
       dailyWorld(state, today);
+      ensureDevelopments(state);
+      dailyDevelopments(state, today);
       // The town's grid and water system age a little every day;
       // building is what pushes back.
       const city = cityOf(state);
@@ -422,6 +428,7 @@ function stepWorld(state: GameState, step: number, rng: Rng, summary: AdvanceSum
     const wearMult = wear >= 80 ? 0.8 : wear >= 60 ? 0.9 : 1;
     const rate =
       task.baseRate * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult * liveMult *
+      prestigeMult(state) *
       (w.isPlayer ? truckRateMult(state) * wearMult : 1);
 
     let did = 0;
@@ -2159,11 +2166,14 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     }
     p.completed = true;
     state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
+    // Every finished building leaves a mark on the career (v1.5).
+    state.legacyScore = legacyOf(state) + 1;
     // A finished building changes the town: homes house people, workplaces
     // employ them, and both draw on the grid and the water system. The
-    // building also takes its place on the city map for good.
+    // building also takes its place on the city map for good. The town
+    // that changes is the town the job was in (v1.5).
     {
-      const city = cityOf(state);
+      const city = cityForProject(state, p);
       if (p.kind === "residential") {
         city.housing = Math.min(100, city.housing + 4);
         city.population += Math.round(p.totalSqFt / 300);
@@ -2364,6 +2374,7 @@ function gradeFor(state: GameState, p: Project, rng: Rng): { quality: number; sp
 function completeGig(state: GameState, p: Project, rng: Rng): void {
   p.completed = true;
   state.projectsCompletedTotal = (state.projectsCompletedTotal ?? 0) + 1;
+  state.legacyScore = legacyOf(state) + 1;
   state.cash += p.contractValue;
   bumpTotals(state, "billed", p.contractValue);
   maybeUnlock(state, "firstPunch");
@@ -2389,6 +2400,49 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
     body: `${p.name}: $${p.contractValue.toLocaleString()} cash on the spot. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.`,
   });
   if (careerStageOf(state) === "labourer") state.tenders = generateGigs(state, rng, 3);
+}
+
+/**
+ * Developments under construction (v1.5): the builder bills a
+ * draw every day — progress or not, the meter runs — and the
+ * building goes up at the promised pace except on the days the
+ * builder's reliability says it doesn't. At the top-out the
+ * building sells at the town's going rate, moved by the economy.
+ * Delay and sale rolls draw from their own per-day stream, like
+ * dailyWorld, so the developer stage never perturbs the main sim.
+ */
+function dailyDevelopments(state: GameState, today: number): void {
+  const devs = state.developments ?? [];
+  for (const dev of devs) {
+    if (dev.stage !== "building" || dev.chosenBid === undefined) continue;
+    const bid = dev.bids?.[dev.chosenBid];
+    if (!bid) continue;
+    const rng = createRng((state.seed ^ (today * 40503) ^ 0x9e3779b9 ^ dev.id) >>> 0);
+    dev.daysElapsed += 1;
+    // The draw is billed every day, stalled or not.
+    state.cash -= bid.price / bid.days;
+    if (rng.next() < (1 - bid.reliability) * 0.06) continue; // stalled day
+    dev.progress += dev.buildSqFt / bid.days;
+    if (dev.progress < dev.buildSqFt) continue;
+    dev.progress = dev.buildSqFt;
+    dev.stage = "sold";
+    const phase = economyOf(state).phase;
+    const economyFactor = phase === "boom" ? 1.12 : phase === "growth" ? 1.05 : phase === "slowdown" ? 0.9 : 1;
+    dev.salePrice = Math.round(dev.buildSqFt * (6.2 + rng.next() * 1.2) * economyFactor);
+    dev.profit = dev.salePrice - dev.landCost - bid.price;
+    state.cash += dev.salePrice;
+    state.legacyScore = legacyOf(state) + (dev.profit > 0 ? 5 : 1);
+    if (dev.profit > 0) adjustGcRep(state, undefined, 1);
+    addHistory(state, {
+      kind: "milestone",
+      text: `Development sold: ${dev.name} (${dev.profit >= 0 ? "+" : "−"}$${Math.abs(dev.profit).toLocaleString()})`,
+    });
+    addLog(state, {
+      kind: "money",
+      title: "Development sold",
+      body: `${dev.name} sold for $${dev.salePrice.toLocaleString()} — land $${dev.landCost.toLocaleString()}, build $${bid.price.toLocaleString()}, profit ${dev.profit >= 0 ? "+" : "−"}$${Math.abs(dev.profit).toLocaleString()}. ${dev.profit > 0 ? "The GCs hear about a developer who closes. Reputation +1." : "A lesson bought and paid for: the bid you choose is the profit you keep."}`,
+    });
+  }
 }
 
 /**
