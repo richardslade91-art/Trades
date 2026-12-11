@@ -3302,3 +3302,41 @@ killed nobody, by construction. Sovereign 60 remains a
 multi-year ledger at bot pace (~11 sealed/career/200 days
 treatment); a developed bastion with Bloomsteel sealing
 closes it faster, and the Binding arms only on completion.
+
+## v1.43 — The Binding (Act III: magnate transformed)
+
+Isolation, two arms, 8 seeds × 200 days each, same decisions
+both engines, serialized state (books/prefs/wall-clock
+stripped) **byte-identical to v1.42 pristine, 8/8 in both**:
+Act I (established firm, rep 8 / $40,000, `aegis` absent) and
+Act II pre-Binding (eligible firm faces the turn, holds the
+wall, fortifies/seals/expeditions, researches an Act I tech
+node; creep median 2 tiles, 5–17 sealed, 18 deaths across
+8 careers, integrity 90–100). Binding-era tech and challenges
+are hidden and unbankable before the Binding, and the Anchor
+Station ledger is never written — Act II plays v1.42 exactly.
+
+Act III: bound firm ($900,000, 8 crew, salvage/exotics
+granted at the Binding) 8 seeds × 200 days. Control (bound,
+never raises the station or researches): legacy median 165,
+population 828, integrity 92–100, 13 deaths, median cash
+~$796k unspent. Treatment (raises zones in order, researches
+the four Binding-era nodes, same fortify/seal/expedition
+policy): **3–4 zones online** by day 200 (median 4 — the full
+station inside the horizon), legacy median **306** (zone
+legacy, two Binding-era challenges banked in most careers,
+storm legacy), population median ~873 against 828 — the
+habitat demand loop is visible — integrity 99–100, **11
+deaths**, all intrusion/expedition; resonance storms (3–4
+per career in both arms) hurt nobody, by construction, and
+integrity never left the nineties: hindrance-grade, as
+ruled. The honest caveat is cash: the treatment bot buys
+the whole station ($430k) and tree ($620k) the moment each
+opens and ends near −$7.5k with crew attriting to unpaid
+wages — a stress bound on spending pace, not a price the
+game forces; a paced career spreads the same million across
+the years the legacy ceiling now measures. One real bug
+caught by the bot and fixed before shipping: clicking Raise
+the same day as accepting the Binding created a stub ledger
+that suppressed storm initialization; the ledger now heals
+on the first bound day roll.

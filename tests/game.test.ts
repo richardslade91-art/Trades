@@ -15,7 +15,7 @@ import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, 
 import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, seasonOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard, wordOfMouthOf } from "../src/game/state";
 import { CARDS, CERTS, COURSES, HARD_SCENARIOS, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { esc, renderCreation, renderGame } from "../src/ui/render";
-import { HEADERS, PORTRAITS, TOWN_PLATES } from "../src/ui/art";
+import { HEADERS, KEYART_ACT3, PORTRAITS, TOWN_PLATES } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
 import { acceptDaily, acceptGig, declineDaily, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, refreshTenders, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
@@ -53,8 +53,8 @@ import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { scenarioProgress } from "../src/game/scenarios";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { CARD_THEMES, cardCollected, codexShelves, collectedCardIds } from "../src/game/codex";
-import { CREEP_CAP, SOVEREIGN_SEAL_TARGET, creepOf, creepSpreadPerDay, defenseRating, exoticOf, expeditionsOf, fortDefense, fortTier, isBound, isFractured, resonanceStrength, salvagePriceMult, specPower, toolLevelOf } from "../src/game/aegis";
-import { repairBastion, startBloomSealing, startExpedition, startFortification, startSealing, upgradeTool } from "../src/game/actions";
+import { ANCHOR_ZONES, CREEP_CAP, SOVEREIGN_SEAL_TARGET, anchorZonesOnline, creepOf, creepSpreadPerDay, defenseRating, exoticOf, expeditionsOf, fortDefense, fortTier, isBound, isFractured, resonanceStrength, salvagePriceMult, specPower, toolLevelOf } from "../src/game/aegis";
+import { repairBastion, startAnchorZone, startBloomSealing, startExpedition, startFortification, startSealing, upgradeTool } from "../src/game/actions";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
@@ -6979,7 +6979,7 @@ describe("v1.27 The Magnate — tech tree & challenges", () => {
     const open = renderGame(magnateState(), "record", null);
     expect(open).toContain('data-action="research"');
     expect(open).toContain("Magnate");
-    expect(TECH_TREE).toHaveLength(8);
+    expect(TECH_TREE).toHaveLength(12); // 8 Act I + 4 Binding-era (v1.43)
   });
 });
 
@@ -8353,13 +8353,14 @@ describe("v1.35 Story Beats — the people arc", () => {
       "registration", "firstHire", "firstFailedInspection",
       "firstHouseOccupied", "rep10", "rep20", "torch", "magnate", "retirement",
     ]);
-    expect(STORY_BEATS).toHaveLength(13); // 9 Act I + 4 Act II (v1.41)
+    expect(STORY_BEATS).toHaveLength(17); // 9 Act I + 4 Act II (v1.41) + 4 Act III (v1.43)
     const people = STORY_BEATS.map((b) => b.person);
     for (const who of ["bev", "brent", "dana", "gord", "crowe", "venn"])
       expect(people).toContain(who);
     // Character beats have no wrong answer; consequence beats trade.
     expect(STORY_BEATS.filter((b) => b.kind === "character").map((b) => b.id)).toEqual([
       "registration", "firstHouseOccupied", "rep10", "retirement", "bevShelter", "gordSalvage",
+      "bevCalm", "gordBound",
     ]);
   });
 
@@ -8904,11 +8905,11 @@ describe("v1.37 The Town in Three Dimensions (isometric city)", () => {
 
 describe("the codex complete (v1.38): learning corpus", () => {
   it("thirty-four cards on four shelves (30 + 4 Act II, v1.41), every term cross-linked to the glossary", () => {
-    expect(CARDS).toHaveLength(35);
-    expect(new Set(CARDS.map((c) => c.id)).size).toBe(35);
+    expect(CARDS).toHaveLength(36); // + bindingCard (v1.43)
+    expect(new Set(CARDS.map((c) => c.id)).size).toBe(36);
     const shelves = codexShelves(fresh());
     expect(shelves.map((s) => s.theme)).toEqual(["site", "business", "town", "people"]);
-    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(35);
+    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(36);
     expect(shelves.every((s) => s.total >= 4)).toBe(true);
     const glossaryTerms = new Set(GLOSSARY.map((g) => g.term));
     for (const c of CARDS) for (const term of c.terms ?? []) expect(glossaryTerms.has(term)).toBe(true);
@@ -8978,7 +8979,7 @@ describe("the codex complete (v1.38): learning corpus", () => {
     s.unlockedCards = ["holdback"];
     const html = renderGame(s, "cards", null);
     for (const label of ["Site craft", "Business", "Town", "People"]) expect(html).toContain(label);
-    expect(html).toContain("1/35");
+    expect(html).toContain("1/36");
     expect(html).toContain('href="#glossary-holdback"');
     const record = renderGame(s, "record", null);
     expect(record).toContain('id="glossary-holdback"');
@@ -9706,5 +9707,224 @@ describe("the deep (v1.42): Aegis Phase C", () => {
     const a = run();
     expect(a.aegis).toBeUndefined();
     expect(serialize({ ...a, lastSavedReal: 0 })).toBe(serialize({ ...run(), lastSavedReal: 0 }));
+  });
+});
+
+describe("the binding (v1.43): Act III — magnate transformed, Anchor Station, storms", () => {
+  const eligible = (seed = 7) => {
+    const s = fresh(seed);
+    s.reputation = 20;
+    s.legacyScore = 60;
+    s.cash = 900000;
+    s.developments = [{
+      id: 1, name: "First Flip", town: "halston", landCost: 20000,
+      buildSqFt: 4000, kind: "residential", stage: "sold", progress: 4000,
+      daysElapsed: 60, salePrice: 90000, profit: 20000,
+    }];
+    return s;
+  };
+  const crewUp = (s: ReturnType<typeof fresh>, n = 6) => {
+    const traits = ["safetyMinded", "bullHeaded", "detailOriented", "oldSchool", "passionate", "networker"] as const;
+    for (let i = 0; i < n; i++)
+      s.workers.push(makeWorker(100 + i, `Hand${i}`, "journeyperson", traits[i % traits.length]));
+    return s;
+  };
+  const day = (s: ReturnType<typeof fresh>, offline = false) => {
+    if (s.pendingChoice && s.pendingChoice.id !== "aegisBinding") s.pendingChoice = null;
+    advance(s, 60 * 24, offline ? { offline: true } : {});
+  };
+  const bound = (seed = 41) => {
+    const s = crewUp(eligible(seed), 6);
+    for (let d = 0; d < 10 && s.pendingChoice?.id !== "aegisTurn"; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(s.pendingChoice?.id).toBe("aegisTurn");
+    expect(resolveChoice(s, "aegisTurn", "face").ok).toBe(true);
+    s.aegis!.sealedTiles = SOVEREIGN_SEAL_TARGET;
+    s.aegis!.salvage = 20000;
+    s.boardsYard = 60000;
+    s.magnate = { sinceDay: 1 };
+    for (let d = 0; d < 10 && s.pendingChoice?.id !== "aegisBinding"; d++) day(s);
+    expect(s.pendingChoice?.id).toBe("aegisBinding");
+    expect(resolveChoice(s, "aegisBinding", "bind").ok).toBe(true);
+    expect(isBound(s)).toBe(true);
+    return s;
+  };
+
+  it("Act III research is Binding-gated and exotic-fed; the tree hides it before", () => {
+    const s = crewUp(eligible(42), 6);
+    s.magnate = { sinceDay: 1 };
+    // Unbound magnate: the method does not exist yet.
+    expect(researchBlocker(s, "anchorRigging")).toContain("bound world");
+    expect(startResearch(s, "anchorRigging").ok).toBe(false);
+    const record = renderGame(s, "record", null);
+    expect(record).not.toContain("Anchor rigging");
+    expect(record).not.toContain("The weather keeper");
+    const b = bound(43);
+    expect(renderGame(b, "record", null)).toContain("Anchor rigging");
+    expect(renderGame(b, "record", null)).toContain("The weather keeper");
+    // No exotics, no research — never for sale.
+    expect(startResearch(b, "anchorRigging").ok).toBe(false);
+    b.aegis!.exotics = { voidChitin: 8, riftglass: 8, aetherQuartz: 12 };
+    expect(startResearch(b, "anchorRigging").ok).toBe(true);
+    expect(exoticOf(b, "voidChitin")).toBe(0);
+    for (let d = 0; d < 40 && !hasTech(b, "anchorRigging"); d++) day(b);
+    expect(hasTech(b, "anchorRigging")).toBe(true);
+    // Aether grid eases scarcity once online.
+    expect(startResearch(b, "riftglassOptics").ok).toBe(true);
+    for (let d = 0; d < 40 && !hasTech(b, "riftglassOptics"); d++) day(b);
+    const priceBefore = salvagePriceMult(b);
+    expect(startResearch(b, "aetherGrid").ok).toBe(true);
+    for (let d = 0; d < 60 && !hasTech(b, "aetherGrid"); d++) day(b);
+    expect(hasTech(b, "aetherGrid")).toBe(true);
+    expect(salvagePriceMult(b)).toBeLessThan(priceBefore);
+  });
+
+  it("the Anchor Station rises zone by zone, offline-capable, paying demand back", () => {
+    const s = bound(44);
+    day(s); // first bound day raises the ledger
+    expect(s.aegis!.anchor).toBeDefined();
+    // Order enforced: nothing hangs from air.
+    expect(startAnchorZone(s, "ring").ok).toBe(false);
+    expect(startAnchorZone(s, "keel").ok).toBe(false); // no exotics yet
+    s.aegis!.exotics = { voidChitin: 20, aetherQuartz: 20, riftglass: 12, bloomsteel: 20 };
+    const cashBefore = s.cash;
+    expect(startAnchorZone(s, "keel").ok).toBe(true);
+    expect(s.cash).toBe(cashBefore - ANCHOR_ZONES.keel.cost[0]);
+    expect(exoticOf(s, "voidChitin")).toBe(12);
+    expect(startAnchorZone(s, "ring").ok).toBe(false); // one at a time
+    // The large process advances while the player is away.
+    for (let d = 0; d < 60 && anchorZonesOnline(s) < 1; d++) day(s, true);
+    expect(anchorZonesOnline(s)).toBe(1);
+    // Keel yields salvage daily (net of decay and upkeep).
+    s.aegis!.salvage = 1000;
+    const salvageBefore = s.aegis!.salvage;
+    day(s);
+    expect(s.aegis!.salvage).toBeGreaterThan(salvageBefore - 10);
+    // Habitat demand loop: people and housing grow below it.
+    s.aegis!.anchor!.zones = { keel: 1, ring: 2, habitat: 3 };
+    const popBefore = s.city!.population;
+    const housingBefore = s.city!.housing;
+    for (let d = 0; d < 10; d++) day(s);
+    expect(s.city!.population).toBeGreaterThan(popBefore);
+    expect(s.city!.housing).toBeGreaterThan(housingBefore);
+    // Pre-Binding, there is no station to raise.
+    expect(startAnchorZone(fresh(1), "keel").ok).toBe(false);
+  });
+
+  it("resonance storms are forecast, bounded, and never hurt anyone", () => {
+    const s = bound(45);
+    day(s);
+    const workersBefore = s.workers.length;
+    s.aegis!.anchor!.drift = 90;
+    s.aegis!.anchor!.nextStormDay = Math.floor(s.time / 1440) + 1;
+    s.aegis!.anchor!.stormForecast = null;
+    day(s);
+    expect(s.aegis!.anchor!.stormForecast).not.toBeNull();
+    const integrityBefore = s.aegis!.integrity!.halston ?? 80;
+    for (let d = 0; d < 12 && (s.aegis!.anchor!.stormsWeathered ?? 0) < 1; d++) day(s);
+    expect(s.aegis!.anchor!.stormsWeathered).toBe(1);
+    expect(s.aegis!.anchor!.drift!).toBeLessThan(90);
+    expect((s.aegis!.integrity!.halston ?? 80)).toBeGreaterThanOrEqual(integrityBefore - 6);
+    expect(s.workers).toHaveLength(workersBefore);
+    expect(s.aegis!.memorial ?? []).toHaveLength(0);
+    // Offline storms land at half stakes.
+    s.aegis!.anchor!.stormForecast = { day: Math.floor(s.time / 1440) + 1, strength: 90 };
+    s.aegis!.fortifications = {};
+    const before2 = s.aegis!.integrity!.halston ?? 80;
+    day(s, true);
+    day(s, true);
+    expect(s.aegis!.anchor!.stormsWeathered).toBe(2);
+    expect((s.aegis!.integrity!.halston ?? 80)).toBeGreaterThanOrEqual(before2 - 3);
+    expect(s.aegis!.memorial ?? []).toHaveLength(0);
+  });
+
+  it("Binding-era challenges bank only in the bound world", () => {
+    const s = crewUp(eligible(46), 6);
+    s.magnate = { sinceDay: 1 };
+    s.aegis = { fracturedDay: 1, sealedTiles: 95 };
+    const events = dailyMagnate(s, 100);
+    expect(events.some((e) => e.title.includes("weather keeper"))).toBe(false);
+    expect(s.magnate!.challenges?.weatherKeeper).toBeUndefined();
+    s.aegis.bindingDay = 90;
+    const boundEvents = dailyMagnate(s, 101);
+    expect(boundEvents.some((e) => e.title.includes("weather keeper"))).toBe(true);
+    expect(s.magnate!.challenges?.weatherKeeper).toBe(101);
+  });
+
+  it("Binding aftermath beats queue for the four principals; Brent's arc lands", () => {
+    const s = bound(47);
+    s.story = { seen: {}, queue: [], answered: {} };
+    // Nothing queues before its morning.
+    dailyStory(s, Math.floor(s.time / 1440) + 1);
+    const bindingDay = s.aegis!.bindingDay!;
+    for (let d = 0; d < 30; d++) {
+      day(s);
+      dailyStory(s, Math.floor(s.time / 1440) + 1);
+    }
+    expect(Math.floor(s.time / 1440) + 1).toBeGreaterThanOrEqual(bindingDay + 24);
+    expect(s.story!.queue).toEqual(
+      expect.arrayContaining(["bevCalm", "gordBound", "brentLands", "danaAnchor"]),
+    );
+    const brent = STORY_BEATS.find((b) => b.id === "brentLands")!;
+    expect(brent.person).toBe("brent");
+    expect(brent.bodyFr.length).toBeGreaterThan(50);
+    // Unbound careers never meet these scenes.
+    const u = fresh(3);
+    u.story = { seen: {}, queue: [], answered: {} };
+    dailyStory(u, 500);
+    expect(u.story!.queue).not.toContain("brentLands");
+  });
+
+  it("Act III save fields round-trip; malformed anchor drops field by field", () => {
+    const s = bound(48);
+    day(s);
+    s.aegis!.exotics = { voidChitin: 20, aetherQuartz: 20 };
+    expect(startAnchorZone(s, "keel").ok).toBe(true);
+    s.magnate = { sinceDay: 1, tech: { anchorRigging: 50 } };
+    const round = deserialize(serialize(s));
+    expect(round?.aegis?.anchor?.work?.zone).toBe("keel");
+    expect(round?.magnate?.tech?.anchorRigging).toBe(50);
+    const bad = JSON.parse(serialize(s));
+    bad.aegis.anchor = {
+      zones: { keel: 10, moon: 3, ring: "soon" },
+      work: { zone: "moon", progress: 1, required: 10, startedDay: 1 },
+      drift: 900,
+      stormsWeathered: -2,
+      stormForecast: { day: "tomorrow", strength: 40 },
+    };
+    const healed = deserialize(JSON.stringify(bad));
+    expect(healed?.aegis?.anchor?.zones?.keel).toBe(10);
+    expect((healed?.aegis?.anchor?.zones as Record<string, unknown>)?.moon).toBeUndefined();
+    expect(healed?.aegis?.anchor?.zones?.ring).toBeUndefined();
+    expect(healed?.aegis?.anchor?.work).toBeNull();
+    expect(healed?.aegis?.anchor?.drift).toBe(100);
+    expect(healed?.aegis?.anchor?.stormsWeathered).toBeUndefined();
+    expect(healed?.aegis?.anchor?.stormForecast).toBeNull();
+  });
+
+  it("bound render is bilingual whole; pre-Binding play carries no anchor", () => {
+    const s = bound(49);
+    day(s);
+    const city = renderGame(s, "city", null);
+    expect(city).toContain("act3");
+    expect(city).toContain("The Anchor Station");
+    expect(city).toContain(KEYART_ACT3.slice(0, 60));
+    expect(cardCollected(s, "bindingCard")).toBe(true);
+    s.prefs = { language: "fr" };
+    expect(renderGame(s, "city", null)).toContain("La station d'ancrage");
+    expect(missingFrKeys()).toEqual([]);
+    expect(CARDS_FR.bindingCard.title.length).toBeGreaterThan(3);
+    // Act II, unbound: no anchor ledger is ever written.
+    const u = crewUp(eligible(50), 6);
+    for (let d = 0; d < 10 && u.pendingChoice?.id !== "aegisTurn"; d++) {
+      if (u.pendingChoice) u.pendingChoice = null;
+      advance(u, 60 * 24);
+    }
+    expect(resolveChoice(u, "aegisTurn", "face").ok).toBe(true);
+    for (let d = 0; d < 30; d++) day(u);
+    expect(u.aegis!.anchor).toBeUndefined();
+    expect(renderGame(u, "city", null)).not.toContain("The Anchor Station");
   });
 });

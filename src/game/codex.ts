@@ -87,6 +87,8 @@ const ENCOUNTERED: Record<string, (s: GameState) => boolean> = {
   deepCard: (s) =>
     (s.aegis?.expeditionsDone ?? 0) >= 1 ||
     Object.values(s.aegis?.exotics ?? {}).some((n) => (n ?? 0) > 0),
+  // Act III (v1.43): the mature calm, collected on the Binding.
+  bindingCard: (s) => s.aegis?.bindingDay !== undefined,
   woundCard: (s) =>
     (s.aegis?.sealedTiles ?? 0) >= 1 ||
     Object.values(s.aegis?.fortifications ?? {}).some(

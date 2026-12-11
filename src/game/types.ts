@@ -1233,7 +1233,13 @@ export type TechId =
   | "digitalModels"
   | "prefabPods"
   | "radiantHeating"
-  | "renewables";
+  | "renewables"
+  // Act III (v1.43): the magnate path, transformed. Researchable
+  // only after the Binding, fed with exotic materials.
+  | "anchorRigging"
+  | "riftglassOptics"
+  | "bloomsteelFrames"
+  | "aetherGrid";
 
 /* ---------- The Ledger (v1.28): statistics, compacting, help ----
  * Presentation + tracking only. Nothing here feeds the sim: the
@@ -1353,7 +1359,12 @@ export type StoryBeatId =
   | "brentWorse"
   | "bevShelter"
   | "danaWall"
-  | "gordSalvage";
+  | "gordSalvage"
+  // Act III scenes (v1.43): the Binding's aftermath.
+  | "bevCalm"
+  | "gordBound"
+  | "brentLands"
+  | "danaAnchor";
 
 /** The people arc's bookkeeping. Absent on a pre-v1.35 save means
  * the career predates the beats: on the first day roll every beat
@@ -1551,6 +1562,41 @@ export interface AegisState {
   /** Day the Binding was accepted (v1.42 minimal Act III:
    * rifts demote to a natural hindrance). Permanent. */
   bindingDay?: number;
+  /* --- Act III: The Binding (v1.43). All optional; absent on
+   * every Act I/II save and on a v1.42 bound save until the
+   * first bound day roll raises the Anchor Station ledger. --- */
+  /** The Anchor Station: the interstellar large process. */
+  anchor?: AnchorStation;
+}
+
+/** Anchor Station zones (v1.43), raised in order: the keel
+ * first, the dock last. Each is a multi-zone offline-capable
+ * build fed with cash, salvage, boards and exotics. */
+export type AnchorZoneId = "keel" | "ring" | "habitat" | "dock";
+
+export interface AnchorStation {
+  /** Zone id → game day it came online. */
+  zones?: Partial<Record<AnchorZoneId, number>>;
+  /** Zone under construction, advanced daily by available hands
+   * online and offline alike — the large process runs while
+   * the player is away, like side work. */
+  work?: {
+    zone: AnchorZoneId;
+    progress: number;
+    required: number;
+    startedDay: number;
+  } | null;
+  /** Anchor drift 0–100: how far the joined system has slid
+   * from true. Rises daily, steadied by Anchors and the ring;
+   * resonance storms discharge it. */
+  drift?: number;
+  /** Resonance storms weathered, lifetime. */
+  stormsWeathered?: number;
+  /** Game day the next storm begins to gather. */
+  nextStormDay?: number;
+  /** A gathering resonance storm: forecast days ahead, bounded
+   * damage, never deaths — a hindrance, not an apocalypse. */
+  stormForecast?: { day: number; strength: number } | null;
 }
 
 /* ---------- Developing & legacy (v1.5) ---------- */

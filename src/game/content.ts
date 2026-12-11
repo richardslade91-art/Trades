@@ -882,6 +882,15 @@ export const CARDS: CardDef[] = [
     realWorld: "Real expeditions — mine rescue, disaster assessment, polar logistics — run on the same arithmetic: stated risk, named people, provisions paid up front, and a return report that tells the truth either way.",
     hint: "Bring a Gate Expedition home",
   },
+  {
+    id: "bindingCard",
+    theme: "town",
+    terms: [],
+    title: "Calm is something you build",
+    body: "The Binding does not close the sky; it changes the town's relationship with it. Rifts become weather — forecast, bounded, built around — and the work turns from survival to stewardship: drift watched, storms weathered, an Anchor Station raised zone by zone so the joined system pays rent to the streets below it. The magnate path reopens here, transformed, because mastery was never the end of the story. It was preparation for a larger site.",
+    realWorld: "Communities that live with floods, fire seasons and ice storms learn the same lesson: the hazard rarely leaves, so resilience is maintenance, forecasting and building codes — calm as a practice, not a gift. Recovery research calls it post-traumatic growth: not the absence of the wound, but a life rebuilt larger around it.",
+    hint: "Accept the Binding",
+  },
 ];
 
 export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);

@@ -67,6 +67,7 @@ import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf,
 import { roundGrade, roundScore } from "./minigame";
 import {
   AEGIS_DEFER_DAYS,
+  beginAnchorZone,
   beginExpedition,
   beginFortification,
   beginSealing,
@@ -77,7 +78,7 @@ import {
   repairFortifications,
   upgradeResonantTool,
 } from "./aegis";
-import type { FortKind, MusterChoice } from "./types";
+import type { AnchorZoneId, FortKind, MusterChoice } from "./types";
 import { TRAITS } from "./content";
 import {
   assignmentOf,
@@ -2953,6 +2954,13 @@ export function startResearch(state: GameState, id: TechId): ActionResult {
   const def = techDef(id);
   const today = dayOf(state.time);
   state.cash -= def.cost;
+  // Act III nodes (v1.43) are fed with exotic material, paid
+  // up front like the cash — expedition-brought, never bought.
+  if (def.exotic && state.aegis) {
+    const [kind, need] = def.exotic;
+    state.aegis.exotics ??= {};
+    state.aegis.exotics[kind] = Math.max(0, (state.aegis.exotics[kind] ?? 0) - need);
+  }
   magnateOf(state).research = { id, startedDay: today, doneDay: today + def.days };
   addLog(state, {
     kind: "info",
@@ -2961,7 +2969,7 @@ export function startResearch(state: GameState, id: TechId): ActionResult {
   });
   return {
     ok: true,
-    message: `${def.name} research started — $${def.cost.toLocaleString()}, online day ${today + def.days}.`,
+    message: `${def.name} research started — $${def.cost.toLocaleString()}${def.exotic ? ` and ${def.exotic[1]} exotic material` : ""}, online day ${today + def.days}.`,
   };
 }
 
@@ -3085,6 +3093,19 @@ export function upgradeTool(state: GameState, workerId: number): ActionResult {
   const r = upgradeResonantTool(state, workerId, -creditLimitFor(state.reputation));
   if (!r.ok) return fail(r.reason ?? "The working can't be done.");
   addLog(state, { kind: "money", title: "A stranger kit", body: r.message! });
+  return { ok: true, message: r.message };
+}
+
+/**
+ * Anchor Station zones (v1.43, Act III): the interstellar
+ * large process, raised zone by zone in the bound world.
+ * Logic lives in aegis.ts; this wrapper prices the credit
+ * floor and logs. Before the Binding it answers plainly.
+ */
+export function startAnchorZone(state: GameState, zone: AnchorZoneId): ActionResult {
+  const r = beginAnchorZone(state, zone, dayOf(state.time), -creditLimitFor(state.reputation));
+  if (!r.ok) return fail(r.reason ?? "The zone can't start.");
+  addLog(state, { kind: "info", title: "Anchor Station work begins", body: r.message! });
   return { ok: true, message: r.message };
 }
 

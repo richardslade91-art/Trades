@@ -272,6 +272,8 @@ export function deserialize(json: string): GameState | null {
       const techIds = [
         "droneSurvey", "panelizedWalls", "massTimber", "roboticLayout",
         "digitalModels", "prefabPods", "radiantHeating", "renewables",
+        // Act III (v1.43): bound-world nodes, same discipline.
+        "anchorRigging", "riftglassOptics", "bloomsteelFrames", "aetherGrid",
       ];
       const numRec = (rec: unknown): boolean =>
         rec === undefined ||
@@ -563,6 +565,50 @@ export function deserialize(json: string): GameState | null {
                   finite(e.startedDay) &&
                   finite(e.returnDay),
               );
+          }
+          // Act III (v1.43): the Anchor Station ledger. Malformed
+          // drops field by field; a v1.42 bound save simply has
+          // none of it yet and raises it on the first bound day.
+          if (ag.anchor !== undefined) {
+            const an = ag.anchor as unknown as Record<string, unknown> | null;
+            if (an === null || typeof an !== "object") ag.anchor = undefined;
+            else {
+              const zoneIds = ["keel", "ring", "habitat", "dock"];
+              if (an.zones !== undefined) {
+                if (an.zones === null || typeof an.zones !== "object") an.zones = undefined;
+                else
+                  for (const z of Object.keys(an.zones as Record<string, unknown>)) {
+                    const v = (an.zones as Record<string, unknown>)[z];
+                    if (!zoneIds.includes(z) || !finite(v) || (v as number) < 0)
+                      delete (an.zones as Record<string, unknown>)[z];
+                  }
+              }
+              if (an.work !== undefined && an.work !== null) {
+                const w = an.work as Record<string, unknown>;
+                const okWork =
+                  typeof w === "object" &&
+                  zoneIds.includes(w.zone as string) &&
+                  finite(w.progress) &&
+                  finite(w.required) &&
+                  (w.required as number) > 0 &&
+                  finite(w.startedDay);
+                if (!okWork) an.work = null;
+              }
+              if (an.drift !== undefined)
+                an.drift = finite(an.drift)
+                  ? Math.max(0, Math.min(100, an.drift as number))
+                  : undefined;
+              for (const k of ["stormsWeathered", "nextStormDay"] as const) {
+                if (an[k] !== undefined && (!finite(an[k]) || (an[k] as number) < 0))
+                  an[k] = undefined;
+              }
+              if (an.stormForecast !== undefined && an.stormForecast !== null) {
+                const f = an.stormForecast as Record<string, unknown>;
+                const okStorm =
+                  typeof f === "object" && finite(f.day) && finite(f.strength);
+                if (!okStorm) an.stormForecast = null;
+              }
+            }
           }
           if (ag.resonantTools !== undefined) {
             if (ag.resonantTools === null || typeof ag.resonantTools !== "object")

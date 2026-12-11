@@ -2,6 +2,7 @@ import { totalLevel } from "./skills";
 import type { Rng } from "./rng";
 import type {
   AegisState,
+  AnchorZoneId,
   BastionWork,
   Expedition,
   ExoticId,
@@ -84,6 +85,23 @@ import type {
  * never the player, and never while the player is away — an
  * expedition that returns during offline catch-up comes home
  * hurt at worst, at reduced yield.
+ *
+ * Act III: The Binding (v1.43). The magnate path reopens
+ * transformed — exotic-fed research and Binding-era challenges
+ * in magnate.ts — and the defence grid goes interstellar: the
+ * Anchor Station, a four-zone large process (keel, ring,
+ * habitat, dock) raised zone by zone with cash, salvage,
+ * boards and exotics, advanced by available hands online and
+ * offline alike, paying the bastions back in salvage, charter
+ * income, housing and people. The calm is mature, not empty:
+ * anchor drift rises in the joined system and resonance
+ * storms discharge it — forecast days ahead, bounded damage,
+ * never deaths, half stakes while the player is away. Rifts
+ * remain weather, exactly as Richard ruled; storms are the
+ * new danger rising inside the calm, hindrance-grade by
+ * construction. Everything here is gated on the Binding:
+ * an Act I or Act II career draws no RNG and writes nothing
+ * for any of it.
  */
 
 export const AEGIS_REP = 20;
@@ -483,6 +501,128 @@ export function upgradeResonantTool(
 export const isBound = (state: GameState): boolean =>
   state.aegis?.bindingDay !== undefined;
 
+
+/* ---------- Act III: The Binding (v1.43) ---------- */
+
+export interface AnchorZoneDef {
+  label: string;
+  labelFr: string;
+  blurb: string;
+  blurbFr: string;
+  /** [cash, salvage, boards, crew-days], paid up front. */
+  cost: [number, number, number, number];
+  /** Exotics consumed, expedition-brought, never bought. */
+  exotics: Partial<Record<ExoticId, number>>;
+  /** Legacy banked when the zone comes online. */
+  legacy: number;
+}
+
+/** The Anchor Station, zone by zone, in order. The first
+ * off-world large process: multi-zone, offline-capable, fed
+ * with exotics and salvage, paying demand back into the
+ * bastions below it. */
+export const ANCHOR_ZONES: Record<AnchorZoneId, AnchorZoneDef> = {
+  keel: {
+    label: "The keel",
+    labelFr: "La quille",
+    blurb: "The spine the rest hangs from. Salvage crews work its shadow: +8 salvage a day.",
+    blurbFr: "L'épine dont tout le reste pend. Les équipes de récupération travaillent dans son ombre : +8 de récupération par jour.",
+    cost: [60000, 1500, 6000, 120],
+    exotics: { voidChitin: 8, aetherQuartz: 4 },
+    legacy: 8,
+  },
+  ring: {
+    label: "The ring",
+    labelFr: "L'anneau",
+    blurb: "Pylon lines tied into orbit. The air calms: saturation and drift ease daily.",
+    blurbFr: "Les lignes de pylônes reliées à l'orbite. L'air se calme : la saturation et la dérive baissent chaque jour.",
+    cost: [90000, 2200, 8000, 180],
+    exotics: { aetherQuartz: 10, riftglass: 4 },
+    legacy: 12,
+  },
+  habitat: {
+    label: "The habitat",
+    labelFr: "L'habitat",
+    blurb: "Families above, families below. Housing, jobs and people grow in both bastions.",
+    blurbFr: "Des familles en haut, des familles en bas. Logement, emplois et population croissent dans les deux bastions.",
+    cost: [120000, 3000, 10000, 240],
+    exotics: { bloomsteel: 10, voidChitin: 6 },
+    legacy: 16,
+  },
+  dock: {
+    label: "The dock",
+    labelFr: "Le quai",
+    blurb: "Council charters berth here: +$180 a day and +10 salvage, the joined economy paying rent.",
+    blurbFr: "Les affrètements des Conseils y accostent : +180 $ par jour et +10 de récupération, l'économie jointe paie son loyer.",
+    cost: [160000, 4000, 12000, 320],
+    exotics: { riftglass: 8, bloomsteel: 8, aetherQuartz: 6 },
+    legacy: 24,
+  },
+};
+
+export const ANCHOR_ZONE_ORDER: AnchorZoneId[] = ["keel", "ring", "habitat", "dock"];
+
+/** Station upkeep per online zone per day. */
+export const ANCHOR_UPKEEP_PER_ZONE = 25;
+
+export const anchorZonesOnline = (state: GameState): number =>
+  Object.keys(state.aegis?.anchor?.zones ?? {}).length;
+
+export const anchorZoneOnline = (state: GameState, zone: AnchorZoneId): boolean =>
+  state.aegis?.anchor?.zones?.[zone] !== undefined;
+
+/** Act III tech read without a module cycle: magnate.ts owns
+ * the tree, this reads the record. Unbound careers cannot
+ * hold these nodes, so every hook below reads false there. */
+const boundTech = (state: GameState, id: string): boolean =>
+  state.magnate?.tech?.[id as keyof NonNullable<GameState["magnate"]>["tech"]] !== undefined;
+
+/**
+ * Begin an Anchor Station zone. Bound world only, zones in
+ * order, one at a time, paid up front in cash (credit allowed),
+ * salvage, boards and exotics. Advanced daily by available
+ * hands, online and offline — the large process does not stop
+ * because the player slept.
+ */
+export function beginAnchorZone(
+  state: GameState,
+  zone: AnchorZoneId,
+  today: number,
+  creditFloor: number,
+): BastionWorkResult {
+  if (!isBound(state))
+    return { ok: false, reason: "The Anchor Station belongs to the bound world. Sixty sealed tiles, and the Binding answered, come first." };
+  const aegis = state.aegis!;
+  // Raise the full ledger, not a stub: a player may click
+  // Raise the same day they accept the Binding, before the
+  // first bound day roll initializes storms and drift.
+  aegis.anchor ??= { zones: {}, work: null, drift: 20, stormsWeathered: 0, stormForecast: null };
+  const anchor = aegis.anchor;
+  if (anchor.zones?.[zone] !== undefined)
+    return { ok: false, reason: `${ANCHOR_ZONES[zone].label} already stands in the joined sky.` };
+  if (anchor.work)
+    return { ok: false, reason: `${ANCHOR_ZONES[anchor.work.zone].label} is already under way — one zone at a time, done properly.` };
+  const idx = ANCHOR_ZONE_ORDER.indexOf(zone);
+  const prereq = idx > 0 ? ANCHOR_ZONE_ORDER[idx - 1] : null;
+  if (prereq && anchor.zones?.[prereq] === undefined)
+    return { ok: false, reason: `${ANCHOR_ZONES[prereq].label} comes first. Nothing hangs from air.` };
+  const def = ANCHOR_ZONES[zone];
+  for (const [kind, need] of Object.entries(def.exotics)) {
+    const held = exoticOf(state, kind as ExoticId);
+    if (held < (need ?? 0))
+      return { ok: false, reason: `${def.label} needs ${need} ${EXOTICS[kind as ExoticId].label} — ${held} on hand. Expeditions bring it home; it is never for sale.` };
+  }
+  const short = payWork(state, def.cost, creditFloor);
+  if (short) return { ok: false, reason: short };
+  for (const [kind, need] of Object.entries(def.exotics))
+    addExotic(state, kind as ExoticId, -(need ?? 0));
+  anchor.work = { zone, progress: 0, required: def.cost[3], startedDay: today };
+  return {
+    ok: true,
+    message: `${def.label} is under way — ${def.cost[3]} crew-days of work in the joined sky, paid in cash, salvage, boards and strange material. It advances while you sleep; large processes do.`,
+  };
+}
+
 /** GCs re-read as Councils — same companies, same people. */
 export const COUNCIL_NAMES: Record<string, string> = {
   harbourline: "Harbourline Bastion Council",
@@ -615,7 +755,10 @@ export function salvagePriceMult(state: GameState): number {
   // Quartermasters know what salvage is worth and to whom:
   // scarcity bites less hard with one keeping the ledger.
   const quartermaster = Math.min(0.05, specPower(state, "quartermaster") * 0.015);
-  return 1.18 - Math.min(0.16, (state.aegis?.salvage ?? 0) / 4000) - quartermaster;
+  // The aether grid (v1.43) ties the exchange into the joined
+  // system: scarcity eases a little further.
+  const grid = boundTech(state, "aetherGrid") ? 0.03 : 0;
+  return 1.18 - Math.min(0.16, (state.aegis?.salvage ?? 0) / 4000) - quartermaster - grid;
 }
 
 /** Edge tiles the wound opens on, in order — the Rift takes
@@ -944,7 +1087,9 @@ function scheduleForecast(state: GameState, today: number, rng: Rng): AegisEvent
   // Phase C: a Tactician on the crew reads the sky a day
   // earlier still, and Riftglass in the tower sharpens it.
   const tactician = specPower(state, "tactician") >= 0.8 ? 1 : 0;
-  const warning = RIFT_WARNING_DAYS + fortTier(state, town, "watch") + tactician;
+  // Riftglass optics (v1.43) read the sky two days sooner.
+  const optics = boundTech(state, "riftglassOptics") ? 2 : 0;
+  const warning = RIFT_WARNING_DAYS + fortTier(state, town, "watch") + tactician + optics;
   aegis.forecast = { town, tier, strength, breachDay: today + warning };
   const city = cityOfTown(state, town);
   return {
@@ -1022,7 +1167,13 @@ function resolveIntrusion(
     aegis.fortifications ??= {};
     aegis.fortifications[town] = {
       ...fort,
-      condition: Math.max(10, fortCondition(state, town) - damage * (outcome === "repelled" ? 0.5 : 0.9)),
+      // Bloomsteel frames (v1.43) root where they are planted:
+      // the works are chewed at half rate.
+      condition: Math.max(
+        10,
+        fortCondition(state, town) -
+          damage * (outcome === "repelled" ? 0.5 : 0.9) * (boundTech(state, "bloomsteelFrames") ? 0.5 : 1),
+      ),
     };
   }
   const creepGain = outcome === "breach" ? 1 : outcome === "evacuated" ? 1 : 0;
@@ -1301,6 +1452,151 @@ export function bindWorlds(state: GameState, today: number): AegisEvent[] {
   ];
 }
 
+
+/**
+ * One bound day (v1.43): the Anchor Station advances and pays
+ * its yields, anchor drift rises, and resonance storms gather
+ * and discharge. Called only when the Binding holds, so Act I
+ * and Act II draw no RNG and write nothing for any of it.
+ * Storms are hindrance-grade by construction: forecast days
+ * ahead, damage capped in single digits of integrity, repair
+ * bills bounded, nobody hurt, nobody dies — the new danger
+ * inside the calm, never a second apocalypse. Offline, a
+ * storm that lands in your absence lands at half stakes.
+ */
+function dailyBinding(
+  state: GameState,
+  today: number,
+  rng: Rng,
+  offline: boolean,
+): AegisEvent[] {
+  const aegis = state.aegis!;
+  const events: AegisEvent[] = [];
+  if (aegis.anchor === undefined || aegis.anchor.nextStormDay === undefined) {
+    // First bound day — or a ledger stub raised by an eager
+    // Raise click before it. Heal the storm clock either way,
+    // preserving any zones or work already standing.
+    const fresh = aegis.anchor === undefined;
+    aegis.anchor ??= { zones: {}, work: null, drift: 20, stormsWeathered: 0, stormForecast: null };
+    aegis.anchor.nextStormDay = today + rng.int(24, 40);
+    if (!fresh) {
+      // Stub healed silently; the survey event below belongs
+      // to the first bound morning only.
+    } else {
+    events.push({
+      kind: "info",
+      title: "The joined sky, surveyed",
+      body: "Dana walks the pylon lines with a theodolite and a new kind of quiet. The Binding holds, and above the bastions there is room — for a keel, a ring, a habitat, a dock: an Anchor Station, raised zone by zone, the first large process of the bound world. The City tab carries the ledger. With the room comes drift: the joined system slides slowly from true, and now and then a resonance storm discharges it. Forecast, bounded, buildable-around — weather, of the new kind.",
+      history: "The Anchor Station ledger opened — the bound world's first large process",
+    });
+    }
+  }
+  const anchor = aegis.anchor;
+  const zones = anchorZonesOnline(state);
+  const grid = boundTech(state, "aetherGrid") ? 1.5 : 1;
+
+  // The station advances by the hands available, asleep or
+  // awake. Anchor rigging speeds every lift.
+  if (anchor.work) {
+    const pace = handsAvailable(state) * (boundTech(state, "anchorRigging") ? 1.25 : 1);
+    anchor.work.progress += pace;
+    if (anchor.work.progress >= anchor.work.required) {
+      const zone = anchor.work.zone;
+      const def = ANCHOR_ZONES[zone];
+      anchor.zones = { ...(anchor.zones ?? {}), [zone]: today };
+      anchor.work = null;
+      events.push({
+        kind: "money",
+        title: `${def.label} stands in the joined sky`,
+        body: `${def.blurb} Legacy +${def.legacy}. The town looks up at lights it built, in a sky it joined — the mature calm, with a skyline in it.`,
+        legacy: def.legacy,
+        history: `Anchor Station: ${def.label.toLowerCase()} came online`,
+      });
+      gainResonance(state, presentCrew(state), 4);
+    }
+  }
+
+  // Yields: the station pays the bastions back, daily, and
+  // charges upkeep for the privilege. The aether grid
+  // multiplies what the joined system returns.
+  if (zones > 0) {
+    state.cash -= zones * ANCHOR_UPKEEP_PER_ZONE;
+    let salvageYield = 0;
+    if (anchorZoneOnline(state, "keel")) salvageYield += 8;
+    if (anchorZoneOnline(state, "dock")) {
+      salvageYield += 10;
+      state.cash += Math.round(180 * grid);
+    }
+    if (salvageYield > 0)
+      aegis.salvage = (aegis.salvage ?? 0) + Math.round(salvageYield * grid);
+    if (anchorZoneOnline(state, "ring")) {
+      aegis.saturation = Math.max(0, (aegis.saturation ?? 35) - 0.05 * grid);
+      aegis.pressure = Math.max(5, (aegis.pressure ?? 40) - 0.03 * grid);
+    }
+    if (anchorZoneOnline(state, "habitat")) {
+      // Demand loop: families above draw families below —
+      // housing, jobs and people in both bastions, slowly.
+      for (const town of ["halston", "portsable"] as const) {
+        const city = cityOfTown(state, town);
+        if (!city) continue;
+        city.population += 0.5 * grid;
+        city.housing += 0.03 * grid;
+        city.jobs += 0.03 * grid;
+      }
+    }
+  }
+
+  // Drift: the joined system slides from true. Anchors steady
+  // it, the ring steadies it, storms discharge it.
+  const steady =
+    Math.min(0.3, specPower(state, "anchor") * 0.08) +
+    (anchorZoneOnline(state, "ring") ? 0.25 : 0);
+  anchor.drift = Math.max(0, Math.min(100, (anchor.drift ?? 20) + 0.8 + zones * 0.1 - steady));
+
+  // Resonance storms: gathered on a weather cadence, forecast
+  // days ahead (Riftglass optics see them sooner), discharged
+  // against fortifications, Anchors and the station itself.
+  if (anchor.stormForecast) {
+    const f = anchor.stormForecast;
+    if (today >= f.day) {
+      anchor.stormForecast = null;
+      anchor.stormsWeathered = (anchor.stormsWeathered ?? 0) + 1;
+      anchor.drift = Math.max(0, (anchor.drift ?? 20) - 35);
+      const shelter =
+        Math.max(fortDefense(state, "halston"), fortDefense(state, "portsable")) +
+        Math.min(12, specPower(state, "anchor") * 3) +
+        zones * 6;
+      const raw = Math.max(0, f.strength - shelter);
+      const integrityLoss = Math.min(6, Math.round(raw / 8)) * (offline ? 0.5 : 1);
+      const bill = Math.min(2500, Math.round(raw * 30)) * (offline ? 0.5 : 1);
+      if (integrityLoss > 0) {
+        aegis.integrity = aegis.integrity ?? {};
+        for (const town of ["halston", "portsable"] as const)
+          if (cityOfTown(state, town))
+            aegis.integrity[town] = Math.max(5, integrityOf(state, town) - integrityLoss);
+      }
+      if (bill > 0) state.cash -= Math.round(bill);
+      events.push({
+        kind: integrityLoss > 0 ? "warn" : "info",
+        title: "Resonance storm, weathered",
+        body: `The joined sky rang like a struck beam for an hour${offline ? " while you were away" : ""} — strength about ${f.strength} against shelter ${Math.round(shelter)}. ${integrityLoss > 0 ? `Integrity −${integrityLoss} in both bastions${bill ? `, repairs $${Math.round(bill).toLocaleString()}` : ""}.` : "The works took it the way a roof takes rain."} Nobody was hurt; storms are weather now, and the drift reads truer for the discharge.`,
+        legacy: integrityLoss === 0 ? 1 : 0,
+      });
+      anchor.nextStormDay = today + rng.int(35, 55);
+    }
+  } else if (today >= (anchor.nextStormDay ?? Number.POSITIVE_INFINITY)) {
+    const warning = 5 + (boundTech(state, "riftglassOptics") ? 2 : 0);
+    const strength = Math.round(30 + (anchor.drift ?? 20) * 0.4 + rng.int(0, 12));
+    anchor.stormForecast = { day: today + warning, strength };
+    events.push({
+      kind: "warn",
+      title: "A resonance storm is gathering",
+      body: `The pylon lines have started to hum in a key that means weather. Strength about ${strength}, landing in ${warning} days. Fortifications, Anchors on the crew and the station itself are the shelter; the damage, when it comes, is bounded and nobody stands in it. Build around it — that is what the calm is for.`,
+    });
+  }
+  return events;
+}
+
 /**
  * The daily latch. Pre-trigger: nothing written, no RNG drawn,
  * unless the terms are met and the offer is due. Post-trigger:
@@ -1361,7 +1657,14 @@ export function dailyAegis(
     const anchor = Math.min(0.4, specPower(state, "anchor") * 0.1);
     aegis.integrity[town] = Math.max(
       5,
-      Math.min(100, integrityOf(state, town) + 0.6 + anchor - creep * 0.01),
+      Math.min(
+        100,
+        integrityOf(state, town) +
+          0.6 +
+          anchor +
+          (boundTech(state, "bloomsteelFrames") ? 0.2 : 0) -
+          creep * 0.01,
+      ),
     );
     // Creep degrades what it stands on: shelter, work, grid.
     if (creep > 0) {
@@ -1397,8 +1700,11 @@ export function dailyAegis(
   // worked at the Rift's edge: injury possible, online only,
   // named, never fatal, principals never on the edge crew.
   if (aegis.works?.length) {
-    // Techno-Weavers build pylon-grade work faster.
-    const hands = handsAvailable(state) + Math.min(2, specPower(state, "technoWeaver") * 0.5);
+    // Techno-Weavers build pylon-grade work faster; anchor
+    // rigging (v1.43, bound world only) speeds every lift.
+    const hands =
+      (handsAvailable(state) + Math.min(2, specPower(state, "technoWeaver") * 0.5)) *
+      (boundTech(state, "anchorRigging") ? 1.25 : 1);
     const remaining: BastionWork[] = [];
     for (const work of aegis.works) {
       work.progress += hands;
@@ -1509,6 +1815,9 @@ export function dailyAegis(
   } else if (today >= (aegis.nextRiftDay ?? Number.POSITIVE_INFINITY)) {
     events.push(scheduleForecast(state, today, rng));
   }
+  // Act III (v1.43): the bound world's daily ledger. Gated on
+  // the Binding, so Act I/II draw nothing and write nothing.
+  if (isBound(state)) events.push(...dailyBinding(state, today, rng, offline));
   // The Sovereign ledger, complete, arms the Binding choice.
   events.push(...armBinding(state, today, offline));
   return events;

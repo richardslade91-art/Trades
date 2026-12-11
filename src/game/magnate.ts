@@ -1,7 +1,7 @@
 import { dayOf } from "./clock";
 import { stageIndex, townStageOf } from "./founding";
 import { selfSufficiency } from "./industry";
-import type { GameState, MagnateState, TechId } from "./types";
+import type { ExoticId, GameState, MagnateState, TechId } from "./types";
 
 /**
  * The Magnate (v1.27): tech tree & challenges.
@@ -94,6 +94,11 @@ export interface TechDef {
   /** Office research days, one project at a time. */
   days: number;
   prereq?: TechId;
+  /** Act III node (v1.43): researchable only after the Binding,
+   * and fed with exotic material on top of cash and days. The
+   * magnate path reopens transformed, exactly as ruled. */
+  bindingEra?: boolean;
+  exotic?: [ExoticId, number];
   /** The mechanical effect, in plain terms. */
   effect: string;
   /** Learning-card flavour: the real method, briefly. */
@@ -185,6 +190,60 @@ export const TECH_TREE: TechDef[] = [
     lesson:
       "Heat pumps, rooftop solar, and an EnerGuide-style energy score on the listing: the house's appetite, printed where buyers can read it. Efficient houses sell the decade of bills they won't send.",
   },
+  /* --- Act III (v1.43): the tree grows a strange roof. These
+   * nodes exist only in the bound world — the panel hides them
+   * before the Binding, and the blocker refuses them — so an
+   * Act I or Act II career never sees the sky it hasn't earned. */
+  {
+    id: "anchorRigging",
+    name: "Anchor rigging",
+    branch: "Binding",
+    cost: 140000,
+    days: 30,
+    bindingEra: true,
+    exotic: ["voidChitin", 8],
+    effect: "Bastion works and Anchor Station zones advance 25% faster.",
+    lesson:
+      "Void-Chitin worked into rigging and lift points: the material that faced the wall now hangs the ring. Every lift plan still gets engineered and signed — the strange material changes the loads, not the discipline.",
+  },
+  {
+    id: "riftglassOptics",
+    name: "Riftglass optics",
+    branch: "Binding",
+    cost: 120000,
+    days: 26,
+    bindingEra: true,
+    exotic: ["riftglass", 8],
+    effect: "Rift gatherings and resonance storms are seen two days sooner.",
+    lesson:
+      "Riftglass lenses in the watchtower and the survey kit: the sky's weather read like a barometer. Prediction is a trade skill — the forecast only pays if somebody built the instrument and somebody watches it.",
+  },
+  {
+    id: "bloomsteelFrames",
+    name: "Bloomsteel frames",
+    branch: "Binding",
+    cost: 160000,
+    days: 36,
+    prereq: "anchorRigging",
+    bindingEra: true,
+    exotic: ["bloomsteel", 10],
+    effect: "Fortification condition loss halved; bastion integrity mends faster.",
+    lesson:
+      "Living structural material set into frames and wall plates, rooting where it is planted. Self-repairing is not maintenance-free — it is maintenance of a different kind, and the inspection schedule says so in writing.",
+  },
+  {
+    id: "aetherGrid",
+    name: "The aether grid",
+    branch: "Binding",
+    cost: 200000,
+    days: 45,
+    prereq: "riftglassOptics",
+    bindingEra: true,
+    exotic: ["aetherQuartz", 12],
+    effect: "Anchor Station yields +50%; salvage scarcity eases further.",
+    lesson:
+      "Aether-Quartz resonators tying the pylon lines, the station ring and the town grid into one system. Two environments, one load path — the Binding expressed as electrical work, with the same lockout rules as any panel.",
+  },
 ];
 
 export const techDef = (id: TechId): TechDef =>
@@ -195,11 +254,23 @@ export const hasTech = (state: GameState, id: TechId): boolean =>
 
 /** Why a node can't start today, or null when it can. Terms are
  * shown on locked nodes — progression you can read. */
+const EXOTIC_LABEL: Record<ExoticId, string> = {
+  voidChitin: "Void-Chitin",
+  aetherQuartz: "Aether-Quartz",
+  riftglass: "Riftglass",
+  bloomsteel: "Bloomsteel",
+};
+
 export function researchBlocker(state: GameState, id: TechId): string | null {
   const def = techDef(id);
   if (hasTech(state, id)) return "Already online.";
   if (!isMagnate(state))
     return "The magnate stage comes first — reputation 20, legacy 40, and a City-stage town (or eight families housed).";
+  // Act III nodes (v1.43): the Binding reopens the magnate path
+  // transformed — and only the Binding. Before it, these
+  // methods do not exist to be researched.
+  if (def.bindingEra && state.aegis?.bindingDay === undefined)
+    return "This method belongs to the bound world. It opens when the Binding does — sixty sealed tiles, and the question answered.";
   if (def.prereq && !hasTech(state, def.prereq))
     return `Research ${techDef(def.prereq).name} first.`;
   const active = state.magnate?.research;
@@ -207,6 +278,12 @@ export function researchBlocker(state: GameState, id: TechId): string | null {
     return `The office is on ${techDef(active.id).name} until day ${active.doneDay}. One project at a time.`;
   if (state.cash < def.cost)
     return `Research is paid up front: $${def.cost.toLocaleString()} cash, no credit. You hold $${Math.floor(state.cash).toLocaleString()}.`;
+  if (def.exotic) {
+    const [kind, need] = def.exotic;
+    const held = state.aegis?.exotics?.[kind] ?? 0;
+    if (held < need)
+      return `${def.name} is fed with ${EXOTIC_LABEL[kind]} — ${need} needed, ${held} on hand. Expeditions bring it home; it is never for sale.`;
+  }
   return null;
 }
 
@@ -280,6 +357,9 @@ export interface ChallengeDef {
   target: number;
   unit: string;
   legacy: number;
+  /** Binding-era challenge (v1.43): shown and banked only in
+   * the bound world, so Act II play is untouched. */
+  bindingEra?: boolean;
   progress: (state: GameState) => number;
 }
 
@@ -371,6 +451,49 @@ export const CHALLENGES: ChallengeDef[] = [
       (hasTech(state, "renewables") ? 1 : 0) +
       (familiesHoused(state) >= 8 ? 1 : 0),
   },
+  /* --- Binding-era challenges (v1.43): the long horizon,
+   * re-read under a joined sky. Legacy's ceiling rises with
+   * the world it is measured in. --- */
+  {
+    id: "weatherKeeper",
+    name: "The weather keeper",
+    blurb: "Ninety creep tiles sealed, lifetime — the hindrance, kept.",
+    target: 90,
+    unit: "tiles sealed",
+    legacy: 30,
+    bindingEra: true,
+    progress: (state) => state.aegis?.sealedTiles ?? 0,
+  },
+  {
+    id: "stormSeasoned",
+    name: "Storm-seasoned",
+    blurb: "Six resonance storms weathered. Calm is something you build, then keep.",
+    target: 6,
+    unit: "storms weathered",
+    legacy: 25,
+    bindingEra: true,
+    progress: (state) => state.aegis?.anchor?.stormsWeathered ?? 0,
+  },
+  {
+    id: "anchorRaised",
+    name: "The anchor raised",
+    blurb: "Three Anchor Station zones online — keel, ring and habitat standing in the joined sky.",
+    target: 3,
+    unit: "zones online",
+    legacy: 40,
+    bindingEra: true,
+    progress: (state) => Object.keys(state.aegis?.anchor?.zones ?? {}).length,
+  },
+  {
+    id: "secondSkyline",
+    name: "The second skyline",
+    blurb: "The Anchor Station complete, dock and all — a skyline above the skyline, built by trades hands.",
+    target: 4,
+    unit: "zones online",
+    legacy: 50,
+    bindingEra: true,
+    progress: (state) => Object.keys(state.aegis?.anchor?.zones ?? {}).length,
+  },
 ];
 
 export const challengeDone = (state: GameState, id: string): boolean =>
@@ -417,6 +540,9 @@ export function dailyMagnate(state: GameState, today: number): MagnateEvent[] {
   }
   for (const def of CHALLENGES) {
     if (challengeDone(state, def.id)) continue;
+    // Binding-era challenges bank only in the bound world
+    // (v1.43); before it they do not exist to be completed.
+    if (def.bindingEra && state.aegis?.bindingDay === undefined) continue;
     if (def.progress(state) >= def.target) {
       m.challenges = { ...(m.challenges ?? {}), [def.id]: today };
       events.push({

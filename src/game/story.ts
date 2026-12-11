@@ -517,6 +517,134 @@ export const STORY_BEATS: StoryBeatDef[] = [
       ((s.aegis.salvage ?? 0) >= 400 ||
         Math.floor(s.time / 1440) + 1 >= s.aegis.fracturedDay + 28),
   },
+  /* --- Act III scenes (v1.43): the Binding's aftermath. The
+   * calm returned, mature — and the same four people have to
+   * learn what to do with it. Brent's arc lands here. --- */
+  {
+    id: "bevCalm",
+    person: "bev",
+    title: "The list, shorter",
+    titleFr: "La liste, plus courte",
+    body: "Three days after the Binding, Bev is re-writing the muster list again — but this time she is crossing names off it, handing shelter crews back to their trades. \"I keep waiting for the other shoe,\" she says. \"Then I look up and the sky's just... weather. What do we do with a morning nobody's scared in?\"",
+    bodyFr: "Trois jours après la Liaison, Bev réécrit encore la liste de présence — mais cette fois elle raye des noms, rendant les équipes d'abri à leurs métiers. « J'attends toujours l'autre soulier, dit-elle. Puis je lève les yeux et le ciel, c'est juste... de la météo. On fait quoi d'un matin où personne n'a peur? »",
+    kind: "character",
+    options: [
+      {
+        id: "build",
+        label: "“We build the thing we couldn't while we were scared. The anchor.”",
+        labelFr: "« On bâtit ce qu'on ne pouvait pas bâtir en ayant peur. L'ancre. »",
+        outcome: "Bev looks up a long time. \"A keel in the sky,\" she says. \"Thirty years taping ceilings and you want me to bless one with no roof over it.\" She writes a new list, shorter, and puts her own name first.",
+        outcomeFr: "Bev regarde le ciel longtemps. « Une quille dans le ciel, dit-elle. Trente ans à tirer des plafonds et tu veux que j'en bénisse un sans toit par-dessus. » Elle écrit une nouvelle liste, plus courte, et met son nom en premier.",
+        effect: { opinion: [["bev", 5, "Named the anchor on the first calm morning"]], loyalty: 2, legacy: 1 },
+      },
+      {
+        id: "rest",
+        label: "“We let people rest. The calm is the work, for a while.”",
+        labelFr: "« On laisse les gens se reposer. Le calme, c'est le travail, pour un bout. »",
+        outcome: "\"Rest,\" Bev repeats, testing the word like a level on a sill. By Friday the shelter crews have had two full days off in a row, and the town sounds different — tools down, kids loud, somebody's radio playing to nobody in particular.",
+        outcomeFr: "« Du repos, répète Bev, en testant le mot comme un niveau sur un seuil. Vendredi, les équipes d'abri ont eu deux journées complètes de congé d'affilée, et la ville sonne autrement — outils déposés, enfants bruyants, la radio de quelqu'un qui joue pour personne en particulier.",
+        effect: { opinion: [["bev", 4, "Let the crews rest in the new calm"]], loyalty: 3 },
+      },
+    ],
+    defaultOption: "build",
+    triggered: (s) =>
+      s.aegis?.bindingDay !== undefined &&
+      Math.floor(s.time / 1440) + 1 >= s.aegis.bindingDay + 3,
+  },
+  {
+    id: "gordBound",
+    person: "gord",
+    title: "The exchange, re-read",
+    titleFr: "L'échange, relu",
+    body: "Gord's salvage exchange has a new sign, hand-painted: EXCHANGE — AND ORDERS TAKEN. The brass scale is still by the gate. \"Scarcity's easing,\" he says. \"So now I weigh what comes down from the Gate and price what goes up to your anchor. Same ledger, new column. Don't tell Brent the column's about him this time.\"",
+    bodyFr: "L'échange de récupération de Gord a une nouvelle enseigne, peinte à la main : ÉCHANGE — ET COMMANDES ACCEPTÉES. La balance en laiton est toujours près de la grille. « La rareté baisse, dit-il. Alors maintenant je pèse ce qui descend de la Porte et je price ce qui monte à ton ancre. Même registre, nouvelle colonne. Dis pas à Brent que la colonne parle de lui, cette fois. »",
+    kind: "character",
+    options: [
+      {
+        id: "orders",
+        label: "“First order: whatever the keel needs, weighed fair.”",
+        labelFr: "« Première commande : ce qu'il faut à la quille, pesé juste. »",
+        outcome: "Gord stamps the chit with ceremony. \"Fair and often,\" he says. \"It built the bastion. It'll build the sky.\" The exchange lines shorten; the order book thickens; an economy is a thing people agree to keep doing.",
+        outcomeFr: "Gord tamponne le bon avec cérémonie. « Juste et souvent, dit-il. Ça a bâti le bastion. Ça bâtira le ciel. » Les files de l'échange raccourcissent; le carnet de commandes épaissit; une économie, c'est une chose que les gens acceptent de continuer à faire.",
+        effect: { opinion: [["gord", 5, "First anchor order at the exchange"]], wom: 2 },
+      },
+      {
+        id: "column",
+        label: "Ask what's in the new column",
+        labelFr: "Demander ce qu'il y a dans la nouvelle colonne",
+        outcome: "Gord turns the ledger around. The column is headed WHO CAME BACK, and it is names — expedition crews, sealing hands, wall-standers — each with a small tick beside it. \"Price is price,\" he says. \"But I keep the other count too. Somebody should.\"",
+        outcomeFr: "Gord tourne le registre. La colonne s'intitule QUI EST REVENU, et ce sont des noms — équipes d'expédition, mains de scellement, gens du mur — chacun avec un petit crochet à côté. « Le prix, c'est le prix, dit-il. Mais je tiens l'autre compte aussi. Quelqu'un doit le faire. »",
+        effect: { opinion: [["gord", 4, "Read Gord's other column"]], loyalty: 2, legacy: 1 },
+      },
+    ],
+    defaultOption: "orders",
+    triggered: (s) =>
+      s.aegis?.bindingDay !== undefined &&
+      Math.floor(s.time / 1440) + 1 >= s.aegis.bindingDay + 10,
+  },
+  {
+    id: "brentLands",
+    person: "brent",
+    title: "QuickHang, last ceiling",
+    titleFr: "QuickHang, dernier plafond",
+    body: "Brent shows up at the yard without his grin, which is how you know it's serious. QuickHang's fear work dried up with the fear. \"Council says your anchor needs hangers,\" he says. \"Real specs. Inspected. I can do inspected. I just... never had to want to before.\" He survived the apocalypse worse. The calm is asking something harder of him.",
+    bodyFr: "Brent se présente à la cour sans son sourire, et c'est comme ça qu'on sait que c'est sérieux. Le travail de peur de QuickHang s'est tari avec la peur. « Le Conseil dit que ton ancre a besoin de poseurs, dit-il. De vraies spécifications. Inspectées. Je sais faire de l'inspecté. C'est juste que... j'ai jamais eu à le vouloir avant. » Il a survécu à l'apocalypse en pire. Le calme lui demande quelque chose de plus dur.",
+    kind: "consequence",
+    options: [
+      {
+        id: "spec",
+        label: "“One bay. Dana inspects. It passes or it comes down — your name on it either way.”",
+        labelFr: "« Une travée. Dana inspecte. Ça passe ou ça redescend — ton nom dessus dans les deux cas. »",
+        outcome: "It passes. Dana walks it twice, tapping, and signs without a word, which from Dana is a parade. Brent stands under his own ceiling a long time. \"Huh,\" he says. \"So that's what that feels like.\" Some things even the calm can fix, given a spec and a witness.",
+        outcomeFr: "Ça passe. Dana la parcourt deux fois, en tapotant, et signe sans un mot, ce qui chez Dana vaut un défilé. Brent reste longtemps sous son propre plafond. « Hein, dit-il. C'est donc ça, le sentiment. » Certaines choses, même le calme peut les réparer, avec une spécification et un témoin.",
+        effect: { opinion: [["brent", 4, "Gave Brent one inspected bay"], ["dana", 2, "Brent's bay passed her walk"]], legacy: 2, loyalty: 2 },
+      },
+      {
+        id: "no",
+        label: "“Not on my anchor, Brent. Not yet.”",
+        labelFr: "« Pas sur mon ancre, Brent. Pas encore. »",
+        outcome: "He nods like he expected it and priced it in. \"Fair,\" he says, and means it, which is new. QuickHang takes shelter-repair work at council rates that week — inspected, because the town asks now. The door you closed stays visible. So does the road to it.",
+        outcomeFr: "Il hoche la tête comme s'il s'y attendait et l'avait déjà compté. « Juste, dit-il, et il le pense, ce qui est nouveau. QuickHang prend des réparations d'abri aux tarifs du Conseil cette semaine-là — inspectées, parce que la ville le demande maintenant. La porte que vous avez fermée reste visible. Le chemin qui y mène aussi.",
+        effect: { opinion: [["brent", -2, "Refused Brent the anchor work"]], wom: 2, legacy: 1 },
+      },
+    ],
+    defaultOption: "spec",
+    triggered: (s) =>
+      s.aegis?.bindingDay !== undefined &&
+      Math.floor(s.time / 1440) + 1 >= s.aegis.bindingDay + 17,
+  },
+  {
+    id: "danaAnchor",
+    person: "dana",
+    title: "The load path, upward",
+    titleFr: "Le chemin de charge, vers le haut",
+    body: "Dana has the anchor drawings pinned in the Council office, red pencil already out. \"Everyone wants to talk about the sky,\" she says. \"I want to talk about where the load goes when the storm rings it like a beam. Show me the path, all the way down to a footing somebody inspected. Then I'll bless your skyline.\"",
+    bodyFr: "Dana a les plans de l'ancre épinglés au bureau du Conseil, crayon rouge déjà sorti. « Tout le monde veut parler du ciel, dit-elle. Moi je veux parler d'où va la charge quand la tempête la fait sonner comme une poutre. Montre-moi le chemin, jusqu'à une semelle que quelqu'un a inspectée. Après, je bénirai ta ligne d'horizon. »",
+    kind: "consequence",
+    options: [
+      {
+        id: "path",
+        label: "Walk the load path with her, footing to ring",
+        labelFr: "Parcourir le chemin de charge avec elle, de la semelle à l'anneau",
+        outcome: "It takes the whole afternoon and two pots of coffee. She finds one connection she doesn't like and three she quietly approves of. \"There,\" she says at last, tapping the footing detail. \"That's a building. The rest is altitude.\"",
+        outcomeFr: "Ça prend tout l'après-midi et deux cafetières. Elle trouve un raccord qu'elle n'aime pas et trois qu'elle approuve en silence. « Voilà, dit-elle enfin, en tapotant le détail de semelle. Ça, c'est un bâtiment. Le reste, c'est de l'altitude. »",
+        effect: { opinion: [["dana", 5, "Walked the anchor load path with Dana"]], legacy: 2 },
+      },
+      {
+        id: "trust",
+        label: "“The crew's work speaks. Come see it standing.”",
+        labelFr: "« Le travail de l'équipe parle. Viens le voir debout. »",
+        outcome: "She comes, she taps, she is unimpressed on principle — and then she stands under the keel's shadow a moment longer than inspection requires. \"Standing isn't speaking,\" she says. \"But it's a start.\" The red pencil stays out. So does her name on the short list.",
+        outcomeFr: "Elle vient, elle tapote, elle n'est pas impressionnée par principe — puis elle reste sous l'ombre de la quille un moment de plus que l'inspection ne l'exige. « Debout, ce n'est pas parler, dit-elle. Mais c'est un début. » Le crayon rouge reste sorti. Son nom sur la courte liste aussi.",
+        effect: { opinion: [["dana", 2, "Showed Dana the anchor standing"]], loyalty: 3 },
+      },
+    ],
+    defaultOption: "path",
+    triggered: (s) =>
+      s.aegis?.bindingDay !== undefined &&
+      (Object.keys(s.aegis.anchor?.zones ?? {}).length >= 1 ||
+        Math.floor(s.time / 1440) + 1 >= s.aegis.bindingDay + 24),
+  },
 ];
 
 export const storyBeatById = (id: string): StoryBeatDef | undefined =>

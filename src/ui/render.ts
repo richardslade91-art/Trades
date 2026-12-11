@@ -27,8 +27,10 @@ import {
   traitById,
   truckTierDef,
 } from "../game/content";
-import { HEADERS, KEYART_ACT1, KEYART_ACT2, PORTRAITS, TOWN_PLATES } from "./art";
+import { HEADERS, KEYART_ACT1, KEYART_ACT2, KEYART_ACT3, PORTRAITS, TOWN_PLATES } from "./art";
 import {
+  ANCHOR_ZONES,
+  ANCHOR_ZONE_ORDER,
   CREEP_CAP,
   EXOTICS,
   EXPEDITIONS,
@@ -36,6 +38,7 @@ import {
   FORT_UPKEEP_PER_TIER,
   SEAL_COST,
   SOVEREIGN_SEAL_TARGET,
+  anchorZoneOnline,
   creepOf,
   creepSpreadPerDay,
   defenseRating,
@@ -1538,20 +1541,21 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
     <section class="card">
       <h2>The Magnate</h2>
       ${mag
-        ? `<p class="muted small">Magnate${state.magnate?.sinceDay !== undefined ? ` since day ${state.magnate.sinceDay}` : ""}. Past bidding for a place — deciding how building itself is done. House energy score ${energyScoreOf(state)}/100.</p>`
+        ? `<p class="muted small">Magnate${state.magnate?.sinceDay !== undefined ? ` since day ${state.magnate.sinceDay}` : ""}. Past bidding for a place — deciding how building itself is done.${isBound(state) ? " The Binding reopened the path transformed: exotic-fed research and Binding-era challenges below." : ""} House energy score ${energyScoreOf(state)}/100.</p>`
         : `<p class="muted small">Beyond GC and developer sits the magnate stage: research into how building itself is done, and challenges measured in streets and families. Earned, never picked:</p>
            ${magnateTerms(state).map((t) => `<div class="line"><span>${esc(t.label)}</span><span class="${t.met ? "chip" : "muted small"}">${Math.min(t.current, t.target)} / ${t.target}${t.met ? " ✓" : ""}</span></div>`).join("")}`}
       <h3>Tech tree</h3>
-      ${TECH_TREE.map((def) => {
+      ${TECH_TREE.filter((def) => !def.bindingEra || isBound(state)).map((def) => {
         if (hasTech(state, def.id))
           return `<div class="line"><span><strong>${esc(def.name)}</strong> <span class="muted small">${esc(def.branch)} · ${esc(def.effect)}</span></span><span class="chip">Day ${state.magnate?.tech?.[def.id]}</span></div>`;
         if (activeResearch?.id === def.id)
           return `<div class="line"><span><strong>${esc(def.name)}</strong> <span class="muted small">${esc(def.effect)}</span></span><span class="chip warn">⚠ Researching · online day ${activeResearch.doneDay}</span></div>`;
         const blocker = researchBlocker(state, def.id);
-        return `<div class="line"><span class="${blocker ? "muted" : ""}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.branch)}${def.prereq ? ` · after ${esc(techDef(def.prereq).name)}` : ""} · ${esc(def.effect)}</span><br><span class="muted small">${esc(def.lesson)}</span>${blocker ? `<br><span class="muted small">${esc(blocker)}</span>` : ""}</span><span>${blocker ? `<span class="muted small">${money(def.cost)} · ${def.days}d</span>` : `<button data-action="research" data-id="${def.id}">Research · ${money(def.cost)} · ${def.days}d</button>`}</span></div>`;
+        const exoticNote = def.exotic ? ` · ${def.exotic[1]} ${esc(EXOTICS[def.exotic[0]].label)}` : "";
+        return `<div class="line"><span class="${blocker ? "muted" : ""}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.branch)}${def.prereq ? ` · after ${esc(techDef(def.prereq).name)}` : ""} · ${esc(def.effect)}</span><br><span class="muted small">${esc(def.lesson)}</span>${blocker ? `<br><span class="muted small">${esc(blocker)}</span>` : ""}</span><span>${blocker ? `<span class="muted small">${money(def.cost)} · ${def.days}d${exoticNote}</span>` : `<button data-action="research" data-id="${def.id}">Research · ${money(def.cost)} · ${def.days}d${exoticNote}</button>`}</span></div>`;
       }).join("")}
       <h3>Magnate challenges</h3>
-      ${CHALLENGES.map((def) => {
+      ${CHALLENGES.filter((def) => !def.bindingEra || isBound(state)).map((def) => {
         const done = challengeDone(state, def.id);
         const cur = Math.min(def.progress(state), def.target);
         return `<div class="line"><span class="${done ? "" : "muted"}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.blurb)}</span></span><span class="${done ? "chip" : "muted small"}">${done ? `Day ${state.magnate?.challenges?.[def.id]} · legacy +${def.legacy}` : `${cur} / ${def.target} ${esc(def.unit)} · legacy +${def.legacy}`}</span></div>`;
@@ -1658,6 +1662,46 @@ function stageCard(state: GameState): string {
     </section>`;
 }
 
+
+/** The Anchor Station ledger (v1.43, Act III): zones in order,
+ * drift, and the gathering storm. Bound world only — the
+ * bastion panel calls this only after the Binding. */
+function anchorSection(
+  state: GameState,
+  lang: Language,
+  fr: boolean,
+  today: number,
+  costLine: (cost: [number, number, number, number]) => string,
+): string {
+  const anchor = state.aegis?.anchor;
+  const work = anchor?.work ?? null;
+  const storm = anchor?.stormForecast ?? null;
+  const rows = ANCHOR_ZONE_ORDER.map((zone, idx) => {
+    const def = ANCHOR_ZONES[zone];
+    const onlineDay = anchor?.zones?.[zone];
+    const prereq = idx > 0 ? ANCHOR_ZONE_ORDER[idx - 1] : null;
+    const locked = prereq !== null && !anchorZoneOnline(state, prereq);
+    const exoticLine = Object.entries(def.exotics)
+      .map(([kind, n]) => `${n} ${esc(fr ? EXOTICS[kind as ExoticId].labelFr : EXOTICS[kind as ExoticId].label)}`)
+      .join(" · ");
+    const right = onlineDay !== undefined
+      ? `<span class="chip">◆ ${t(lang, "aegis.anchorOnline")} ${onlineDay}</span>`
+      : work?.zone === zone
+        ? `<span class="chip warn">⚠ ${Math.floor(work.progress)}/${work.required} ${t(lang, "aegis.crewDays")}</span>`
+        : locked
+          ? `<span class="muted small">${esc(fr ? ANCHOR_ZONES[prereq!].labelFr : ANCHOR_ZONES[prereq!].label)} ${t(lang, "aegis.anchorLocked")}</span>`
+          : `<button data-action="anchor-build" data-zone="${zone}" ${work ? "disabled" : ""}>${t(lang, "aegis.anchorBuild")}<br/><small>${costLine(def.cost)} · ${exoticLine}</small></button>`;
+    return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong><br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)}</span></span>${right}</div>`;
+  }).join("");
+  return `
+      <h3>${t(lang, "aegis.anchor")}</h3>
+      <p class="muted small">${t(lang, "aegis.anchorNote")}</p>
+      ${rows}
+      <div class="progress"><span>${t(lang, "aegis.drift")}</span>${bar(Math.min(1, (anchor?.drift ?? 0) / 100), "var(--blue)")}<span>${Math.round(anchor?.drift ?? 0)}%</span></div>
+      ${storm ? `<p class="warn">⚠ ${t(lang, "aegis.stormForecast")} — ${t(lang, "aegis.strength")} ${storm.strength}, ${t(lang, "aegis.stormIn")} ${Math.max(0, storm.day - today)} ${t(lang, "aegis.days")}.</p>` : ""}
+      <p class="muted small">${t(lang, "aegis.stormNote")} ${anchor?.stormsWeathered ?? 0} ${t(lang, "aegis.stormsWeathered")}.</p>`;
+}
+
 /** The bastion panel (v1.40, Act II; Phase B v1.41 adds creep,
  * fortifications, sealing and the Sovereign ledger): defense,
  * integrity, the gathering Rift, the wound, and the works that
@@ -1723,6 +1767,7 @@ function bastionPanel(state: GameState): string {
       ${([1, 2, 3] as const).map((depth) => { const def = EXPEDITIONS[depth]; const risk = def.deathP > 0 ? `⚠ ${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${Math.round(def.deathP * 100)}% ${fr ? "mort" : "dead"}` : `${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${fr ? "aucune mort" : "no deaths"}`; return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong> · ${def.days} ${t(lang, "aegis.days")}<br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)} ${risk} ${fr ? "par main" : "per hand"}.</span></span><button data-action="expedition" data-town="${town}" data-depth="${depth}" ${salvage < def.cost[1] ? "disabled" : ""}>${t(lang, "aegis.dispatch")}<br/><small>${money(def.cost[0])} · ${num(def.cost[1])} ${fr ? "récupération" : "salvage"}</small></button></div>`; }).join("")}
       <h3>${t(lang, "aegis.resonance")}</h3>
       ${state.workers.filter((w) => w.resonant).map((w) => `<div class="line"><span><strong>${esc(w.name)}</strong> ◆ ${keep(esc(fr ? resonantOf(w)!.labelFr : resonantOf(w)!.label))}<br/><span class="muted small">${t(lang, "aegis.resonance")} ${Math.round(resonanceStrength(w) * 100)}% · ${fr ? "kit" : "tool"} ${toolLevelOf(state, w)}/3</span></span>${toolLevelOf(state, w) < 3 ? `<button data-action="tool-upgrade" data-id="${w.id}">${t(lang, "aegis.toolUpgrade")}</button>` : ""}</div>`).join("")}
+      ${isBound(state) ? anchorSection(state, lang, fr, today, costLine) : ""}
       ${history.length ? `<h3>${t(lang, "aegis.history")}</h3>${history.map((r) => `<div class="line"><span>${fr ? "Jour" : "Day"} ${r.day} · ${fr ? "palier" : "tier"} ${r.tier} · ${esc(r.outcome)}</span><span class="muted small">${r.defense} / ${r.strength}${r.deaths.length ? ` · ✕ ${r.deaths.map(esc).join(", ")}` : ""}</span></div>`).join("")}` : ""}
     </section>`);
 }
@@ -1736,7 +1781,13 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
   // table, and keep() shields the data URI from the phrase table.
   // Act II (v1.40): the plate gives way to the key art — the
   // same town under a broken sky. Act I never sees it.
-  const plate = isFractured(state)
+  const plate = isBound(state)
+    ? keep(`
+    <figure class="town-plate act3-plate">
+      <img src="${KEYART_ACT3}" alt="${esc(t(lang, "aegis.keyart3.alt"))}" width="1152" height="384" loading="lazy" decoding="async" />
+      <figcaption>${esc(t(lang, "aegis.keyart3.caption"))}</figcaption>
+    </figure>`)
+    : isFractured(state)
     ? keep(`
     <figure class="town-plate act2-plate">
       <img src="${KEYART_ACT2}" alt="${esc(t(lang, "aegis.keyart.alt"))}" width="1152" height="384" loading="lazy" decoding="async" />

@@ -574,6 +574,8 @@ legend { margin-bottom: 8px; font-weight: 600; }
 }
 .screen.act3 .card.bastion { border-color: var(--accent); }
 .screen.act3 .chip.resonant { color: var(--accent); border-color: var(--accent); }
+.screen.act3 .card.memorial { border-color: var(--steel); }
+.screen.act3 .town-plate.act3-plate { border-color: var(--accent); }
 
 .screen.hc {
   --bg: #000000;
