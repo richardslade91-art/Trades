@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startFortification, startSealing, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startFortification, startSealing, startBloomSealing, startExpedition, upgradeTool, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
@@ -659,6 +659,15 @@ app.addEventListener("click", (e) => {
       break;
     case "fort-repair":
       handle(repairBastion(state, d.town as TownId));
+      break;
+    case "seal-bloom":
+      handle(startBloomSealing(state, d.town as TownId));
+      break;
+    case "expedition":
+      handle(startExpedition(state, d.town as TownId, Number(d.depth) as 1 | 2 | 3));
+      break;
+    case "tool-upgrade":
+      handle(upgradeTool(state, Number(d.id)));
       break;
     case "retire-ask":
       handle(requestRetire(state));

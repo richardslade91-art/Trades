@@ -3268,3 +3268,37 @@ eased until sealing actually happened in treatment runs.
 Sovereign threshold 60 sealed tiles is a multi-year ledger at
 treatment pace (~4 tiles/200 days for this bot; a developed
 bastion seals faster) — tracked, not opened, per Phase B scope.
+
+## v1.42 — The Deep (Aegis Phase C)
+
+Isolation: established firm (rep 8 / $40,000), 8 seeds × 200
+days, same decisions both engines (stock kept ahead, smallest
+biddable tender at fair margin, phase-sequenced crew).
+Serialized state (books/prefs/wall-clock stripped)
+**byte-identical to v1.41 pristine, 8/8 seeds** — per-seed
+SHA-256 matched exactly; `aegis` absent in every run.
+
+Act II: eligible firm (rep 20 / legacy 60 / development sold,
+$300,000, 8 crew) faces the turn and holds the wall, 8 seeds
+× 200 days. This harness's bot remains a weak operator —
+contracts rarely complete and crew attrits to unpaid wages in
+both arms, ending near one hand standing — so cash and crew
+read as a stress bound, not the expected career. Control
+(fortify/seal, never opens the Gate): creep median **7
+tiles**, 66 sealed across 8 careers, **7 deaths**, integrity
+median 90, legacy median 87, median cash −$35.3k, exotic
+stock median 9 (intrusion fields only). Treatment (Deep
+expeditions whenever five hands stand and salvage allows,
+Bloomsteel sealing at five tiles, fourth tier when exotics
+allow): **52 expeditions** returned, creep median **3
+tiles**, 88 sealed, **6 deaths**, integrity median 95,
+legacy median 100, median cash −$33.9k, exotic stock median
+59. The Deep pays for the defence it endangers: more ground
+sealed, less creep standing, fewer names on the memorial,
+at no worse cash. Expedition death risk (Deep 2%, Abyss 5%
+per hand, online only) did not dominate the ledger —
+intrusion deaths remain the larger term, and offline returns
+killed nobody, by construction. Sovereign 60 remains a
+multi-year ledger at bot pace (~11 sealed/career/200 days
+treatment); a developed bastion with Bloomsteel sealing
+closes it faster, and the Binding arms only on completion.

@@ -84,6 +84,9 @@ const ENCOUNTERED: Record<string, (s: GameState) => boolean> = {
   disasterBasics: (s) => (s.aegis?.history?.length ?? 0) >= 1,
   bastionBuilding: (s) => (s.aegis?.repelled ?? 0) >= 1,
   // Phase B (v1.41): the wound, answered with works.
+  deepCard: (s) =>
+    (s.aegis?.expeditionsDone ?? 0) >= 1 ||
+    Object.values(s.aegis?.exotics ?? {}).some((n) => (n ?? 0) > 0),
   woundCard: (s) =>
     (s.aegis?.sealedTiles ?? 0) >= 1 ||
     Object.values(s.aegis?.fortifications ?? {}).some(

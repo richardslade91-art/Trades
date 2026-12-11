@@ -325,10 +325,17 @@ export interface Worker {
   injuredUntil?: number;
   /** Resonant specialization id (v1.40, Aegis Phase A): the set
    * trait re-read under pressure — Warden, Bulwark, Anchor and
-   * kin. Names only in Phase A; mechanics land in Phase C.
-   * Absent until the Fracturing, and forever on a career that
-   * never turns. */
+   * kin. Absent until the Fracturing, and forever on a career
+   * that never turns. */
   resonant?: string;
+  /** Resonance experience (v1.42, Phase C): grows through Act II
+   * work — musters, sealing, fortifying, expeditions. No hard
+   * cap; effects diminish as it climbs. Absent = 0. */
+  resonantXp?: number;
+  /** Game minute the worker returns through the Gate (v1.42).
+   * While set and ahead of the clock they are off-site entirely:
+   * no project work, no muster, no sealing edge. */
+  expeditionUntil?: number;
   /** Game minute when the worker is back from facing personal charges
    * after a Ministry investigation (v1.1). Treated like a training
    * absence: the worker is off the crew until it passes. */
@@ -1456,6 +1463,27 @@ export interface BastionWork {
   progress: number;
   required: number;
   startedDay: number;
+  /** Tiles this sealing work pushes back (v1.42: Bloomsteel
+   * sealing takes five). Absent = the standard three. */
+  tiles?: number;
+}
+
+/** Exotic materials (v1.42, Phase C): the strange roof over the
+ * material-grades ladder. Expedition- and salvage-only, never
+ * for sale at any price. */
+export type ExoticId = "voidChitin" | "aetherQuartz" | "riftglass" | "bloomsteel";
+
+/** A Gate Expedition (v1.42): crew through a stabilized Gate
+ * for a set duration, resolved on the return day. The Act II
+ * analogue of training — off-site, time passes, stakes real. */
+export interface Expedition {
+  id: number;
+  town: "halston" | "portsable";
+  /** 1 Shallows, 2 Deep, 3 Abyss. */
+  depth: 1 | 2 | 3;
+  workerIds: number[];
+  startedDay: number;
+  returnDay: number;
 }
 
 /**
@@ -1503,6 +1531,26 @@ export interface AegisState {
   sealedTiles?: number;
   /** Sealing works completed, lifetime. */
   sealWorks?: number;
+  /* --- Phase C: The Deep (v1.42). All optional; a v1.41
+   * fractured save simply has no exotics, no expeditions and
+   * no Binding yet, and a pre-trigger save never carries any
+   * of it. --- */
+  /** Exotic material stock, by kind. Never for sale. */
+  exotics?: Partial<Record<ExoticId, number>>;
+  /** Gate Expeditions currently beyond the Gate. */
+  expeditions?: Expedition[];
+  /** Expeditions returned, lifetime. */
+  expeditionsDone?: number;
+  /** Resonant tool upgrade level per worker id, 0–3. */
+  resonantTools?: Record<string, number>;
+  /** Day the Sovereign ledger completed and the Binding was
+   * armed (the choice scene put). Absent = not yet earned. */
+  sovereignArmedDay?: number;
+  /** Deferral floor for the Binding choice, 30-day cadence. */
+  bindingDeferUntilDay?: number;
+  /** Day the Binding was accepted (v1.42 minimal Act III:
+   * rifts demote to a natural hindrance). Permanent. */
+  bindingDay?: number;
 }
 
 /* ---------- Developing & legacy (v1.5) ---------- */

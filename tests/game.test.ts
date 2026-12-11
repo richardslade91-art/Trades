@@ -53,8 +53,8 @@ import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { scenarioProgress } from "../src/game/scenarios";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { CARD_THEMES, cardCollected, codexShelves, collectedCardIds } from "../src/game/codex";
-import { CREEP_CAP, SOVEREIGN_SEAL_TARGET, creepOf, creepSpreadPerDay, defenseRating, fortDefense, fortTier, isFractured, salvagePriceMult } from "../src/game/aegis";
-import { repairBastion, startFortification, startSealing } from "../src/game/actions";
+import { CREEP_CAP, SOVEREIGN_SEAL_TARGET, creepOf, creepSpreadPerDay, defenseRating, exoticOf, expeditionsOf, fortDefense, fortTier, isBound, isFractured, resonanceStrength, salvagePriceMult, specPower, toolLevelOf } from "../src/game/aegis";
+import { repairBastion, startBloomSealing, startExpedition, startFortification, startSealing, upgradeTool } from "../src/game/actions";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
@@ -8904,11 +8904,11 @@ describe("v1.37 The Town in Three Dimensions (isometric city)", () => {
 
 describe("the codex complete (v1.38): learning corpus", () => {
   it("thirty-four cards on four shelves (30 + 4 Act II, v1.41), every term cross-linked to the glossary", () => {
-    expect(CARDS).toHaveLength(34);
-    expect(new Set(CARDS.map((c) => c.id)).size).toBe(34);
+    expect(CARDS).toHaveLength(35);
+    expect(new Set(CARDS.map((c) => c.id)).size).toBe(35);
     const shelves = codexShelves(fresh());
     expect(shelves.map((s) => s.theme)).toEqual(["site", "business", "town", "people"]);
-    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(34);
+    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(35);
     expect(shelves.every((s) => s.total >= 4)).toBe(true);
     const glossaryTerms = new Set(GLOSSARY.map((g) => g.term));
     for (const c of CARDS) for (const term of c.terms ?? []) expect(glossaryTerms.has(term)).toBe(true);
@@ -8978,7 +8978,7 @@ describe("the codex complete (v1.38): learning corpus", () => {
     s.unlockedCards = ["holdback"];
     const html = renderGame(s, "cards", null);
     for (const label of ["Site craft", "Business", "Town", "People"]) expect(html).toContain(label);
-    expect(html).toContain("1/34");
+    expect(html).toContain("1/35");
     expect(html).toContain('href="#glossary-holdback"');
     const record = renderGame(s, "record", null);
     expect(record).toContain('id="glossary-holdback"');
@@ -9463,7 +9463,7 @@ describe("the wound (v1.41): Aegis Phase B", () => {
     bad.aegis.sealedTiles = -4;
     const healed = deserialize(JSON.stringify(bad));
     expect(healed?.aegis?.creep?.halston).toEqual([0, 1]);
-    expect(healed?.aegis?.fortifications?.halston?.wall).toBe(3);
+    expect(healed?.aegis?.fortifications?.halston?.wall).toBe(4);
     expect(healed?.aegis?.fortifications?.halston?.pylon).toBeUndefined();
     expect(healed?.aegis?.fortifications?.halston?.condition).toBe(100);
     expect(healed?.aegis?.works).toHaveLength(1);
@@ -9503,6 +9503,208 @@ describe("the wound (v1.41): Aegis Phase B", () => {
     const a = run();
     expect(a.aegis).toBeUndefined();
     expect(deriveTownScene(a).tiles.every((t) => !t.creep)).toBe(true);
+    expect(serialize({ ...a, lastSavedReal: 0 })).toBe(serialize({ ...run(), lastSavedReal: 0 }));
+  });
+});
+
+describe("the deep (v1.42): Aegis Phase C", () => {
+  const eligible = (seed = 7) => {
+    const s = fresh(seed);
+    s.reputation = 20;
+    s.legacyScore = 60;
+    s.cash = 200000;
+    s.developments = [{
+      id: 1, name: "First Flip", town: "halston", landCost: 20000,
+      buildSqFt: 4000, kind: "residential", stage: "sold", progress: 4000,
+      daysElapsed: 60, salePrice: 90000, profit: 20000,
+    }];
+    return s;
+  };
+  const crewUp = (s: ReturnType<typeof fresh>, n = 6) => {
+    const traits = ["safetyMinded", "bullHeaded", "detailOriented", "oldSchool", "passionate", "networker"] as const;
+    for (let i = 0; i < n; i++)
+      s.workers.push(makeWorker(100 + i, `Hand${i}`, "journeyperson", traits[i % traits.length]));
+    return s;
+  };
+  const turn = (s: ReturnType<typeof fresh>) => {
+    advance(s, 60 * 24 * 2);
+    expect(s.pendingChoice?.id).toBe("aegisTurn");
+    expect(resolveChoice(s, "aegisTurn", "face").ok).toBe(true);
+    expect(isFractured(s)).toBe(true);
+    if (s.aegis) s.aegis.salvage = 5000;
+    s.boardsYard = 20000;
+    return s;
+  };
+
+  it("expeditions dispatch stated-risk crew, come home with exotics, and grow Resonance", () => {
+    const s = turn(crewUp(eligible(31), 6));
+    const r = startExpedition(s, "halston", 1);
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.message).toContain("nobody dies in the Shallows");
+    expect(expeditionsOf(s)).toHaveLength(1);
+    const away = expeditionsOf(s)[0].workerIds;
+    expect(away.length).toBeGreaterThanOrEqual(2);
+    for (const id of away) {
+      const w = s.workers.find((x) => x.id === id)!;
+      expect(isAvailable(w, s.time)).toBe(false);
+    }
+    for (let d = 0; d < 6 && expeditionsOf(s).length; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(expeditionsOf(s)).toHaveLength(0);
+    expect(s.aegis!.expeditionsDone).toBe(1);
+    const totalExotics = (["voidChitin", "aetherQuartz", "riftglass", "bloomsteel"] as const)
+      .reduce((n, id) => n + exoticOf(s, id), 0);
+    expect(totalExotics).toBeGreaterThanOrEqual(1);
+    expect(cardCollected(s, "deepCard")).toBe(true);
+    // Resonance grew through the work; nobody died in the Shallows.
+    expect(s.workers.some((w) => (w.resonantXp ?? 0) > 0)).toBe(true);
+    expect(s.aegis!.memorial ?? []).toHaveLength(0);
+    // Act I has no Gate.
+    expect(startExpedition(fresh(1), "halston", 1).ok).toBe(false);
+  });
+
+  it("offline returns never kill; online Abyss risk is real but principals and player are immune", () => {
+    const s = turn(crewUp(eligible(32), 8));
+    s.workers.push(makeWorker(300, "Bev", "journeyperson", "bullHeaded"));
+    s.workers.push(makeWorker(301, "Gord", "journeyperson", "bullHeaded"));
+    const ids = s.workers.filter((w) => !w.isPlayer).slice(0, 4).map((w) => w.id);
+    expect(startExpedition(s, "halston", 3, ids).ok).toBe(true);
+    advance(s, 60 * 24 * 10, { offline: true });
+    expect(s.aegis!.expeditionsDone).toBe(1);
+    expect(s.aegis!.memorial ?? []).toHaveLength(0);
+    // Many online Abyss returns: deaths only ever named crew.
+    for (let run = 0; run < 12; run++) {
+      if (s.workers.filter((w) => !w.isPlayer).length < 4) break;
+      if (s.aegis) s.aegis.salvage = 5000;
+      s.cash = 200000;
+      const go = s.workers.filter((w) => !w.isPlayer && isAvailable(w, s.time)).slice(0, 4).map((w) => w.id);
+      if (go.length < 2) break;
+      expect(startExpedition(s, "halston", 3, go).ok).toBe(true);
+      for (let d = 0; d < 10 && expeditionsOf(s).length; d++) {
+        if (s.pendingChoice) s.pendingChoice = null;
+        advance(s, 60 * 24);
+      }
+    }
+    for (const m of s.aegis!.memorial ?? [])
+      expect(["Bev", "Brent", "Dana", "Gord"]).not.toContain(m.name);
+    expect(s.workers.some((w) => w.isPlayer)).toBe(true);
+  });
+
+  it("exotics raise a fourth fortification tier, deepen sealing, and work Resonant tools", () => {
+    const s = turn(crewUp(eligible(33), 6));
+    s.aegis!.fortifications = { halston: { wall: 3, condition: 100 } };
+    // No Void-Chitin, no fourth tier — exotics are never for sale.
+    expect(startFortification(s, "halston", "wall").ok).toBe(false);
+    s.aegis!.exotics = { voidChitin: 6, bloomsteel: 2, riftglass: 3 };
+    expect(startFortification(s, "halston", "wall").ok).toBe(true);
+    expect(exoticOf(s, "voidChitin")).toBe(0);
+    for (let d = 0; d < 30 && fortTier(s, "halston", "wall") < 4; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(fortTier(s, "halston", "wall")).toBe(4);
+    expect(fortDefense(s, "halston")).toBe(24);
+    expect(startFortification(s, "halston", "wall").ok).toBe(false);
+    // Bloomsteel sealing takes five tiles.
+    s.aegis!.creep!.halston = [0, 1, 2, 3, 4, 5, 6, 7, 15, 23];
+    if (s.aegis) s.aegis.salvage = 5000;
+    expect(startBloomSealing(s, "halston").ok).toBe(true);
+    expect(exoticOf(s, "bloomsteel")).toBe(0);
+    for (let d = 0; d < 20 && (s.aegis!.sealedTiles ?? 0) < 5; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(s.aegis!.sealedTiles).toBe(5);
+    // Resonant tool: the Tactician's kit takes Riftglass.
+    const tactician = s.workers.find((w) => w.resonant === "tactician")!;
+    const glassBefore = exoticOf(s, "riftglass");
+    expect(upgradeTool(s, tactician.id).ok).toBe(true);
+    expect(toolLevelOf(s, tactician)).toBe(1);
+    expect(exoticOf(s, "riftglass")).toBe(glassBefore - 1);
+  });
+
+  it("specializations have bounded mechanics that grow without a cap", () => {
+    const s = turn(crewUp(eligible(34), 8));
+    const defenseBefore = defenseRating(s, "halston");
+    const spreadBefore = creepSpreadPerDay(s, "halston");
+    for (const w of s.workers) w.resonantXp = 400;
+    expect(resonanceStrength(s.workers[1])).toBeGreaterThan(0.9);
+    expect(specPower(s, "warden")).toBeGreaterThan(0);
+    expect(defenseRating(s, "halston")).toBeGreaterThan(defenseBefore);
+    expect(creepSpreadPerDay(s, "halston")).toBeLessThan(spreadBefore);
+    // Diminishing, never capped: more XP always helps a little.
+    const w = s.workers[1];
+    const at400 = resonanceStrength(w);
+    w.resonantXp = 4000;
+    expect(resonanceStrength(w)).toBeGreaterThan(at400);
+    expect(resonanceStrength(w)).toBeLessThan(1);
+  });
+
+  it("the Sovereign ledger arms the Binding; deferring returns, accepting demotes the Rift", () => {
+    const s = turn(crewUp(eligible(35), 6));
+    s.aegis!.sealedTiles = SOVEREIGN_SEAL_TARGET;
+    advance(s, 60 * 24);
+    expect(s.pendingChoice?.id).toBe("aegisBinding");
+    expect(resolveChoice(s, "aegisBinding", "defer").ok).toBe(true);
+    expect(isBound(s)).toBe(false);
+    for (let d = 0; d < 40 && s.pendingChoice?.id !== "aegisBinding"; d++) {
+      if (s.pendingChoice && s.pendingChoice.id !== "aegisBinding") s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(s.pendingChoice?.id).toBe("aegisBinding");
+    const spreadBefore = creepSpreadPerDay(s, "halston");
+    expect(resolveChoice(s, "aegisBinding", "bind").ok).toBe(true);
+    expect(isBound(s)).toBe(true);
+    expect(creepSpreadPerDay(s, "halston")).toBeLessThanOrEqual(spreadBefore);
+    const city = renderGame(s, "city", null);
+    expect(city).toContain("act3");
+    expect(city).toContain("Gate Expeditions");
+    s.prefs = { language: "fr" };
+    expect(renderGame(s, "city", null)).toContain("Expéditions de la Porte");
+    expect(missingFrKeys()).toEqual([]);
+    expect(CARDS_FR.deepCard.title.length).toBeGreaterThan(3);
+  });
+
+  it("Phase C save fields round-trip; malformed exotics and expeditions drop safely", () => {
+    const s = turn(crewUp(eligible(36), 6));
+    s.aegis!.exotics = { voidChitin: 3, bloomsteel: 1 };
+    expect(startExpedition(s, "halston", 2).ok).toBe(true);
+    const round = deserialize(serialize(s));
+    expect(round?.aegis?.exotics?.voidChitin).toBe(3);
+    expect(round?.aegis?.expeditions).toHaveLength(1);
+    const bad = JSON.parse(serialize(s));
+    bad.aegis.exotics = { voidChitin: -2, unobtanium: 9, riftglass: "shiny" };
+    bad.aegis.expeditions = [
+      { id: 1, town: "halston", depth: 9, workerIds: [1], startedDay: 1, returnDay: 2 },
+      { id: 2, town: "moon", depth: 1, workerIds: [1, 2], startedDay: 1, returnDay: 2 },
+    ];
+    bad.aegis.resonantTools = { "100": 9, "101": "lots" };
+    bad.aegis.bindingDay = "someday";
+    bad.workers[1].resonantXp = -5;
+    bad.workers[1].expeditionUntil = "later";
+    const healed = deserialize(JSON.stringify(bad));
+    expect(healed?.aegis?.exotics?.voidChitin).toBe(0);
+    expect((healed?.aegis?.exotics as Record<string, unknown>)?.unobtanium).toBeUndefined();
+    expect(healed?.aegis?.expeditions).toHaveLength(0);
+    expect(healed?.aegis?.resonantTools?.["100"]).toBe(3);
+    expect(healed?.aegis?.resonantTools?.["101"]).toBeUndefined();
+    expect(healed?.aegis?.bindingDay).toBeUndefined();
+    expect(healed?.workers[1].resonantXp).toBeUndefined();
+    expect(healed?.workers[1].expeditionUntil).toBeUndefined();
+  });
+
+  it("pre-trigger play is untouched: no Gate, no exotics, no drift", () => {
+    const run = () => {
+      const s = fresh(17);
+      s.reputation = 8;
+      s.cash = 40000;
+      for (let d = 0; d < 60; d++) advance(s, 60 * 24);
+      return s;
+    };
+    const a = run();
+    expect(a.aegis).toBeUndefined();
     expect(serialize({ ...a, lastSavedReal: 0 })).toBe(serialize({ ...run(), lastSavedReal: 0 }));
   });
 });

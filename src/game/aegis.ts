@@ -3,6 +3,8 @@ import type { Rng } from "./rng";
 import type {
   AegisState,
   BastionWork,
+  Expedition,
+  ExoticId,
   Fortification,
   FortKind,
   GameState,
@@ -64,6 +66,24 @@ import type {
  * stands over all of it: the Fracturing stays accessible and
  * overcomable, and what is sealed becomes, in time, another
  * natural hindrance.
+ *
+ * Phase C: The Deep (v1.42). The Gate opens both ways. Crew go
+ * through it on expeditions — the Act II analogue of training:
+ * off-site, time passes, stakes stated before dispatch — and
+ * come back carrying the exotic materials no yard sells:
+ * Void-Chitin, Aether-Quartz, Riftglass, Bloomsteel. Those
+ * materials raise a fourth fortification tier, deepen sealing,
+ * and upgrade Resonant tools. The specializations named in
+ * Phase A gain mechanics, grown through Act II work with no
+ * hard cap and diminishing returns. And when the Sovereign
+ * ledger completes, the Binding is armed: accept, and the
+ * rifts demote to a natural hindrance — weather, not
+ * apocalypse (Richard's ruling) — while deferring costs
+ * nothing and returns in 30 days. Deaths stay where Richard
+ * put them: possible, named, never Bev, Brent, Dana or Gord,
+ * never the player, and never while the player is away — an
+ * expedition that returns during offline catch-up comes home
+ * hurt at worst, at reduced yield.
  */
 
 export const AEGIS_REP = 20;
@@ -93,8 +113,11 @@ export interface FortDef {
   blurbFr: string;
   /** Defense Rating per tier at full condition. */
   defensePerTier: number;
-  /** [cash, salvage, boards, crew-days] for tiers 1, 2, 3. */
+  /** [cash, salvage, boards, crew-days] for tiers 1–4. The
+   * fourth tier (v1.42) also consumes exotic material. */
   costs: [number, number, number, number][];
+  /** Exotic consumed by the fourth tier, and how much. */
+  tier4Exotic: [ExoticId, number];
 }
 
 export const FORT_DEFS: Record<FortKind, FortDef> = {
@@ -108,7 +131,9 @@ export const FORT_DEFS: Record<FortKind, FortDef> = {
       [2500, 100, 800, 24],
       [6000, 250, 1600, 40],
       [12000, 500, 3000, 64],
+      [20000, 900, 4500, 88],
     ],
+    tier4Exotic: ["voidChitin", 6],
   },
   pylon: {
     label: "Pylon array",
@@ -120,7 +145,9 @@ export const FORT_DEFS: Record<FortKind, FortDef> = {
       [2200, 180, 300, 20],
       [5500, 400, 600, 36],
       [11000, 800, 1100, 56],
+      [18000, 1300, 1700, 80],
     ],
+    tier4Exotic: ["aetherQuartz", 6],
   },
   watch: {
     label: "Watchtower",
@@ -132,7 +159,9 @@ export const FORT_DEFS: Record<FortKind, FortDef> = {
       [1600, 80, 400, 16],
       [3800, 180, 800, 28],
       [7500, 350, 1400, 44],
+      [13000, 600, 2100, 64],
     ],
+    tier4Exotic: ["riftglass", 4],
   },
 };
 
@@ -172,7 +201,11 @@ export function creepSpreadPerDay(state: GameState, town: BastionTown): number {
   if (!isFractured(state)) return 0;
   const aegis = state.aegis!;
   const base = 0.015 + (aegis.pressure ?? 40) / 2000 + (aegis.saturation ?? 35) / 2500;
-  return base * Math.pow(0.78, fortTier(state, town, "pylon"));
+  // Phase C: Geomancers read the ground and slow the seep;
+  // after the Binding the Rift is weather, and weather is slower.
+  const geomancer = 1 - Math.min(0.3, specPower(state, "geomancer") * 0.08);
+  const bound = aegis.bindingDay !== undefined ? 0.5 : 1;
+  return base * Math.pow(0.78, fortTier(state, town, "pylon")) * geomancer * bound;
 }
 
 export const workIn = (state: GameState, town: BastionTown): BastionWork | undefined =>
@@ -198,6 +231,257 @@ export const RESONANT: Record<TraitId, { id: string; label: string; labelFr: str
 
 export const resonantOf = (w: Worker): { id: string; label: string; labelFr: string } | null =>
   w.resonant ? (Object.values(RESONANT).find((r) => r.id === w.resonant) ?? null) : null;
+
+/* ---------- Phase C: The Deep (v1.42) ---------- */
+
+export interface ExoticDef {
+  label: string;
+  labelFr: string;
+  blurb: string;
+  blurbFr: string;
+}
+
+/** The strange roof over the material-grades ladder (§6.5).
+ * Expedition- and salvage-only; never for sale. */
+export const EXOTICS: Record<ExoticId, ExoticDef> = {
+  voidChitin: {
+    label: "Void-Chitin",
+    labelFr: "Chitine du Vide",
+    blurb: "Fortification grade. The wall's fourth tier is faced with it.",
+    blurbFr: "Grade fortification. Le quatrième palier du mur en est revêtu.",
+  },
+  aetherQuartz: {
+    label: "Aether-Quartz",
+    labelFr: "Quartz d'éther",
+    blurb: "Pylon and energy systems. The array's fourth tier hums with it.",
+    blurbFr: "Systèmes de pylônes et d'énergie. Le quatrième palier du réseau en bourdonne.",
+  },
+  riftglass: {
+    label: "Riftglass",
+    labelFr: "Verre de Faille",
+    blurb: "Optics and sensors. The watchtower's fourth tier sees through it.",
+    blurbFr: "Optique et capteurs. Le quatrième palier de la tour voit à travers.",
+  },
+  bloomsteel: {
+    label: "Bloomsteel",
+    labelFr: "Acier-fleur",
+    blurb: "Living structural material. Sealing works set with it take five tiles.",
+    blurbFr: "Matériau structural vivant. Les scellements qui en posent prennent cinq tuiles.",
+  },
+};
+
+export const exoticOf = (state: GameState, id: ExoticId): number =>
+  state.aegis?.exotics?.[id] ?? 0;
+
+function addExotic(state: GameState, id: ExoticId, n: number): void {
+  const aegis = state.aegis!;
+  aegis.exotics ??= {};
+  aegis.exotics[id] = Math.max(0, (aegis.exotics[id] ?? 0) + n);
+}
+
+/** Resonance strength of one worker: no hard cap (Richard's
+ * doctrine), diminishing — the first shifts in the dark teach
+ * the most. Tool upgrades (below) add flat strength. */
+export const resonanceStrength = (w: Worker): number =>
+  1 - Math.exp(-(w.resonantXp ?? 0) / 120);
+
+export const toolLevelOf = (state: GameState, w: Worker): number =>
+  state.aegis?.resonantTools?.[String(w.id)] ?? 0;
+
+/** Aggregate strength of a specialization among hands present
+ * and able — the bounded input every spec effect reads. */
+export function specPower(state: GameState, specId: string): number {
+  if (!isFractured(state)) return 0;
+  let power = 0;
+  for (const w of state.workers) {
+    if (w.resonant !== specId) continue;
+    if (w.injuredUntil !== undefined && w.injuredUntil > state.time) continue;
+    if (w.expeditionUntil !== undefined && w.expeditionUntil > state.time) continue;
+    power += 0.4 + resonanceStrength(w) + toolLevelOf(state, w) * 0.25;
+  }
+  return power;
+}
+
+/** Grow Resonance through Act II work. Only the Fractured
+ * grow; Act I writes nothing. */
+function gainResonance(state: GameState, workers: Worker[], xp: number): void {
+  if (!isFractured(state)) return;
+  for (const w of workers) w.resonantXp = (w.resonantXp ?? 0) + xp;
+}
+
+const presentCrew = (state: GameState): Worker[] =>
+  state.workers.filter(
+    (w) =>
+      !(w.injuredUntil !== undefined && w.injuredUntil > state.time) &&
+      !(w.expeditionUntil !== undefined && w.expeditionUntil > state.time),
+  );
+
+export interface ExpeditionDef {
+  label: string;
+  labelFr: string;
+  days: number;
+  /** [cash, salvage] provisions, paid at dispatch. */
+  cost: [number, number];
+  /** Per-hand risks, stated before dispatch. Death only online,
+   * only on return, never principals, never the player. */
+  injuryP: number;
+  deathP: number;
+  blurb: string;
+  blurbFr: string;
+}
+
+export const EXPEDITIONS: Record<1 | 2 | 3, ExpeditionDef> = {
+  1: {
+    label: "The Shallows",
+    labelFr: "Les Hauts-fonds",
+    days: 3,
+    cost: [600, 60],
+    injuryP: 0.08,
+    deathP: 0,
+    blurb: "Three days past the Gate. Exotics in ones and twos; hurt is possible, dying is not.",
+    blurbFr: "Trois jours au-delà de la Porte. Des exotiques à l'unité; on peut y être blessé, pas y mourir.",
+  },
+  2: {
+    label: "The Deep",
+    labelFr: "Les Profondeurs",
+    days: 5,
+    cost: [1400, 140],
+    injuryP: 0.16,
+    deathP: 0.02,
+    blurb: "Five days. Real yields, real risk — named people, stated plainly before anyone steps through.",
+    blurbFr: "Cinq jours. De vrais rendements, un vrai risque — des gens nommés, dit franchement avant le départ.",
+  },
+  3: {
+    label: "The Abyss",
+    labelFr: "L'Abîme",
+    days: 8,
+    cost: [2800, 260],
+    injuryP: 0.26,
+    deathP: 0.05,
+    blurb: "Eight days where the Rift is thickest. The richest hauls in the game, priced accordingly.",
+    blurbFr: "Huit jours là où la Faille est la plus épaisse. Les plus riches récoltes du jeu, au prix qui va avec.",
+  },
+};
+
+export const expeditionsOf = (state: GameState): Expedition[] =>
+  state.aegis?.expeditions ?? [];
+
+/** Hands eligible to step through: able, present, not already
+ * beyond the Gate. The player may go — and never dies there. */
+export const expeditionEligible = (state: GameState): Worker[] =>
+  presentCrew(state).filter((w) => w.role !== "pm");
+
+/**
+ * Dispatch a Gate Expedition. Crew defaults to the three
+ * strongest eligible hands (Resonance first); explicit ids are
+ * honoured when given. Provisions paid up front; the risk was
+ * printed on the button before anyone stepped through.
+ */
+export function beginExpedition(
+  state: GameState,
+  town: BastionTown,
+  depth: 1 | 2 | 3,
+  today: number,
+  creditFloor: number,
+  workerIds?: number[],
+): BastionWorkResult {
+  if (!isFractured(state)) return { ok: false, reason: "The sky is still whole. There is no Gate." };
+  if (!cityOfTown(state, town)) return { ok: false, reason: "No bastion there." };
+  const def = EXPEDITIONS[depth];
+  const eligible = expeditionEligible(state);
+  let crew: Worker[];
+  if (workerIds?.length) {
+    crew = workerIds
+      .map((id) => eligible.find((w) => w.id === id))
+      .filter((w): w is Worker => w !== undefined);
+    if (crew.length !== workerIds.length)
+      return { ok: false, reason: "Someone named for the Gate can't go — hurt, away, or already beyond it." };
+  } else {
+    crew = [...eligible]
+      .sort(
+        (a, b) =>
+          resonanceStrength(b) + totalLevel(b) / 200 -
+          (resonanceStrength(a) + totalLevel(a) / 200),
+      )
+      .slice(0, 3);
+  }
+  if (crew.length < 2)
+    return { ok: false, reason: "Nobody goes through the Gate alone, and fewer than two hands can go." };
+  if (crew.length > 4)
+    return { ok: false, reason: "The Gate takes four at most. A fifth hand is a fifth funeral waiting." };
+  const [cash, salvage] = def.cost;
+  if (state.cash - cash < creditFloor)
+    return { ok: false, reason: `Not enough cash or credit for provisions ($${cash.toLocaleString()} needed).` };
+  if ((state.aegis?.salvage ?? 0) < salvage)
+    return { ok: false, reason: `Not enough salvage for provisions (${salvage} units needed).` };
+  state.cash -= cash;
+  state.aegis!.salvage = (state.aegis!.salvage ?? 0) - salvage;
+  const returnDay = today + def.days;
+  for (const w of crew) w.expeditionUntil = returnDay * 1440;
+  const id = Math.max(0, ...expeditionsOf(state).map((e) => e.id)) + 1;
+  state.aegis!.expeditions = [
+    ...expeditionsOf(state),
+    { id, town, depth, workerIds: crew.map((w) => w.id), startedDay: today, returnDay },
+  ];
+  const risk =
+    def.deathP > 0
+      ? `Risk stated: about ${Math.round(def.injuryP * 100)}% hurt, ${Math.round(def.deathP * 100)}% dead, per hand.`
+      : `Risk stated: about ${Math.round(def.injuryP * 100)}% hurt per hand; nobody dies in the Shallows.`;
+  return {
+    ok: true,
+    message: `${crew.map((w) => w.name).join(", ")} step through the Gate into ${def.label} — back on day ${returnDay}, if the Deep is kind. ${risk}`,
+  };
+}
+
+/** The exotic a Resonant tool upgrade consumes, by spec. */
+const TOOL_EXOTIC: Record<string, ExoticId> = {
+  warden: "voidChitin",
+  bulwark: "voidChitin",
+  geomancer: "bloomsteel",
+  anchor: "bloomsteel",
+  technoWeaver: "aetherQuartz",
+  quartermaster: "aetherQuartz",
+  tactician: "riftglass",
+  emberheart: "riftglass",
+};
+
+/** Upgrade one worker's Resonant tool (levels 0–3): exotic
+ * material worked into the kit they already carry. Strengthens
+ * their specialization; never for sale, only ever made. */
+export function upgradeResonantTool(
+  state: GameState,
+  workerId: number,
+  creditFloor: number,
+): BastionWorkResult {
+  if (!isFractured(state)) return { ok: false, reason: "The sky is still whole." };
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w || !w.resonant) return { ok: false, reason: "No Resonant hand by that name on the crew." };
+  const level = toolLevelOf(state, w);
+  if (level >= 3) return { ok: false, reason: `${w.name}'s kit is as strange as it gets. There is no fourth working.` };
+  const exotic = TOOL_EXOTIC[w.resonant] ?? "voidChitin";
+  const need = level + 1;
+  const cash = 400 * need;
+  const salvage = 60 * need;
+  if (exoticOf(state, exotic) < need)
+    return { ok: false, reason: `Not enough ${EXOTICS[exotic].label} (${need} needed — expeditions bring it home).` };
+  if (state.cash - cash < creditFloor)
+    return { ok: false, reason: `Not enough cash or credit ($${cash.toLocaleString()} needed).` };
+  if ((state.aegis?.salvage ?? 0) < salvage)
+    return { ok: false, reason: `Not enough salvage on hand (${salvage} units needed).` };
+  addExotic(state, exotic, -need);
+  state.cash -= cash;
+  state.aegis!.salvage = (state.aegis!.salvage ?? 0) - salvage;
+  state.aegis!.resonantTools ??= {};
+  state.aegis!.resonantTools[String(w.id)] = level + 1;
+  return {
+    ok: true,
+    message: `${EXOTICS[exotic].label} worked into ${w.name}'s kit — Resonant tool level ${level + 1}. The ${resonantOf(w)?.label ?? "Resonant"} in them stands a little taller.`,
+  };
+}
+
+/** The Binding has been accepted: rifts are weather now. */
+export const isBound = (state: GameState): boolean =>
+  state.aegis?.bindingDay !== undefined;
 
 /** GCs re-read as Councils — same companies, same people. */
 export const COUNCIL_NAMES: Record<string, string> = {
@@ -301,6 +585,7 @@ export function defenseRating(state: GameState, town: "halston" | "portsable"): 
   let crew = 0;
   for (const w of state.workers) {
     if (w.injuredUntil !== undefined && w.injuredUntil > state.time) continue;
+    if (w.expeditionUntil !== undefined && w.expeditionUntil > state.time) continue;
     const attrs = w.attrs
       ? (w.attrs.strength + w.attrs.dexterity + w.attrs.stamina + w.attrs.focus) / 4
       : 10;
@@ -312,8 +597,14 @@ export function defenseRating(state: GameState, town: "halston" | "portsable"): 
   // creep eats the ground under it (capped — the heart holds).
   const fort = fortDefense(state, town);
   const creepDrag = Math.min(10, creepOf(state, town).length * 0.35);
+  // Phase C: Wardens organize the wall, Bulwarks are the wall,
+  // Emberhearts keep frightened people standing on it. Bounded.
+  const resonant =
+    Math.min(8, specPower(state, "warden") * 2) +
+    Math.min(10, specPower(state, "bulwark") * 3) +
+    Math.min(4, specPower(state, "emberheart") * 1);
   return Math.round(
-    18 + buildings + amenities + houses + crew + stock + integrityOf(state, town) / 10 + fort - creepDrag,
+    18 + buildings + amenities + houses + crew + stock + integrityOf(state, town) / 10 + fort - creepDrag + resonant,
   );
 }
 
@@ -321,7 +612,10 @@ export function defenseRating(state: GameState, town: "halston" | "portsable"): 
  * hand eases it. Exactly 1 in Act I. */
 export function salvagePriceMult(state: GameState): number {
   if (!isFractured(state)) return 1;
-  return 1.18 - Math.min(0.16, (state.aegis?.salvage ?? 0) / 4000);
+  // Quartermasters know what salvage is worth and to whom:
+  // scarcity bites less hard with one keeping the ledger.
+  const quartermaster = Math.min(0.05, specPower(state, "quartermaster") * 0.015);
+  return 1.18 - Math.min(0.16, (state.aegis?.salvage ?? 0) / 4000) - quartermaster;
 }
 
 /** Edge tiles the wound opens on, in order — the Rift takes
@@ -401,7 +695,9 @@ const handsAvailable = (state: GameState): number =>
     Math.min(
       6,
       state.workers.filter(
-        (w) => w.injuredUntil === undefined || w.injuredUntil <= state.time,
+        (w) =>
+          (w.injuredUntil === undefined || w.injuredUntil <= state.time) &&
+          (w.expeditionUntil === undefined || w.expeditionUntil <= state.time),
       ).length,
     ),
   );
@@ -439,10 +735,16 @@ export function beginFortification(
   if (workIn(state, town))
     return { ok: false, reason: "A bastion work is already under way there — one at a time, done properly." };
   const tier = fortTier(state, town, kind);
-  if (tier >= 3) return { ok: false, reason: `The ${FORT_DEFS[kind].label.toLowerCase()} stands at its third tier. There is no fourth.` };
+  if (tier >= 4) return { ok: false, reason: `The ${FORT_DEFS[kind].label.toLowerCase()} stands at its fourth tier. There is no fifth.` };
   const cost = FORT_DEFS[kind].costs[tier];
+  // The fourth tier is faced with exotic material (v1.42):
+  // expedition-brought, never bought.
+  const [exotic, exoticNeed] = FORT_DEFS[kind].tier4Exotic;
+  if (tier === 3 && exoticOf(state, exotic) < exoticNeed)
+    return { ok: false, reason: `The fourth tier is faced with ${EXOTICS[exotic].label} — ${exoticNeed} needed, ${exoticOf(state, exotic)} on hand. Expeditions bring it home.` };
   const short = payWork(state, cost, creditFloor);
   if (short) return { ok: false, reason: short };
+  if (tier === 3) addExotic(state, exotic, -exoticNeed);
   state.aegis!.works = [
     ...(state.aegis!.works ?? []),
     { town, kind, tier: tier + 1, progress: 0, required: cost[3], startedDay: today },
@@ -462,6 +764,7 @@ export function beginSealing(
   town: BastionTown,
   today: number,
   creditFloor: number,
+  bloomsteel = false,
 ): BastionWorkResult {
   if (!isFractured(state)) return { ok: false, reason: "The sky is still whole." };
   if (!cityOfTown(state, town)) return { ok: false, reason: "No bastion there." };
@@ -469,15 +772,27 @@ export function beginSealing(
     return { ok: false, reason: "A bastion work is already under way there — one at a time, done properly." };
   if (creepOf(state, town).length === 0)
     return { ok: false, reason: "No creep stands there to seal. The ground is clean — for now." };
+  // Bloomsteel sealing (v1.42): living material set into the
+  // pylon line takes five tiles and roots faster. Geomancers
+  // shorten any sealing work — they read where the ground
+  // wants to close.
+  if (bloomsteel && exoticOf(state, "bloomsteel") < 2)
+    return { ok: false, reason: `Bloomsteel sealing needs 2 Bloomsteel on hand — expeditions bring it home.` };
   const short = payWork(state, SEAL_COST, creditFloor);
   if (short) return { ok: false, reason: short };
+  if (bloomsteel) addExotic(state, "bloomsteel", -2);
+  const tiles = bloomsteel ? 5 : SEAL_TILES_PER_WORK;
+  const required = Math.max(
+    8,
+    Math.round(SEAL_COST[3] * (bloomsteel ? 0.8 : 1) * (1 - Math.min(0.25, specPower(state, "geomancer") * 0.06))),
+  );
   state.aegis!.works = [
     ...(state.aegis!.works ?? []),
-    { town, kind: "seal", progress: 0, required: SEAL_COST[3], startedDay: today },
+    { town, kind: "seal", progress: 0, required, startedDay: today, tiles },
   ];
   return {
     ok: true,
-    message: `Sealing work begins at the creep's edge — ${SEAL_COST[3]} crew-days to push back up to ${SEAL_TILES_PER_WORK} tiles. The hands know the risk; nobody works the edge alone.`,
+    message: `Sealing work begins at the creep's edge — ${required} crew-days to push back up to ${tiles} tiles${bloomsteel ? ", Bloomsteel rooting in the pylon line" : ""}. The hands know the risk; nobody works the edge alone.`,
   };
 }
 
@@ -622,9 +937,14 @@ function scheduleForecast(state: GameState, today: number, rng: Rng): AegisEvent
   // Tuned by bot (v1.40): a prepared bastion (defense ~80)
   // repels early tiers more often than not; the Rift outgrows
   // complacency, not preparation.
-  const strength = Math.round(62 + tier * 9 + daysIn * 0.1 + rng.int(0, 14));
+  // After the Binding, gatherings come weaker: weather, not war.
+  const boundMult = aegis.bindingDay !== undefined ? 0.75 : 1;
+  const strength = Math.round((62 + tier * 9 + daysIn * 0.1 + rng.int(0, 14)) * boundMult);
   // Phase B: watchtowers see it sooner — a day per tier.
-  const warning = RIFT_WARNING_DAYS + fortTier(state, town, "watch");
+  // Phase C: a Tactician on the crew reads the sky a day
+  // earlier still, and Riftglass in the tower sharpens it.
+  const tactician = specPower(state, "tactician") >= 0.8 ? 1 : 0;
+  const warning = RIFT_WARNING_DAYS + fortTier(state, town, "watch") + tactician;
   aegis.forecast = { town, tier, strength, breachDay: today + warning };
   const city = cityOfTown(state, town);
   return {
@@ -682,9 +1002,18 @@ function resolveIntrusion(
     aegis.pressure = Math.min(100, (aegis.pressure ?? 40) + 7);
   }
 
+  // Quartermasters strip a field properly: salvage yields rise.
+  salvage = Math.round(salvage * (1 + Math.min(0.5, specPower(state, "quartermaster") * 0.12)));
   aegis.integrity = aegis.integrity ?? {};
   aegis.integrity[town] = Math.max(5, integrityOf(state, town) - damage);
   aegis.salvage = (aegis.salvage ?? 0) + salvage;
+  // Exotics also come off intrusion fields (v1.42): salvage-only
+  // besides expeditions, never for sale. Repelled fields give
+  // more; a breach still leaves strange material in the rubble.
+  const fieldKinds: ExoticId[] = ["voidChitin", "aetherQuartz", "riftglass", "bloomsteel"];
+  const fieldCount = outcome === "repelled" ? 1 + Math.floor(f.tier / 2) : outcome === "breach" ? 1 : 0;
+  for (let i = 0; i < fieldCount; i++)
+    addExotic(state, fieldKinds[rng.int(0, 3)], 1);
   // Phase B: breaches feed the wound and chew the works. A
   // repelled Rift takes no ground; an evacuated one takes a
   // tile; a breach through a held wall takes two.
@@ -711,8 +1040,11 @@ function resolveIntrusion(
   // Casualties. Only a breach, only those who stood, only
   // online, never the player, never the four principals.
   if (outcome === "breach" && !offline) {
-    const deathP = Math.min(0.18, 0.035 + shortfall * 0.28) * (muster === "overload" ? 1.5 : 1);
-    const injuryP = Math.min(0.45, 0.16 + shortfall * 0.4);
+    // Wardens suppress casualties at bastion scale; Emberhearts
+    // keep people standing and get them down alive. Bounded.
+    const guard = 1 - Math.min(0.35, specPower(state, "warden") * 0.09 + specPower(state, "emberheart") * 0.05);
+    const deathP = Math.min(0.18, 0.035 + shortfall * 0.28) * (muster === "overload" ? 1.5 : 1) * guard;
+    const injuryP = Math.min(0.45, 0.16 + shortfall * 0.4) * guard;
     const dead: Worker[] = [];
     for (const w of state.workers) {
       if (w.injuredUntil !== undefined && w.injuredUntil > state.time) continue;
@@ -724,7 +1056,10 @@ function resolveIntrusion(
         continue;
       }
       if ((PRINCIPALS as readonly string[]).includes(w.name)) continue;
-      if (rng.chance(deathP)) dead.push(w);
+      if (w.expeditionUntil !== undefined && w.expeditionUntil > state.time) continue;
+      // Bulwarks hold breaches at real personal risk (§6.4).
+      const personal = w.resonant === "bulwark" ? 1.4 : 1;
+      if (rng.chance(deathP * personal)) dead.push(w);
       else if (rng.chance(injuryP)) {
         w.injuredUntil = state.time + rng.int(6, 16) * 1440;
         injured.push(w.name);
@@ -768,7 +1103,12 @@ function resolveIntrusion(
   };
   aegis.history = [...(aegis.history ?? []), record].slice(-30);
   aegis.forecast = null;
-  aegis.nextRiftDay = today + rng.int(16, 28);
+  // Bound worlds gather farther apart: the hindrance keeps a
+  // weather cadence, not a siege cadence.
+  aegis.nextRiftDay = today + rng.int(16, 28) + (aegis.bindingDay !== undefined ? 14 : 0);
+  // Resonance grows through the standing: everyone present who
+  // lived through the day carries a little of it.
+  gainResonance(state, presentCrew(state), outcome === "repelled" ? 6 : 4);
 
   if (outcome === "repelled") {
     events.push({
@@ -800,6 +1140,165 @@ function resolveIntrusion(
     }
   }
   return events;
+}
+
+/** Exotic yield weights by depth: the Deep gives what the
+ * Shallows only hints at. Deterministic counts, rolled kinds. */
+function expeditionYield(
+  state: GameState,
+  exp: Expedition,
+  rng: Rng,
+  offline: boolean,
+): Partial<Record<ExoticId, number>> {
+  const kinds: ExoticId[] = ["voidChitin", "aetherQuartz", "riftglass", "bloomsteel"];
+  const techno = 1 + Math.min(0.4, specPower(state, "technoWeaver") * 0.1);
+  const base = [0, 3, 7, 13][exp.depth] * techno * (offline ? 0.7 : 1);
+  const total = Math.max(1, Math.round(base * (0.75 + rng.next() * 0.5)));
+  const out: Partial<Record<ExoticId, number>> = {};
+  for (let i = 0; i < total; i++) {
+    // Deeper water, stranger fish: Abyss skews to the rare kinds.
+    const roll = rng.next() + (exp.depth - 1) * 0.12;
+    const kind = kinds[Math.min(3, Math.floor(roll * 4))];
+    out[kind] = (out[kind] ?? 0) + 1;
+  }
+  return out;
+}
+
+/**
+ * Expeditions come home on their return day. Online, the
+ * stated risk is real: injury, and in the Deep and Abyss,
+ * death — named, memorialized, never principals, never the
+ * player. Offline, the fairness rule holds: reduced yield,
+ * hurt at worst, nobody dies while the player is away.
+ */
+function resolveExpeditions(
+  state: GameState,
+  today: number,
+  rng: Rng,
+  offline: boolean,
+): AegisEvent[] {
+  const aegis = state.aegis!;
+  const events: AegisEvent[] = [];
+  const due = expeditionsOf(state).filter((e) => today >= e.returnDay);
+  if (!due.length) return events;
+  aegis.expeditions = expeditionsOf(state).filter((e) => today < e.returnDay);
+  for (const exp of due) {
+    const def = EXPEDITIONS[exp.depth];
+    const crew = exp.workerIds
+      .map((id) => state.workers.find((w) => w.id === id))
+      .filter((w): w is Worker => w !== undefined);
+    for (const w of crew) w.expeditionUntil = undefined;
+    const yields = expeditionYield(state, exp, rng, offline);
+    for (const [kind, n] of Object.entries(yields))
+      addExotic(state, kind as ExoticId, n ?? 0);
+    const quartermaster = 1 + Math.min(0.5, specPower(state, "quartermaster") * 0.12);
+    const salvage = Math.round(
+      [0, 160, 340, 620][exp.depth] * quartermaster * (offline ? 0.7 : 1) * (0.8 + rng.next() * 0.4),
+    );
+    aegis.salvage = (aegis.salvage ?? 0) + salvage;
+    aegis.expeditionsDone = (aegis.expeditionsDone ?? 0) + 1;
+    const injured: string[] = [];
+    const deaths: string[] = [];
+    const dead: Worker[] = [];
+    for (const w of crew) {
+      const principal = (PRINCIPALS as readonly string[]).includes(w.name);
+      const deathP = offline || principal || w.isPlayer ? 0 : def.deathP;
+      const injuryP = def.injuryP * (offline ? 0.5 : 1) * (w.isPlayer ? 0.7 : 1);
+      if (deathP > 0 && rng.chance(deathP)) dead.push(w);
+      else if (rng.chance(injuryP)) {
+        w.injuredUntil = state.time + rng.int(5, 14) * 1440;
+        injured.push(w.name);
+      }
+    }
+    for (const w of dead) {
+      deaths.push(w.name);
+      aegis.memorial = aegis.memorial ?? [];
+      aegis.memorial.push({
+        name: w.name,
+        day: today,
+        town: def.label,
+        note: `${resonantOf(w)?.label ?? "Crew"} — went through the Gate into ${def.label} and did not come back through it. The crew carried the haul home. They would have wanted it used.`,
+      });
+      if (state.heirlooms)
+        for (const rec of Object.values(state.heirlooms))
+          if (rec && rec.workerId === w.id) rec.workerId = null;
+    }
+    if (dead.length) {
+      const deadIds = new Set(dead.map((w) => w.id));
+      state.workers = state.workers.filter((w) => !deadIds.has(w.id));
+    }
+    gainResonance(state, crew.filter((w) => !dead.includes(w)), exp.depth * 8);
+    const yieldLine = Object.entries(yields)
+      .map(([kind, n]) => `${n} ${EXOTICS[kind as ExoticId].label}`)
+      .join(", ");
+    events.push({
+      kind: deaths.length ? "incident" : "money",
+      title: `Expedition returns from ${def.label}`,
+      body: `${crew.map((w) => w.name).join(", ")} come back through the Gate${offline ? " while you were away" : ""} carrying ${yieldLine}, and ${salvage} salvage units besides. Exotics are never for sale; they are for building with.${injured.length ? ` Hurt: ${injured.join(", ")} — named, treated, off the crew until cleared.` : " Everyone walks in under their own power."}`,
+      legacy: exp.depth,
+      history: `Gate Expedition returned from ${def.label} (${yieldLine})`,
+    });
+    for (const name of deaths)
+      events.push({
+        kind: "incident",
+        title: name,
+        body: `${name} did not come back through the Gate. The risk was stated before dispatch, in plain numbers, and ${name} stepped through anyway — that does not make it a mechanic. The memorial on the Record tab carries the name now, permanently.`,
+        history: `${name} died beyond the Gate in ${def.label} (day ${today})`,
+      });
+  }
+  return events;
+}
+
+/**
+ * The Sovereign ledger complete arms the Binding (Richard's
+ * ruling): the Fracturing stays accessible and overcomable,
+ * and once the larger fulfilment is reached it becomes
+ * another natural hindrance. Accepting is permanent;
+ * deferring costs nothing and returns in 30 days.
+ */
+function armBinding(state: GameState, today: number, offline: boolean): AegisEvent[] {
+  const aegis = state.aegis!;
+  if (aegis.bindingDay !== undefined) return [];
+  if ((aegis.sealedTiles ?? 0) < SOVEREIGN_SEAL_TARGET) return [];
+  if (offline || state.pendingChoice) return [];
+  if (today < (aegis.bindingDeferUntilDay ?? 0)) return [];
+  if (aegis.sovereignArmedDay === today) return [];
+  aegis.sovereignArmedDay = today;
+  state.pendingChoice = {
+    id: "aegisBinding",
+    title: "The Sovereign sealing",
+    body: "Sixty tiles sealed. Bev reads the ledger twice, then looks at the sky the way she did the first day. \"It's not closed,\" she says. \"It'll never be closed. But it's... weather now, isn't it? Something you build around.\" The Binding joins the two environments into one system: the rifts persist as a natural hindrance — slower creep, weaker gatherings, longer quiet — and the calm that returns is the mature kind, with dangers rising inside it on a longer wave. It is permanent. Deferring costs nothing; the question returns in 30 days.",
+    options: [
+      { id: "bind", label: "Bind them — let the Rift become weather" },
+      { id: "defer", label: "Not yet — the wound still needs watching" },
+    ],
+  };
+  return [
+    {
+      kind: "warn",
+      title: "The Sovereign sealing",
+      body: "The ledger is complete and Bev is waiting on the Site tab. What the town has earned is not safety. It is a different relationship with the sky.",
+    },
+  ];
+}
+
+/** Accept the Binding: minimal Act III state, honestly scoped.
+ * The magnate path reopens transformed in later builds; here,
+ * the hindrance demotion itself is the mechanic. */
+export function bindWorlds(state: GameState, today: number): AegisEvent[] {
+  const aegis = state.aegis!;
+  aegis.bindingDay = today;
+  aegis.pressure = Math.min(aegis.pressure ?? 40, 35);
+  aegis.saturation = Math.min(aegis.saturation ?? 35, 40);
+  return [
+    {
+      kind: "money",
+      title: "The Binding",
+      body: "Pylon lines hum in a key nobody taught them, and somewhere above the water tower the broken sky knits into a system instead of a wound. The rifts remain — accessible, possible, real — and demoted: creep spreads at half pace, gatherings come weaker and farther apart, and the town builds the way it builds around winter. Calm, with dangers rising inside it. That was always the shape of the thing.",
+      legacy: 15,
+      history: "The Binding — the Rift became weather, and the calm that returned was the mature kind",
+    },
+  ];
 }
 
 /**
@@ -844,6 +1343,9 @@ export function dailyAegis(
   const aegis = state.aegis!;
   // Phase B: a Phase A save grows its wound here, stated once.
   events.push(...ensureWound(state, rng));
+  // Phase C: expeditions come home on their return day,
+  // fairness rule intact while the player is away.
+  events.push(...resolveExpeditions(state, today, rng, offline));
   // Bastion drift: reconstruction is daily work, saturation
   // creeps, salvage gets used. Pylon arrays calm the air;
   // creep on the ground pushes back against all of it.
@@ -854,9 +1356,12 @@ export function dailyAegis(
     const city = cityOfTown(state, town);
     if (!city) continue;
     const creep = creepOf(state, town).length;
+    // Anchors steady the bastion: integrity mends a little
+    // faster with the unchanged people holding it.
+    const anchor = Math.min(0.4, specPower(state, "anchor") * 0.1);
     aegis.integrity[town] = Math.max(
       5,
-      Math.min(100, integrityOf(state, town) + 0.6 - creep * 0.01),
+      Math.min(100, integrityOf(state, town) + 0.6 + anchor - creep * 0.01),
     );
     // Creep degrades what it stands on: shelter, work, grid.
     if (creep > 0) {
@@ -878,7 +1383,13 @@ export function dailyAegis(
     creepOf(state, "halston").length + creepOf(state, "portsable").length;
   aegis.pressure = Math.min(
     100,
-    Math.max(5, (aegis.pressure ?? 40) + 0.05 + totalCreep * 0.002),
+    Math.max(
+      5,
+      (aegis.pressure ?? 40) +
+        0.05 +
+        totalCreep * 0.002 -
+        Math.min(0.04, specPower(state, "anchor") * 0.01),
+    ),
   );
   aegis.salvage = Math.max(0, Math.floor((aegis.salvage ?? 0) * 0.99));
 
@@ -886,7 +1397,8 @@ export function dailyAegis(
   // worked at the Rift's edge: injury possible, online only,
   // named, never fatal, principals never on the edge crew.
   if (aegis.works?.length) {
-    const hands = handsAvailable(state);
+    // Techno-Weavers build pylon-grade work faster.
+    const hands = handsAvailable(state) + Math.min(2, specPower(state, "technoWeaver") * 0.5);
     const remaining: BastionWork[] = [];
     for (const work of aegis.works) {
       work.progress += hands;
@@ -913,7 +1425,7 @@ export function dailyAegis(
       }
       if (work.kind === "seal") {
         const tiles = creepOf(state, work.town);
-        const removed = Math.min(SEAL_TILES_PER_WORK, tiles.length);
+        const removed = Math.min(work.tiles ?? SEAL_TILES_PER_WORK, tiles.length);
         tiles.splice(tiles.length - removed, removed);
         aegis.sealedTiles = (aegis.sealedTiles ?? 0) + removed;
         aegis.sealWorks = (aegis.sealWorks ?? 0) + 1;
@@ -943,6 +1455,7 @@ export function dailyAegis(
       }
     }
     aegis.works = remaining;
+    gainResonance(state, presentCrew(state), 1);
   }
 
   // Creep spread: pressure and saturation drive it, pylons
@@ -996,5 +1509,7 @@ export function dailyAegis(
   } else if (today >= (aegis.nextRiftDay ?? Number.POSITIVE_INFINITY)) {
     events.push(scheduleForecast(state, today, rng));
   }
+  // The Sovereign ledger, complete, arms the Binding choice.
+  events.push(...armBinding(state, today, offline));
   return events;
 }

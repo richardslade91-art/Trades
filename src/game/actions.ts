@@ -67,10 +67,15 @@ import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf,
 import { roundGrade, roundScore } from "./minigame";
 import {
   AEGIS_DEFER_DAYS,
+  beginExpedition,
   beginFortification,
   beginSealing,
+  RESONANT,
+  bindWorlds,
   fracture,
+  isFractured,
   repairFortifications,
+  upgradeResonantTool,
 } from "./aegis";
 import type { FortKind, MusterChoice } from "./types";
 import { TRAITS } from "./content";
@@ -559,6 +564,9 @@ export function hire(state: GameState, role: Role): ActionResult {
   if (w.certs.workingAtHeights !== undefined && rng.chance(0.3)) {
     w.certs.workingAtHeights = Math.ceil(state.time / 1440) + rng.int(2, 20);
   }
+  // In Act II a new hire's set trait resonates on arrival —
+  // the air does it, the way it did for everyone else.
+  if (isFractured(state)) w.resonant = RESONANT[w.trait].id;
   state.rngState = rng.state();
   state.cash -= cost;
   state.workers.push(w);
@@ -847,6 +855,25 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
       return { ok: true, message: line };
     }
     return fail("No breach is gathering.");
+  }
+  if (choice.id === "aegisBinding") {
+    // The Binding (v1.42): permanent, deferrable, authored.
+    const today = dayOf(state.time);
+    if (optionId === "defer") {
+      state.aegis = { ...(state.aegis ?? {}), bindingDeferUntilDay: today + AEGIS_DEFER_DAYS };
+      addLog(state, {
+        kind: "info",
+        title: "Not yet",
+        body: "Bev closes the ledger. \"Weather can wait,\" she says. \"We'll keep sealing, and I'll ask again when the sky does.\" The rifts remain what they are — for now.",
+      });
+      return { ok: true, message: "Not yet. The wound still gets watched, and the question returns in 30 days." };
+    }
+    for (const ev of bindWorlds(state, today)) {
+      if (ev.legacy) state.legacyScore = legacyOf(state) + ev.legacy;
+      if (ev.history) addHistory(state, { kind: "milestone", text: ev.history });
+      addLog(state, { kind: ev.kind, title: ev.title, body: ev.body });
+    }
+    return { ok: true, message: "The Binding holds. The Rift is weather now — build around it." };
   }
   const rng = createRng(state.rngState || state.seed);
   const finish = (message: string): ActionResult => {
@@ -3018,6 +3045,46 @@ export function repairBastion(state: GameState, town: TownId): ActionResult {
   const r = repairFortifications(state, town, -creditLimitFor(state.reputation));
   if (!r.ok) return fail(r.reason ?? "Nothing to repair.");
   addLog(state, { kind: "money", title: "Fortifications made whole", body: r.message! });
+  return { ok: true, message: r.message };
+}
+
+/** Bloomsteel sealing (v1.42): five tiles, living material. */
+export function startBloomSealing(state: GameState, town: TownId): ActionResult {
+  const r = beginSealing(state, town, dayOf(state.time), -creditLimitFor(state.reputation), true);
+  if (!r.ok) return fail(r.reason ?? "The work can't start.");
+  addLog(state, { kind: "info", title: "Bloomsteel sealing begins", body: r.message! });
+  return { ok: true, message: r.message };
+}
+
+/**
+ * Gate Expeditions (v1.42, Phase C): crew through the Gate for
+ * exotic materials. Risk was printed before dispatch; the log
+ * states who went and when they're due back.
+ */
+export function startExpedition(
+  state: GameState,
+  town: TownId,
+  depth: 1 | 2 | 3,
+  workerIds?: number[],
+): ActionResult {
+  const r = beginExpedition(
+    state,
+    town,
+    depth,
+    dayOf(state.time),
+    -creditLimitFor(state.reputation),
+    workerIds,
+  );
+  if (!r.ok) return fail(r.reason ?? "The Gate stays shut.");
+  addLog(state, { kind: "warn", title: "Through the Gate", body: r.message! });
+  return { ok: true, message: r.message };
+}
+
+/** Resonant tool upgrade (v1.42): exotics worked into a kit. */
+export function upgradeTool(state: GameState, workerId: number): ActionResult {
+  const r = upgradeResonantTool(state, workerId, -creditLimitFor(state.reputation));
+  if (!r.ok) return fail(r.reason ?? "The working can't be done.");
+  addLog(state, { kind: "money", title: "A stranger kit", body: r.message! });
   return { ok: true, message: r.message };
 }
 

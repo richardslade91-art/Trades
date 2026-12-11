@@ -552,6 +552,29 @@ legend { margin-bottom: 8px; font-weight: 600; }
 .screen.act2 .card.memorial { border-color: var(--steel); }
 .screen.act2 .town-plate.act2-plate { border-color: var(--accent); }
 
+/* Act III (v1.42, the Binding): deep teal, amber, violet,
+   silver (Art Bible). The calm returns, mature — the same
+   rooms under a knitted sky. High contrast still wins. */
+.screen.act3 {
+  --bg: #08161a;
+  --ground: #0d2027;
+  --panel: #12303a;
+  --line: #2c5a68;
+  --text: #eef4f2;
+  --muted: #a8c4c0;
+  --accent: #ffb340;
+  --blue: #4fb3bf;
+  --green: #8fe3b0;
+  --yellow: #ffcf6b;
+  --red: #ff8a75;
+  --hivis: #ffb340;
+  --steel: #c3ccd6;
+  --sky-1: #0a2e3a;
+  --sky-2: #3a2a6e;
+}
+.screen.act3 .card.bastion { border-color: var(--accent); }
+.screen.act3 .chip.resonant { color: var(--accent); border-color: var(--accent); }
+
 .screen.hc {
   --bg: #000000;
   --ground: #05070a;

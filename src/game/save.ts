@@ -495,7 +495,7 @@ export function deserialize(json: string): GameState | null {
                   if (v !== undefined)
                     rec[kind] =
                       typeof v === "number" && Number.isFinite(v)
-                        ? Math.max(0, Math.min(3, Math.floor(v)))
+                        ? Math.max(0, Math.min(4, Math.floor(v)))
                         : undefined;
                 }
                 if (rec.condition !== undefined)
@@ -519,16 +519,79 @@ export function deserialize(json: string): GameState | null {
                   finite(w.required) &&
                   w.required > 0 &&
                   finite(w.startedDay) &&
+                  (w.tiles === undefined || (finite(w.tiles) && w.tiles >= 1 && w.tiles <= 8)) &&
                   !seenTowns.has(w.town);
                 if (ok) seenTowns.add(w.town);
                 return ok;
               });
             }
           }
+          // Phase C (v1.42): exotics, expeditions, Resonant
+          // tools, the Binding. Malformed drops field by field;
+          // a v1.41 fractured save simply has none of it yet.
+          for (const k of ["expeditionsDone", "sovereignArmedDay", "bindingDeferUntilDay", "bindingDay"] as const) {
+            if (ag[k] !== undefined && (!finite(ag[k]) || ag[k]! < 0)) ag[k] = undefined;
+          }
+          if (ag.exotics !== undefined) {
+            if (ag.exotics === null || typeof ag.exotics !== "object") ag.exotics = undefined;
+            else
+              for (const kind of Object.keys(ag.exotics)) {
+                const v = (ag.exotics as Record<string, unknown>)[kind];
+                if (
+                  !["voidChitin", "aetherQuartz", "riftglass", "bloomsteel"].includes(kind) ||
+                  !finite(v)
+                )
+                  delete (ag.exotics as Record<string, unknown>)[kind];
+                else
+                  (ag.exotics as Record<string, number>)[kind] = Math.max(0, Math.floor(v as number));
+              }
+          }
+          if (ag.expeditions !== undefined) {
+            if (!Array.isArray(ag.expeditions)) ag.expeditions = undefined;
+            else
+              ag.expeditions = ag.expeditions.filter(
+                (e) =>
+                  e &&
+                  typeof e === "object" &&
+                  finite(e.id) &&
+                  (e.town === "halston" || e.town === "portsable") &&
+                  [1, 2, 3].includes(e.depth) &&
+                  Array.isArray(e.workerIds) &&
+                  e.workerIds.every((id: unknown) => finite(id)) &&
+                  e.workerIds.length >= 1 &&
+                  e.workerIds.length <= 4 &&
+                  finite(e.startedDay) &&
+                  finite(e.returnDay),
+              );
+          }
+          if (ag.resonantTools !== undefined) {
+            if (ag.resonantTools === null || typeof ag.resonantTools !== "object")
+              ag.resonantTools = undefined;
+            else
+              for (const id of Object.keys(ag.resonantTools)) {
+                const v = (ag.resonantTools as Record<string, unknown>)[id];
+                if (!finite(v)) delete (ag.resonantTools as Record<string, unknown>)[id];
+                else
+                  (ag.resonantTools as Record<string, number>)[id] = Math.max(
+                    0,
+                    Math.min(3, Math.floor(v as number)),
+                  );
+              }
+          }
         }
       }
     }
     for (const w of parsed.workers) {
+      if (
+        w.resonantXp !== undefined &&
+        (typeof w.resonantXp !== "number" || !Number.isFinite(w.resonantXp) || w.resonantXp < 0)
+      )
+        w.resonantXp = undefined;
+      if (
+        w.expeditionUntil !== undefined &&
+        (typeof w.expeditionUntil !== "number" || !Number.isFinite(w.expeditionUntil))
+      )
+        w.expeditionUntil = undefined;
       if (
         w.resonant !== undefined &&
         !["warden", "quartermaster", "technoWeaver", "emberheart", "bulwark", "tactician", "geomancer", "anchor"].includes(w.resonant)
@@ -873,7 +936,7 @@ export function deserialize(json: string): GameState | null {
                   const v = (per as Record<string, unknown>)[line];
                   if (!LINES_OK.includes(line) || typeof v !== "number" || !Number.isFinite(v))
                     delete (per as Record<string, unknown>)[line];
-                  else (per as Record<string, number>)[line] = Math.max(0, Math.min(3, Math.floor(v)));
+                  else (per as Record<string, number>)[line] = Math.max(0, Math.min(4, Math.floor(v)));
                 }
               }
             }

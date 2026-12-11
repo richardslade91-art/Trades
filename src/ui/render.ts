@@ -30,6 +30,8 @@ import {
 import { HEADERS, KEYART_ACT1, KEYART_ACT2, PORTRAITS, TOWN_PLATES } from "./art";
 import {
   CREEP_CAP,
+  EXOTICS,
+  EXPEDITIONS,
   FORT_DEFS,
   FORT_UPKEEP_PER_TIER,
   SEAL_COST,
@@ -37,13 +39,19 @@ import {
   creepOf,
   creepSpreadPerDay,
   defenseRating,
+  exoticOf,
+  expeditionsOf,
   fortCondition,
   fortOf,
   integrityOf,
+  isBound,
   isFractured,
   resonantOf,
+  resonanceStrength,
+  toolLevelOf,
   workIn,
 } from "../game/aegis";
+import type { ExoticId } from "../game/types";
 import type { FortKind } from "../game/types";
 import { dayOf } from "../game/clock";
 import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
@@ -552,7 +560,7 @@ export function renderCreation(language: Language = "en"): string {
 export function renderGame(state: GameState, tab: Tab, toast: string | null, ui: RenderUiState = {}): string {
   compact = compactOn(state);
   lang = langOf(state.prefs);
-  const screenClass = `screen${state.prefs?.highContrast ? " hc" : ""}${state.prefs?.textScale === 115 ? " ts115" : state.prefs?.textScale === 130 ? " ts130" : ""}${isFractured(state) ? " act2" : ""}`;
+  const screenClass = `screen${state.prefs?.highContrast ? " hc" : ""}${state.prefs?.textScale === 115 ? " ts115" : state.prefs?.textScale === 130 ? " ts130" : ""}${isBound(state) ? " act3" : isFractured(state) ? " act2" : ""}`;
   const tabs: [Tab, string][] = [
     ["site", t(lang, "tab.site")],
     ["city", t(lang, "tab.city")],
@@ -1677,11 +1685,11 @@ function bastionPanel(state: GameState): string {
     .map((kind) => {
       const def = FORT_DEFS[kind];
       const tier = fort[kind] ?? 0;
-      const pips = "●".repeat(tier) + "○".repeat(3 - tier);
-      const next = tier < 3 ? def.costs[tier] : null;
-      return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong> <span aria-label="${t(lang, "aegis.tier")} ${tier}/3">${pips}</span><br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)}${tier ? ` ${t(lang, "aegis.upkeep")} ${money(FORT_UPKEEP_PER_TIER * tier)}/${fr ? "jour" : "day"}.` : ""}</span></span>${
+      const pips = "●".repeat(tier) + "○".repeat(4 - tier);
+      const next = tier < 4 ? def.costs[tier] : null;
+      return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong> <span aria-label="${t(lang, "aegis.tier")} ${tier}/4">${pips}</span><br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)}${tier ? ` ${t(lang, "aegis.upkeep")} ${money(FORT_UPKEEP_PER_TIER * tier)}/${fr ? "jour" : "day"}.` : ""}</span></span>${
         next
-          ? `<button data-action="fort-build" data-town="${town}" data-kind="${kind}" ${work || !afford(next) ? "disabled" : ""}>${t(lang, "aegis.build")} ${t(lang, "aegis.tier")} ${tier + 1}<br/><small>${costLine(next)}</small></button>`
+          ? `<button data-action="fort-build" data-town="${town}" data-kind="${kind}" ${work || !afford(next) ? "disabled" : ""}>${t(lang, "aegis.build")} ${t(lang, "aegis.tier")} ${tier + 1}<br/><small>${costLine(next)}${tier === 3 ? ` · ${def.tier4Exotic[1]} ${esc(fr ? EXOTICS[def.tier4Exotic[0]].labelFr : EXOTICS[def.tier4Exotic[0]].label)}` : ""}</small></button>`
           : `<span class="chip">${t(lang, "aegis.maxTier")}</span>`
       }</div>`;
     })
@@ -1705,7 +1713,16 @@ function bastionPanel(state: GameState): string {
       <div class="line"><span><strong>${t(lang, "aegis.seal")}</strong><br/><span class="muted small">${t(lang, "aegis.sealNote")}</span></span><button data-action="seal-creep" data-town="${town}" ${work || creep === 0 || !afford(SEAL_COST) ? "disabled" : ""}>${t(lang, "aegis.seal")}<br/><small>${costLine(SEAL_COST)}</small></button></div>
       ${work ? `<div class="progress"><span>${t(lang, "aegis.workUnderWay")}: ${work.kind === "seal" ? t(lang, "aegis.seal") : `${esc(fr ? FORT_DEFS[work.kind].labelFr : FORT_DEFS[work.kind].label)} ${t(lang, "aegis.tier")} ${work.tier}`}</span>${bar(Math.min(1, work.progress / work.required), "var(--accent)")}<span>${Math.floor(work.progress)}/${work.required}</span></div>` : ""}
       <div class="progress"><span>${t(lang, "aegis.sovereign")}</span>${bar(Math.min(1, sealed / SOVEREIGN_SEAL_TARGET), "#7c3aed")}<span>${sealed}/${SOVEREIGN_SEAL_TARGET}</span></div>
-      <p class="muted small">${t(lang, "aegis.sovereignNote")}</p>
+      <p class="muted small">${isBound(state) ? t(lang, "aegis.bound") : sealed >= SOVEREIGN_SEAL_TARGET ? t(lang, "aegis.sovereignArmed") : t(lang, "aegis.sovereignNote")}</p>
+      <h3>${t(lang, "aegis.exotics")}</h3>
+      ${(Object.keys(EXOTICS) as ExoticId[]).map((id) => `<div class="line"><span><strong>${esc(fr ? EXOTICS[id].labelFr : EXOTICS[id].label)}</strong><br/><span class="muted small">${esc(fr ? EXOTICS[id].blurbFr : EXOTICS[id].blurb)}</span></span><span class="pixel">${num(exoticOf(state, id))}</span></div>`).join("")}
+      <div class="line"><span><strong>${t(lang, "aegis.bloomSeal")}</strong><br/><span class="muted small">2 ${esc(fr ? EXOTICS.bloomsteel.labelFr : EXOTICS.bloomsteel.label)} · ${costLine(SEAL_COST)}</span></span><button data-action="seal-bloom" data-town="${town}" ${work || creep === 0 || exoticOf(state, "bloomsteel") < 2 || !afford(SEAL_COST) ? "disabled" : ""}>${t(lang, "aegis.seal")}</button></div>
+      <h3>${t(lang, "aegis.expeditions")}</h3>
+      <p class="muted small">${t(lang, "aegis.expeditionNote")}</p>
+      ${expeditionsOf(state).map((e) => `<div class="line"><span>◆ ${esc(fr ? EXPEDITIONS[e.depth].labelFr : EXPEDITIONS[e.depth].label)} — ${e.workerIds.map((id) => esc(state.workers.find((w) => w.id === id)?.name ?? "?")).join(", ")}</span><span class="muted small">${t(lang, "aegis.beyondGate")} · ${t(lang, "aegis.backDay")} ${e.returnDay}</span></div>`).join("")}
+      ${([1, 2, 3] as const).map((depth) => { const def = EXPEDITIONS[depth]; const risk = def.deathP > 0 ? `⚠ ${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${Math.round(def.deathP * 100)}% ${fr ? "mort" : "dead"}` : `${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${fr ? "aucune mort" : "no deaths"}`; return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong> · ${def.days} ${t(lang, "aegis.days")}<br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)} ${risk} ${fr ? "par main" : "per hand"}.</span></span><button data-action="expedition" data-town="${town}" data-depth="${depth}" ${salvage < def.cost[1] ? "disabled" : ""}>${t(lang, "aegis.dispatch")}<br/><small>${money(def.cost[0])} · ${num(def.cost[1])} ${fr ? "récupération" : "salvage"}</small></button></div>`; }).join("")}
+      <h3>${t(lang, "aegis.resonance")}</h3>
+      ${state.workers.filter((w) => w.resonant).map((w) => `<div class="line"><span><strong>${esc(w.name)}</strong> ◆ ${keep(esc(fr ? resonantOf(w)!.labelFr : resonantOf(w)!.label))}<br/><span class="muted small">${t(lang, "aegis.resonance")} ${Math.round(resonanceStrength(w) * 100)}% · ${fr ? "kit" : "tool"} ${toolLevelOf(state, w)}/3</span></span>${toolLevelOf(state, w) < 3 ? `<button data-action="tool-upgrade" data-id="${w.id}">${t(lang, "aegis.toolUpgrade")}</button>` : ""}</div>`).join("")}
       ${history.length ? `<h3>${t(lang, "aegis.history")}</h3>${history.map((r) => `<div class="line"><span>${fr ? "Jour" : "Day"} ${r.day} · ${fr ? "palier" : "tier"} ${r.tier} · ${esc(r.outcome)}</span><span class="muted small">${r.defense} / ${r.strength}${r.deaths.length ? ` · ✕ ${r.deaths.map(esc).join(", ")}` : ""}</span></div>`).join("")}` : ""}
     </section>`);
 }

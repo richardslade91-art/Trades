@@ -873,6 +873,15 @@ export const CARDS: CardDef[] = [
     realWorld: "Real defensive works live or die on maintenance budgets — flood levees, firebreaks and snow fences all fail the same way, by deferred upkeep in quiet years. Prevention is cheaper than reclamation in every trade that touches ground.",
     hint: "Raise a fortification or seal creep back",
   },
+  {
+    id: "deepCard",
+    theme: "town",
+    terms: [],
+    title: "Through the Gate, back with strange lumber",
+    body: "An expedition is training with the stakes left in: crew off-site for days, composition mattering, the risk stated in plain numbers before anyone steps through. What they bring back — Void-Chitin, Aether-Quartz, Riftglass, Bloomsteel — is never for sale, because some materials only exist where somebody went and got them. Spend them where they compound: a fourth tier on the wall, Bloomsteel in the sealing line, a Resonant kit worked stranger. And when the Sovereign ledger completes, the question changes from how to survive the sky to how to live under it.",
+    realWorld: "Real expeditions — mine rescue, disaster assessment, polar logistics — run on the same arithmetic: stated risk, named people, provisions paid up front, and a return report that tells the truth either way.",
+    hint: "Bring a Gate Expedition home",
+  },
 ];
 
 export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);
