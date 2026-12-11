@@ -25,6 +25,23 @@ import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatM
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
 import { investSupply, orderLotPackage, orderProjectPackage } from "../src/game/actions";
+import { setHighContrast, setLanguage, setTextScale } from "../src/game/actions";
+import {
+  CARDS_FR,
+  CHROME_KEYS,
+  EXPLAINERS_FR,
+  GLOSSARY_FR,
+  PHRASE_COUNT,
+  economyLabel,
+  formatClockLang,
+  formatMoneyLang,
+  formatNumber,
+  localizeHtml,
+  localizeText,
+  missingFrKeys,
+  seasonLabel,
+  t,
+} from "../src/ui/i18n";
 import {
   PACKAGE_DEFS,
   dailySupply,
@@ -3146,7 +3163,7 @@ describe("v1.6 character development", () => {
     delete s.traitStage;
     delete s.traitSignals;
     delete s.background;
-    const back = deserialize(serialize(s));
+    const back = deserialize(serialize(s))!;
     expect(back).not.toBeNull();
     expect(back!.traitStage).toBe("set");
     expect(back!.playerTrait).toBe("bullHeaded");
@@ -3157,7 +3174,7 @@ describe("v1.6 character development", () => {
   it("development state survives a serialize round-trip", () => {
     const s = newGame({ playerName: "Jay", companyName: "Test Co", background: "second", seed: 42 });
     bumpSignal(s, "networker", 3);
-    const back = deserialize(serialize(s));
+    const back = deserialize(serialize(s))!;
     expect(back).not.toBeNull();
     expect(back!.traitStage).toBe("developing");
     expect(back!.background).toBe("second");
@@ -7593,5 +7610,143 @@ describe("v1.30 The Supply Web — towns feeding towns, masonry & glazing", () =
     expect(city).toContain("Kowalski Masonry");
     expect(city).toContain("Clearline Glass");
     expect(city).toContain("Specialist packages");
+  });
+});
+
+describe("open doors (v1.31): Canadian French + accessibility", () => {
+  it("chrome string table is complete in both languages, with English fallback", () => {
+    expect(CHROME_KEYS.length).toBeGreaterThan(60);
+    expect(missingFrKeys()).toEqual([]);
+    expect(t("fr", "tab.crew")).toBe("Équipe");
+    expect(t("en", "tab.crew")).toBe("Crew");
+    // Unknown keys fall back visibly to the key itself, never blank.
+    expect(t("fr", "no.such.key" as never)).toBe("no.such.key");
+  });
+
+  it("explainers, glossary and every learning card are translated whole", () => {
+    expect(Object.keys(EXPLAINERS_FR)).toHaveLength(EXPLAINERS.length);
+    expect(Object.keys(GLOSSARY_FR)).toHaveLength(GLOSSARY.length);
+    expect(Object.keys(CARDS_FR)).toHaveLength(CARDS.length);
+    for (const c of CARDS) {
+      expect(CARDS_FR[c.id].title.length).toBeGreaterThan(3);
+      expect(CARDS_FR[c.id].body.length).toBeGreaterThan(40);
+      expect(CARDS_FR[c.id].hint.length).toBeGreaterThan(3);
+    }
+    // Terms of art keep English with a French gloss.
+    expect(GLOSSARY_FR["Red Seal"].gloss).toContain("Sceau rouge");
+    expect(GLOSSARY_FR["Holdback"].gloss).toBe("retenue");
+    expect(PHRASE_COUNT).toBeGreaterThan(400);
+  });
+
+  it("numbers, money, clock, season and economy format per locale", () => {
+    const norm = (x: string) => x.replace(/[\u202f\u00a0]/g, " ");
+    expect(formatMoneyLang("en", 12345, false)).toBe("$12,345");
+    expect(norm(formatMoneyLang("fr", 12345, false))).toBe("12 345 $");
+    expect(norm(formatMoneyLang("fr", -1234.6, false))).toBe("-1 235 $");
+    expect(formatMoneyLang("fr", 12400, true)).toBe("12,4k $");
+    expect(formatMoneyLang("en", 12400, true)).toBe("$12.4K");
+    expect(norm(formatNumber("fr", 1234567, false))).toBe("1 234 567");
+    expect(formatClockLang("en", 7 * 60 + 30, 12)).toBe("Day 12 · 07:30");
+    expect(formatClockLang("fr", 7 * 60 + 30, 12)).toBe("Jour 12 · 7 h 30");
+    expect(seasonLabel("fr", "Winter")).toBe("Hiver");
+    expect(economyLabel("fr", "slowdown")).toBe("Ralentissement");
+    // Sim-composed English figures dress into fr-CA.
+    expect(norm(localizeText("paid $1,234.50 at 12.5% for 2,400 sq ft"))).toContain("1 234,50 $");
+    expect(localizeText("paid $1,234.50 at 12.5% for 2,400 sq ft")).toContain("12,5 %");
+    expect(localizeText("paid $1,234.50 at 12.5% for 2,400 sq ft")).toContain("pi²");
+  });
+
+  it("phrase table translates segments and sentences, never proper nouns or code", () => {
+    expect(localizeText("Materials")).toBe("Matériaux");
+    expect(localizeText("Crew")).toBe("Équipe");
+    // Word boundaries: "day" must not fire inside "today".
+    expect(localizeText("today")).toBe("aujourd'hui");
+    const html = localizeHtml(
+      `<button data-action="hire" aria-label="Hire">Hire</button><textarea>Materials $1,000</textarea><p>Port Sable — Materials</p>`,
+    );
+    expect(html).toContain('data-action="hire"');
+    expect(html).toContain('aria-label="Embaucher"');
+    expect(html).toContain("<textarea>Materials $1,000</textarea>");
+    expect(html).toContain("Port Sable — Matériaux");
+  });
+
+  it("settings persist in the save and malformed prefs backfill to defaults", () => {
+    const s = fresh();
+    expect(s.prefs).toBeUndefined();
+    expect(setLanguage(s, "fr").ok).toBe(true);
+    expect(setTextScale(s, 130).ok).toBe(true);
+    expect(setHighContrast(s, true).ok).toBe(true);
+    const back = deserialize(serialize(s))!;
+    expect(back.prefs).toEqual({ language: "fr", textScale: 130, highContrast: true });
+    // Old saves: no prefs at all reads as English/100%/standard.
+    const old = deserialize(serialize(fresh()))!;
+    expect(old.prefs).toBeUndefined();
+    // Malformed fields drop one by one, never the career.
+    const raw = JSON.parse(serialize(fresh()));
+    raw.prefs = { language: "de", textScale: 999, highContrast: "yes" };
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.prefs?.language).toBeUndefined();
+    expect(cleaned.prefs?.textScale).toBeUndefined();
+    expect(cleaned.prefs?.highContrast).toBeUndefined();
+    raw.prefs = "fr";
+    expect(deserialize(JSON.stringify(raw))!.prefs).toBeUndefined();
+    expect(setLanguage(s, "de" as never).ok).toBe(false);
+    expect(setTextScale(s, 200 as never).ok).toBe(false);
+  });
+
+  it("French render: chrome, settings, cards and glossary speak fr-CA; English is unchanged", () => {
+    const s = fresh();
+    const en = renderGame(s, "record", null);
+    expect(en).toContain("Open doors — language and access");
+    expect(en).toContain('aria-label="Main"');
+    expect(en).not.toContain("Portes ouvertes");
+    s.prefs = { language: "fr", textScale: 115, highContrast: true };
+    s.unlockedCards = ["firstPunch"];
+    const fr = renderGame(s, "record", null);
+    expect(fr).toContain("Portes ouvertes — langue et accès");
+    expect(fr).toContain('lang="fr-CA"');
+    expect(fr).toContain("hc");
+    expect(fr).toContain("ts115");
+    expect(fr).toContain("Dossier de travail");
+    expect(fr).toContain("Sceau rouge");
+    expect(fr).toContain('data-action="pref-lang"');
+    expect(fr).toContain('aria-pressed="true"');
+    const cards = renderGame(s, "cards", null);
+    expect(cards).toContain("La première liste de déficiences");
+    expect(cards).toContain("Sur un vrai chantier");
+    const site = renderGame(s, "site", "Bonjour");
+    expect(site).toContain('aria-live="polite"');
+    expect(site).toContain('aria-current="page"');
+    const creation = renderCreation("fr");
+    expect(creation).toContain("Au travail");
+    expect(creation).toContain('data-action="creation-lang"');
+    expect(renderCreation()).toContain("Start work");
+  });
+
+  it("status never rides on colour alone: symbols ride with the words", () => {
+    const s = fresh();
+    // Expired/missing cert chips and strain carry ⚠/✕/✓ marks.
+    const crew = renderGame(s, "crew", null);
+    expect(crew).toMatch(/[⚠✕✓]/);
+    const site = renderGame(s, "site", null);
+    expect(site).toContain("Strain: <strong>");
+    expect(site).toMatch(/Strain: <strong>[✓⚠✕] /);
+    // Bars are decorative; adjacent text carries the value.
+    expect(site).toContain('aria-hidden="true"');
+  });
+
+  it("language is presentation only: identical sim either way", () => {
+    const a = fresh(7);
+    const b = fresh(7);
+    setLanguage(b, "fr");
+    setTextScale(b, 130);
+    setHighContrast(b, true);
+    advance(a, 60 * 24 * 30);
+    advance(b, 60 * 24 * 30);
+    const strip = (x: typeof a) => {
+      const c = { ...x, prefs: undefined, lastSavedReal: 0 };
+      return serialize(c as never);
+    };
+    expect(strip(b)).toBe(strip(a));
   });
 });

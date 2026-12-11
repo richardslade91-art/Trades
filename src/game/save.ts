@@ -328,6 +328,21 @@ export function deserialize(json: string): GameState | null {
         }
       }
     }
+    // v1.31 Open Doors: absent = English, 100% text, standard
+    // contrast. Presentation only — malformed fields drop one by
+    // one back to those defaults, never the whole career.
+    if (parsed.prefs !== undefined) {
+      const p = parsed.prefs;
+      if (p === null || typeof p !== "object") parsed.prefs = undefined;
+      else {
+        if (p.language !== undefined && p.language !== "en" && p.language !== "fr")
+          p.language = undefined;
+        if (p.textScale !== undefined && p.textScale !== 100 && p.textScale !== 115 && p.textScale !== 130)
+          p.textScale = undefined;
+        if (p.highContrast !== undefined && typeof p.highContrast !== "boolean")
+          p.highContrast = undefined;
+      }
+    }
     // v1.17 Delegation: absent = nothing earned, everything off.
     // Malformed policy state is dropped wholesale, never trusted —
     // a corrupt rule must never spend the player's money.

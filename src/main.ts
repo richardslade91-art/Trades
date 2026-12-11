@@ -1,13 +1,14 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SupplyLineId, TechId, SideWorkFocus, SubPhase, TaskId, TownId, TradeComponentId } from "./game/types";
+import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SupplyLineId, TechId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, TradeComponentId } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
+import { formatMoneyLang, langOf } from "./ui/i18n";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -29,6 +30,16 @@ let ledgerRange = 90;
 let ledgerMetric: LedgerMetric = "cash";
 /* Material grade selector (v1.29), view state only. */
 let orderGrade: MaterialGrade = "standard";
+/* Open Doors (v1.31): creation-screen language (carried into the
+ * new career's prefs), plus a persistent screen-reader live
+ * region for day-rollover announcements. */
+let creationLang: Language = "en";
+let lastAnnouncedDay = 0;
+const srLive = document.createElement("div");
+srLive.className = "sr-only";
+srLive.setAttribute("aria-live", "polite");
+srLive.setAttribute("role", "status");
+document.body.appendChild(srLive);
 
 /* Live Shift mini-game (v1.2): the marker's current position and the
  * strikes collected toward a round live here (view state only — the
@@ -60,17 +71,33 @@ function showToast(message: string): void {
   }, 4000);
 }
 
-function draw(): void {
+function draw(forceCreation = false): void {
   if (!state) {
-    if (!document.getElementById("create")) app.innerHTML = renderCreation();
+    document.documentElement.lang = creationLang === "fr" ? "fr-CA" : "en-CA";
+    if (forceCreation || !document.getElementById("create"))
+      app.innerHTML = renderCreation(creationLang);
     return;
   }
+  document.documentElement.lang = langOf(state.prefs) === "fr" ? "fr-CA" : "en-CA";
   const active = document.activeElement;
   const saveSelection =
     active instanceof HTMLTextAreaElement && active.id === "saveCode"
       ? { start: active.selectionStart, end: active.selectionEnd }
       : null;
+  /* Keyboard access (v1.31): the 1s full redraw must not throw
+   * focus back to the top. Remember the focused control by its
+   * data-action + dataset and restore it after the redraw. */
+  const focusKey =
+    active instanceof HTMLElement && active.dataset?.action
+      ? `${active.dataset.action}|${JSON.stringify(active.dataset)}`
+      : null;
   app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds, returnReport, ledgerRange, ledgerMetric, orderGrade });
+  if (focusKey && !saveSelection) {
+    const match = [...app.querySelectorAll<HTMLElement>("[data-action]")].find(
+      (el) => `${el.dataset.action}|${JSON.stringify(el.dataset)}` === focusKey,
+    );
+    match?.focus({ preventScroll: true });
+  }
   if (saveSelection) {
     const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
     if (box) {
@@ -128,6 +155,7 @@ app.addEventListener("submit", (e) => {
     foundingStart: mode === "founding",
     difficulty: String(data.get("difficulty") ?? "journeyperson") as Difficulty,
   });
+  if (creationLang === "fr") state.prefs = { ...(state.prefs ?? {}), language: "fr" };
   saveGame(state);
   draw();
 });
@@ -152,7 +180,13 @@ app.addEventListener(
 
 app.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
-  if (!el || !state || (el as HTMLButtonElement).disabled) return;
+  if (!el || (el as HTMLButtonElement).disabled) return;
+  if (el.dataset.action === "creation-lang" && !state) {
+    creationLang = el.dataset.lang === "fr" ? "fr" : "en";
+    draw(true);
+    return;
+  }
+  if (!state) return;
   const d = el.dataset;
   switch (d.action) {
     case "tab":
@@ -335,6 +369,15 @@ app.addEventListener("click", (e) => {
     case "compact-toggle":
       handle(setCompactNumbers(state, d.value === "1"));
       break;
+    case "pref-lang":
+      handle(setLanguage(state, d.lang === "fr" ? "fr" : "en"));
+      break;
+    case "pref-text":
+      handle(setTextScale(state, Number(d.scale) as TextScale));
+      break;
+    case "pref-contrast":
+      handle(setHighContrast(state, d.value === "1"));
+      break;
     case "ledger-range":
       ledgerRange = Number(d.days ?? 90);
       draw();
@@ -425,6 +468,24 @@ app.addEventListener("click", (e) => {
   }
 });
 
+/* Arrow keys walk the tab bar (v1.31 keyboard access); Home/End
+ * jump to the ends. Focus restoration in draw() keeps the ring. */
+app.addEventListener("keydown", (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('.tabs [data-action="tab"]');
+  if (!el) return;
+  const buttons = [...app.querySelectorAll<HTMLElement>('.tabs [data-action="tab"]')];
+  const i = buttons.indexOf(el);
+  let j: number | null = null;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % buttons.length;
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i - 1 + buttons.length) % buttons.length;
+  else if (e.key === "Home") j = 0;
+  else if (e.key === "End") j = buttons.length - 1;
+  if (j === null) return;
+  e.preventDefault();
+  buttons[j].focus();
+  buttons[j].click();
+});
+
 // The clock: one real second is one game minute (times ?speed).
 // During a Live Shift the clock runs 15× — one shift (07:00–15:00)
 // in about 32 real minutes — and the shift settles itself at 15:00.
@@ -432,6 +493,15 @@ window.setInterval(() => {
   if (!state || document.hidden) return;
   const unlockedBefore = new Set(Object.keys(state.delegation?.unlocked ?? {}));
   advance(state, GAME_MINUTES_PER_REAL_SECOND * speed * (state.liveShift ? 15 : 1));
+  /* Day rollover, announced once to screen readers (v1.31). */
+  const today = dayOf(state.time);
+  if (lastAnnouncedDay && today > lastAnnouncedDay) {
+    const fr = langOf(state.prefs) === "fr";
+    srLive.textContent = fr
+      ? `Jour ${today}. Encaisse ${formatMoneyLang("fr", state.cash, false)}.`
+      : `Day ${today}. Cash ${formatMoneyLang("en", state.cash, false)}.`;
+  }
+  lastAnnouncedDay = today;
   for (const id of Object.keys(state.delegation?.unlocked ?? {})) {
     if (!unlockedBefore.has(id)) showToast(`Delegation earned — check the Crew tab to set your rules.`);
   }

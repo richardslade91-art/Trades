@@ -1,0 +1,1388 @@
+import type { HelpId, Language } from "../game/types";
+
+/**
+ * Open Doors (v1.31): Canadian French + the string table future
+ * strings call home. Presentation only — nothing here is read by
+ * the sim, and the same career plays byte-identically in either
+ * language (proven in docs/balance.md).
+ *
+ * Two layers, deliberately:
+ *  1. Keyed chrome strings (`t`) for the frame of the game — tabs,
+ *     banners, header, settings, creation. Every key exists in
+ *     both languages; a missing French key falls back to English
+ *     and a test counts the gaps so they can never grow silently.
+ *  2. A gettext-style phrase table (`PHRASES`) for the long tail
+ *     of system strings the render layer composes inline. Exact
+ *     text segments translate whole; longer phrases translate
+ *     inside interpolated sentences. Proper nouns — towns, people,
+ *     firms — are never in the table and never translate. Trade
+ *     terms of art (Red Seal, holdback, rough-in) stay in English
+ *     with a French gloss in the glossary, the way a bilingual
+ *     site actually talks.
+ *
+ * Numbers, money and dates format per locale: fr-CA groups with
+ * spaces, decimals take a comma, and the dollar sign follows.
+ */
+
+export type { Language };
+
+export const langOf = (prefs?: { language?: Language }): Language =>
+  prefs?.language === "fr" ? "fr" : "en";
+
+const STRINGS = {
+  en: {
+    "tab.site": "Site",
+    "tab.city": "City",
+    "tab.crew": "Crew",
+    "tab.skills": "Skills",
+    "tab.bids": "Bids",
+    "tab.events": "Events",
+    "tab.cards": "Cards",
+    "tab.record": "Record",
+    "tab.life": "Life",
+    "nav.main": "Main",
+    "header.reputation": "Reputation",
+    "header.economy": "Economy",
+    "header.credit": "Credit",
+    "header.wordOfMouth": "Word of mouth",
+    "header.level": "Lv",
+    "banner.site.title": "The job site",
+    "banner.site.sub": "Scope, materials and money.",
+    "banner.city.sub": "A small town, still finding its feet. It grows as you do.",
+    "banner.crew.title": "Your crew",
+    "banner.crew.sub": "Hire, assign and keep the cards current.",
+    "banner.skills.title": "Skills & training",
+    "banner.skills.sub": "Levels, bonuses and what unlocks next.",
+    "banner.bids.title": "Plan room",
+    "banner.bids.sub": "Price the work. Win the work.",
+    "banner.events.title": "Site log",
+    "banner.events.sub": "Everything the day threw at you.",
+    "banner.cards.title": "Learning cards",
+    "banner.cards.sub": "Real Ontario construction knowledge, earned on site.",
+    "banner.record.title": "Work record",
+    "banner.record.sub": "Everything counts, and everything is remembered.",
+    "banner.life.title": "Off the clock",
+    "banner.life.sub": "The career is the job. This is the life it has to fit inside.",
+    "settings.title": "Open doors — language and access",
+    "settings.language": "Language / Langue",
+    "settings.english": "English (Canada)",
+    "settings.french": "Français (Canada)",
+    "settings.textSize": "Text size",
+    "settings.contrast": "High contrast",
+    "settings.on": "On",
+    "settings.off": "Off",
+    "settings.note":
+      "Language, text size and contrast are presentation only — the career underneath plays identically. Trade terms of art (Red Seal, holdback, rough-in) stay in English with a French gloss in the glossary, the way a bilingual site talks. Towns, people and firms keep their names.",
+    "help.gotIt": "Got it",
+    "help.note": "Note",
+    "help.dismiss": "Dismiss note about",
+    "creation.tagline":
+      "Start with $400 and a tool belt. Hang board, keep your cards current, and grow from labourer to contractor.",
+    "creation.yourName": "Your name",
+    "creation.companyName": "Company name",
+    "creation.background": "How did you get into the trades?",
+    "creation.founding": "First dibs — the founding",
+    "creation.basement": "Dig the first basement",
+    "creation.basementSub": "Earth first. +20 excavation XP — the town starts with your hole in it.",
+    "creation.frame": "Frame the first structure",
+    "creation.frameSub": "Timber first. +20 framing XP — the town starts with your walls standing.",
+    "creation.onlyPick":
+      "That's the only character pick. Your traits develop from how you play: the work makes you into someone, and experience rounds you out.",
+    "creation.playMode": "Play mode",
+    "creation.market": "Starting market",
+    "creation.soft": "Soft market",
+    "creation.softSub": "Work is plentiful, payers are patient, and the season is forgiving while you find your feet.",
+    "creation.fair": "Fair market",
+    "creation.fairSub": "The trade as it is. Standard risk, standard terms.",
+    "creation.hard": "Hard market",
+    "creation.hardSub": "Lean margins, strict terms, thin work. For careers that want it earned the hard way.",
+    "creation.weather":
+      "You choose the weather you start in — nothing more. Your certifications are earned on the tools, not picked here.",
+    "creation.start": "Start work",
+    "creation.career": "Career",
+    "creation.careerSub":
+      "Start as a labourer with $400. Work gigs, pass the interview, sign a sponsor, register the company.",
+    "creation.foundingMode": "The Founding",
+    "creation.foundingModeSub":
+      "The town is a surveyed field of 36 souls and the founding fathers stake its first building on your hands. Live in it as it grows — Hamlet, Village, Town, City, Metropolis — with systems unlocking as the settlement earns them. A harder, richer start.",
+    "creation.quick": "Quick start",
+    "creation.quickSub": "Skip the opening: an owner from day one, open-ended.",
+    "creation.heroAlt": "A small Ontario town job site at golden hour",
+    "day.word": "Day",
+    "season.Spring": "Spring",
+    "season.Summer": "Summer",
+    "season.Fall": "Fall",
+    "season.Winter": "Winter",
+    "economy.steady": "Steady",
+    "economy.growth": "Growth",
+    "economy.boom": "Boom",
+    "economy.slowdown": "Slowdown",
+  },
+  fr: {
+    "tab.site": "Chantier",
+    "tab.city": "Ville",
+    "tab.crew": "Équipe",
+    "tab.skills": "Compétences",
+    "tab.bids": "Soumissions",
+    "tab.events": "Événements",
+    "tab.cards": "Cartes",
+    "tab.record": "Dossier",
+    "tab.life": "Vie",
+    "nav.main": "Principal",
+    "header.reputation": "Réputation",
+    "header.economy": "Économie",
+    "header.credit": "Crédit",
+    "header.wordOfMouth": "Bouche-à-oreille",
+    "header.level": "Niv.",
+    "banner.site.title": "Le chantier",
+    "banner.site.sub": "Portée, matériaux et argent.",
+    "banner.city.sub": "Une petite ville qui trouve encore ses repères. Elle grandit avec vous.",
+    "banner.crew.title": "Votre équipe",
+    "banner.crew.sub": "Embauchez, assignez et gardez les cartes à jour.",
+    "banner.skills.title": "Compétences et formation",
+    "banner.skills.sub": "Niveaux, bonus et ce qui se débloque ensuite.",
+    "banner.bids.title": "Salle des plans",
+    "banner.bids.sub": "Chiffrez le travail. Gagnez le travail.",
+    "banner.events.title": "Journal de chantier",
+    "banner.events.sub": "Tout ce que la journée vous a lancé.",
+    "banner.cards.title": "Cartes d'apprentissage",
+    "banner.cards.sub": "De vraies connaissances de la construction ontarienne, gagnées sur le chantier.",
+    "banner.record.title": "Dossier de travail",
+    "banner.record.sub": "Tout compte, et tout est consigné.",
+    "banner.life.title": "Hors des heures",
+    "banner.life.sub": "La carrière, c'est le travail. Ceci, c'est la vie dans laquelle elle doit tenir.",
+    "settings.title": "Portes ouvertes — langue et accès",
+    "settings.language": "Language / Langue",
+    "settings.english": "English (Canada)",
+    "settings.french": "Français (Canada)",
+    "settings.textSize": "Taille du texte",
+    "settings.contrast": "Contraste élevé",
+    "settings.on": "Activé",
+    "settings.off": "Désactivé",
+    "settings.note":
+      "La langue, la taille du texte et le contraste ne touchent que la présentation — la carrière en dessous se joue à l'identique. Les termes du métier (Red Seal, holdback, rough-in) restent en anglais avec une glose française au glossaire, comme on parle sur un chantier bilingue. Les villes, les gens et les firmes gardent leurs noms.",
+    "help.gotIt": "Compris",
+    "help.note": "Note",
+    "help.dismiss": "Fermer la note sur",
+    "creation.tagline":
+      "Commencez avec 400 $ et une ceinture à outils. Posez du panneau, gardez vos cartes à jour, et passez de manœuvre à entrepreneur.",
+    "creation.yourName": "Votre nom",
+    "creation.companyName": "Nom de l'entreprise",
+    "creation.background": "Comment êtes-vous entré dans les métiers?",
+    "creation.founding": "Premier choix — la fondation",
+    "creation.basement": "Creuser le premier sous-sol",
+    "creation.basementSub": "La terre d'abord. +20 XP d'excavation — la ville commence avec votre trou dedans.",
+    "creation.frame": "Charpenter la première structure",
+    "creation.frameSub": "Le bois d'abord. +20 XP de charpente — la ville commence avec vos murs debout.",
+    "creation.onlyPick":
+      "C'est le seul choix de personnage. Vos traits se développent selon votre façon de jouer : le travail fait de vous quelqu'un, et l'expérience vous complète.",
+    "creation.playMode": "Mode de jeu",
+    "creation.market": "Marché de départ",
+    "creation.soft": "Marché doux",
+    "creation.softSub": "Le travail abonde, les payeurs sont patients et la saison pardonne pendant que vous prenez pied.",
+    "creation.fair": "Marché juste",
+    "creation.fairSub": "Le métier tel qu'il est. Risque standard, conditions standard.",
+    "creation.hard": "Marché dur",
+    "creation.hardSub": "Marges minces, conditions strictes, travail rare. Pour les carrières qui veulent tout gagner à la dure.",
+    "creation.weather":
+      "Vous choisissez la météo de départ — rien de plus. Vos certifications se gagnent sur les outils, pas ici.",
+    "creation.start": "Au travail",
+    "creation.career": "Carrière",
+    "creation.careerSub":
+      "Commencez comme manœuvre avec 400 $. Enchaînez les contrats, passez l'entrevue, signez un parrain, enregistrez l'entreprise.",
+    "creation.foundingMode": "La Fondation",
+    "creation.foundingModeSub":
+      "La ville est un champ arpenté de 36 âmes et les pères fondateurs misent son premier bâtiment sur vos mains. Vivez-y pendant qu'elle grandit — hameau, village, ville, cité, métropole — les systèmes se débloquant à mesure que l'établissement les mérite. Un départ plus dur et plus riche.",
+    "creation.quick": "Départ rapide",
+    "creation.quickSub": "Sautez l'ouverture : propriétaire dès le premier jour, sans fin imposée.",
+    "creation.heroAlt": "Un chantier de petite ville ontarienne à l'heure dorée",
+    "day.word": "Jour",
+    "season.Spring": "Printemps",
+    "season.Summer": "Été",
+    "season.Fall": "Automne",
+    "season.Winter": "Hiver",
+    "economy.steady": "Stable",
+    "economy.growth": "Croissance",
+    "economy.boom": "Boom",
+    "economy.slowdown": "Ralentissement",
+  },
+} as const;
+
+export type StringKey = keyof (typeof STRINGS)["en"];
+
+/** Chrome strings. Missing French falls back to English — and
+ * `missingFrKeys` lets a test prove there are none. */
+export function t(lang: Language, key: StringKey): string {
+  const table = STRINGS[lang] as Record<string, string>;
+  return table[key] ?? STRINGS.en[key] ?? key;
+}
+
+export const CHROME_KEYS = Object.keys(STRINGS.en) as StringKey[];
+export const missingFrKeys = (): StringKey[] =>
+  CHROME_KEYS.filter((k) => !(k in STRINGS.fr) || !STRINGS.fr[k as keyof typeof STRINGS.fr]);
+
+/* ---------- Locale formatting ---------- */
+
+/** fr-CA grouping: spaces for thousands, comma for decimals. */
+export function formatNumber(lang: Language, n: number, compact: boolean): string {
+  const rounded = Math.round(n);
+  if (compact && Math.abs(rounded) >= 10_000) {
+    const units: [number, string, string][] = [
+      [1_000_000_000, "B", "G"],
+      [1_000_000, "M", "M"],
+      [1_000, "K", "k"],
+    ];
+    for (const [size, en, fr] of units) {
+      if (Math.abs(rounded) >= size) {
+        const v = rounded / size;
+        let text = Math.abs(v) >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "");
+        if (lang === "fr") text = text.replace(".", ",");
+        return `${text}${lang === "fr" ? fr : en}`;
+      }
+    }
+  }
+  return rounded.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA");
+}
+
+/** en-CA: $1,234 · fr-CA: 1 234 $ (dollar sign follows). */
+export function formatMoneyLang(lang: Language, n: number, compact: boolean): string {
+  const abs = formatNumber(lang, Math.abs(n), compact);
+  const sign = n < 0 ? "-" : "";
+  return lang === "fr" ? `${sign}${abs} $` : `${sign}$${abs}`;
+}
+
+/** Game clock: en "Day 12 · 07:30", fr "Jour 12 · 7 h 30". */
+export function formatClockLang(lang: Language, time: number, day: number): string {
+  const mins = time % 1440;
+  const h = Math.floor(mins / 60);
+  const m = Math.floor(mins % 60);
+  return lang === "fr"
+    ? `${t(lang, "day.word")} ${day} · ${h} h ${String(m).padStart(2, "0")}`
+    : `${t(lang, "day.word")} ${day} · ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export const seasonLabel = (lang: Language, season: string): string =>
+  t(lang, `season.${season}` as StringKey);
+
+export const economyLabel = (lang: Language, phase: string): string =>
+  t(lang, `economy.${phase}` as StringKey);
+
+/* ---------- The phrase table (gettext-style) ----------
+ * English source segment → Canadian French. Exact segments win;
+ * inside interpolated sentences the longest phrases win. Proper
+ * nouns are absent on purpose. Terms of art keep their English
+ * with a gloss in GLOSSARY_FR below. */
+
+export const PHRASES: Record<string, string> = {
+  // Tabs, banners, header leftovers
+  "The job site": "Le chantier",
+  "Scope, materials and money.": "Portée, matériaux et argent.",
+  "Your crew": "Votre équipe",
+  "Hire, assign and keep the cards current.": "Embauchez, assignez et gardez les cartes à jour.",
+  "Skills & training": "Compétences et formation",
+  "Skills &amp; training": "Compétences et formation",
+  "Levels, bonuses and what unlocks next.": "Niveaux, bonus et ce qui se débloque ensuite.",
+  "Plan room": "Salle des plans",
+  "Price the work. Win the work.": "Chiffrez le travail. Gagnez le travail.",
+  "Site log": "Journal de chantier",
+  "Everything the day threw at you.": "Tout ce que la journée vous a lancé.",
+  "Learning cards": "Cartes d'apprentissage",
+  "Real Ontario construction knowledge, earned on site.":
+    "De vraies connaissances de la construction ontarienne, gagnées sur le chantier.",
+  "Work record": "Dossier de travail",
+  "Everything counts, and everything is remembered.": "Tout compte, et tout est consigné.",
+  "Off the clock": "Hors des heures",
+  "The career is the job. This is the life it has to fit inside.":
+    "La carrière, c'est le travail. Ceci, c'est la vie dans laquelle elle doit tenir.",
+  Reputation: "Réputation",
+  Credit: "Crédit",
+  "Word of mouth": "Bouche-à-oreille",
+  "Got it": "Compris",
+  Scope: "Portée",
+  // Roles, trades, skills
+  Labourer: "Manœuvre",
+  Apprentice: "Apprenti",
+  Journeyperson: "Compagnon",
+  Foreman: "Contremaître",
+  "Project manager": "Chargé de projet",
+  Framer: "Charpentier",
+  Roofer: "Couvreur",
+  "HVAC hand": "Technicien CVAC",
+  "Layout hand": "Traceur",
+  "Board hanger": "Poseur de panneau",
+  Taper: "Tireur de joints",
+  Insulator: "Poseur d'isolant",
+  "Material handler": "Manutentionnaire",
+  "General hand": "Ouvrier polyvalent",
+  Estimating: "Estimation",
+  Ordering: "Commandes",
+  Logistics: "Logistique",
+  Framing: "Charpente",
+  Layout: "Traçage",
+  "Board hanging": "Pose de panneau",
+  "Taping and finishing": "Joints et finition",
+  Insulation: "Isolation",
+  Excavation: "Excavation",
+  Surveying: "Arpentage",
+  Plumbing: "Plomberie",
+  Electrical: "Électricité",
+  Forming: "Coffrage",
+  "Pouring & finishing": "Coulée et finition",
+  "Pouring &amp; finishing": "Coulée et finition",
+  Roofing: "Toiture",
+  "HVAC / sheet metal": "CVAC / tôle",
+  Painting: "Peinture",
+  Cabinetry: "Armoires",
+  Appliances: "Électroménagers",
+  "Finishing carpentry": "Menuiserie de finition",
+  Supervision: "Supervision",
+  Bidding: "Soumissions",
+  Negotiation: "Négociation",
+  "Quality control": "Contrôle de la qualité",
+  Safety: "Sécurité",
+  Hiring: "Embauche",
+  Procurement: "Approvisionnement",
+  Field: "Terrain",
+  Management: "Gestion",
+  // Tasks
+  Idle: "Inactif",
+  "Stock floors": "Approvisionner les étages",
+  Excavate: "Excaver",
+  "Frame walls": "Charpenter les murs",
+  Insulate: "Isoler",
+  "Hang walls": "Poser les murs",
+  "Hang ceilings": "Poser les plafonds",
+  Tape: "Tirer les joints",
+  "Fix inspection faults": "Corriger les défauts d'inspection",
+  "HVAC service call": "Appel de service CVAC",
+  "Survey lot": "Arpenter le lot",
+  "Clear lot": "Défricher le lot",
+  "Dig basement": "Creuser le sous-sol",
+  // Certs & courses (terms of art keep English where the card does)
+  "Worker safety awareness": "Sensibilisation à la sécurité des travailleurs",
+  "Working at Heights": "Travail en hauteur (Working at Heights)",
+  "Working at heights": "Travail en hauteur",
+  "First aid and CPR": "Secourisme et RCR",
+  "Elevated work platform": "Plateforme de travail élévatrice",
+  "Forklift operator": "Opérateur de chariot élévateur",
+  "Supervisor training": "Formation de superviseur",
+  "Firestopping Ticket": "Carte de coupe-feu (Firestopping)",
+  "Energy Advisor": "Conseiller en énergie (Energy Advisor)",
+  "Trade certificate": "Certificat de métier",
+  "Red Seal Endorsement": "Mention Sceau rouge (Red Seal)",
+  "Estimating Mastery": "Maîtrise de l'estimation",
+  "Business Administration": "Administration des affaires",
+  "Blueprint Reading": "Lecture de plans",
+  "Safety Leadership": "Leadership en sécurité",
+  "Night school": "École du soir",
+  // Traits & backgrounds
+  "Safety-minded": "Soucieux de la sécurité",
+  "Detail-oriented": "Minutieux",
+  Networker: "Réseauteur",
+  "Skill-oriented": "Axé sur le métier",
+  "Money-motivated": "Motivé par l'argent",
+  Passionate: "Passionné",
+  "Bull-headed": "Tête dure",
+  "Old school": "Vieille école",
+  "Shop class stuck": "Le cours d'atelier a collé",
+  "Family business": "Entreprise familiale",
+  "Needed the money": "Il fallait l'argent",
+  "Second career": "Deuxième carrière",
+  "Starting over": "Recommencer à zéro",
+  // Grades, equipment, packages
+  Economy: "Économique",
+  Standard: "Standard",
+  Premium: "Premium",
+  Excavator: "Excavatrice",
+  "Concrete pump truck": "Camion-pompe à béton",
+  "Trench box & pump": "Caisson de tranchée et pompe",
+  "Trench box &amp; pump": "Caisson de tranchée et pompe",
+  "Scaffold & lift package": "Échafaudage et nacelle",
+  "Scaffold &amp; lift package": "Échafaudage et nacelle",
+  Telehandler: "Chariot télescopique",
+  "Brick & block veneer": "Placage de brique et bloc",
+  "Brick &amp; block veneer": "Placage de brique et bloc",
+  "Windows & glass": "Fenêtres et vitrage",
+  "Windows &amp; glass": "Fenêtres et vitrage",
+  Board: "Panneau",
+  Lumber: "Bois d'œuvre",
+  Components: "Composantes",
+  Food: "Nourriture",
+  // Town stages & industry
+  "The Field": "Le champ",
+  Hamlet: "Hameau",
+  Village: "Village",
+  Town: "Ville",
+  City: "Cité",
+  Metropolis: "Métropole",
+  Population: "Population",
+  Housing: "Logement",
+  Jobs: "Emplois",
+  Power: "Électricité (réseau)",
+  Water: "Eau",
+  Factory: "Usine",
+  "Farm industry": "Industrie agricole",
+  "Shopping mall": "Centre commercial",
+  "Lumber mill": "Scierie",
+  "Board plant": "Usine de panneau",
+  "Feed mill": "Meunerie",
+  "Cold storage": "Entrepôt frigorifique",
+  "Barns & silos": "Granges et silos",
+  "Barns &amp; silos": "Granges et silos",
+  "Land & drainage": "Terres et drainage",
+  "Land &amp; drainage": "Terres et drainage",
+  Interiors: "Intérieurs",
+  "Structure & shell": "Structure et enveloppe",
+  "Structure &amp; shell": "Structure et enveloppe",
+  "Site & shell": "Site et enveloppe",
+  "Site &amp; shell": "Site et enveloppe",
+  "Production floor": "Plancher de production",
+  "Fit-out & finishing": "Aménagement et finition",
+  "Fit-out &amp; finishing": "Aménagement et finition",
+  "Fit-out & packing": "Aménagement et emballage",
+  "Fit-out &amp; packing": "Aménagement et emballage",
+  "Fit-out & services": "Aménagement et services",
+  "Fit-out &amp; services": "Aménagement et services",
+  // Groundwork sequence
+  Clearing: "Défrichage",
+  "Underground plumbing": "Plomberie souterraine",
+  "Underground electrical": "Électricité souterraine",
+  Pouring: "Coulée",
+  "Backfill & grade": "Remblai et nivellement",
+  "Backfill &amp; grade": "Remblai et nivellement",
+  "Rough-in plumbing": "Rough-in plomberie (plomberie brute)",
+  "Rough-in HVAC": "Rough-in CVAC (conduits bruts)",
+  "Rough-in electrical": "Rough-in électricité (électricité brute)",
+  "Furnace & AC set": "Installation fournaise et climatisation",
+  "Furnace &amp; AC set": "Installation fournaise et climatisation",
+  Finishing: "Finition",
+  "Final inspection": "Inspection finale",
+  "Deficiency closure": "Fermeture des déficiences",
+  "Close deficiencies": "Fermer les déficiences",
+  "Deficiencies closed": "Déficiences fermées",
+  // Magnate
+  "Drone survey": "Arpentage par drone",
+  "Robotic layout": "Traçage robotisé",
+  "Panelized walls": "Murs en panneaux préfabriqués",
+  "Radiant heating": "Chauffage radiant",
+  "Prefab bathroom pods": "Modules de salle de bain préfabriqués",
+  "Digital models (BIM)": "Modèles numériques (BIM)",
+  "Mass timber": "Bois massif",
+  "Renewables & energy scores": "Énergies renouvelables et cotes énergétiques",
+  "Renewables &amp; energy scores": "Énergies renouvelables et cotes énergétiques",
+  "Build a street": "Bâtir une rue",
+  "A hundred families": "Cent familles",
+  "Make it here": "Fabriqué ici",
+  "The clean book": "Le dossier sans faute",
+  "Raise a city": "Élever une cité",
+  "A year nobody got hurt": "Une année sans blessure",
+  "The lineage": "La lignée",
+  "The net-zero street": "La rue carboneutre",
+  "The Magnate": "Le magnat",
+  "Tech tree": "Arbre technologique",
+  "Magnate challenges": "Défis du magnat",
+  Legacy: "Héritage",
+  // Common buttons & labels
+  Hire: "Embaucher",
+  Accept: "Accepter",
+  Decline: "Refuser",
+  "Get offers": "Obtenir des offres",
+  Subcontracting: "Sous-traitance",
+  "Drive there": "Conduire là-bas",
+  "You're here": "Vous êtes ici",
+  Dispatch: "Répartition",
+  "Pin to day": "Épingler au jour",
+  Unpin: "Désépingler",
+  "The Calendar": "Le calendrier",
+  "Premium spec": "Spécification premium",
+  Complete: "Terminé",
+  Excavated: "Excavé",
+  Framed: "Charpenté",
+  Insulated: "Isolé",
+  "Walls hung": "Murs posés",
+  "Ceilings hung": "Plafonds posés",
+  Taped: "Joints tirés",
+  "HVAC repair": "Réparation CVAC",
+  Training: "Formation",
+  "Best there is": "Le meilleur qui soit",
+  "The founding fathers": "Les pères fondateurs",
+  Streak: "Série",
+  "Contracts completed": "Contrats terminés",
+  "Funded so far": "Financé jusqu'ici",
+  "Within reach": "À portée",
+  "Out of reach for now": "Hors de portée pour l'instant",
+  "Requires COR": "Exige COR",
+  Scenario: "Scénario",
+  Collection: "Collection",
+  "🔒 Locked": "🔒 Verrouillé",
+  "On a real site": "Sur un vrai chantier",
+  Unlock: "Déblocage",
+  Materials: "Matériaux",
+  Finances: "Finances",
+  "in the yard": "dans la cour",
+  "on the floor": "sur le plancher",
+  "on order": "en commande",
+  "bundles in the yard": "paquets dans la cour",
+  "bundles on the floor": "paquets sur le plancher",
+  "bundles on order": "paquets en commande",
+  "Line of credit limit": "Limite de la marge de crédit",
+  Used: "Utilisé",
+  Available: "Disponible",
+  "Union dues": "Cotisations syndicales",
+  "Office overhead": "Frais généraux de bureau",
+  "Money owed to you": "Argent qu'on vous doit",
+  "The Live Shift": "Le quart en direct",
+  "Live Shift": "Quart en direct",
+  "Start Live Shift": "Commencer le quart en direct",
+  Flow: "Fluidité",
+  "Toolbox talk": "Causerie de sécurité",
+  "Give it": "La donner",
+  "Shift objectives": "Objectifs du quart",
+  "Crew on this job": "Équipe sur ce travail",
+  "Nobody assigned to this job.": "Personne d'assigné à ce travail.",
+  "Run the box": "Passer la boîte",
+  "End shift &amp; settle": "Terminer le quart et régler",
+  "Getting started": "Pour commencer",
+  "Gigs completed": "Contrats terminés",
+  Hours: "Heures",
+  Savings: "Épargne",
+  "The sponsors are calling": "Les parrains appellent",
+  "Book an interview": "Réserver une entrevue",
+  "Register the business": "Enregistrer l'entreprise",
+  "No gig on the go. The Bids tab is your gig board.":
+    "Aucun contrat en cours. L'onglet Soumissions est votre tableau de contrats.",
+  "Your paycheque": "Votre paie",
+  "Personal cash": "Argent personnel",
+  "Your money": "Votre argent",
+  Truck: "Camion",
+  Condition: "État",
+  "Your body": "Votre corps",
+  Wear: "Usure",
+  "Home front": "Front domestique",
+  Balance: "Équilibre",
+  Progress: "Progrès",
+  "COR certification": "Certification COR",
+  Trajectory: "Trajectoire",
+  "Compact numbers (K/M/B)": "Nombres compacts (k/M/G)",
+  "Lifetime counters": "Compteurs à vie",
+  "sq ft framed": "pi² charpentés",
+  "sq ft hung": "pi² posés",
+  "sq ft taped": "pi² de joints",
+  billed: "facturé",
+  "projects done": "projets terminés",
+  "incident-free days": "jours sans incident",
+  "Level 5 finishes": "Finitions de niveau 5",
+  Incidents: "Incidents",
+  Scrutiny: "Surveillance",
+  Bankruptcies: "Faillites",
+  People: "Gens",
+  "What you've learned": "Ce que vous avez appris",
+  Cards: "Cartes",
+  "No cards yet. They unlock the moment the lesson happens on your sites.":
+    "Pas encore de cartes. Elles se débloquent au moment où la leçon se vit sur vos chantiers.",
+  "projects completed": "projets terminés",
+  "sq ft worked": "pi² travaillés",
+  "incidents survived": "incidents traversés",
+  "callbacks honoured": "rappels honorés",
+  "orders placed": "commandes passées",
+  "courses completed": "cours terminés",
+  "Legacy score": "Pointage d'héritage",
+  "Known as": "Connu comme",
+  Retirements: "Retraites",
+  "Retire the company": "Retirer l'entreprise",
+  "Retire and start fresh": "Prendre sa retraite et recommencer",
+  "Move your save": "Déplacer votre sauvegarde",
+  "Export save code": "Exporter le code de sauvegarde",
+  "Import from code": "Importer depuis un code",
+  "Bids lost to rivals": "Soumissions perdues aux rivaux",
+  "Own fault": "Faute à soi",
+  "Employer's mistake": "Erreur de l'employeur",
+  "Company call": "Décision de l'entreprise",
+  "The ledger": "Le grand livre",
+  "Nothing on file yet. History is written by working.":
+    "Rien au dossier encore. L'histoire s'écrit en travaillant.",
+  Achievements: "Réalisations",
+  Earned: "Gagné",
+  "not yet": "pas encore",
+  Codex: "Codex",
+  "Heirloom kit": "Kit d'héritage",
+  "Best finish": "Meilleure finition",
+  "Finishes by level": "Finitions par niveau",
+  "People in the ledger": "Gens au grand livre",
+  "Founding fathers": "Pères fondateurs",
+  "Glossary — the trade's own words": "Glossaire — les mots du métier",
+  "Today's pace": "Rythme du jour",
+  "Last settled day": "Dernier jour réglé",
+  "All time": "Depuis toujours",
+  "Self-sufficiency": "Autosuffisance",
+  Next: "Ensuite",
+  "Where you're based": "Votre base",
+  "The town so far": "La ville jusqu'ici",
+  "Nothing built yet. The first building you finish will stand here.":
+    "Rien de bâti encore. Le premier bâtiment que vous terminerez se tiendra ici.",
+  "Give back": "Redonner",
+  "Funded ✓": "Financé ✓",
+  "Put idle crew on it": "Mettre l'équipe libre dessus",
+  "Build from the ground up": "Bâtir depuis le sol",
+  "later slice": "tranche ultérieure",
+  "Build log": "Journal de construction",
+  "Build log is blank. The first entry is the survey.":
+    "Le journal de construction est vide. La première entrée, c'est l'arpentage.",
+  "Siding built ✓": "Voie de service bâtie ✓",
+  "The supply web — towns feeding towns": "Le réseau d'approvisionnement — les villes se nourrissent",
+  "Specialist packages — masonry & glazing": "Forfaits de spécialistes — maçonnerie et vitrage",
+  "Specialist packages — masonry &amp; glazing": "Forfaits de spécialistes — maçonnerie et vitrage",
+  "(subcontractor firms; specialists stay specialists)":
+    "(firmes sous-traitantes; les spécialistes restent spécialistes)",
+  "Iron — equipment fleet": "Fer — parc d'équipement",
+  "Standing with the GCs": "Réputation auprès des entrepreneurs généraux",
+  "Community projects funded": "Projets communautaires financés",
+  "Town trade": "Commerce de la ville",
+  Developments: "Développements",
+  "TOTAL": "TOTAL",
+  "Next unlocks": "Prochains déblocages",
+  "Crew levels": "Niveaux de l'équipe",
+  "Labour model": "Modèle de main-d'œuvre",
+  "Open shop": "Atelier ouvert",
+  Union: "Syndicat",
+  "The body": "Le corps",
+  Breaks: "Pauses",
+  "Offline project — one at a time": "Projet hors ligne — un à la fois",
+  "Components — stop importing, start producing": "Composantes — cesser d'importer, commencer à produire",
+  "While you're away": "Pendant votre absence",
+  "Your focus trade": "Votre métier de concentration",
+  "Who goes where": "Qui va où",
+  "Nothing slipped at home while you were away.": "Rien n'a glissé à la maison pendant votre absence.",
+  "Foreman's grade:": "Note du contremaître :",
+  "It opened while you were away.": "Il a ouvert pendant votre absence.",
+  "Jobs up, people arriving, housing demand following — check the plan room.":
+    "Emplois en hausse, gens qui arrivent, demande de logement qui suit — vérifiez la salle des plans.",
+  "Your policies, while you were away": "Vos politiques, pendant votre absence",
+  "Your calendar, while you were away": "Votre calendrier, pendant votre absence",
+  "Welcome back": "Bon retour",
+  "Back to work": "Retour au travail",
+  Delegation: "Délégation",
+};
+
+/** Long system paragraphs, translated whole (exact segments). */
+Object.assign(PHRASES, {
+  "is the yard-to-floor step: deliveries land in the yard first, then a worker assigned to Stock floors in the Crew tab moves board and lumber onto the floor, where framing and hanging can use them.":
+    "est l'étape cour-vers-plancher : les livraisons arrivent d'abord dans la cour, puis un ouvrier assigné à Approvisionner les étages dans l'onglet Équipe déplace panneau et bois sur le plancher, où la charpente et la pose peuvent s'en servir.",
+  "Credit nearly exhausted — bankruptcy hits if the line is overrun at day's end.":
+    "Crédit presque épuisé — la faillite frappe si la marge est dépassée en fin de journée.",
+  "Interest 0.15%/day on what you use. Your limit grows with reputation.":
+    "Intérêt de 0,15 %/jour sur ce que vous utilisez. Votre limite grandit avec la réputation.",
+  "Work one shift in real time — about 32 minutes at 15× clock. A toolbox talk, three objectives, a live event stream, and the taping box: hands-on work is the only way a finish reaches Level 5. Bonuses only — leave any time, lose nothing.":
+    "Travaillez un quart en temps réel — environ 32 minutes à horloge 15×. Une causerie de sécurité, trois objectifs, un flux d'événements en direct et la boîte à joints : le travail manuel est la seule façon d'amener une finition au niveau 5. Bonus seulement — partez quand vous voulez, ne perdez rien.",
+  "Win a contract first — a live shift needs a job to stand on.":
+    "Gagnez d'abord un contrat — un quart en direct a besoin d'un travail où se tenir.",
+  "The job's done. Settle the shift and collect what's earned.":
+    "Le travail est fait. Réglez le quart et ramassez ce qui est gagné.",
+  "Three minutes at the trailer door sets the day's terms. The event stream starts once the talk is given.":
+    "Trois minutes à la porte de la roulotte fixent les conditions du jour. Le flux d'événements commence une fois la causerie donnée.",
+  "Ending early pays the same per objective earned. No streaks, no decay, no penalties — quitting time is quitting time.":
+    "Finir tôt paie le même tarif par objectif gagné. Pas de séries, pas de décroissance, pas de pénalités — l'heure de partir, c'est l'heure de partir.",
+  "Pick a gig from the Bids tab. Every job is graded on quality, speed, safety and waste.":
+    "Choisissez un contrat dans l'onglet Soumissions. Chaque travail est noté sur la qualité, la vitesse, la sécurité et le gaspillage.",
+  "Any truck softens the commute (fatigue ×0.85); no truck grinds it (×1.08). Reliable wheels (tier 2+) add ×1.05 in the field. Worked weeks wear the condition down; under 35 it can strand you for two days.":
+    "N'importe quel camion adoucit le trajet (fatigue ×0,85); sans camion, il use (×1,08). Des roues fiables (niveau 2+) ajoutent ×1,05 sur le terrain. Les semaines travaillées usent l'état; sous 35, il peut vous laisser en plan deux jours.",
+  "Field work adds wear (+0.55 a day); days off the tools shed it (−2 a day). At 60 you work at ×0.9; at 80, ×0.8 — and injuries come a third easier. Physio takes 16 points off, once a week.":
+    "Le travail de terrain ajoute de l'usure (+0,55 par jour); les jours hors outils l'enlèvent (−2 par jour). À 60, vous travaillez à ×0,9; à 80, ×0,8 — et les blessures viennent un tiers plus facilement. La physio enlève 16 points, une fois par semaine.",
+  "Worked days cost the home front 1.6; days off the tools give back 5. A supported home (65+) sharpens you — your XP comes ×1.05. A strained one (30 or under) dulls everything to ×0.92, and budget day gets hard.":
+    "Les jours travaillés coûtent 1,6 au front domestique; les jours hors outils redonnent 5. Une maison soutenante (65+) vous aiguise — votre XP vient à ×1,05. Une maison tendue (30 ou moins) émousse tout à ×0,92, et le jour du budget devient dur.",
+  "Evenings in a classroom while the body keeps the day's wear a little longer (+0.2 a day). The skills land when the course completes.":
+    "Des soirées en classe pendant que le corps garde l'usure du jour un peu plus longtemps (+0,2 par jour). Les compétences arrivent quand le cours se termine.",
+  "Evening courses for the person holding the tools — the skills the tools alone don't teach. One at a time; tuition rises 25% with each repeat.":
+    "Des cours du soir pour la personne qui tient les outils — les compétences que les outils seuls n'enseignent pas. Un à la fois; les frais montent de 25 % à chaque reprise.",
+  "COR certified — the big GCs take your calls now. True North and Harbourline's largest tenders (15,000+ sq ft) are open to your bids, and the shortlist there is short: your win chance on gated work runs +4%.":
+    "Certifié COR — les grands entrepreneurs généraux prennent vos appels maintenant. Les plus gros appels d'offres de True North et Harbourline (15 000 pi² et plus) sont ouverts à vos soumissions, et la liste courte y est courte : votre chance de gagner le travail gardé monte de +4 %.",
+  "An audit-based safety certification. True North and Harbourline only open their biggest tenders (15,000+ sq ft commercial) to COR firms. Applying needs player Safety level 8 — or the Safety Leadership course — and a safety record that can survive scrutiny.":
+    "Une certification de sécurité par audit. True North et Harbourline n'ouvrent leurs plus gros appels d'offres (15 000 pi² commerciaux et plus) qu'aux firmes COR. Postuler exige Sécurité niveau 8 — ou le cours Leadership en sécurité — et un dossier de sécurité qui survit à l'examen.",
+  "Compacting only changes how big numbers read — $12.4K instead of $12,400 — never what they are. Full figures stay in tooltips.":
+    "Compacter ne change que la lecture des gros nombres — 12,4 k$ au lieu de 12 400 $ — jamais ce qu'ils sont. Les chiffres complets restent en infobulle.",
+  "The named few whose opinion of you is a business asset — or a liability. They move between companies over a career and take what they think of you with them: favours follow the person, not the logo.":
+    "Les quelques noms dont l'opinion de vous est un actif d'affaires — ou un passif. Ils changent d'entreprise au fil d'une carrière et emportent ce qu'ils pensent de vous : les faveurs suivent la personne, pas le logo.",
+  "Legacy accrues from finished buildings, honoured callbacks, profitable developments and funded community projects. It never washes off.":
+    "L'héritage s'accumule des bâtiments terminés, des rappels honorés, des développements rentables et des projets communautaires financés. Il ne s'efface jamais.",
+  "Export a code and paste it on another device to carry this career over. Importing replaces the career on this device.":
+    "Exportez un code et collez-le sur un autre appareil pour y transporter cette carrière. Importer remplace la carrière sur cet appareil.",
+  "Beyond GC and developer sits the magnate stage: research into how building itself is done, and challenges measured in streets and families. Earned, never picked:":
+    "Au-delà de l'entrepreneur général et du développeur siège le stade du magnat : la recherche sur la façon même de bâtir, et des défis mesurés en rues et en familles. Gagné, jamais choisi :",
+  "The skyline your build logs wrote. There is no next stage — only keeping it standing.":
+    "La silhouette que vos journaux de construction ont écrite. Il n'y a pas de prochain stade — seulement le garder debout.",
+  "Switching towns refreshes the plan room with local work. Jobs already running are unaffected — each one belongs to the town it was won in.":
+    "Changer de ville rafraîchit la salle des plans avec du travail local. Les travaux en cours ne sont pas touchés — chacun appartient à la ville où il a été gagné.",
+  "Needs steer the plan room: a town short on housing tenders houses; short on jobs, it tenders workplaces. Power and water wear down a little daily, and dip when a big building opens.":
+    "Les besoins orientent la salle des plans : une ville courte en logement lance des maisons; courte en emplois, des lieux de travail. L'électricité et l'eau s'usent un peu chaque jour, et baissent quand un gros bâtiment ouvre.",
+  "Your own subdivision posts its next tasks here, in order — gig ordering by demand. Put idle crew on a need, or sub it at a fixed price (draws daily, rework theirs, materials still bill the lot).":
+    "Votre propre lotissement affiche ici ses prochaines tâches, en ordre — les contrats ordonnés par la demande. Mettez l'équipe libre sur un besoin, ou sous-traitez-le à prix fixe (tirages quotidiens, reprises à eux, matériaux toujours facturés au lot).",
+  "Register the business first — land is an owner's decision.":
+    "Enregistrez d'abord l'entreprise — la terre est une décision de propriétaire.",
+  "Foundation curing — backfill waits until the concrete can take the load. The crew is free; the lot is not.":
+    "Fondation en cure — le remblai attend que le béton puisse porter la charge. L'équipe est libre; le lot ne l'est pas.",
+  "Precipitation on site — nobody shingles in the rain. The roof crew tarps and waits; wages run, the weather decides.":
+    "Précipitations sur le site — personne ne barde sous la pluie. L'équipe de toiture bâche et attend; les salaires courent, la météo décide.",
+  "Someone on this roof has no current Working at Heights card — incident risk more than doubles until it's renewed.":
+    "Quelqu'un sur ce toit n'a pas de carte Travail en hauteur à jour — le risque d'incident fait plus que doubler jusqu'au renouvellement.",
+  "This street sold through and families live here. The next field is dearer ground; your track record talks it down.":
+    "Cette rue s'est vendue et des familles y vivent. Le prochain champ est un sol plus cher; votre dossier négocie le prix à la baisse.",
+  "Renting is the default and always available (operated rental, billed per shift-day worked). Owned iron dispatches itself to the lot or site that needs it, works a little faster, and bills maintenance instead of rent — but it wears, breaks when neglected, rides a float between sites, and needs your own operator. Busy, broken or operator-less, the rental covers.":
+    "La location est le défaut et toujours disponible (location avec opérateur, facturée par jour de quart travaillé). Le fer possédé se répartit lui-même vers le lot ou le site qui en a besoin, travaille un peu plus vite et facture l'entretien au lieu du loyer — mais il s'use, casse quand on le néglige, voyage sur remorque entre les sites et exige votre propre opérateur. Occupé, brisé ou sans opérateur, la location couvre.",
+  "Not enough for gas — finish and get paid, or wait.":
+    "Pas assez pour l'essence — terminez et faites-vous payer, ou attendez.",
+  "Crew hops: Crew tab, quoted per worker.":
+    "Sauts d'équipe : onglet Équipe, chiffrés par ouvrier.",
+  "Double-booked: promises collide this week. Strain dulls the eye — fatigue climbs faster, inspections and grades suffer. Buffer is not laziness.":
+    "Double réservation : les promesses se heurtent cette semaine. La tension émousse l'œil — la fatigue monte plus vite, les inspections et les notes souffrent. Le tampon n'est pas de la paresse.",
+  "Plan phases onto days, two weeks out. Double-book if you dare — the calendar shows the collision and strain collects the bill. Buffer is not laziness.":
+    "Planifiez les phases sur les jours, deux semaines d'avance. Double-réservez si vous osez — le calendrier montre la collision et la tension ramasse la facture. Le tampon n'est pas de la paresse.",
+  "Binding plans are earned by putting a foreman or project manager on staff — somebody has to run the board. Until then the calendar advises and you drive.":
+    "Les plans contraignants se gagnent en mettant un contremaître ou un chargé de projet au personnel — quelqu'un doit tenir le tableau. Jusque-là, le calendrier conseille et vous conduisez.",
+  "Nothing to plan — hold a gig, win a contract, or buy the subdivision and the phases appear here.":
+    "Rien à planifier — tenez un contrat, gagnez un contrat, ou achetez le lotissement et les phases apparaîtront ici.",
+  "Complete. Pick your next job in Bids.": "Terminé. Choisissez votre prochain travail dans Soumissions.",
+  "Assign crew to Fix inspection faults in the Crew tab.":
+    "Assignez l'équipe à Corriger les défauts d'inspection dans l'onglet Équipe.",
+  "Your body, exactly as it stands. Work builds it; disuse ebbs it toward your baseline — never in absence.":
+    "Votre corps, exactement comme il est. Le travail le bâtit; l'inutilisation le ramène vers sa base — jamais en absence.",
+  "You learn a hand by watching them: bands only until Supervision 5.":
+    "On apprend un ouvrier en le regardant : des bandes seulement jusqu'à Supervision 5.",
+  "No mega-project is hiring yet. When the town demands one — a factory or farm early, a shopping mall as rooftops grow — it will appear here and on the City tab, in dusk colours.":
+    "Aucun mégaprojet n'embauche encore. Quand la ville en exigera un — une usine ou une ferme tôt, un centre commercial à mesure que les toits poussent — il apparaîtra ici et dans l'onglet Ville, aux couleurs du crépuscule.",
+  "Pick the next component to localize; once its parent stands, crew assigned to the mega-project build it while you're away. Each one finished closes an import line for good.":
+    "Choisissez la prochaine composante à localiser; une fois son parent debout, l'équipe assignée au mégaprojet la bâtit pendant votre absence. Chacune terminée ferme une ligne d'importation pour de bon.",
+  "Absence is hired-hand work, not the firm running itself. Pick your focus trade; whoever hires out isn't home — promises and strain still run, and the return report will say what slipped first. Shift hours only: nobody moonlights at 3 a.m.":
+    "L'absence, c'est du travail d'homme engagé, pas la firme qui roule seule. Choisissez votre métier de concentration; qui s'engage ailleurs n'est pas à la maison — les promesses et la tension courent toujours, et le rapport de retour dira d'abord ce qui a glissé. Heures de quart seulement : personne ne travaille au noir à 3 h du matin.",
+  "The town's growth demanded it. Assign crew on the Crew tab and they will work it while you're away.":
+    "La croissance de la ville l'exigeait. Assignez l'équipe dans l'onglet Équipe et elle y travaillera pendant votre absence.",
+  "Runs on the foreman's judgement: idle hands to their specialty, promises first, your manual assignments untouched.":
+    "Roule sur le jugement du contremaître : les mains libres à leur spécialité, les promesses d'abord, vos assignations manuelles intactes.",
+  "Automation here is earned, like everything else — and it only ever executes decisions you made in advance, online or while you're away moonlighting. Guards are absolute; a paused policy says why.":
+    "L'automatisation ici se gagne, comme tout le reste — et elle n'exécute jamais que des décisions prises d'avance, en ligne ou pendant vos travaux d'appoint. Les gardes sont absolues; une politique en pause dit pourquoi.",
+  "Wages +25% · dues $2/worker/day · incident risk −15% · XP +10% · apprentices 3 per mentor":
+    "Salaires +25 % · cotisations 2 $/ouvrier/jour · risque d'incident −15 % · XP +10 % · apprentis 3 par mentor",
+  "Standard wages · no dues · apprentices 2 per mentor · switch any time between jobs":
+    "Salaires standard · pas de cotisations · apprentis 2 par mentor · changez n'importe quand entre les travaux",
+  "Finish the current project before changing your labour model.":
+    "Terminez le projet en cours avant de changer votre modèle de main-d'œuvre.",
+  "One body, one site — switch gigs by driving from the Site tab dispatch, not from here.":
+    "Un corps, un site — changez de contrat en conduisant depuis la répartition de l'onglet Chantier, pas d'ici.",
+  "Coordinates their project (+5% crew output, counts as a lead).":
+    "Coordonne son projet (+5 % de production d'équipe, compte comme chef).",
+  "Project managers unlock at Small contractor (reputation 5). Each one adds a project slot (max +2) and boosts their crew's output 5%.":
+    "Les chargés de projet se débloquent à Petit entrepreneur (réputation 5). Chacun ajoute une place de projet (max +2) et hausse la production de son équipe de 5 %.",
+  "Skills train while you work, and keep training while you're away.":
+    "Les compétences s'entraînent pendant que vous travaillez, et continuent pendant votre absence.",
+  "founders' contract · running": "contrat des fondateurs · en cours",
+  "founders' contract · today only": "contrat des fondateurs · aujourd'hui seulement",
+  "Accept founders' contract": "Accepter le contrat des fondateurs",
+  "Pass — no hard feelings": "Passer — sans rancune",
+  "Ask around for new gigs": "Demander autour pour de nouveaux contrats",
+  "Ground: uninvestigated — surprises possible.":
+    "Sol : non investigué — surprises possibles.",
+  "Investigate the ground · $350": "Investiguer le sol · 350 $",
+  "coordinating (+5%)": "coordonne (+5 %)",
+  "Bev — taper, 30 years in": "Bev — tireuse de joints, 30 ans de métier",
+  "Maintenance — $180 (condition to 100%)": "Entretien — 180 $ (état à 100 %)",
+  "Collected": "Collectionnées",
+  "Cards unlock the moment the lesson happens on your sites.":
+    "Les cartes se débloquent au moment où la leçon se vit sur vos chantiers.",
+});
+
+/** Phrase fragments for interpolated sentences (longest wins). */
+Object.assign(PHRASES, {
+  "sq ft": "pi²",
+  "per day": "par jour",
+  "/day": "/jour",
+  "days left": "jours restants",
+  "day left": "jour restant",
+  "days": "jours",
+  "day": "jour",
+  "Day": "Jour",
+  "Now ·": "Maintenant ·",
+  "Peak ·": "Sommet ·",
+  "recording since": "enregistrement depuis",
+  "Day-end readings": "Lectures de fin de journée",
+  "in the ring": "dans l'anneau",
+  "showing the last": "affichage des derniers",
+  "30 days": "30 jours",
+  "90 days": "90 jours",
+  "All": "Tout",
+  "Cash": "Encaisse",
+  "Billed / day": "Facturé / jour",
+  "On — full numbers": "Activé — nombres complets",
+  "Off — compact them": "Désactivé — les compacter",
+  "Trajectory metric": "Mesure de trajectoire",
+  "Trajectory range": "Plage de trajectoire",
+  "Material grade": "Grade de matériau",
+  "Standard delivery": "Livraison standard",
+  "Rush": "Urgente",
+  "supplier has": "le fournisseur a",
+  "each": "chacun",
+  "board at": "panneau à",
+  "lumber bundle (frames 100 sq ft) at": "paquet de bois (charpente 100 pi²) à",
+  "Premium shelf at the yard:": "Tablette premium à la cour :",
+  "boards": "panneaux",
+  "bundles": "paquets",
+  "restocks slowly": "se réapprovisionne lentement",
+  "Yard mix — board:": "Mélange de cour — panneau :",
+  "Floor mix — board:": "Mélange de plancher — panneau :",
+  "lumber:": "bois :",
+  "evenings": "soirées",
+  "taken": "pris",
+  "Enrol —": "S'inscrire —",
+  "Researching · online day": "Recherche · en ligne jour",
+  "Injured until": "Blessé jusqu'à",
+  "Charged until": "Accusé jusqu'à",
+  "Stop-work order until": "Ordre d'arrêt de travail jusqu'à",
+  "Promise missed by 3+ days — 25% docked, client walks day":
+    "Promesse manquée de 3 jours et plus — 25 % retenu, le client part jour",
+  "Promise slipped — 10% docked; 25% at day": "Promesse glissée — 10 % retenu; 25 % au jour",
+  "Promise overdue — dock starts tomorrow": "Promesse en retard — la retenue commence demain",
+  "Promise due today (day": "Promesse due aujourd'hui (jour",
+  "Promise due in": "Promesse due dans",
+  "Fixing inspection faults —": "Correction des défauts d'inspection —",
+  "named, sign-off window to day": "nommés, fenêtre d'approbation jusqu'au jour",
+  "Ready:": "Prêt :",
+  "Waiting on inspection": "En attente d'inspection",
+  "Parked — nothing ready to work": "Stationné — rien de prêt à travailler",
+  "Subbed out —": "Sous-traité —",
+  "holds this phase": "tient cette phase",
+  "a subcontractor holds this phase": "un sous-traitant tient cette phase",
+  "strongest:": "plus fort :",
+  "coordination specialist": "spécialiste de la coordination",
+  "Severe": "Grave",
+  "High": "Élevée",
+  "Elevated": "Élevée",
+  "Hostile": "Hostile",
+  "Cold": "Froid",
+  "Neutral": "Neutre",
+  "Warm": "Chaleureux",
+  "Loyal": "Loyal",
+  "Spring": "Printemps",
+  "Summer": "Été",
+  "Fall": "Automne",
+  "Winter": "Hiver",
+  "Steady": "Stable",
+  "Growth": "Croissance",
+  "Boom": "Boom",
+  "Slowdown": "Ralentissement",
+  "Lv": "Niv.",
+  "Level": "Niveau",
+  "Finish Level": "Niveau de finition",
+  "finish": "finition",
+  "wage": "salaire",
+  "fatigue": "fatigue",
+  "loyalty": "loyauté",
+  "strain": "tension",
+  "Strain": "Tension",
+  "inspection": "inspection",
+  "Inspection": "Inspection",
+  "holdback": "retenue (holdback)",
+  "Holdback": "Retenue (holdback)",
+  "contract": "contrat",
+  "project": "projet",
+  "crew": "équipe",
+  "Crew": "Équipe",
+  "worker": "ouvrier",
+  "workers": "ouvriers",
+  "town": "ville",
+  "Town": "Ville",
+  "cash": "encaisse",
+  "reputation": "réputation",
+  "legacy": "héritage",
+  "population": "population",
+  "housing": "logement",
+  "jobs": "emplois",
+  "materials": "matériaux",
+  "supplier": "fournisseur",
+  "delivery": "livraison",
+  "order": "commande",
+  "price": "prix",
+  "cost": "coût",
+  "wages": "salaires",
+  "rent": "loyer",
+  "gas": "essence",
+  "truck": "camion",
+  "home": "maison",
+  "away": "absent",
+  "return": "retour",
+  "report": "rapport",
+  "complete": "terminé",
+  "completed": "terminé",
+  "started": "commencé",
+  "failed": "échoué",
+  "passed": "réussi",
+  "warning": "avertissement",
+  "Warning": "Avertissement",
+  "blocked": "bloqué",
+  "waiting": "en attente",
+  "ready": "prêt",
+  "available": "disponible",
+  "unavailable": "indisponible",
+  "locked": "verrouillé",
+  "unlocked": "débloqué",
+  "earned": "gagné",
+  "free": "libre",
+  "busy": "occupé",
+  "idle": "inactif",
+  "new": "nouveau",
+  "next": "suivant",
+  "first": "premier",
+  "last": "dernier",
+  "today": "aujourd'hui",
+  "tomorrow": "demain",
+  "yesterday": "hier",
+  "week": "semaine",
+  "month": "mois",
+  "year": "année",
+  "hour": "heure",
+  "hours": "heures",
+  "minute": "minute",
+  "minutes": "minutes",
+});
+
+/* ---------- Explainers, glossary, cards (fr-CA) ----------
+ * Terms of art stay in English; the gloss carries the meaning,
+ * the way a bilingual Ontario site actually talks. */
+
+export const EXPLAINERS_FR: Record<HelpId, { title: string; body: string }> = {
+  credit: {
+    title: "La marge d'exploitation",
+    body: "Une encaisse négative est un prêt, pas une fin de partie. Votre marge de crédit grandit avec la réputation et coûte 0,15 % par jour sur ce que vous utilisez. Finissez une journée au-delà de la limite et la firme s'effondre — la marge est donc un pont par-dessus les entrepreneurs généraux lents à payer, pas un fonds de salaires.",
+  },
+  holdback: {
+    title: "Retenue (holdback)",
+    body: "Le travail commercial se facture par étapes de 10 %, et l'entrepreneur général retient 10 % de chaque facture. En Ontario, cette retenue est statutaire : c'est la garantie que les sous-traitants et fournisseurs seront payés, libérée après la fin du travail et l'écoulement du délai de privilège. Votre argent arrive à l'horaire de l'entrepreneur général — le résidentiel paie en jours, le commercial en semaines.",
+  },
+  supervision: {
+    title: "Capacité de supervision",
+    body: "Les apprentis ont besoin des yeux d'un chef. Chaque compagnon, contremaître ou chargé de projet ne peut superviser correctement qu'un nombre limité de mains (les ateliers syndiqués roulent un ratio plus serré). Au-delà de la capacité, la production des non-chefs baisse et le risque d'incident grimpe — la solution est un autre chef, ou moins d'apprentis sur un site.",
+  },
+  strain: {
+    title: "Tension (strain)",
+    body: "Les contrats tenus et les contrats partagent un calendrier — le vôtre. Des promesses qui se pressent haussent la tension : la fatigue grimpe plus vite, les inspections et les notes souffrent. La double réservation est un pari délibéré, pas une place gratuite. Le tampon n'est pas de la paresse.",
+  },
+  wordOfMouth: {
+    title: "Bouche-à-oreille",
+    body: "Les propriétaires parlent. Des promesses tenues haussent votre bouche-à-oreille et attirent des portées de service plus riches et des primes d'urgence; les glissements et les abandons l'amincissent jusqu'à ce que le tableau n'offre que du rapiéçage à bas prix. C'est une réputation qu'on peut dépenser mais pas acheter.",
+  },
+  breakPolicy: {
+    title: "Politique de pauses",
+    body: "Café, dîner et pause d'après-midi sont des temps de quart payés, et votre politique fixe le rythme de l'équipe. Strict plaît aux soucieux de sécurité et au syndicat; pousser achète des minutes d'échéance avec la loyauté et le risque d'incident. Les traits votent dans les deux sens — la tête dure saute, la vieille école prend tout son dîner.",
+  },
+  offline: {
+    title: "Pendant votre absence",
+    body: "L'absence, c'est du travail d'homme engagé, pas la firme qui roule seule. Fixez un métier de concentration et assignez chaque main — maison, travail d'appoint ou mégaprojet — avant de partir. Qui s'en va n'est pas à la maison : les promesses et la tension courent toujours, et le rapport de retour met en tête ce qui a glissé avant de compter ce que l'absence a gagné.",
+  },
+  funding: {
+    title: "Qui finance la ville",
+    body: "Commencer une cité coûte cher, alors les pères fondateurs rédigent et financent en grande partie un morceau de travail de ville par jour. À mesure que la ville et votre nom grandissent, votre part du financement grandit aussi — jusqu'à ce que le flambeau passe et que le travail quotidien soit financé par vous. Refuser ne coûte rien; un quotidien invite, jamais ne punit.",
+  },
+  townStage: {
+    title: "Stades de la ville",
+    body: "L'établissement évolue champ → hameau → village → ville → cité → métropole à mesure que la population et la réputation grandissent. Les systèmes se débloquent quand l'endroit peut les porter — tableau de service au village, salle des plans des entrepreneurs généraux à la ville. Vous vivez dans la ville que vous élevez; son stade est votre carrière à une deuxième échelle.",
+  },
+};
+
+export interface GlossaryFr {
+  gloss: string;
+  def: string;
+}
+
+/** Keyed by the English term, which stays on the page. */
+export const GLOSSARY_FR: Record<string, GlossaryFr> = {
+  Holdback: {
+    gloss: "retenue",
+    def: "Les 10 % qu'un payeur retient de chaque facture progressive comme garantie pour les sous-traitants et fournisseurs, libérés après l'achèvement et le délai de privilège. Statutaire en Ontario sous la Loi sur la construction.",
+  },
+  "Progress billing": {
+    gloss: "facturation progressive",
+    def: "Facturer par étapes à mesure que le travail avance — ici, chaque 10 % d'un contrat commercial — au lieu d'une seule facture à la fin.",
+  },
+  "Operating line": {
+    gloss: "marge d'exploitation",
+    def: "Une facilité de crédit renouvelable qu'une entreprise utilise pour ponté les comptes clients lents. L'intérêt court seulement sur le solde tiré.",
+  },
+  Receivable: {
+    gloss: "compte client",
+    def: "Argent facturé et dû, pas encore payé. Une firme occupée peut quand même mourir de faim sur ses comptes clients.",
+  },
+  Tender: {
+    gloss: "appel d'offres",
+    def: "Un paquet de travail mis en soumissions concurrentielles. La salle des plans est où les appels d'offres sont affichés et lus.",
+  },
+  Scope: {
+    gloss: "portée des travaux",
+    def: "Exactement quel travail est inclus dans un prix. Les portées partielles — une finition de rénovation, un appel de plomberie — sont du travail de métier normal, pas la moitié d'un travail.",
+  },
+  "Rough-in": {
+    gloss: "travaux bruts avant fermeture des murs",
+    def: "Les systèmes cachés installés avant la fermeture des murs : alimentation/évacuation/évents de plomberie, circuits et boîtes électriques, conduits. Inspectés avant d'être couverts, toujours.",
+  },
+  "Close-in inspection": {
+    gloss: "inspection avant fermeture",
+    def: "L'inspection qui doit réussir avant que l'isolant et le panneau couvrent la charpente et les rough-ins. Couvrir du travail non inspecté veut dire démolir.",
+  },
+  "Deficiency list": {
+    gloss: "liste de déficiences",
+    def: "Les défauts nommés trouvés à l'inspection finale qui doivent être corrigés avant que le travail soit accepté — et avant que la retenue soit libérée.",
+  },
+  "Finish level": {
+    gloss: "niveau de finition",
+    def: "À quel point le panneau de gypse doit être lisse, du niveau 0 (aucune finition) au niveau 5 (couche mince partout, lisse comme du verre sous lumière rasante).",
+  },
+  "Red Seal": {
+    gloss: "Sceau rouge",
+    def: "La mention interprovinciale sur un certificat de métier — gagnée par les heures d'apprentissage et un examen national, reconnue partout au Canada. Saignée pour, pas choisie.",
+  },
+  Journeyperson: {
+    gloss: "compagnon",
+    def: "Un ouvrier certifié qui travaille sans supervision et supervise les apprentis. Le ratio d'apprentis par compagnon est fixé par métier et, en atelier syndiqué, par la convention collective.",
+  },
+  "Working at Heights": {
+    gloss: "travail en hauteur",
+    def: "La formation exigée en Ontario pour le travail où il y a risque de chute. Elle expire; des cartes expirées sont un vrai passif sur un vrai chantier.",
+  },
+  COR: {
+    gloss: "Certificate of Recognition",
+    def: "Une accréditation de gestion santé-sécurité que les grands entrepreneurs généraux exigent avant de mettre un sous-traitant sur la liste courte des gros travaux.",
+  },
+  WSIB: {
+    gloss: "Commission de la sécurité professionnelle et de l'assurance contre les accidents du travail",
+    def: "L'assurance accidents du travail de l'Ontario. Les primes sont tarifées selon l'expérience : les blessures d'aujourd'hui facturent la firme pendant des années.",
+  },
+  Backcharge: {
+    gloss: "refacturation",
+    def: "Un coût qu'une partie refacture à une autre pour les dommages ou reprises que son travail a causés — dommages d'un autre métier, tranchée inondée, essai de pression raté.",
+  },
+  "Change order": {
+    gloss: "ordre de changement",
+    def: "Un changement documenté à la portée convenue, chiffré et signé avant que le travail extra commence. Les extras non documentés sont des dons.",
+  },
+  RFI: {
+    gloss: "demande d'information",
+    def: "Request for Information — la question formelle qu'un sous-traitant envoie quand les plans et le site se contredisent. Des RFI propres bâtissent une réputation; deviner bâtit des déficiences.",
+  },
+  Subcontractor: {
+    gloss: "sous-traitant",
+    def: "Une firme engagée pour exécuter une partie d'un contrat. L'entrepreneur général garde la responsabilité du travail entier, y compris les blocages et raccourcis du sous-traitant.",
+  },
+  Strain: {
+    gloss: "tension",
+    def: "Dans ce jeu : le coût de promesses qui pressent un calendrier. Dans le métier : la même chose, sentie dans le corps et l'horaire.",
+  },
+};
+
+export interface CardFr {
+  title: string;
+  body: string;
+  realWorld: string;
+  hint: string;
+}
+
+/** All 13 learning cards, translated whole. */
+export const CARDS_FR: Record<string, CardFr> = {
+  firstPunch: {
+    title: "La première liste de déficiences",
+    body: "Avant qu'un travail ferme, l'entrepreneur général le parcourt avec une liste : chaque égratignure, chaque jour et chaque vis manquée est notée, et le sous-traitant corrige chaque item à ses frais. Trouver ses propres déficiences d'abord — avec une lampe de poche et un œil critique — coûte toujours moins cher que de se les faire trouver.",
+    realWorld: "Les listes de déficiences sont pratique standard à l'exécution substantielle. Les items non corrigés peuvent retenir la libération de la retenue.",
+    hint: "Terminer un projet",
+  },
+  holdback: {
+    title: "Retenue (holdback) et la Loi sur la construction",
+    body: "Sur chaque paiement, le payeur retient 10 % du prix. Cette retenue est votre argent de protection mis en commun avec celui de tout le monde : si quelqu'un en bas de la chaîne n'est pas payé, la retenue est là pour couvrir. Elle est libérée une fois le travail substantiellement exécuté et le délai de privilège écoulé.",
+    realWorld: "La Loi sur la construction de l'Ontario exige une retenue de base de 10 % sur chaque paiement, gardée jusqu'à 60 jours après la publication de l'exécution substantielle.",
+    hint: "Voir une retenue libérée",
+  },
+  promptPay: {
+    title: "Paiement prompt",
+    body: "Les règles ontariennes de paiement prompt mettent l'argent sur une horloge : une fois une facture en règle donnée, le propriétaire a 28 jours pour payer l'entrepreneur, et l'entrepreneur a ensuite 7 jours pour payer chaque sous-traitant. Les désaccords passent par un avis de non-paiement — le silence n'est pas une option.",
+    realWorld: "Le paiement prompt et l'arbitrage intérimaire sont entrés en vigueur en Ontario le 1er octobre 2019, sous la Loi sur la construction.",
+    hint: "Être payé sur un travail commercial",
+  },
+  heights: {
+    title: "Travail en hauteur",
+    body: "Les chutes sont la première cause de décès et de blessures critiques dans la construction ontarienne. La formation Travail en hauteur enseigne harnais, ancrages et garde-corps avant qu'un ouvrier quitte le sol — et la carte expire, parce que les habiletés et les normes s'estompent toutes les deux.",
+    realWorld: "La certification Travail en hauteur est valide 3 ans en Ontario; un recyclage est requis avant son expiration.",
+    hint: "Envoyer quelqu'un en formation",
+  },
+  inspectionCard: {
+    title: "Ne rien couvrir avant l'inspection",
+    body: "Le Code du bâtiment exige des inspections à des étapes fixées, et le travail couvert avant son inspection peut être ordonné rouvert — à vos frais. Une inspection ratée est rarement un désastre; couvrir du travail qu'on savait non inspecté en est un.",
+    realWorld: "Les étapes d'inspection requises sont énoncées dans le Code du bâtiment de l'Ontario; le service du bâtiment doit être avisé à chaque étape.",
+    hint: "Finir une inspection",
+  },
+  incidentCard: {
+    title: "Quand quelqu'un se blesse",
+    body: "La première heure après une blessure concerne l'ouvrier, pas la paperasse : premiers soins, services d'urgence au besoin, et sécuriser la scène. Ensuite les avis commencent — superviseur, employeur, et pour les blessures critiques le ministère et le comité mixte de santé et sécurité.",
+    realWorld: "Les ouvriers critiquement blessés déclenchent des devoirs d'avis immédiat sous la Loi ontarienne sur la santé et la sécurité au travail, et la scène ne doit généralement pas être dérangée.",
+    hint: "Avoir un incident",
+  },
+  wsib: {
+    title: "WSIB et primes",
+    body: "L'assurance accidents du travail n'est pas une taxe fixe : vos primes suivent votre dossier. Les blessures et le temps perdu poussent le taux vers le haut pendant des années, tandis qu'un dossier propre et un vrai programme de retour au travail le tirent vers le bas. La sécurité est un poste budgétaire, que vous la gériez ou non.",
+    realWorld: "Le cadre tarifaire de la WSIB de l'Ontario ajuste la prime d'un employeur selon sa propre expérience de blessures et de réclamations.",
+    hint: "Avoir un incident",
+  },
+  unionCard: {
+    title: "Syndicat contre atelier ouvert",
+    body: "Un atelier syndiqué échange des salaires et cotisations plus élevés contre de la main-d'œuvre formée sur appel, des ratios standardisés et une culture de sécurité profonde. Un atelier ouvert échange flexibilité et frais généraux moindres contre faire son propre recrutement et sa propre formation. Ni l'un ni l'autre n'est gratuit — vous choisissez quelle facture vous préférez payer.",
+    realWorld: "Dans le secteur ICI de l'Ontario, les conventions collectives fixent salaires, ratios et conditions de travail des métiers syndiqués; les entrepreneurs en atelier ouvert fixent leurs propres conditions dans le droit de l'emploi.",
+    hint: "Changer votre modèle de main-d'œuvre",
+  },
+  lien: {
+    title: "Délais de privilège",
+    body: "Un privilège de construction est puissant mais périssable : il doit être conservé dans les 60 jours du dernier approvisionnement, et perfectionné dans les deux ans, sinon il disparaît. Manquez l'échéance et votre meilleur levier pour être payé s'évapore avec.",
+    realWorld: "Sous la Loi sur la construction de l'Ontario, les privilèges expirent à moins d'être conservés (enregistrés ou une réclamation émise) dans les 60 jours après le dernier approvisionnement de services ou de matériaux.",
+    hint: "Attendre 45 jours pour une retenue",
+  },
+  supervisionCard: {
+    title: "Les ratios gardent les gens en vie",
+    body: "Les ratios de supervision et les capacités des chefs ne sont pas des cibles de paperasse — c'est combien d'attention une personne d'expérience peut vraiment donner. Étirez un chef trop mince et la première chose qui glisse est celle qui blesse quelqu'un.",
+    realWorld: "La loi ontarienne plafonne les ratios apprenti-compagnon par métier, et les superviseurs portent des devoirs légaux personnels pour les ouvriers qu'ils dirigent.",
+    hint: "Rouler une équipe au-delà de la capacité",
+  },
+  creditCard: {
+    title: "La marge de crédit",
+    body: "Presque aucun sous-traitant n'est payé avant d'être à découvert : les matériaux arrivent cette semaine, les salaires sont dus vendredi, et le chèque arrive dans cinq semaines. Une marge d'exploitation ponte cet écart — et l'intérêt est simplement le loyer que vous payez pour le temps.",
+    realWorld: "Le financement du fonds de roulement est la norme en construction; les prêteurs dimensionnent les marges d'exploitation selon les comptes clients et le dossier de l'entrepreneur.",
+    hint: "Utiliser votre marge de crédit",
+  },
+  bankruptcyCard: {
+    title: "Recommencer",
+    body: "Quand un entrepreneur échoue, les contrats se terminent, les cautions interviennent, et le dossier du propriétaire le suit à la prochaine entreprise. Ce qui survit, c'est l'habileté et la réputation qui peut se rebâtir — c'est pourquoi le retour est une histoire de métier en soi.",
+    realWorld: "Une cession en faillite laisse les entrepreneurs généraux terminer les contrats; les propriétaires recommencent souvent plus petit, le cautionnement plus dur à obtenir jusqu'à ce qu'un nouveau dossier soit bâti.",
+    hint: "Faire faillite",
+  },
+  liability: {
+    title: "Quand le ministère vient",
+    body: "Une blessure n'est jamais juste une blessure. La réclamation bouge votre prime d'assurance; un motif de réclamations amène les inspecteurs; une enquête arrête le travail et retombe sur tout le monde en haut de la chaîne — l'entrepreneur général, comme constructeur, en porte une partie, et le superviseur qui tenait le site peut être accusé personnellement. Le chemin du retour est un programme de redressement : recyclage, audits, et des semaines de travail propre. La prévention n'est pas moins chère que le redressement d'un peu. Elle est moins chère d'un ordre de grandeur.",
+    realWorld: "Sous la Loi ontarienne sur la santé et la sécurité au travail, constructeurs et superviseurs portent des devoirs légaux personnels pour la sécurité du site — les accusations visent des personnes, pas seulement des entreprises. Les primes WSIB sont tarifées selon l'expérience : votre historique de réclamations bouge votre taux.",
+    hint: "Faire face à une enquête du ministère",
+  },
+};
+
+/** Fragments the smoke render caught still speaking English. */
+Object.assign(PHRASES, {
+  "Owner-operator": "Propriétaire-exploitant",
+  "Small contractor": "Petit entrepreneur",
+  "Established contractor": "Entrepreneur établi",
+  "General contractor": "Entrepreneur général",
+  Contracts: "Contrats",
+  "Service gigs": "Contrats de service",
+  "service gigs": "contrats de service",
+  "own lane": "leur propre voie",
+  held: "tenus",
+  "You are at:": "Vous êtes à :",
+  "a fair name": "un nom juste",
+  "No service promises out.": "Aucune promesse de service en cours.",
+  "The plan room sets the pace.": "La salle des plans fixe le rythme.",
+  "Suggested next move:": "Prochain mouvement suggéré :",
+  "No service gigs held — the Service board on the Bids tab posts":
+    "Aucun contrat de service tenu — le tableau de service de l'onglet Soumissions affiche",
+  "at your name": "à votre nom",
+  "on completion smooths the GC payment lag":
+    "à l'achèvement adoucit le délai de paiement de l'entrepreneur général",
+  "based here": "basé ici",
+  "GCs, tenders, the plan room. Halston as the established career knows it — work enough to bid against rivals.":
+    "Entrepreneurs généraux, appels d'offres, la salle des plans. Halston comme la carrière établie la connaît — assez de travail pour soumissionner contre des rivaux.",
+  "Standing buildings &amp; anchors": "Bâtiments debout et ancrages",
+  "Standing buildings & anchors": "Bâtiments debout et ancrages",
+  Oversight: "Surveillance",
+  Business: "Affaires",
+  training: "formation",
+  "lead capacity": "capacité de chef",
+  deliveries: "livraisons",
+  faster: "plus vite",
+  "incident risk": "risque d'incident",
+  Tenders: "Appels d'offres",
+  "Contract capacity": "Capacité de contrats",
+  "win bids only up to your limit (service gigs are their own lane).":
+    "ne gagnez des soumissions que jusqu'à votre limite (les contrats de service ont leur propre voie).",
+  "Finish a": "Terminez un",
+  grow: "faites grandir",
+  "hire a": "embauchez un",
+  "to take on more": "pour en prendre plus",
+  "Commercial work bills in": "Le travail commercial se facture par étapes de",
+  "steps with": "avec",
+  "paid on each": "payé selon l'horaire de chaque",
+  "own schedule": "propre horaire",
+  "The shift runs 07:00–15:00 with beats at 09:30, lunch at noon, and 14:00. Breaks are paid. A paced crew buys the hour back in pace; pushing trades breaks for raw minutes and pays in fatigue and loyalty. Character shows either way: the bull-headed hand skips, the old-school hand takes his full lunch, the safety-minded hand insists.":
+    "Le quart roule de 7 h à 15 h avec des temps à 9 h 30, dîner à midi et 14 h. Les pauses sont payées. Une équipe au rythme rachète l'heure en cadence; pousser échange les pauses contre des minutes brutes et paie en fatigue et en loyauté. Le caractère paraît dans les deux sens : la tête dure saute, la vieille école prend tout son dîner, le soucieux de sécurité insiste.",
+  "Strict — every break kept": "Strict — chaque pause gardée",
+  "Flexible — rhythm, character shows": "Flexible — rythme, le caractère paraît",
+  "Push — short lunch, no coffee": "Pousser — dîner court, pas de café",
+  Flexible: "Flexible",
+  Strict: "Strict",
+  Push: "Pousser",
+  "Home in": "Maison à",
+  "Town stage": "Stade de la ville",
+  "home worth about": "maison valant environ",
+  "From the porch:": "Depuis le porche :",
+  "Every 30 days the company pays you a": "Chaque 30 jours, l'entreprise vous paie un",
+  "draw, and the month's bills come out of it:": "tirage, et les factures du mois en sortent :",
+  food: "nourriture",
+  "lifestyle on top": "style de vie par-dessus",
+  "Trucks and physio come out of this pocket — never the company's, and never on its credit line.":
+    "Camions et physio sortent de cette poche — jamais celle de l'entreprise, et jamais sur sa marge de crédit.",
+  Lean: "Frugal",
+  "locks against creep": "verrouille contre la dérive",
+  "Living large": "Vivre grand",
+  "Careful: success creeps. At reputation 16 a standard life quietly becomes a large one, unless Lean is set and locked.":
+    "Attention : le succès dérive. À réputation 16, une vie standard devient tranquillement une vie large, à moins que Frugal soit fixé et verrouillé.",
+  "Borrowing rides; the commute grinds": "Emprunter des trajets; le déplacement use",
+  "First job awarded": "Premier travail accordé",
+  pays: "paie",
+  "after completion, with no": "après l'achèvement, sans",
+  "Basement finish": "Finition de sous-sol",
+  "Board job": "Travail de panneau",
+  "Service call": "Appel de service",
+  "HVAC call": "Appel CVAC",
+  Reno: "Rénovation",
+  Repair: "Réparation",
+  "grew up around the tools": "a grandi autour des outils",
+  "Your name is already known — Bev starts warm (+10 opinion)":
+    "Votre nom est déjà connu — Bev commence chaleureuse (+10 d'opinion)",
+  "rent was due": "le loyer était dû",
+  "in your pocket from day one": "dans votre poche dès le premier jour",
+  "good with my hands": "habile de mes mains",
+  "the hands remember": "les mains se souviennent",
+  "walked away from a desk": "a quitté un bureau",
+  "spreadsheets were good for something": "les chiffriers ont servi à quelque chose",
+  "framing XP": "XP de charpente",
+  "estimating XP": "XP d'estimation",
+  "Winter Grind": "Mouture d'hiver",
+  "The Comeback": "Le retour",
+  "Union Shop": "Atelier syndiqué",
+  "No truck": "Pas de camion",
+  Beater: "Minoune",
+  Reliable: "Fiable",
+  New: "Neuf",
+  "Bargain kit": "Kit d'aubaine",
+  "Trade-grade kit": "Kit de grade métier",
+  "Premium kit": "Kit premium",
+  "Food bank warehouse": "Entrepôt de banque alimentaire",
+  "Arena changeroom rebuild": "Reconstruction des vestiaires d'aréna",
+  "Skate park": "Parc de planche à roulettes",
+  "Public library fit-out": "Aménagement de la bibliothèque publique",
+  "Board the clinic rooms": "Panneautez les salles de la clinique",
+  "Board the first shop": "Panneautez la première boutique",
+  "Board the substation shed": "Panneautez le hangar de la sous-station",
+  "Chase for the power drop": "Courir après le raccordement électrique",
+  "Clear and frame a town lot": "Défricher et charpenter un lot de ville",
+  "Finish the library corner": "Finir le coin de la bibliothèque",
+  "Frame the fire hall bay": "Charpenter la baie de la caserne",
+  "Frame the market stalls": "Charpenter les étals du marché",
+  "Insulate the pumphouse": "Isoler la station de pompage",
+  "Repair the hall roof": "Réparer le toit de la salle",
+  "Tape out the schoolroom": "Tirer les joints de la salle d'école",
+  "Trench a service run": "Creuser une tranchée de service",
+  "A real crew": "Une vraie équipe",
+  "A safe month": "Un mois sécuritaire",
+  "Bled for it": "Saigné pour",
+  "Built by the work": "Bâti par le travail",
+  "Established firm": "Firme établie",
+  "First contract closed": "Premier contrat fermé",
+  "First gig": "Premier contrat",
+  "First industry": "Première industrie",
+  "Glass-smooth": "Lisse comme du verre",
+  "Hired hand": "Main engagée",
+  "Made here": "Fabriqué ici",
+  "Million-dollar outfit": "Entreprise d'un million",
+  "Name on the truck": "Nom sur le camion",
+  "Six figures billed": "Six chiffres facturés",
+  "Ten buildings standing": "Dix bâtiments debout",
+  "The mall is open": "Le centre commercial est ouvert",
+  "The whole notebook": "Tout le cahier",
+  "Town builder": "Bâtisseur de ville",
+  "Twenty-five buildings": "Vingt-cinq bâtiments",
+  "Union shop": "Atelier syndiqué",
+  "Word travels": "La parole voyage",
+  "Standing orders": "Commandes permanentes",
+  "The foreman's board": "Le tableau du contremaître",
+  "Service dispatch": "Répartition de service",
+  "Bid policy": "Politique de soumission",
+  "Side work": "Travail d'appoint",
+  "a commercial outfit across town": "une entreprise commerciale de l'autre côté de la ville",
+  "Cheque to cheque": "Chèque à chèque",
+  Overwhelmed: "Débordé",
+  Strained: "Tendu",
+  "Tight (5%)": "Serré (5 %)",
+  "Fair (15%)": "Juste (15 %)",
+  "Rich (32%)": "Riche (32 %)",
+});
+
+/* ---------- The localizer ---------- */
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Longest phrases first, compiled once. Word-boundary guarded so
+ * "day" never fires inside "today" and "order" never inside
+ * "ordering"; proper nouns are simply absent from the table. */
+const PHRASE_RES: [RegExp, string][] = Object.entries(PHRASES)
+  .filter(([en]) => en.length >= 2 && !/2$/.test(en))
+  .sort((a, b) => b[0].length - a[0].length)
+  .map(([en, fr]) => [
+    new RegExp(`(?<![A-Za-zÀ-ÿ])${escapeRe(en)}(?![A-Za-zÀ-ÿ])`, "g"),
+    fr,
+  ]);
+
+/** fr-CA number dressing for figures the sim composed in English:
+ * $1,234.50 → 1 234,50 $, 12.5% → 12,5 %, thousands grouped. */
+function dressNumbers(text: string): string {
+  return text
+    .replace(/\$([\d,]+(?:\.\d+)?)([KMB])?/g, (_m, num: string, suffix?: string) => {
+      const grouped = num.replace(/,/g, " ").replace(".", ",");
+      const suf = suffix === "K" ? " k" : suffix === "B" ? " G" : suffix ? ` ${suffix}` : "";
+      return `${grouped}${suf} $`;
+    })
+    .replace(/(\d)\.(\d+)%/g, "$1,$2 %")
+    .replace(/(\d)%/g, "$1 %")
+    .replace(/×(\d)\.(\d+)/g, "×$1,$2")
+    .replace(/\b(\d{1,3}(?:,\d{3})+)\b/g, (m) => m.replace(/,/g, " "));
+}
+
+export function localizeText(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+  const exact = PHRASES[trimmed];
+  if (exact !== undefined) return text.replace(trimmed, exact);
+  let out = text;
+  for (const [re, fr] of PHRASE_RES) {
+    if (out.length < 2) break;
+    out = out.replace(re, fr);
+  }
+  return dressNumbers(out);
+}
+
+/**
+ * Translate a rendered HTML string: text nodes and the human
+ * attributes (aria-label, title, placeholder, alt). Tags, data
+ * attributes, classes and save codes are never touched — the
+ * textarea body is skipped whole.
+ */
+export function localizeHtml(html: string): string {
+  const parts = html.split(/(<[^>]+>)/g);
+  let inTextarea = false;
+  return parts
+    .map((part) => {
+      if (part.startsWith("<")) {
+        if (/^<textarea[\s>]/.test(part)) inTextarea = true;
+        else if (/^<\/textarea>/.test(part)) inTextarea = false;
+        return part.replace(
+          /\b(aria-label|title|placeholder|alt)="([^"]*)"/g,
+          (_m, attr: string, value: string) => `${attr}="${localizeText(value)}"`,
+        );
+      }
+      return inTextarea ? part : localizeText(part);
+    })
+    .join("");
+}
+
+/** Coverage accounting for the report and the tests. */
+export const PHRASE_COUNT = Object.keys(PHRASES).length;
+export const CARD_FR_COUNT = Object.keys(CARDS_FR).length;
+export const GLOSSARY_FR_COUNT = Object.keys(GLOSSARY_FR).length;
+export const EXPLAINER_FR_COUNT = Object.keys(EXPLAINERS_FR).length;
+

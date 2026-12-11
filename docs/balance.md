@@ -2834,3 +2834,31 @@ loses on a fault — the gamble is priced, not free. Project
 bonuses (2%/1.5% of contract) against $0.35/$0.25 per sq ft are
 the same shape at contract scale; landing after completion pays
 nothing, by design.
+
+## v1.31 Open Doors (Canadian French + accessibility)
+
+Presentation only: no sim value reads language, text size or
+contrast, and the phrase table runs over composed HTML after the
+render layer has finished — it cannot reach back into the engine.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Established firm (rep 8, $40k, smallest biddable tender at fair
+margin, stock ahead, phase-sequenced crew assigned daily):
+serialized state (books/prefs/wall-clock stripped) **byte-identical
+to v1.30 pristine on every seed** — median cash −$17,096,
+completions 1 on every seed, reputation 8–9, one bankruptcy on
+every seed. Harsh harness, zero drift: the point is that French,
+130% text and high contrast change nothing underneath. A unit
+test also runs the same seed 30 days in English vs French/130%/
+high-contrast and compares serialized state directly.
+
+**Coverage.** 80 keyed chrome strings in both languages (test
+proves zero missing French keys; unknown keys fall back to
+English, visibly). 720 phrase-table entries for inline system
+strings. All 9 explainers, all 20 glossary terms (English term +
+French gloss + French definition) and all 13 learning cards
+(title, body, real-world note, hint) translated whole — no card
+pass left owing. Honest limit: sim-composed sentences (log
+bodies, blocker reasons, flavour lines) translate by phrase, so
+a long generated sentence can still carry English clauses around
+translated terms; proper nouns never translate by design.

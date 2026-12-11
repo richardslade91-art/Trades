@@ -129,7 +129,7 @@ import {
   townName,
   townSpec,
 } from "./supply";
-import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, TechId, TradeId, Worker } from "./types";
+import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, TechId, TextScale, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -1300,6 +1300,47 @@ export { assignmentOf };
 export function setCompactNumbers(state: GameState, on: boolean): ActionResult {
   booksOf(state).compactNumbers = on;
   return { ok: true, message: on ? "Numbers compacted — $12.4K reads big. Full figures ride in tooltips." : "Full numbers everywhere, as always." };
+}
+
+/* ---------- Open Doors (v1.31): language + accessibility ----
+ * Presentation only, like compact numbers: these write prefs and
+ * nothing else. No sim value reads them, in either language. */
+export function setLanguage(state: GameState, language: Language): ActionResult {
+  if (language !== "en" && language !== "fr") return fail("Unknown language.");
+  state.prefs = { ...(state.prefs ?? {}), language };
+  return {
+    ok: true,
+    message:
+      language === "fr"
+        ? "Français canadien — les termes du métier restent en anglais, avec leur glossaire."
+        : "Canadian English — the trade's own words, as always.",
+  };
+}
+
+export function setTextScale(state: GameState, textScale: TextScale): ActionResult {
+  if (textScale !== 100 && textScale !== 115 && textScale !== 130)
+    return fail(state.prefs?.language === "fr" ? "Taille de texte inconnue." : "Unknown text size.");
+  state.prefs = { ...(state.prefs ?? {}), textScale };
+  return {
+    ok: true,
+    message:
+      state.prefs.language === "fr" ? `Texte à ${textScale} %.` : `Text at ${textScale}%.`,
+  };
+}
+
+export function setHighContrast(state: GameState, on: boolean): ActionResult {
+  state.prefs = { ...(state.prefs ?? {}), highContrast: on };
+  const fr = state.prefs.language === "fr";
+  return {
+    ok: true,
+    message: fr
+      ? on
+        ? "Contraste élevé — chaque statut garde aussi son mot et son symbole."
+        : "Contraste standard, la palette de la maison."
+      : on
+        ? "High contrast — every status keeps its word and symbol too."
+        : "Standard contrast, the house palette.",
+  };
 }
 
 /** Dismiss a first-encounter explainer for good (v1.28). */

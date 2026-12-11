@@ -29,7 +29,7 @@ import {
   truckTierDef,
 } from "../game/content";
 import { HEADERS, KEYART_ACT1, PORTRAITS } from "./art";
-import { dayOf, formatClock } from "../game/clock";
+import { dayOf } from "../game/clock";
 import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
 import {
   INTERVIEW_GIGS,
@@ -179,7 +179,7 @@ import {
   stageIndex,
   townStageOf,
 } from "../game/founding";
-import { GLOSSARY, LEDGER_METRICS, compactNumber, compactOn, explainerById, formatMoney, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
+import { GLOSSARY, LEDGER_METRICS, compactOn, explainerById, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
 import {
   EQUIPMENT,
   EQUIPMENT_FOR_TASK,
@@ -214,7 +214,8 @@ import {
   townSpec,
   townSpecReasons,
 } from "../game/supply";
-import type { CertId, GameState, HelpId, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
+import type { CertId, GameState, HelpId, Language, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
+import { CARDS_FR, EXPLAINERS_FR, GLOSSARY_FR, economyLabel, formatClockLang, formatMoneyLang, formatNumber, langOf, localizeHtml, seasonLabel, t } from "./i18n";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -241,23 +242,45 @@ export const esc = (s: string): string =>
 /* Number compacting (v1.28): one render-scoped flag, set from the
  * save at the top of renderGame. Off = the exact old rendering. */
 let compact = false;
-const money = (n: number): string => formatMoney(n, compact);
-const num = (n: number): string => compactNumber(n, compact);
+/* Open Doors (v1.31): render-scoped language, set from prefs at
+ * the top of renderGame/renderCreation. English is the exact old
+ * rendering; French formats money/numbers/clock per fr-CA and
+ * runs the composed HTML through the phrase table. */
+let lang: Language = "en";
+const money = (n: number): string => formatMoneyLang(lang, n, compact);
+const num = (n: number): string => formatNumber(lang, n, compact);
 /** Full figure for tooltips when compacting hides it. */
-const fullMoney = (n: number): string => formatMoney(n, false);
+const fullMoney = (n: number): string => formatMoneyLang(lang, n, false);
+/** Localize composed HTML, preserving blocks already rendered in
+ * French (settings, explainers, glossary, cards) between markers
+ * so terms of art inside them are never re-translated. */
+const localize = (html: string): string =>
+  lang !== "fr"
+    ? html
+    : html
+        .split(/(<!--keep-->[\s\S]*?<!--\/keep-->)/g)
+        .map((part) =>
+          part.startsWith("<!--keep-->")
+            ? part.replace(/<!--\/?keep-->/g, "")
+            : localizeHtml(part),
+        )
+        .join("");
+const keep = (html: string): string => (lang === "fr" ? `<!--keep-->${html}<!--/keep-->` : html);
+/** Game clock in the UI language (fr: "Jour 12 · 7 h 30"). */
+const clock = (time: number): string => formatClockLang(lang, time, dayOf(time));
 const pct = (n: number): string => `${Math.round(Math.min(1, Math.max(0, n)) * 100)}%`;
 const bar = (fraction: number, colour = "var(--accent)", height = 6): string =>
-  `<div class="bar" style="height:${height}px"><div style="width:${pct(fraction)};background:${colour}"></div></div>`;
+  `<div class="bar" aria-hidden="true" style="height:${height}px"><div style="width:${pct(fraction)};background:${colour}"></div></div>`;
 
 /** First-encounter explainer (v1.28): an inline note where a later
  * system first appears, dismissed for good, never modal. */
 function helpNote(state: GameState, id: HelpId): string {
   if (helpSeen(state, id)) return "";
-  const e = explainerById(id);
-  return `<aside class="help-note" aria-label="Note: ${esc(e.title)}">
-      <div class="line"><strong>${esc(e.title)}</strong><button class="small" data-action="help-dismiss" data-id="${id}" aria-label="Dismiss note about ${esc(e.title)}">Got it</button></div>
+  const e = lang === "fr" ? EXPLAINERS_FR[id] : explainerById(id);
+  return keep(`<aside class="help-note" aria-label="${t(lang, "help.note")}: ${esc(e.title)}">
+      <div class="line"><strong>${esc(e.title)}</strong><button class="small" data-action="help-dismiss" data-id="${id}" aria-label="${t(lang, "help.dismiss")} ${esc(e.title)}">${t(lang, "help.gotIt")}</button></div>
       <p class="small">${esc(e.body)}</p>
-    </aside>`;
+    </aside>`);
 }
 
 /** Scope at a glance (v1.12): only phases the engine actually runs.
@@ -398,23 +421,13 @@ const TAB_ICONS: Record<Tab, string> = {
 // Tab banners (v1.11 The Painted Town): the nine watercolour header
 // plates from src/ui/art.ts replaced the v0.4 SVG banner scenes here.
 
-const BANNERS: Record<Tab, { title: string; sub: string }> = {
-  site: { title: "The job site", sub: "Scope, materials and money." },
-  city: { title: "New Halston", sub: "A small town, still finding its feet. It grows as you do." },
-  crew: { title: "Your crew", sub: "Hire, assign and keep the cards current." },
-  skills: { title: "Skills & training", sub: "Levels, bonuses and what unlocks next." },
-  bids: { title: "Plan room", sub: "Price the work. Win the work." },
-  events: { title: "Site log", sub: "Everything the day threw at you." },
-  cards: { title: "Learning cards", sub: "Real Ontario construction knowledge, earned on site." },
-  record: { title: "Work record", sub: "Everything counts, and everything is remembered." },
-  life: { title: "Off the clock", sub: "The career is the job. This is the life it has to fit inside." },
-};
 
 // Creation hero (v1.10): the watercolour key art replaced the
 // v0.4 SVG banner in this slot — see src/ui/art.ts (Art Bible key art)
 // and the Art Bible. The .hero frame styling is unchanged.
 
-export function renderCreation(): string {
+export function renderCreation(language: Language = "en"): string {
+  lang = language;
   // One pick seeds the character (v1.6): the background. Traits are
   // no longer chosen from a menu — the primary sets from how you
   // play, and the secondary develops later still.
@@ -428,15 +441,15 @@ export function renderCreation(): string {
   const modes = `
     <label class="trait">
       <input type="radio" name="scenario" value="career" checked />
-      <span><strong>Career</strong><small>Start as a labourer with $400. Work gigs, pass the interview, sign a sponsor, register the company.</small></span>
+      <span><strong>${t(lang, "creation.career")}</strong><small>${t(lang, "creation.careerSub")}</small></span>
     </label>
     <label class="trait">
       <input type="radio" name="scenario" value="founding" />
-      <span><strong>The Founding</strong><small>The town is a surveyed field of 36 souls and the founding fathers stake its first building on your hands. Live in it as it grows — Hamlet, Village, Town, City, Metropolis — with systems unlocking as the settlement earns them. A harder, richer start.</small></span>
+      <span><strong>${t(lang, "creation.foundingMode")}</strong><small>${t(lang, "creation.foundingModeSub")}</small></span>
     </label>
     <label class="trait">
       <input type="radio" name="scenario" value="quick" />
-      <span><strong>Quick start</strong><small>Skip the opening: an owner from day one, open-ended.</small></span>
+      <span><strong>${t(lang, "creation.quick")}</strong><small>${t(lang, "creation.quickSub")}</small></span>
     </label>${SCENARIOS.map(
       (s) => `
     <label class="trait">
@@ -444,89 +457,98 @@ export function renderCreation(): string {
       <span><strong>${s.name}</strong><small>${s.desc}</small></span>
     </label>`,
     ).join("")}`;
-  return `
-  <main class="screen creation">
-    <div class="hero"><img class="art-hero" src="${KEYART_ACT1}" alt="A small Ontario town job site at golden hour" /></div>
-    <h1 class="pixel">Trades Idle</h1>
-    <p class="muted">Start with $400 and a tool belt. Hang board, keep your cards current, and grow from labourer to contractor.</p>
+  return localize(`
+  <main class="screen creation" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
+    <div class="row" role="group" aria-label="${t(lang, "settings.language")}">
+      <button type="button" data-action="creation-lang" data-lang="en" aria-pressed="${lang === "en"}">${t(lang, "settings.english")}</button>
+      <button type="button" data-action="creation-lang" data-lang="fr" aria-pressed="${lang === "fr"}">${t(lang, "settings.french")}</button>
+    </div>
+    <div class="hero"><img class="art-hero" src="${KEYART_ACT1}" alt="${t(lang, "creation.heroAlt")}" /></div>
+    <h1 class="pixel">${keep("Trades Idle")}</h1>
+    <p class="muted">${t(lang, "creation.tagline")}</p>
     <form id="create">
-      <label class="field"><span>Your name</span><input name="playerName" maxlength="24" required placeholder="Your name" /></label>
-      <label class="field"><span>Company name</span><input name="companyName" maxlength="32" required placeholder="Northline Drywall" /></label>
-      <fieldset><legend>How did you get into the trades?</legend>${backgrounds}</fieldset>
-      <fieldset><legend>First dibs — the founding</legend>
+      <label class="field"><span>${t(lang, "creation.yourName")}</span><input name="playerName" maxlength="24" required placeholder="${t(lang, "creation.yourName")}" /></label>
+      <label class="field"><span>${t(lang, "creation.companyName")}</span><input name="companyName" maxlength="32" required placeholder="Northline Drywall" /></label>
+      <fieldset><legend>${t(lang, "creation.background")}</legend>${backgrounds}</fieldset>
+      <fieldset><legend>${t(lang, "creation.founding")}</legend>
         <label class="trait">
           <input type="radio" name="founding" value="basement" checked />
-          <span><strong>Dig the first basement</strong><small>Earth first. +20 excavation XP — the town starts with your hole in it.</small></span>
+          <span><strong>${t(lang, "creation.basement")}</strong><small>${t(lang, "creation.basementSub")}</small></span>
         </label>
         <label class="trait">
           <input type="radio" name="founding" value="frame" />
-          <span><strong>Frame the first structure</strong><small>Timber first. +20 framing XP — the town starts with your walls standing.</small></span>
+          <span><strong>${t(lang, "creation.frame")}</strong><small>${t(lang, "creation.frameSub")}</small></span>
         </label>
       </fieldset>
-      <p class="muted small">That's the only character pick. Your traits develop from how you play: the work makes you into someone, and experience rounds you out.</p>
-      <fieldset><legend>Play mode</legend>${modes}</fieldset>
-      <fieldset><legend>Starting market</legend>
+      <p class="muted small">${t(lang, "creation.onlyPick")}</p>
+      <fieldset><legend>${t(lang, "creation.playMode")}</legend>${modes}</fieldset>
+      <fieldset><legend>${t(lang, "creation.market")}</legend>
         <label class="trait">
           <input type="radio" name="difficulty" value="apprentice" />
-          <span><strong>Soft market</strong><small>Work is plentiful, payers are patient, and the season is forgiving while you find your feet.</small></span>
+          <span><strong>${t(lang, "creation.soft")}</strong><small>${t(lang, "creation.softSub")}</small></span>
         </label>
         <label class="trait">
           <input type="radio" name="difficulty" value="journeyperson" checked />
-          <span><strong>Fair market</strong><small>The trade as it is. Standard risk, standard terms.</small></span>
+          <span><strong>${t(lang, "creation.fair")}</strong><small>${t(lang, "creation.fairSub")}</small></span>
         </label>
         <label class="trait">
           <input type="radio" name="difficulty" value="redseal" />
-          <span><strong>Hard market</strong><small>Lean margins, strict terms, thin work. For careers that want it earned the hard way.</small></span>
+          <span><strong>${t(lang, "creation.hard")}</strong><small>${t(lang, "creation.hardSub")}</small></span>
         </label>
       </fieldset>
-      <p class="muted small">You choose the weather you start in — nothing more. Your certifications are earned on the tools, not picked here.</p>
-      <button class="primary" type="submit">Start work</button>
+      <p class="muted small">${t(lang, "creation.weather")}</p>
+      <button class="primary" type="submit">${t(lang, "creation.start")}</button>
     </form>
-  </main>`;
+  </main>`);
 }
 
 export function renderGame(state: GameState, tab: Tab, toast: string | null, ui: RenderUiState = {}): string {
   compact = compactOn(state);
+  lang = langOf(state.prefs);
+  const screenClass = `screen${state.prefs?.highContrast ? " hc" : ""}${state.prefs?.textScale === 115 ? " ts115" : state.prefs?.textScale === 130 ? " ts130" : ""}`;
   const tabs: [Tab, string][] = [
-    ["site", "Site"],
-    ["city", "City"],
-    ["crew", "Crew"],
-    ["skills", "Skills"],
-    ["bids", "Bids"],
-    ["events", `Events${state.log.some((l) => l.kind === "incident" && state.time - l.time < 1440) ? " (!)" : ""}`],
-    ["cards", "Cards"],
-    ["record", "Record"],
-    ["life", "Life"],
+    ["site", t(lang, "tab.site")],
+    ["city", t(lang, "tab.city")],
+    ["crew", t(lang, "tab.crew")],
+    ["skills", t(lang, "tab.skills")],
+    ["bids", t(lang, "tab.bids")],
+    ["events", `${t(lang, "tab.events")}${state.log.some((l) => l.kind === "incident" && state.time - l.time < 1440) ? " (!)" : ""}`],
+    ["cards", t(lang, "tab.cards")],
+    ["record", t(lang, "tab.record")],
+    ["life", t(lang, "tab.life")],
   ];
   const header = `
     <header class="top">
       <div class="brand">
         ${LOGO}
         <div class="brand-text">
-          <span class="eyebrow">${esc(state.companyName)}</span>
+          <span class="eyebrow">${keep(esc(state.companyName))}</span>
           <h1 class="pixel cash${state.cash < 0 ? " danger" : ""}" title="${fullMoney(state.cash)}">${money(state.cash)}</h1>
         </div>
       </div>
       <div class="chips-row">
-        <span class="hchip"><span class="muted small">Reputation</span> <span class="pixel accent">Lv ${state.reputation}</span></span>
-        <span class="hchip">${formatClock(state.time)}</span>
-        <span class="hchip">${seasonOfDay(dayOf(state.time))}</span>
-        <span class="hchip"><span class="muted small">Economy</span> <span class="pixel">${economyOf(state).phase[0].toUpperCase() + economyOf(state).phase.slice(1)}</span></span>
-        <span class="hchip"><span class="muted small">Credit</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
-        <span class="hchip"><span class="muted small">Word of mouth</span> <span class="pixel">${wordOfMouthOf(state)}</span></span>
+        <span class="hchip"><span class="muted small">${t(lang, "header.reputation")}</span> <span class="pixel accent">${t(lang, "header.level")} ${state.reputation}</span></span>
+        <span class="hchip">${clock(state.time)}</span>
+        <span class="hchip">${seasonLabel(lang, seasonOfDay(dayOf(state.time)))}</span>
+        <span class="hchip"><span class="muted small">${t(lang, "header.economy")}</span> <span class="pixel">${economyLabel(lang, economyOf(state).phase)}</span></span>
+        <span class="hchip"><span class="muted small">${t(lang, "header.credit")}</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
+        <span class="hchip"><span class="muted small">${t(lang, "header.wordOfMouth")}</span> <span class="pixel">${wordOfMouthOf(state)}</span></span>
       </div>
     </header>
-    ${toast ? `<div class="toast" role="status">${esc(toast)}</div>` : ""}`;
+    ${toast ? `<div class="toast" role="status" aria-live="polite">${esc(toast)}</div>` : ""}`;
   // Live Shift (v1.2): the focused view replaces the tab body and
   // nav entirely — top bar stays, everything else is the shift.
   if (state.liveShift) {
-    return `
-  <div class="screen">
+    return localize(`
+  <div class="${screenClass}" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
     ${header}
     <main class="content">${ui.returnReport ? returnReportCard(ui.returnReport) : ""}${liveView(state)}</main>
-  </div>`;
+  </div>`);
   }
-  const banner = tab === "city" ? { title: esc(activeCity(state).name), sub: BANNERS.city.sub } : BANNERS[tab];
+  const banner =
+    tab === "city"
+      ? { title: esc(activeCity(state).name), sub: t(lang, "banner.city.sub") }
+      : { title: t(lang, `banner.${tab}.title` as never), sub: t(lang, `banner.${tab}.sub` as never) };
   const body = `
     <section class="banner">
       <img class="tab-header" src="${HEADERS[tab]}" alt="" />
@@ -537,18 +559,18 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
     </section>
     ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
     ${tab === "site" ? site(state, ui) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
-  return `
-  <div class="screen">
+  return localize(`
+  <div class="${screenClass}" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
     ${header}
     <main class="content">${body}</main>
-    <nav class="tabs" aria-label="Main">
+    <nav class="tabs" aria-label="${t(lang, "nav.main")}">
       ${tabs
         .map(
-          ([id, label]) => `<button data-action="tab" data-tab="${id}" class="${id === tab ? "active" : ""}"><span class="tab-icon">${TAB_ICONS[id]}</span><span class="tab-label">${label}</span></button>`,
+          ([id, label]) => `<button data-action="tab" data-tab="${id}" class="${id === tab ? "active" : ""}"${id === tab ? ' aria-current="page"' : ""}><span class="tab-icon">${TAB_ICONS[id]}</span><span class="tab-label">${label}</span></button>`,
         )
         .join("")}
     </nav>
-  </div>`;
+  </div>`);
 }
 
 function site(state: GameState, ui: RenderUiState = {}): string {
@@ -625,7 +647,7 @@ function site(state: GameState, ui: RenderUiState = {}): string {
       }
       ${
         state.cash < 0 && creditAvailable(state) < limit * 0.1
-          ? `<p class="danger">Credit nearly exhausted — bankruptcy hits if the line is overrun at day's end.</p>`
+          ? `<p class="danger">✕ Credit nearly exhausted — bankruptcy hits if the line is overrun at day's end.</p>`
           : ""
       }
       <p class="muted small">Interest 0.15%/day on what you use. Your limit grows with reputation.</p>
@@ -679,7 +701,7 @@ function liveView(state: GameState): string {
   const p = projectsOf(state).find((x) => x.id === live.projectId) ?? null;
   const head = `
     <section class="card">
-      <div class="line"><h2>Live Shift</h2><span class="pixel accent">${formatClock(state.time)}</span></div>
+      <div class="line"><h2>Live Shift</h2><span class="pixel accent">${clock(state.time)}</span></div>
       <p class="muted small">${p ? esc(p.name) : "Project wrapped up"} · clock ×15 · ends at 15:00, or whenever you say so</p>
       <div class="progress"><span>Flow</span>${bar(live.flow / 100, live.flow >= 50 ? "var(--green)" : "var(--yellow)")}<span>${Math.round(live.flow)}</span></div>
       <p class="muted small">Peak flow ${Math.round(live.flowPeak)}${live.flow >= 50 ? " · crew in flow: field rates ×1.25" : " · flow 50+ lifts field rates ×1.25"}</p>
@@ -962,7 +984,7 @@ function lifePage(state: GameState): string {
       <h2>Truck</h2>
       <div class="line"><span>${truckDef.name}</span><span class="muted small">${truck.tier === 0 ? "Borrowing rides; the commute grinds" : `condition ${Math.round(truck.condition)}%`}</span></div>
       ${truck.tier > 0 ? `<div class="progress"><span>Condition</span>${bar(truck.condition / 100, truck.condition < 35 ? "#e0483e" : "#3e7cb1")}<span>${Math.round(truck.condition)}%</span></div>` : ""}
-      ${down ? `<p class="small" style="color:#e0483e">In the shop until ${formatClock(state.truckDownUntil!)} — you're at ×0.8 until it's back.</p>` : ""}
+      ${down ? `<p class="small" style="color:#e0483e">In the shop until ${clock(state.truckDownUntil!)} — you're at ×0.8 until it's back.</p>` : ""}
       <p class="muted small">Any truck softens the commute (fatigue ×0.85); no truck grinds it (×1.08). Reliable wheels (tier 2+) add ×1.05 in the field. Worked weeks wear the condition down; under 35 it can strand you for two days.</p>
       ${buyButtons ? `<div class="row wrap">${buyButtons}</div>` : ""}
       ${truck.tier > 0 && (truck.condition < 90 || down) ? `<div class="row"><button data-action="maintain" ${funds < 180 ? "disabled" : ""}>Maintenance — $180 (condition to 100%)</button></div>` : ""}
@@ -1007,7 +1029,7 @@ function lifePage(state: GameState): string {
       ${COURSES.map((c) => {
         const tuition = courseTuition(state, c);
         const repeats = state.courseRepeats?.[c.id] ?? 0;
-        return `<div class="line"><span>${esc(c.name)}${c.note ? ` <span class="chip warn">${esc(c.note)}</span>` : ""}<br><small class="muted">${c.days} evenings${repeats ? ` · taken ${repeats}×` : ""}</small></span><button data-action="course" data-id="${c.id}" ${courseFunds < tuition ? "disabled" : ""}>Enrol — ${money(tuition)}</button></div>`;
+        return `<div class="line"><span>${esc(c.name)}${c.note ? ` <span class="chip warn">⚠ ${esc(c.note)}</span>` : ""}<br><small class="muted">${c.days} evenings${repeats ? ` · taken ${repeats}×` : ""}</small></span><button data-action="course" data-id="${c.id}" ${courseFunds < tuition ? "disabled" : ""}>Enrol — ${money(tuition)}</button></div>`;
       }).join("")}
     </section>`;
 
@@ -1094,6 +1116,33 @@ function trajectoryCard(state: GameState, ui: RenderUiState): string {
       <div class="line"><span>Compact numbers (K/M/B)</span><button class="small" data-action="compact-toggle" data-value="${compact ? "0" : "1"}" aria-pressed="${compact}">${compact ? "On — full numbers" : "Off — compact them"}</button></div>
       <p class="muted small">Compacting only changes how big numbers read — $12.4K instead of $12,400 — never what they are. Full figures stay in tooltips.</p>
     </section>`;
+}
+
+/** Open Doors (v1.31): language + accessibility settings, on the
+ * Record tab beside the other presentation toggles. Every control
+ * is a real button with aria-pressed; status never rides on
+ * colour alone anywhere these settings apply. */
+function settingsCard(state: GameState): string {
+  const scale = state.prefs?.textScale ?? 100;
+  const hc = state.prefs?.highContrast === true;
+  const btn = (action: string, data: string, pressed: boolean, label: string): string =>
+    `<button class="task${pressed ? " on" : ""}" data-action="${action}" ${data} aria-pressed="${pressed}">${pressed ? "✓ " : ""}${label}</button>`;
+  return keep(`
+    <section class="card">
+      <h2>${t(lang, "settings.title")}</h2>
+      <div class="line"><span>${t(lang, "settings.language")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.language")}">
+        ${btn("pref-lang", 'data-lang="en"', lang === "en", t(lang, "settings.english"))}
+        ${btn("pref-lang", 'data-lang="fr"', lang === "fr", t(lang, "settings.french"))}
+      </span></div>
+      <div class="line"><span>${t(lang, "settings.textSize")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.textSize")}">
+        ${([100, 115, 130] as const).map((n) => btn("pref-text", `data-scale="${n}"`, scale === n, `${n}${lang === "fr" ? " %" : "%"}`)).join("")}
+      </span></div>
+      <div class="line"><span>${t(lang, "settings.contrast")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.contrast")}">
+        ${btn("pref-contrast", 'data-value="1"', hc, t(lang, "settings.on"))}
+        ${btn("pref-contrast", 'data-value="0"', !hc, t(lang, "settings.off"))}
+      </span></div>
+      <p class="muted small">${t(lang, "settings.note")}</p>
+    </section>`);
 }
 
 function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): string {
@@ -1229,9 +1278,9 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
     </section>`;
   const faultChip = (f?: "self" | "employer" | "company"): string =>
     f === "self"
-      ? `<span class="chip warn">Own fault</span>`
+      ? `<span class="chip warn">⚠ Own fault</span>`
       : f === "employer"
-        ? `<span class="chip bad">Employer's mistake</span>`
+        ? `<span class="chip bad">✕ Employer's mistake</span>`
         : f === "company"
           ? `<span class="chip">Company call</span>`
           : "";
@@ -1284,7 +1333,14 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
       <div class="line"><span>Founding fathers</span><span class="muted small">${FOUNDERS.map((f) => esc(f.name)).join(" · ")}${dailyOf(state).torchPassedDay !== undefined ? ` · torch passed day ${dailyOf(state).torchPassedDay}` : ""} · ${dailyOf(state).completed} daily contracts done</span></div>
       <div class="line"><span>Community projects funded</span><span>${(state.legacyProjects ?? []).length}</span></div>
       <h3>Glossary — the trade's own words</h3>
-      ${GLOSSARY.map((g) => `<p class="small"><strong>${esc(g.term)}</strong> — ${esc(g.def)}</p>`).join("")}
+      ${keep(
+        GLOSSARY.map((g) => {
+          const fr = lang === "fr" ? GLOSSARY_FR[g.term] : undefined;
+          return fr
+            ? `<p class="small"><strong>${esc(g.term)}</strong> <span class="muted">(${esc(fr.gloss)})</span> — ${esc(fr.def)}</p>`
+            : `<p class="small"><strong>${esc(g.term)}</strong> — ${esc(g.def)}</p>`;
+        }).join(""),
+      )}
     </section>`;
   // Save card near the top (v1.12): switching devices should not
   // require scrolling past the whole career ledger.
@@ -1306,7 +1362,7 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
         if (hasTech(state, def.id))
           return `<div class="line"><span><strong>${esc(def.name)}</strong> <span class="muted small">${esc(def.branch)} · ${esc(def.effect)}</span></span><span class="chip">Day ${state.magnate?.tech?.[def.id]}</span></div>`;
         if (activeResearch?.id === def.id)
-          return `<div class="line"><span><strong>${esc(def.name)}</strong> <span class="muted small">${esc(def.effect)}</span></span><span class="chip warn">Researching · online day ${activeResearch.doneDay}</span></div>`;
+          return `<div class="line"><span><strong>${esc(def.name)}</strong> <span class="muted small">${esc(def.effect)}</span></span><span class="chip warn">⚠ Researching · online day ${activeResearch.doneDay}</span></div>`;
         const blocker = researchBlocker(state, def.id);
         return `<div class="line"><span class="${blocker ? "muted" : ""}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.branch)}${def.prereq ? ` · after ${esc(techDef(def.prereq).name)}` : ""} · ${esc(def.effect)}</span><br><span class="muted small">${esc(def.lesson)}</span>${blocker ? `<br><span class="muted small">${esc(blocker)}</span>` : ""}</span><span>${blocker ? `<span class="muted small">${money(def.cost)} · ${def.days}d</span>` : `<button data-action="research" data-id="${def.id}">Research · ${money(def.cost)} · ${def.days}d</button>`}</span></div>`;
       }).join("")}
@@ -1317,7 +1373,7 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
         return `<div class="line"><span class="${done ? "" : "muted"}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.blurb)}</span></span><span class="${done ? "chip" : "muted small"}">${done ? `Day ${state.magnate?.challenges?.[def.id]} · legacy +${def.legacy}` : `${cur} / ${def.target} ${esc(def.unit)} · legacy +${def.legacy}`}</span></div>`;
       }).join("")}
     </section>`;
-  return counters + trajectoryCard(state, ui) + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
+  return settingsCard(state) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**
@@ -1404,7 +1460,7 @@ function cityPage(state: GameState): string {
     </section>`;
   const needs = `
     <section class="card">
-      <h2>What ${esc(city.name)} needs</h2>
+      <h2>${lang === "fr" ? `Ce dont ${esc(city.name)} a besoin` : `What ${esc(city.name)} needs`}</h2>
       <div class="line"><span>Population</span><span class="pixel" title="${Math.round(city.population).toLocaleString()}">${num(city.population)}</span></div>
       <div class="progress"><span>Housing</span>${bar(city.housing / 100, "var(--green)")}<span>${Math.round(city.housing)}%</span></div>
       <div class="progress"><span>Jobs</span>${bar(city.jobs / 100, "var(--blue)")}<span>${Math.round(city.jobs)}%</span></div>
@@ -1909,17 +1965,18 @@ function cardsPage(state: GameState): string {
   const unlocked = state.unlockedCards ?? [];
   const grid = CARDS.map((c) => {
     if (unlocked.includes(c.id)) {
-      return `
+      const fr = lang === "fr" ? CARDS_FR[c.id] : undefined;
+      return keep(`
       <article class="card">
-        <h2>${esc(c.title)}</h2>
-        <p>${esc(c.body)}</p>
-        <div class="realworld"><span class="pixel small">On a real site</span><p>${esc(c.realWorld)}</p></div>
-      </article>`;
+        <h2>${esc(fr?.title ?? c.title)}</h2>
+        <p>${esc(fr?.body ?? c.body)}</p>
+        <div class="realworld"><span class="pixel small">${lang === "fr" ? "Sur un vrai chantier" : "On a real site"}</span><p>${esc(fr?.realWorld ?? c.realWorld)}</p></div>
+      </article>`);
     }
     return `
       <article class="card">
         <h2 class="muted">🔒 Locked</h2>
-        <p class="muted small">Unlock: ${esc(c.hint)}</p>
+        <p class="muted small">${lang === "fr" ? "Déblocage" : "Unlock"}: ${esc((lang === "fr" ? CARDS_FR[c.id]?.hint : undefined) ?? c.hint)}</p>
       </article>`;
   }).join("");
   return `
@@ -1943,10 +2000,10 @@ const promiseText = (state: GameState, p: Project): string => {
 
 const gigPhaseState = (_state: GameState, p: Project): string => {
   if (p.inspectionFaults?.length)
-    return `Fixing inspection faults — ${p.inspectionFaults.length} named, sign-off window to day ${p.faultFixBy ? formatClock(p.faultFixBy) : "?"}`;
+    return `Fixing inspection faults — ${p.inspectionFaults.length} named, sign-off window to day ${p.faultFixBy ? clock(p.faultFixBy) : "?"}`;
   const next = gigNextTask(p);
   if (next) return `Ready: ${taskById(next).label}`;
-  if (p.inspectionDueAt) return `Waiting on inspection ~${formatClock(p.inspectionDueAt)}`;
+  if (p.inspectionDueAt) return `Waiting on inspection ~${clock(p.inspectionDueAt)}`;
   return "Parked — nothing ready to work";
 };
 
@@ -1976,7 +2033,7 @@ function dispatchCard(state: GameState): string {
   const earliestReady = [...ready].sort((a, b) => (a.gig?.promiseDay ?? 999) - (b.gig?.promiseDay ?? 999))[0];
   let suggestion: string;
   if (playerTravel)
-    suggestion = `Driving to ${playerTravel.toLabel} — arriving ${formatClock(playerTravel.arrivesAt)}. Tools stay in the truck.`;
+    suggestion = `Driving to ${playerTravel.toLabel} — arriving ${clock(playerTravel.arrivesAt)}. Tools stay in the truck.`;
   else if (owner && uncrewedReady)
     suggestion = `${uncrewedReady.name} is ready with nobody on it — dispatch a crew from the Crew tab; the hop is quoted before anyone rolls. Earliest promise first.`;
   else if (current && gigNextTask(current))
@@ -2057,12 +2114,12 @@ function dispatchCard(state: GameState): string {
   }).join("");
   return `<section class="card dispatch">
     <div class="card-head"><h3>Dispatch</h3><span class="chip">${held.length}/${gigSlotCap(state)} ${owner ? "service gigs" : "gigs"} held</span></div>
-    <p class="muted">${playerTravel ? `On the road: ${esc(playerTravel.fromLabel)} → ${esc(playerTravel.toLabel)}, arriving ${formatClock(playerTravel.arrivesAt)}.` : `You are at: ${esc(loc.label)}.`}
-    Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}. Strain: <strong>${strain.label}</strong> — ${esc(strain.reason)}</p>
+    <p class="muted">${playerTravel ? `On the road: ${esc(playerTravel.fromLabel)} → ${esc(playerTravel.toLabel)}, arriving ${clock(playerTravel.arrivesAt)}.` : `You are at: ${esc(loc.label)}.`}
+    Word of mouth ${wordOfMouthOf(state)}/100 — ${wordOfMouthLabel(state).toLowerCase()}. Strain: <strong>${strain.level >= 2 ? "✕ " : strain.level === 1 ? "⚠ " : "✓ "}${strain.label}</strong> — ${esc(strain.reason)}</p>
     <p class="suggestion">Suggested next move: ${esc(suggestion)}</p>
     ${rows || `<p class="muted">Nothing held. ${gigSlotCap(state)} slots, one calendar — pick promises you can keep.</p>`}
     <div class="week-strip">${cells}</div>
-    ${collision || strain.level > 0 ? `<p class="warn-text">Double-booked: promises collide this week. Strain dulls the eye — fatigue climbs faster, inspections and grades suffer. Buffer is not laziness.</p>` : ""}
+    ${collision || strain.level > 0 ? `<p class="warn-text">⚠ Double-booked: promises collide this week. Strain dulls the eye — fatigue climbs faster, inspections and grades suffer. Buffer is not laziness.</p>` : ""}
     ${helpNote(state, "strain")}${helpNote(state, "wordOfMouth")}
   </section>`;
 }
@@ -2138,7 +2195,7 @@ function projectCard(state: GameState, p: Project): string {
       ${assigned.length ? `<div class="chips">${assigned.map((w) => `<span class="chip">${esc(w.name)}</span>`).join("")}</div>` : ""}
       ${
         p.inspectionDueAt !== undefined
-          ? `<p class="warn small">${p.inspectionKind === "framing" ? "Framing" : "Close-in"} inspection booked for ${formatClock(p.inspectionDueAt)}</p>`
+          ? `<p class="warn small">${p.inspectionKind === "framing" ? "Framing" : "Close-in"} inspection booked for ${clock(p.inspectionDueAt)}</p>`
           : ""
       }
       ${
@@ -2147,8 +2204,8 @@ function projectCard(state: GameState, p: Project): string {
           : ""
       }
       ${faultCard(state, p)}
-      ${stopped ? `<p class="danger">Stop-work order until ${formatClock(p.stopWorkUntil)}</p>` : ""}
-      ${p.completed ? `<p class="good">Complete. Pick your next job in Bids.</p>` : ""}
+      ${stopped ? `<p class="danger">✕ Stop-work order until ${clock(p.stopWorkUntil)}</p>` : ""}
+      ${p.completed ? `<p class="good">✓ Complete. Pick your next job in Bids.</p>` : ""}
       ${p.requiresDig ? `<div class="progress"><span>Excavated</span>${bar(dugOf(p) / p.totalSqFt, "#9a7b4f")}<span>${pct(dugOf(p) / p.totalSqFt)}</span></div>` : ""}
       ${!p.gig || gigScopeOf(p).includes("framing") ? `<div class="progress"><span>Framed</span>${bar(framedOf(p) / p.totalSqFt, "var(--yellow)")}<span>${pct(framedOf(p) / p.totalSqFt)}</span></div>` : ""}
       ${!p.gig || gigScopeOf(p).includes("insulation") ? `<div class="progress"><span>Insulated</span>${bar(insulatedOf(p) / p.totalSqFt, "var(--green)")}<span>${pct(insulatedOf(p) / p.totalSqFt)}</span></div>` : ""}
@@ -2201,7 +2258,7 @@ function hints(state: GameState, p: Project): string {
   const wholeSubRunning = (p.subs ?? []).some((s) => s.state === "active" && s.phase === "whole");
   if (p.solo && careerStageOf(state) === "labourer") {
     if (state.travel?.toProjectId === p.id)
-      out.push(`You're driving here — arriving ${formatClock(state.travel.arrivesAt)}. No tools until the truck stops.`);
+      out.push(`You're driving here — arriving ${clock(state.travel.arrivesAt)}. No tools until the truck stops.`);
     else if (playerLocationOf(state).projectId !== p.id) {
       const q = travelQuoteFor(state, playerLocationOf(state), p.gig ?? { x: 0, y: 0 });
       out.push(
@@ -2311,8 +2368,9 @@ function certChip(state: GameState, w: Worker, id: CertId): string {
   const days = expiresInDays(state, exp);
   const valid = certValid(w, id, state.time);
   const cls = !valid ? "chip bad" : days !== null && days <= 14 ? "chip warn" : "chip";
+    const clsMark = !valid ? "✕ " : days !== null && days <= 14 ? "⚠ " : "";
   const label = !valid ? "expired" : days === null ? "" : `${days}d`;
-  return `<span class="${cls}">${certById(id).name}${label ? ` · ${label}` : ""}</span>`;
+  return `<span class="${cls}">${clsMark}${certById(id).name}${label ? ` · ${label}` : ""}</span>`;
 }
 
 /** A firm's reliability, shown only as a word — never the number. */
@@ -2711,9 +2769,9 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
       const available = isAvailable(w, state.time);
       const status =
         w.injuredUntil && w.injuredUntil > state.time
-          ? `<span class="chip bad">Injured until ${formatClock(w.injuredUntil)}</span>`
+          ? `<span class="chip bad">✕ Injured until ${clock(w.injuredUntil)}</span>`
           : w.chargedUntil && w.chargedUntil > state.time
-            ? `<span class="chip bad">Charged until ${formatClock(w.chargedUntil)}</span>`
+            ? `<span class="chip bad">✕ Charged until ${clock(w.chargedUntil)}</span>`
             : w.trainingUntil && w.trainingUntil > state.time
               ? `<span class="chip">Training: ${certById(w.trainingCert!).name}</span>`
               : "";
@@ -2739,7 +2797,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
       const certs = CERTS.map((c) => certChip(state, w, c.id)).join("");
       const wLoc = workerLocationOf(state, w);
       const wTravel = w.travel ?? (w.isPlayer ? state.travel : null);
-      const locationLine = `<p class="muted small">${wTravel ? `Driving to ${esc(wTravel.toLabel)} — arriving ${formatClock(wTravel.arrivesAt)}` : `At: ${esc(wLoc.label)}`}${assignedProject ? ` · assigned: ${esc(assignedProject.name.split(",")[0])}` : ""}</p>`;
+      const locationLine = `<p class="muted small">${wTravel ? `Driving to ${esc(wTravel.toLabel)} — arriving ${clock(wTravel.arrivesAt)}` : `At: ${esc(wLoc.label)}`}${assignedProject ? ` · assigned: ${esc(assignedProject.name.split(",")[0])}` : ""}</p>`;
       const assignRow =
         w.isPlayer && careerStageOf(state) === "labourer" && act.length > 1
           ? `<p class="muted small">One body, one site — switch gigs by driving from the Site tab dispatch, not from here.</p>`
@@ -3093,7 +3151,7 @@ function bids(state: GameState): string {
           return `
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
-        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${isBiddableTender(state, t) ? `<span class="chip">Within reach</span>` : `<span class="chip warn">Out of reach for now</span>`}${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}${t.specGrade === "premium" ? `<span class="chip">Premium spec · +${Math.round(SPEC_BONUS_RATE * 100)}% if board averages premium</span>` : ""}</div>
+        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${isBiddableTender(state, t) ? `<span class="chip">Within reach</span>` : `<span class="chip warn">⚠ Out of reach for now</span>`}${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">⚠ Requires COR</span>`) : ""}${t.specGrade === "premium" ? `<span class="chip">Premium spec · +${Math.round(SPEC_BONUS_RATE * 100)}% if board averages premium</span>` : ""}</div>
         ${scopeChips(t)}
         <p class="muted small">${num(t.totalSqFt)} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}
@@ -3188,7 +3246,7 @@ function events(state: GameState): string {
     .map(
       (l) => `
     <article class="card event ${l.kind}">
-      <span class="muted small">${formatClock(l.time)}</span>
+      <span class="muted small">${clock(l.time)}</span>
       <h2>${esc(l.title)}</h2>
       <p>${esc(l.body)}</p>
       ${l.realWorld ? `<div class="realworld"><span class="pixel small">On a real site</span><p>${esc(l.realWorld)}</p></div>` : ""}

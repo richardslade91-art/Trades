@@ -1249,6 +1249,23 @@ export type HelpId =
   | "funding"
   | "townStage";
 
+/* ---------- Open Doors (v1.31): language + accessibility ----
+ * Presentation only. Nothing in the sim reads prefs: the same
+ * career plays byte-identically in either language, at any text
+ * size, in either contrast. Absent = English, 100%, standard
+ * contrast — every pre-v1.31 save opens exactly as it always did. */
+export type Language = "en" | "fr";
+export type TextScale = 100 | 115 | 130;
+
+export interface PrefsState {
+  /** UI language. Absent means English (en-CA). */
+  language?: Language;
+  /** Text size percent. Absent means 100. */
+  textScale?: TextScale;
+  /** High-contrast palette. Absent/false = the house palette. */
+  highContrast?: boolean;
+}
+
 export interface BooksState {
   /** Daily snapshots, oldest first, ring-capped (see ledger.ts). */
   snapshots: DaySnapshot[];
@@ -1626,6 +1643,9 @@ export interface GameState {
    * ring starts at the next day rollover and no sim value reads
    * it, so old saves play exactly as v1.27. --- */
   books?: BooksState;
+  /* --- Open Doors (v1.31). Absent = English, 100% text, standard
+   * contrast. Presentation only; no sim value reads it. --- */
+  prefs?: PrefsState;
   /* --- Iron & Grades (v1.29). Absent = renting everything and
    * standard grade throughout: old saves play exactly as v1.28
    * until the player buys iron or orders off-grade. --- */
