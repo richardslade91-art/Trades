@@ -12,7 +12,7 @@ import {
 } from "../src/ui/pwa";
 import { ICON_PNG_BASE64 } from "../src/ui/pwaIcons";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
+import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard, wordOfMouthOf } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
@@ -48,6 +48,8 @@ import {
   wearHeirloom,
 } from "../src/game/heirlooms";
 import { equipHeirloom, maintainHeirloom } from "../src/game/actions";
+import { STORY_BEATS, dailyStory, presentedBeat, storyBeatById, storyQueueLength } from "../src/game/story";
+import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
@@ -8304,5 +8306,195 @@ describe("v1.34 Heirlooms — named tool loot with history", () => {
     expect(s.heirlooms?.bevTrowel).toBeDefined();
     expect(s.log.some((l) => l.title.includes("Heirloom earned"))).toBe(true);
     expect(s.history?.some((h) => h.text.includes("Heirloom earned"))).toBe(true);
+  });
+});
+
+describe("v1.35 Story Beats — the people arc", () => {
+  it("thresholds queue scenes in order, one presented at a time, never twice", () => {
+    const s = fresh(); // owner start: registered, crew already hired
+    expect(s.story).toEqual({ seen: {}, queue: [], answered: {} });
+    const events = dailyStory(s, 2);
+    expect(events.map((e) => e.title)).toEqual([
+      "A moment — The papers are signed",
+      "A moment — Somebody's first day",
+    ]);
+    expect(storyQueueLength(s)).toBe(2);
+    expect(presentedBeat(s)?.id).toBe("registration");
+    // Latched: the same thresholds never queue again.
+    expect(dailyStory(s, 3)).toEqual([]);
+    expect(storyQueueLength(s)).toBe(2);
+    // Only the head can be answered.
+    expect(answerStoryBeat(s, "firstHire", "teach").ok).toBe(false);
+    expect(answerStoryBeat(s, "registration", "nonsense").ok).toBe(false);
+    expect(answerStoryBeat(s, "registration", "thank").ok).toBe(true);
+    expect(presentedBeat(s)?.id).toBe("firstHire");
+    expect(s.story?.answered?.registration).toBe("thank");
+    // Answered beats stay answered.
+    expect(answerStoryBeat(s, "registration", "ask").ok).toBe(false);
+  });
+
+  it("every threshold has its person and its scene", () => {
+    const s = fresh();
+    s.story = { seen: {}, queue: [], answered: {} };
+    s.reputation = 20;
+    s.subdivisionRecord = { housesSold: 1, housesOccupied: 1, qualitySum: 90, profit: 1 };
+    s.daily = { streak: 0, bestStreak: 0, completed: 0, founderFunded: 0, playerFunded: 0, torchPassedDay: 80 };
+    s.magnate = { sinceDay: 90 };
+    s.prestige = { retirements: 1, bankedLegacy: 50 };
+    const proj = projectsOf(s)[0];
+    if (proj) proj.inspectionsFailed = 1;
+    dailyStory(s, 100);
+    expect(s.story?.queue).toEqual([
+      "registration", "firstHire", "firstFailedInspection",
+      "firstHouseOccupied", "rep10", "rep20", "torch", "magnate", "retirement",
+    ]);
+    expect(STORY_BEATS).toHaveLength(9);
+    const people = STORY_BEATS.map((b) => b.person);
+    for (const who of ["bev", "brent", "dana", "gord", "crowe", "venn"])
+      expect(people).toContain(who);
+    // Character beats have no wrong answer; consequence beats trade.
+    expect(STORY_BEATS.filter((b) => b.kind === "character").map((b) => b.id)).toEqual([
+      "registration", "firstHouseOccupied", "rep10", "retirement",
+    ]);
+  });
+
+  it("a veteran career latches passed beats as seen, choices never replayed", () => {
+    const s = fresh();
+    s.story = undefined; // a pre-v1.35 save
+    s.reputation = 25;
+    s.subdivisionRecord = { housesSold: 3, housesOccupied: 2, qualitySum: 270, profit: 9 };
+    expect(dailyStory(s, 300)).toEqual([]);
+    const latched = s.story as unknown as { queue?: string[]; seen?: Record<string, number> };
+    expect(latched.queue).toEqual([]);
+    expect(Object.keys(latched.seen ?? {}).sort()).toEqual([
+      "firstHire", "firstHouseOccupied", "registration", "rep10", "rep20",
+    ]);
+    // Future thresholds still present normally.
+    s.magnate = { sinceDay: 310 };
+    expect(dailyStory(s, 311).map((e) => e.title)).toEqual(["A moment — The account, upgraded"]);
+    expect(presentedBeat(s)?.id).toBe("magnate");
+  });
+
+  it("choices land bounded consequences; dismissal applies the stated default", () => {
+    const s = fresh();
+    dailyStory(s, 2);
+    const bevBefore = peopleOf(s).bev.opinion;
+    const cashBefore = s.cash;
+    expect(answerStoryBeat(s, "registration", "joke").ok).toBe(true);
+    expect(peopleOf(s).bev.opinion).toBe(bevBefore + 2);
+    expect(wordOfMouthOf(s)).toBe(52);
+    expect(s.cash).toBe(cashBefore);
+    expect(ledgerOf(s).bev.at(-1)?.reason).toContain("made her laugh");
+    // Dismissal = the default ("teach"): Bev +4, crew loyalty +2.
+    const loyaltyBefore = s.workers.filter((w) => !w.isPlayer).map((w) => w.loyalty ?? 70);
+    expect(dismissStoryBeat(s, "firstHire").ok).toBe(true);
+    expect(s.story?.answered?.firstHire).toBe("teach");
+    expect(peopleOf(s).bev.opinion).toBe(bevBefore + 2 + 4);
+    s.workers.filter((w) => !w.isPlayer).forEach((w, i) =>
+      expect(w.loyalty).toBe(Math.min(100, loyaltyBefore[i] + 2)),
+    );
+    // Every effect in the book is bounded.
+    for (const beat of STORY_BEATS)
+      for (const o of beat.options) {
+        for (const [, delta] of o.effect.opinion ?? []) expect(Math.abs(delta)).toBeLessThanOrEqual(6);
+        expect(Math.abs(o.effect.wom ?? 0)).toBeLessThanOrEqual(3);
+        expect(Math.abs(o.effect.cash ?? 0)).toBeLessThanOrEqual(500);
+        expect(o.effect.legacy ?? 0).toBeLessThanOrEqual(3);
+        expect(o.effect.loyalty ?? 0).toBeLessThanOrEqual(3);
+      }
+  });
+
+  it("beats queue through offline catch-up and present on return", () => {
+    const s = fresh(11);
+    s.lastSavedReal = Date.now() - 1000 * 60 * 60 * 24 * 5; // five days away
+    const report = catchUpOffline(s)!;
+    expect(report).toBeTruthy();
+    expect(storyQueueLength(s)).toBeGreaterThanOrEqual(2);
+    expect(presentedBeat(s)?.id).toBe("registration");
+    expect(report.report?.headlines.some((h) => h.includes("waiting on the Site tab"))).toBe(true);
+    // Nothing was auto-answered in absence.
+    expect(s.story?.answered).toEqual({});
+  });
+
+  it("the scene renders with portrait and default stated; French is whole", () => {
+    const s = fresh();
+    dailyStory(s, 2);
+    const site = renderGame(s, "site", null);
+    expect(site).toContain("The papers are signed");
+    expect(site).toContain('data-action="story-answer"');
+    expect(site).toContain('data-action="story-dismiss"');
+    expect(site).toContain("Not now");
+    expect(site).toContain("Pay the crew before I pay myself");
+    expect(site).toContain("1 more waiting");
+    s.prefs = { language: "fr" };
+    const fr = renderGame(s, "site", null);
+    expect(fr).toContain("Les papiers sont signés");
+    expect(fr).toContain("Plus tard");
+    expect(fr).toContain("Payer l&#39;équipe avant de me payer");
+    expect(missingFrKeys()).toEqual([]);
+    for (const beat of STORY_BEATS) {
+      expect(beat.titleFr.length).toBeGreaterThan(3);
+      expect(beat.bodyFr.length).toBeGreaterThan(60);
+      expect(beat.options.length).toBeGreaterThanOrEqual(2);
+      expect(beat.options.some((o) => o.id === beat.defaultOption)).toBe(true);
+      for (const o of beat.options) {
+        expect(o.labelFr.length).toBeGreaterThan(3);
+        expect(o.outcomeFr.length).toBeGreaterThan(30);
+      }
+    }
+    expect(storyBeatById("torch")?.person).toBe("crowe");
+  });
+
+  it("the people ledger reads standing from the systems that use it", () => {
+    const s = fresh();
+    adjustOpinion(s, "gord", 25, "Steady customer"); // 10 + 25 = 35 ≥ 30
+    adjustOpinion(s, "bev", 30, "Ran clean gigs as a labourer");
+    const record = renderGame(s, "record", null);
+    expect(record).toContain("Last interaction — day");
+    expect(record).toContain("Steady customer");
+    expect(record).toContain("shaves 3% off every price");
+    expect(record).toContain("sends work your way");
+    expect(record).toContain("your standing there reads Lv");
+    expect(record).toContain("the founders still fund");
+    // After the torch, the founders' line says so.
+    s.daily = { streak: 0, bestStreak: 0, completed: 0, founderFunded: 0, playerFunded: 0, torchPassedDay: 77 };
+    expect(renderGame(s, "record", null)).toContain("the torch passed on day 77");
+  });
+
+  it("old saves backfill absent; malformed story records drop entry by entry", () => {
+    const s = fresh();
+    dailyStory(s, 2);
+    answerStoryBeat(s, "registration", "ask");
+    const round = deserialize(serialize(s))!;
+    expect(round.story?.queue).toEqual(["firstHire"]);
+    expect(round.story?.answered?.registration).toBe("ask");
+    const old = JSON.parse(serialize(fresh())) as Record<string, unknown>;
+    delete old.story;
+    expect(deserialize(JSON.stringify(old))!.story).toBeUndefined();
+    const corrupt = JSON.parse(serialize(s)) as { story: unknown };
+    corrupt.story = {
+      seen: { registration: 2, firstHire: 2, freeLunch: 1, rep10: "soon" },
+      queue: ["firstHire", "firstHire", "registration", "magnate", 42],
+      answered: { registration: "ask", bogus: "x", rep20: 7 },
+    };
+    const cleaned = deserialize(JSON.stringify(corrupt))!;
+    expect(Object.keys(cleaned.story?.seen ?? {}).sort()).toEqual(["firstHire", "registration"]);
+    // Queue: deduped, answered and unseen beats removed.
+    expect(cleaned.story?.queue).toEqual(["firstHire"]);
+    expect(cleaned.story?.answered).toEqual({ registration: "ask" });
+    const wrecked = JSON.parse(serialize(s)) as { story: unknown };
+    wrecked.story = "a novel";
+    expect(deserialize(JSON.stringify(wrecked))!.story).toBeUndefined();
+  });
+
+  it("queueing lands through the ordinary day roll in advance()", () => {
+    const s = fresh(7);
+    advance(s, 60 * 24 * 3);
+    expect(presentedBeat(s)?.id).toBe("registration");
+    expect(s.log.some((l) => l.title.startsWith("A moment —"))).toBe(true);
+    // Unanswered, the queue costs the sim nothing: answering late
+    // is the same scene, not a penalty.
+    expect(dismissStoryBeat(s, "registration").ok).toBe(true);
+    expect(presentedBeat(s)?.id).toBe("firstHire");
   });
 });

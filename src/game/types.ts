@@ -1318,6 +1318,35 @@ export interface HeirloomRecord {
   condition?: number;
 }
 
+/* ---------- Story beats (v1.35) ---------- */
+
+export type StoryBeatId =
+  | "registration"
+  | "firstHire"
+  | "firstFailedInspection"
+  | "firstHouseOccupied"
+  | "rep10"
+  | "rep20"
+  | "torch"
+  | "magnate"
+  | "retirement";
+
+/** The people arc's bookkeeping. Absent on a pre-v1.35 save means
+ * the career predates the beats: on the first day roll every beat
+ * whose threshold is already passed latches as seen, unplayed —
+ * a veteran is never asked to re-live registration. A fresh
+ * career starts with an empty record and meets each beat as it
+ * comes. */
+export interface StoryState {
+  /** Beat id → game day it queued (or latched retroactively). */
+  seen?: Partial<Record<StoryBeatId, number>>;
+  /** Beats waiting to be answered, oldest first. Only the head
+   * is presented; the rest wait their turn, offline included. */
+  queue?: StoryBeatId[];
+  /** Beat id → option id chosen (the default's id when dismissed). */
+  answered?: Partial<Record<StoryBeatId, string>>;
+}
+
 export interface MagnateState {
   /** Game day the magnate stage was recognized. Absent = not yet:
    * the stage is also derived live from its terms, so a veteran
@@ -1684,6 +1713,11 @@ export interface GameState {
    * play exactly as v1.33, and earning is retroactive on the
    * next day roll, so a veteran's milestones are honoured. --- */
   heirlooms?: Partial<Record<HeirloomId, HeirloomRecord>>;
+  /* --- Story Beats (v1.35). Absent = a career that predates the
+   * people arc: passed thresholds latch as seen on the first day
+   * roll, choices never replayed. Fresh careers carry an empty
+   * record from creation. --- */
+  story?: StoryState;
   /* --- The Ledger (v1.28). Absent = nothing recorded yet; the
    * ring starts at the next day rollover and no sim value reads
    * it, so old saves play exactly as v1.27. --- */

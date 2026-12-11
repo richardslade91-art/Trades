@@ -1402,6 +1402,77 @@ Object.assign(PHRASES, {
   "is already sharp and oiled": "est déjà aiguisé et huilé",
 });
 
+/* Story Beats (v1.35): scenes are bilingual in story.ts and
+ * render through keep(); the people-ledger depth lines, log
+ * fragments and ledger reasons translate here. */
+Object.assign(PHRASES, {
+  "Last interaction — day": "Dernière interaction — jour",
+  "No moments in the ledger yet.": "Aucun moment au registre pour l'instant.",
+  "Mentor, and she sends work your way — her name opens doors yours hasn't reached yet.":
+    "Mentore, et elle vous envoie du travail — son nom ouvre des portes que le vôtre n'a pas encore atteintes.",
+  "Mentor. She still checks your corners, and still answers the phone.":
+    "Mentore. Elle vérifie encore vos coins, et répond encore au téléphone.",
+  "The mentor's gone quiet. That silence costs more than it sounds like.":
+    "La mentore est devenue silencieuse. Ce silence coûte plus qu'il n'y paraît.",
+  "Mentor — thirty years of taper, watching what you become.":
+    "Mentore — trente ans de tirage de joints, à regarder ce que vous devenez.",
+  "Rival, friendly. He'll undercut you in March and buy the coffee after.":
+    "Rival, amical. Il va vous couper les prix en mars et payer le café après.",
+  "Rival, and it's personal. QuickHang prices your jobs like a grudge.":
+    "Rival, et c'est personnel. QuickHang price vos contrats comme une rancune.",
+  "Rival. QuickHang Bros sets the price you have to beat honestly.":
+    "Rival. QuickHang Bros fixe le prix que vous devez battre honnêtement.",
+  "Superintendent at": "Surintendante chez",
+  "your standing there reads Lv": "votre réputation là-bas est au niveau",
+  "and she spends her credibility on it.": "et elle dépense sa crédibilité là-dessus.",
+  "Superintendent, currently at": "Surintendante, présentement chez",
+  "Her word travels between GCs faster than yours does.":
+    "Sa parole voyage entre les entrepreneurs généraux plus vite que la vôtre.",
+  "Retired from the yard. The favour retired with him; the friendship didn't.":
+    "Retraité de la cour. La faveur est partie avec lui; l'amitié, non.",
+  "Yard rep, and his ledger shaves 3% off every price you pay.":
+    "Représentant de la cour, et son registre retranche 3 % de chaque prix que vous payez.",
+  "Yard rep. A warmer ledger (opinion 30+) would shave 3% off every price.":
+    "Représentant de la cour. Un registre plus chaleureux (opinion 30+) retrancherait 3 % de chaque prix.",
+  "Founding father — the torch passed on day":
+    "Père fondateur — le flambeau est passé le jour",
+  "the town's funding is yours, their names stay in the ledger.":
+    "le financement du village est à vous, leurs noms restent au registre.",
+  "Founding father — the founders still fund":
+    "Père fondateur — les fondateurs financent encore",
+  "of the daily town work.": "du travail quotidien du village.",
+  "A moment": "Un moment",
+  "Somebody wants a word, when you have a minute. It's waiting on the Site tab; the work doesn't stop for it, and neither does the clock.":
+    "Quelqu'un veut vous parler, quand vous aurez une minute. Ça attend dans l'onglet Chantier; le travail n'arrête pas pour ça, et l'horloge non plus.",
+  "Registered the business — crew paid first":
+    "Entreprise enregistrée — l'équipe payée en premier",
+  "Registered the business — asked, and listened":
+    "Entreprise enregistrée — a demandé, et écouté",
+  "Registered the business — made her laugh":
+    "Entreprise enregistrée — l'a fait rire",
+  "Taught the first hire properly": "A bien formé la première embauche",
+  "Owned the first failed inspection": "A assumé la première inspection échouée",
+  "Argued the drawings on a failed inspection":
+    "A contesté les plans lors d'une inspection échouée",
+  "Stood at the door for the first family":
+    "Était à la porte pour la première famille",
+  "First family housed, no fuss made": "Première famille logée, sans flafla",
+  "Shook hands at reputation ten": "Poignée de main à la réputation dix",
+  "Needled him in the diner at reputation ten":
+    "L'a taquiné au resto à la réputation dix",
+  "Made the summit list — and the promise":
+    "Sur la liste du sommet — et la promesse faite",
+  "Negotiated at the summit": "A négocié au sommet",
+  "Built the founders' bench": "A bâti le banc des fondateurs",
+  "Took the torch quietly": "A pris le flambeau discrètement",
+  "Fed the crew at the yard": "A nourri l'équipe dans la cour",
+  "Renegotiated the account like a magnate":
+    "A renégocié le compte comme un magnat",
+  "Kept her number through retirement":
+    "A gardé son numéro à travers la retraite",
+  "Framed the first pay stub": "A encadré le premier talon de paie",
+});
+
 /* ---------- The localizer ---------- */
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

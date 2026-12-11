@@ -167,6 +167,7 @@ import {
   dailyOf,
   ensureDaily,
   founderById,
+  founderShareFor,
 } from "../game/founders";
 import {
   HOME_VALUE_BY_STAGE,
@@ -181,6 +182,7 @@ import {
 } from "../game/founding";
 import { GLOSSARY, LEDGER_METRICS, compactOn, explainerById, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
 import { HEIRLOOMS, HEIRLOOM_MAINTAIN_COST, equippedHeirloom, heirloomRecord, heirloomsEarned } from "../game/heirlooms";
+import { presentedBeat, storyQueueLength } from "../game/story";
 import {
   EQUIPMENT,
   EQUIPMENT_FOR_TASK,
@@ -673,12 +675,13 @@ function site(state: GameState, ui: RenderUiState = {}): string {
   const dispatch = dispatchCard(state) + plannerCard(state);
   const scenario = scenarioCard(state);
   const choice = choiceCard(state);
+  const story = storyCard(state);
   const live = liveShiftCard(state);
-  if (!act.length) return live + choice + scenario + capacity + dispatch + materials + finances + receivables;
+  if (!act.length) return live + choice + story + scenario + capacity + dispatch + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
   // Materials above the project cards (v1.12): ordering is the
   // most-tapped Site action and should not sit below every job.
-  return live + choice + scenario + capacity + dispatch + materials + cards + finances + receivables;
+  return live + choice + story + scenario + capacity + dispatch + materials + cards + finances + receivables;
 }
 
 /** The Live Shift entry card (v1.2): what it is, what it costs
@@ -854,6 +857,32 @@ function choiceCard(state: GameState): string {
         ${c.options.map((o) => `<button data-action="choice" data-id="${esc(o.id)}">${esc(o.label)}</button>`).join("")}
       </div>
     </section>`;
+}
+
+/** A story beat (v1.35) renders at the top of the Site tab in
+ * the pendingChoice pattern — the scene, the person, one button
+ * per answer, and a dismissal whose default outcome is stated.
+ * Only the queue's head shows; the rest wait their turn. The
+ * scene text is bilingual in story.ts and renders through
+ * keep(), like heirlooms. */
+function storyCard(state: GameState): string {
+  const def = presentedBeat(state);
+  if (!def) return "";
+  const fr = lang === "fr";
+  const person = PERSON_INFO.find((p) => p.id === def.person);
+  const waiting = storyQueueLength(state) - 1;
+  const defaultLabel = def.options.find((o) => o.id === def.defaultOption);
+  return keep(`
+    <section class="card choice">
+      <div class="line"><h2>${esc(fr ? def.titleFr : def.title)}</h2><span class="muted small">${fr ? "Un moment" : "A moment"}${waiting > 0 ? ` · ${waiting} ${fr ? "en attente" : "more waiting"}` : ""}</span></div>
+      ${person ? `<div class="line"><span class="person-id">${PORTRAITS[person.id] ? `<img class="portrait" src="${PORTRAITS[person.id]}" alt="Portrait of ${esc(person.name)}" />` : ""}${esc(person.name)} — ${esc(person.role)}</span></div>` : ""}
+      <p>${esc(fr ? def.bodyFr : def.body)}</p>
+      <div class="row wrap">
+        ${def.options.map((o) => `<button data-action="story-answer" data-id="${def.id}" data-a="${esc(o.id)}">${esc(fr ? o.labelFr : o.label)}</button>`).join("")}
+        <button class="small" data-action="story-dismiss" data-id="${def.id}">${fr ? "Plus tard" : "Not now"} — ${esc(fr ? (defaultLabel?.labelFr ?? "") : (defaultLabel?.label ?? ""))}</button>
+      </div>
+      <p class="muted small">${fr ? "Le travail n'arrête pas pour ça. Laisser passer, c'est choisir la réponse par défaut, ci-dessus." : "The work doesn't stop for this. Letting it pass chooses the default answer, shown above."}</p>
+    </section>`);
 }
 
 /** The labourer prologue's home page: progress toward registration,
@@ -1226,11 +1255,50 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
       }
       <div class="line"><span>Bankruptcies</span><span>${state.bankruptcies ?? 0}</span></div>
     </section>`;
-  // People (v1.4): the relationship ledgers — where each named
-  // person works now, what they think of you, and the last few
-  // moments that decided it.
+  // People (v1.4, deepened v1.35): the relationship ledgers —
+  // where each named person works now, what they think of you,
+  // the standing that opinion buys in the systems that read it
+  // (GC rep, Gord's yard discount, the founders' funding share),
+  // and the last interaction that decided it.
   const opinionWord = (op: number): string =>
     op < -40 ? "Hostile" : op < -10 ? "Cold" : op < 15 ? "Neutral" : op < 45 ? "Warm" : "Loyal";
+  const relationshipLine = (id: string, opinion: number, company: string): string => {
+    switch (id) {
+      case "bev":
+        return opinion >= 50
+          ? "Mentor, and she sends work your way — her name opens doors yours hasn't reached yet."
+          : opinion >= 15
+            ? "Mentor. She still checks your corners, and still answers the phone."
+            : opinion < -10
+              ? "The mentor's gone quiet. That silence costs more than it sounds like."
+              : "Mentor — thirty years of taper, watching what you become.";
+      case "brent":
+        return opinion >= 15
+          ? "Rival, friendly. He'll undercut you in March and buy the coffee after."
+          : opinion < -10
+            ? "Rival, and it's personal. QuickHang prices your jobs like a grudge."
+            : "Rival. QuickHang Bros sets the price you have to beat honestly.";
+      case "dana": {
+        const gc = GCS.find((g) => company.startsWith(g.name.split(" ")[0]));
+        return gc
+          ? `Superintendent at ${gc.name} — your standing there reads Lv ${gcRepOf(state, gc.id)}, and she spends her credibility on it.`
+          : `Superintendent, currently at ${company}. Her word travels between GCs faster than yours does.`;
+      }
+      case "gord":
+        return company === "Retired"
+          ? "Retired from the yard. The favour retired with him; the friendship didn't."
+          : opinion >= 30
+            ? "Yard rep, and his ledger shaves 3% off every price you pay."
+            : "Yard rep. A warmer ledger (opinion 30+) would shave 3% off every price.";
+      default: {
+        // The founding fathers: regard read against the funding.
+        const torchDay = state.daily?.torchPassedDay;
+        return torchDay !== undefined
+          ? `Founding father — the torch passed on day ${torchDay}; the town's funding is yours, their names stay in the ledger.`
+          : `Founding father — the founders still fund ${Math.round(founderShareFor(state) * 100)}% of the daily town work.`;
+      }
+    }
+  };
   const peopleSection = `
     <section class="card">
       <h2>People</h2>
@@ -1238,11 +1306,15 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
       ${PERSON_INFO.map((info) => {
         const person = peopleOf(state)[info.id];
         if (!person) return "";
-        const entries = [...(ledgerOf(state)[info.id] ?? [])].slice(-3).reverse();
+        const all = ledgerOf(state)[info.id] ?? [];
+        const entries = [...all].slice(-3).reverse();
+        const last = all[all.length - 1];
         return `
       <div class="line"><span class="person-id">${PORTRAITS[info.id] ? `<img class="portrait" src="${PORTRAITS[info.id]}" alt="Portrait of ${esc(info.name)}" />` : ""}${esc(info.name)} — ${esc(info.role)}</span><span class="muted small">${esc(person.company)}</span></div>
       <div class="progress"><span>${opinionWord(person.opinion)}</span>${bar((person.opinion + 100) / 200, person.opinion < -10 ? "#e0483e" : person.opinion >= 45 ? "#58b368" : "#e8a33d")}<span>${person.opinion > 0 ? "+" : ""}${person.opinion}</span></div>
-      ${entries.map((e) => `<div class="line"><span class="small muted">Day ${e.day} · ${esc(e.reason)}</span><span class="small">${e.delta > 0 ? `+${e.delta}` : e.delta}</span></div>`).join("")}`;
+      <p class="small muted">${esc(relationshipLine(info.id, person.opinion, person.company))}</p>
+      ${last ? `<div class="line"><span class="small">Last interaction — day ${last.day}: ${esc(last.reason)}</span><span class="small">${last.delta > 0 ? `+${last.delta}` : last.delta}</span></div>` : `<p class="small muted">No moments in the ledger yet.</p>`}
+      ${entries.slice(1).map((e) => `<div class="line"><span class="small muted">Day ${e.day} · ${esc(e.reason)}</span><span class="small">${e.delta > 0 ? `+${e.delta}` : e.delta}</span></div>`).join("")}`;
       }).join("")}
     </section>`;
   // What you've learned (v1.4): the collection so far, in the

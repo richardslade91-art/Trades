@@ -342,6 +342,56 @@ export function deserialize(json: string): GameState | null {
         if (Object.keys(h).length === 0) parsed.heirlooms = undefined;
       }
     }
+    // v1.35 Story Beats: absent = a career that predates the
+    // people arc; dailyStory latches passed thresholds as seen
+    // on the first day roll, choices never replayed. Malformed
+    // records drop entry by entry; the queue keeps only known,
+    // seen, unanswered beats, each at most once.
+    if (parsed.story !== undefined) {
+      const st = parsed.story;
+      if (st === null || typeof st !== "object") parsed.story = undefined;
+      else {
+        const beatIds = [
+          "registration", "firstHire", "firstFailedInspection",
+          "firstHouseOccupied", "rep10", "rep20", "torch",
+          "magnate", "retirement",
+        ];
+        if (st.seen !== undefined) {
+          if (st.seen === null || typeof st.seen !== "object") st.seen = undefined;
+          else
+            for (const id of Object.keys(st.seen)) {
+              const day = (st.seen as Record<string, unknown>)[id];
+              if (!beatIds.includes(id) || typeof day !== "number" || !Number.isFinite(day) || day < 0)
+                delete (st.seen as Record<string, unknown>)[id];
+            }
+        }
+        if (st.answered !== undefined) {
+          if (st.answered === null || typeof st.answered !== "object") st.answered = undefined;
+          else
+            for (const id of Object.keys(st.answered)) {
+              const opt = (st.answered as Record<string, unknown>)[id];
+              if (!beatIds.includes(id) || typeof opt !== "string" || !opt)
+                delete (st.answered as Record<string, unknown>)[id];
+            }
+        }
+        if (st.queue !== undefined) {
+          if (!Array.isArray(st.queue)) st.queue = undefined;
+          else {
+            const kept: string[] = [];
+            for (const id of st.queue)
+              if (
+                typeof id === "string" &&
+                beatIds.includes(id) &&
+                st.seen?.[id as never] !== undefined &&
+                st.answered?.[id as never] === undefined &&
+                !kept.includes(id)
+              )
+                kept.push(id);
+            st.queue = kept as typeof st.queue;
+          }
+        }
+      }
+    }
     // v1.28 The Ledger: absent = nothing recorded yet; recording
     // starts at the next day rollover, honestly dated. Malformed
     // books drop wholesale; individual snapshots that don't parse
@@ -870,6 +920,15 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
         : `There were ${summary.incidents} incidents on site while you were away.`,
     );
   if (state.pendingChoice) headlines.push(`A decision is waiting: ${state.pendingChoice.title}.`);
+  // Story beats queued while away (v1.35) present on return, one
+  // at a time — mentioned, never auto-answered.
+  const storyWaiting = state.story?.queue?.length ?? 0;
+  if (storyWaiting > 0)
+    headlines.push(
+      storyWaiting === 1
+        ? "Somebody wants a word — a moment is waiting on the Site tab."
+        : `${storyWaiting} moments are waiting on the Site tab — people want a word.`,
+    );
 
   const newLogs = state.log.filter((l) => !logsBefore.has(l));
   const payments = newLogs

@@ -1741,6 +1741,10 @@ export function newGame(opts: NewGameOptions): GameState {
     nextId: 10,
     lastIncidentTime: 0,
     lastSavedReal: Date.now(),
+    // Story Beats (v1.35): a fresh career meets each beat as its
+    // threshold comes. Absent story state means a pre-v1.35 save,
+    // whose passed thresholds latch as seen instead (story.ts).
+    story: { seen: {}, queue: [], answered: {} },
   };
 
   if (career) {

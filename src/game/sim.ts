@@ -149,6 +149,7 @@ import {
   wearHeirloom,
 } from "./heirlooms";
 import { recordSnapshot } from "./ledger";
+import { dailyStory } from "./story";
 import { dailySupply, supplyPriceMult, supplyShortageMult } from "./supply";
 import {
   EQUIPMENT_FOR_TASK,
@@ -529,6 +530,14 @@ function stepWorld(
           addHistory(state, { kind: "milestone", text: ev.history });
           addLog(state, { kind: "info", title: ev.title, body: ev.body });
         }
+      }
+      // Story Beats (v1.35): career thresholds queue their scenes
+      // on the day roll, one presented at a time, never blocking
+      // the clock online or offline. Deterministic, no RNG; a
+      // pre-v1.35 career latches passed thresholds as seen.
+      if (rolledDay) {
+        for (const ev of dailyStory(state, today))
+          addLog(state, { kind: "info", title: ev.title, body: ev.body });
       }
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.

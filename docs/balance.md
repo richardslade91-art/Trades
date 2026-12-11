@@ -2988,3 +2988,48 @@ finishing — the size a named tool should be. Quality/mentor/
 fatigue/XP magnitudes are exact-multiplier unit tests
 (0.88/0.82 deficiency, 1.10 apprentice XP, 0.92/0.90 fatigue,
 1.05 carrier XP at full condition).
+
+## v1.35 Story Beats (the people arc)
+
+Nine authored scenes at career thresholds — registration and
+first hire (Bev), first failed inspection and reputation 20
+(Dana), first family housed (Marta Venn), reputation 10
+(Brent), the founders' torch (Elias Crowe), magnate
+recognition (Gord), the morning after a retirement (Bev).
+Character beats (registration, first house, rep 10,
+retirement) have no wrong answer; consequence beats (first
+hire, failed inspection, rep 20, torch, magnate) trade small
+bounded things. Every effect is capped in the definitions:
+opinion ±2–6, word of mouth ±3, cash −$400…+$500, legacy
++1–3, crew loyalty +2–3, a trait-signal nudge of 2. Beats
+latch deterministically on the day roll (no RNG), queue
+oldest-first, present one at a time in their own queue (never
+clobbering an integrity pendingChoice), and dismissal applies
+the default stated on the card. A pre-v1.35 career latches
+already-passed thresholds as seen on its first day roll —
+choices are never replayed; only future thresholds present.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Owner-start firm seeded to rep 8 / $40k, smallest biddable
+tender bid at fair margin daily, stock kept ahead with floors
+loaded, phase-sequenced crew (frame → wait for the inspector →
+fix faults → insulate → hang walls/ceilings → tape) assigned
+daily, contracts only. With beats left queued and unanswered,
+serialized state (books/prefs/story/wall-clock stripped,
+"A moment" log lines filtered) is **byte-identical to v1.34
+pristine on every seed** — per-seed SHA-256 matched exactly
+(d17412a9…, 44b6fce0…, f310de12…, 7ac6d6ce…, 99ec8108…,
+b81634b0…, 768dd386…, 7000a1e6…). Three to four beats queued
+per run (registration, first hire, first failed inspection,
+rep 10 on the seeds that reached it); queueing itself touches
+no sim input. The harness is harsh — median cash ≈ −$16.5k,
+completions 0–3, bankruptcies 1–3 — zero drift is the point.
+
+**Auto-dismissed defaults.** Same harness, every presented
+beat dismissed the morning it queues: cash, reputation,
+completions, bankruptcies and word of mouth **identical to
+pristine on every seed**; the only drift is the scenes'
+intended residue — Bev's opinion 25 → 33 (+4 registration,
++4 first hire), Dana +4 on seeds whose inspection failed,
+legacy +1 where that beat's default banked it. Bounded,
+legible, and exactly the size a conversation should be.

@@ -79,6 +79,7 @@ import { dailyOf, ensureDaily, founderById } from "./founders";
 import { stageGateOpen, townStageOf } from "./founding";
 import { magnateOf, researchBlocker, techBidBonus, techDef } from "./magnate";
 import { HEIRLOOM_MAINTAIN_COST, heirloomDef, heirloomRecord } from "./heirlooms";
+import { presentedBeat } from "./story";
 import { DEPOSIT_RATE, askingPriceFor, buildNeeds, logQuality } from "./sales";
 import {
   GROUND_ORDER,
@@ -2911,4 +2912,50 @@ export function maintainHeirloom(state: GameState, id: HeirloomId): ActionResult
     ok: true,
     message: `${def.name}: sharpened, oiled, wiped down ($${HEIRLOOM_MAINTAIN_COST}). Full strength again.`,
   };
+}
+
+/**
+ * Answer the presented story beat (v1.35). Only the head of the
+ * queue can be answered — scenes play in the order the career
+ * earned them, one at a time. Consequences are bounded by the
+ * definitions in story.ts: regard, word of mouth, a few hundred
+ * dollars, a point or three of legacy. No RNG is drawn; a scene
+ * is authored, not rolled.
+ */
+export function answerStoryBeat(
+  state: GameState,
+  beatId: string,
+  optionId: string,
+): ActionResult {
+  const def = presentedBeat(state);
+  if (!def || def.id !== beatId) return fail("That moment isn't waiting.");
+  const option = def.options.find((o) => o.id === optionId);
+  if (!option) return fail("That isn't one of the answers.");
+  const story = state.story!;
+  story.queue = (story.queue ?? []).slice(1);
+  (story.answered ??= {})[def.id] = option.id;
+  const fx = option.effect;
+  for (const [who, delta, reason] of fx.opinion ?? [])
+    adjustOpinion(state, who, delta, reason);
+  if (fx.wom)
+    state.wordOfMouth = Math.min(100, Math.max(0, wordOfMouthOf(state) + fx.wom));
+  if (fx.cash) state.cash += fx.cash;
+  if (fx.legacy) state.legacyScore = legacyOf(state) + fx.legacy;
+  if (fx.loyalty)
+    for (const w of state.workers)
+      if (!w.isPlayer) w.loyalty = Math.min(100, Math.max(0, (w.loyalty ?? 70) + fx.loyalty));
+  if (fx.signal) bumpSignal(state, fx.signal[0], fx.signal[1]);
+  addLog(state, { kind: "info", title: def.title, body: option.outcome });
+  return { ok: true, message: option.outcome };
+}
+
+/**
+ * Dismiss the presented beat (v1.35): the default outcome stated
+ * on the card applies, exactly as if chosen. A scene can wait,
+ * but it is never a toll gate.
+ */
+export function dismissStoryBeat(state: GameState, beatId: string): ActionResult {
+  const def = presentedBeat(state);
+  if (!def || def.id !== beatId) return fail("That moment isn't waiting.");
+  return answerStoryBeat(state, beatId, def.defaultOption);
 }
