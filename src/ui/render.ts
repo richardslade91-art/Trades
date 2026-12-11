@@ -27,7 +27,7 @@ import {
   traitById,
   truckTierDef,
 } from "../game/content";
-import { HEADERS, KEYART_ACT1, PORTRAITS } from "./art";
+import { HEADERS, KEYART_ACT1, PORTRAITS, TOWN_PLATES } from "./art";
 import { dayOf } from "../game/clock";
 import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
 import {
@@ -1626,6 +1626,15 @@ function stageCard(state: GameState): string {
 function cityPage(state: GameState, ui: RenderUiState = {}): string {
   const city = activeCity(state);
   const town = townOf(state);
+  // Town Plates (v1.39): the active town's watercolour plate,
+  // framed above the isometric town and switching with the base
+  // town. Presentation only — alt and caption ride the string
+  // table, and keep() shields the data URI from the phrase table.
+  const plate = keep(`
+    <figure class="town-plate">
+      <img src="${TOWN_PLATES[town]}" alt="${esc(t(lang, `town.plate.${town}.alt` as never))}" width="1152" height="384" loading="lazy" decoding="async" />
+      <figcaption>${esc(t(lang, `town.plate.${town}.caption` as never))}</figcaption>
+    </figure>`);
   const townButtons = `
     <section class="card">
       <h2>Where you're based</h2>
@@ -1707,7 +1716,7 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + stageCard(state) + needs + map + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
+  return townButtons + stageCard(state) + needs + plate + map + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
 }
 
 

@@ -3166,3 +3166,46 @@ pristine on every seed** — per-seed SHA-256 matched exactly
 engines); zero drift is the point. Unlock records reached
 4–11 of the original thirteen, so the achievement threshold
 change never bit in either engine.
+
+## v1.39 Town Plates (painted towns)
+
+Presentation only: the City tab hangs the active town's
+watercolour plate — Halston (water tower, founders' hall,
+sawmill creek, framed houses, red maples, white truck) or
+Port Sable (harbour wharf and crane, brick storefronts,
+cold-storage silo, scaffold, gold maples, white truck) —
+framed above the isometric town, switching with the base
+town. Alt text and captions ride the i18n string table in
+both languages; no text lives in the art (Art Bible §1).
+No save field changes and nothing in the sim reads the plate.
+
+**Art and bundle.** Source plates 2736×912 (880 KB / 782 KB)
+compressed to 1152×384 WebP at quality 74 — Halston
+93,510 B, Port Sable 74,544 B, inside the 50–160 KB plate
+budget and sharp at the card's widest (880 px) layout —
+embedded as base64 data URIs in `src/ui/art.ts`
+(1,322,365 → 1,546,937 B, +224,572 B) because the push
+channel is text-only; compressed copies backed up beside
+the headers and portraits. The JS bundle grows
+1,997,641 → 2,223,329 B (+225,688 B, +11.3%; gzip now
+~1,400 KB) and CSS by 511 B. That is real weight, paid
+once: the PWA cache holds it after first load, and the
+plate itself lazy-loads into a reserved 3:1 frame so the
+town map below never shifts.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Established firm (owner start seeded reputation 8 / $40,000),
+daily decisions: stock kept ahead, smallest biddable tender
+bid at fair margin when no contract runs, crew onto the
+running contract phase-sequenced (fix faults → frame →
+insulate → hang → tape → stock floors), base town switched
+to Port Sable on day 100 and back on day 150, French on
+even seeds. Both engines open the City tab daily — its
+pre-existing mega-project unlock announcements are part of
+play either way; only the v1.39 engine hangs the plate.
+Serialized state (books/prefs/wall-clock stripped) is
+**byte-identical to v1.38 pristine on every seed** —
+per-seed SHA-256 matched exactly (8/8). The harness is
+harsh (median cash −$12,335, reputation 6–9, one to two
+bankruptcies per seed in both engines); zero drift is
+the point.

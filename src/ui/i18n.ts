@@ -106,6 +106,12 @@ const STRINGS = {
     "town.flat": "Flat grid",
     "town.viewLabel": "Town map view",
     "town.hint": "Tap a tile to name it. The subdivision climbs its street lot by lot; lit windows mean somebody's home.",
+    "town.plate.halston.alt":
+      "Watercolour of New Halston at golden hour: the water tower, the founders' hall, the sawmill on the creek, two framed houses, red maples and the white truck.",
+    "town.plate.halston.caption": "New Halston — water tower, sawmill creek, houses on the climb.",
+    "town.plate.portsable.alt":
+      "Watercolour of Port Sable at dusk: the harbour wharf and crane, brick storefronts with lit windows, the cold-storage silo, a framed building under scaffold, gold maples and the white truck.",
+    "town.plate.portsable.caption": "Port Sable — wharf, brick storefronts, work under scaffold.",
     "help.gotIt": "Got it",
     "help.note": "Note",
     "help.dismiss": "Dismiss note about",
@@ -232,6 +238,12 @@ const STRINGS = {
     "town.flat": "Grille plane",
     "town.viewLabel": "Vue de la carte de la ville",
     "town.hint": "Touchez une tuile pour la nommer. Le lotissement monte sa rue lot par lot; des fenêtres allumées, c'est quelqu'un à la maison.",
+    "town.plate.halston.alt":
+      "Aquarelle de New Halston à l'heure dorée : le château d'eau, la salle des fondateurs, la scierie au bord du ruisseau, deux maisons en charpente, des érables rouges et le camion blanc.",
+    "town.plate.halston.caption": "New Halston — château d'eau, ruisseau de la scierie, maisons qui montent.",
+    "town.plate.portsable.alt":
+      "Aquarelle de Port Sable au crépuscule : le quai et la grue du port, des devantures de brique aux fenêtres allumées, le silo d'entreposage frigorifique, un bâtiment en charpente sous échafaudage, des érables dorés et le camion blanc.",
+    "town.plate.portsable.caption": "Port Sable — quai, devantures de brique, chantier sous échafaudage.",
     "help.gotIt": "Compris",
     "help.note": "Note",
     "help.dismiss": "Fermer la note sur",

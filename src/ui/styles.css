@@ -112,6 +112,36 @@ button, input { font: inherit; }
 .banner-text h2 { margin: 0; font-size: 20px; letter-spacing: 0.01em; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65); }
 .banner-text p { margin: 1px 0 0; font-size: 12px; color: #dbe6f2; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 
+/* Town plates (v1.39) — framed watercolour above the isometric
+   town; the 3:1 box is reserved before the image decodes, so the
+   map below never jumps. */
+.town-plate {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+}
+.town-plate img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  object-fit: cover;
+  object-position: center;
+}
+.town-plate figcaption {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 22px 14px 9px;
+  background: linear-gradient(to bottom, transparent, rgba(10, 14, 18, 0.62));
+  color: #fff;
+  font-size: 12px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
 /* ---------- Cards & shared bits ---------- */
 
 .card {
@@ -511,7 +541,7 @@ legend { margin-bottom: 8px; font-weight: 600; }
   --hivis: #ffe600;
   --steel: #c3d2e2;
 }
-.screen.hc .card, .screen.hc .banner, .screen.hc .hero { border-width: 2px; }
+.screen.hc .card, .screen.hc .banner, .screen.hc .hero, .screen.hc .town-plate { border-width: 2px; }
 .screen.hc button { border-width: 2px; }
 .screen.hc .muted { color: var(--muted); }
 .screen.hc .chip { color: var(--text); border-color: var(--line); }

@@ -14,8 +14,8 @@ import { ICON_PNG_BASE64 } from "../src/ui/pwaIcons";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
 import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, seasonOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard, wordOfMouthOf } from "../src/game/state";
 import { CARDS, CERTS, COURSES, HARD_SCENARIOS, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
-import { renderCreation, renderGame } from "../src/ui/render";
-import { HEADERS, PORTRAITS } from "../src/ui/art";
+import { esc, renderCreation, renderGame } from "../src/ui/render";
+import { HEADERS, PORTRAITS, TOWN_PLATES } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
 import { acceptDaily, acceptGig, declineDaily, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, refreshTenders, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
@@ -8996,6 +8996,72 @@ describe("the codex complete (v1.38): learning corpus", () => {
           codexShelves(s);
           renderGame(s, "cards", null);
         }
+      }
+      return serialize({ ...s, lastSavedReal: 0 });
+    };
+    expect(run(true)).toBe(run(false));
+  });
+});
+
+describe("town plates (v1.39): the painted towns", () => {
+  it("both plates are embedded WebP data URIs inside the size budget", () => {
+    for (const plate of [TOWN_PLATES.halston, TOWN_PLATES.portsable]) {
+      expect(plate.startsWith("data:image/webp;base64,UklGR")).toBe(true);
+      const bytes = Math.floor((plate.length - "data:image/webp;base64,".length) * 3 / 4);
+      expect(bytes).toBeGreaterThan(50_000);
+      expect(bytes).toBeLessThan(160_000);
+    }
+    expect(TOWN_PLATES.halston).not.toBe(TOWN_PLATES.portsable);
+  });
+
+  it("the City tab hangs the active town's plate above the isometric town", () => {
+    const s = fresh();
+    const halston = renderGame(s, "city", null);
+    expect(halston).toContain('class="town-plate"');
+    expect(halston).toContain(TOWN_PLATES.halston.slice(100, 220));
+    expect(halston).not.toContain(TOWN_PLATES.portsable.slice(100, 220));
+    expect(halston).toContain(esc(t("en", "town.plate.halston.alt" as never)));
+    expect(halston).toContain(esc(t("en", "town.plate.halston.caption" as never)));
+    expect(halston).toContain('loading="lazy"');
+    expect(halston).toContain('decoding="async"');
+    expect(halston).toContain('width="1152" height="384"');
+    // Framed above the town map, not buried under it.
+    expect(halston.indexOf('class="town-plate"')).toBeLessThan(halston.indexOf("town-svg"));
+
+    expect(switchTown(s, "portsable").ok).toBe(true);
+    const port = renderGame(s, "city", null);
+    expect(port).toContain(TOWN_PLATES.portsable.slice(100, 220));
+    expect(port).not.toContain(TOWN_PLATES.halston.slice(100, 220));
+    expect(port).toContain(esc(t("en", "town.plate.portsable.alt" as never)));
+    expect(port).toContain(esc(t("en", "town.plate.portsable.caption" as never)));
+  });
+
+  it("alt text and captions speak French, with no missing keys", () => {
+    const s = fresh();
+    s.prefs = { language: "fr" };
+    const halston = renderGame(s, "city", null);
+    expect(halston).toContain(esc(t("fr", "town.plate.halston.alt" as never)));
+    expect(halston).toContain("Aquarelle de New Halston");
+    expect(halston).toContain(esc(t("fr", "town.plate.halston.caption" as never)));
+    switchTown(s, "portsable");
+    const port = renderGame(s, "city", null);
+    expect(port).toContain(esc(t("fr", "town.plate.portsable.alt" as never)));
+    expect(port).toContain("Aquarelle de Port Sable");
+    expect(port).toContain(esc(t("fr", "town.plate.portsable.caption" as never)));
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("presentation only: looking at the plates changes no career", () => {
+    const run = (look: boolean) => {
+      const s = fresh(21);
+      // Warm the City tab once in both arms: its pre-existing
+      // mega-project announcements are part of play either way.
+      renderGame(s, "city", null);
+      for (let d = 0; d < 30; d++) {
+        advance(s, 60 * 24);
+        if (d === 14) switchTown(s, "portsable");
+        if (d === 16) switchTown(s, "halston");
+        if (look) renderGame(s, "city", null);
       }
       return serialize({ ...s, lastSavedReal: 0 });
     };
