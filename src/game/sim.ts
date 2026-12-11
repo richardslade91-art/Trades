@@ -95,6 +95,7 @@ import {
   strainBodyFactor,
 } from "./attributes";
 import { runPolicies } from "./policies";
+import { calendarOf, dailyPlan } from "./calendar";
 import {
   CURE_DAYS,
   CURE_DAYS_WINTER,
@@ -443,6 +444,9 @@ function stepWorld(
       // grandfathered town's population moves exactly as v1.23.
       if (rolledDay && isFoundingStart(state)) dailyFounding(state, today);
       dailySubs(state, today);
+      // The Calendar (v1.25): yesterday's unhonoured pins slip to
+      // today with the reason named. No pins, no-op.
+      if (rolledDay) dailyPlan(state, today);
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.
       // Prologue board behaviour is Slice 1 exactly. Only
@@ -3786,6 +3790,23 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
   // Word of mouth and the town (v1.13).
   const arch = p.gig?.archetype;
   if (stage === 0) state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + (arch === "repair" ? 3 : 2));
+  // Buffer is not laziness (v1.25): a promise planned with at
+  // least a day of slack on the calendar and kept earns a whisper
+  // more word of mouth. Small, deliberate, un-farmable — the pin
+  // must predate the promise by a day and the promise must hold.
+  let bufferNote = "";
+  if (stage === 0 && p.gig?.promiseDay !== undefined && state.calendar?.pins.length) {
+    const buffered = state.calendar.pins.some(
+      (pin) => pin.kind === "project" && pin.projectId === p.id && pin.day <= p.gig!.promiseDay! - 1,
+    );
+    if (buffered) {
+      state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + 1);
+      calendarOf(state).stats!.buffered += 1;
+      bufferNote = " Planned with buffer and kept — word travels (+1).";
+    }
+  }
+  if (state.calendar?.pins.length)
+    state.calendar.pins = state.calendar.pins.filter((pin) => pin.projectId !== p.id);
   const city = cityForProject(state, p);
   if (p.gig?.clientKind === "shop") city.jobs = Math.min(100, city.jobs + 0.3);
   else
@@ -3826,7 +3847,7 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
   addLog(state, {
     kind: "money",
     title: owner ? "Service job complete" : "Gig complete",
-    body: `${p.name}: $${payout.toLocaleString()} cash on the spot${docked ? ` ($${docked.toLocaleString()} docked — the promise slipped)` : ""}. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.${stage === 0 ? " Word of mouth +." : ""}`,
+    body: `${p.name}: $${payout.toLocaleString()} cash on the spot${docked ? ` ($${docked.toLocaleString()} docked — the promise slipped)` : ""}. Grades — quality ${g.quality}, speed ${g.speed}, safety ${g.safety}, waste ${g.waste}.${stage === 0 ? " Word of mouth +." : ""}${bufferNote}`,
   });
   topUpGigBoard(state, rng);
 }

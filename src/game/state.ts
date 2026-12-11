@@ -1256,6 +1256,30 @@ function juggleStrainBase(state: GameState): JuggleStrain {
  */
 export function juggleStrain(state: GameState): JuggleStrain {
   const strain = juggleStrainBase(state);
+  // The Calendar (v1.25): double booking is a deliberate, visible
+  // gamble — more sites pinned today than hands to stand on them
+  // raises strain whether the plan is advisory or binding. No
+  // pins, no change: the promises alone set the level, as before.
+  const pins = state.calendar?.pins;
+  if (pins?.length) {
+    const today = dayOf(state.time);
+    const sites = new Set(
+      pins
+        .filter((p) => p.day === today)
+        .map((p) => (p.kind === "lot" ? `lot:${p.lotId}` : `project:${p.projectId}`)),
+    ).size;
+    const capacity = Math.max(1, state.workers.filter((w) => w.role !== "pm").length);
+    if (sites > capacity) {
+      const planLevel = (sites > capacity + 1 ? 2 : 1) as 1 | 2;
+      if (planLevel > strain.level) {
+        strain.level = planLevel;
+        strain.label = planLevel === 2 ? "Overwhelmed" : "Strained";
+        strain.reason = `Double-booked by your own calendar: ${sites} sites pinned today, ${capacity} hand${capacity === 1 ? "" : "s"} to stand on them — fatigue climbs faster and work gets sloppier. Buffer is not laziness.`;
+      } else {
+        strain.reason += ` Your calendar double-books today too (${sites} sites, ${capacity} hands).`;
+      }
+    }
+  }
   if (strain.level > 0) {
     const avg = playerBodyAvg(state);
     strain.reason +=

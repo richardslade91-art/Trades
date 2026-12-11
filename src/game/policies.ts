@@ -26,7 +26,9 @@ import {
   workerLocationOf,
   workerProject,
 } from "./state";
-import { acceptGig, assignProject, orderMaterials, submitBid, taskBlocker } from "./actions";
+import { acceptGig, assignGroundwork, assignProject, orderMaterials, submitBid, taskBlocker } from "./actions";
+import { notePlanWork, pinsOn, planBinding, planBonusFor } from "./calendar";
+import { GROUND_TASK_OF, groundBlocker, nextGroundTask } from "./groundwork";
 import {
   addLog,
   boardPrice,
@@ -330,10 +332,47 @@ function runForemanBoard(state: GameState, away: ReadonlySet<number>): void {
   }
   unpause(state, "foremanBoard");
   const projects = activeProjects(state);
+
+  // The Calendar (v1.25): a binding plan is policy. Lot pins due
+  // today muster idle eligible hands first — manual productive
+  // assignments are never yanked, the plan only fills free hands.
+  if (planBinding(state)) {
+    for (const pin of pinsOn(state, dayOf(state.time))) {
+      if (pin.kind !== "lot" || !pin.lotId || !pin.groundTask) continue;
+      const lot = state.subdivision?.lots.find((l) => l.id === pin.lotId);
+      if (!lot || nextGroundTask(lot) !== pin.groundTask) continue;
+      if (state.workers.some((w) => w.lotId === lot.id)) continue; // already crewed
+      const hands = state.workers
+        .filter(
+          (w) =>
+            !w.isPlayer &&
+            !away.has(w.id) &&
+            isAvailable(w, state.time) &&
+            w.role !== "pm" &&
+            !w.lotId &&
+            !w.travel &&
+            w.fatigue < 85 &&
+            (w.task === "idle" || w.task === "practice") &&
+            !groundBlocker(w, pin.groundTask!),
+        )
+        .slice(0, 2);
+      for (const w of hands) {
+        if (assignGroundwork(state, w.id, lot.id).ok) {
+          statsOf(state).assignments += 1;
+          addLog(state, {
+            kind: "info",
+            title: "Plan: binding",
+            body: `${lead.name} put ${w.name} on ${taskById(GROUND_TASK_OF[pin.groundTask]).label.toLowerCase()} at Lot ${lot.number} as planned — it was pinned for today.`,
+          });
+        }
+      }
+    }
+  }
   if (projects.length === 0) return;
 
   for (const w of state.workers) {
     if (w.isPlayer || away.has(w.id) || !isAvailable(w, state.time) || w.role === "pm") continue; // the owner assigns themselves
+    notePlanWork(state, w); // already standing on today's pin counts as kept
     if (w.lotId) continue; // groundwork crew are placed by hand (v1.18); the board never yanks a lot
     if (w.travel || (w.isPlayer && state.travel)) continue;
     if (w.fatigue >= 85) continue; // a wrecked hand rests; the board doesn't spend bodies
@@ -387,7 +426,8 @@ function runForemanBoard(state: GameState, away: ReadonlySet<number>): void {
       for (const task of tasks) {
         const score =
           taskFit(w, task) +
-          promiseBonus -
+          promiseBonus +
+          planBonusFor(state, p, task) -
           travelPenalty -
           (overCapacity ? 8 : 0) -
           (apprenticeOver ? 4 : 0) +
@@ -403,6 +443,7 @@ function runForemanBoard(state: GameState, away: ReadonlySet<number>): void {
     }
     if (w.task !== task) {
       w.task = task;
+      notePlanWork(state, w);
       statsOf(state).assignments += 1;
       // Log legibly, not endlessly: one line per hand per day; the
       // counter and return report carry the full count.
@@ -528,6 +569,9 @@ export function runPolicies(state: GameState, away: ReadonlySet<number> = new Se
   if (policyEnabled(state, "bidPolicy")) runBidPolicy(state);
   if (policyEnabled(state, "serviceDispatch")) runServiceDispatch(state);
   if (policyEnabled(state, "standingOrders")) runStandingOrders(state);
-  if (policyEnabled(state, "foremanBoard")) runForemanBoard(state, away);
+  // A binding calendar (v1.25) runs the board even if the general
+  // foreman's-board policy is off: the plan itself is the policy
+  // the player wrote, and it executes in absence like the rest.
+  if (policyEnabled(state, "foremanBoard") || planBinding(state)) runForemanBoard(state, away);
   void d;
 }

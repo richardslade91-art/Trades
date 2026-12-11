@@ -91,7 +91,18 @@ import {
   nextSubdivisionLandCost,
   tradeStageLabel,
 } from "./groundwork";
-import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TradeId, Worker } from "./types";
+import {
+  PLAN_HORIZON_DAYS,
+  PLAN_MAX_PINS,
+  bindingEarned,
+  calendarOf,
+  notePlanWork,
+  pinBufferDays,
+  pinLabel,
+  planWarnings,
+  remainingPhaseTasks,
+} from "./calendar";
+import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -123,6 +134,7 @@ export function assignTask(state: GameState, workerId: number, taskId: TaskId): 
   const w = state.workers.find((x) => x.id === workerId)!;
   w.task = taskId;
   w.lotId = undefined; // a new task means leaving the lot (v1.18)
+  notePlanWork(state, w); // manual hands honour today's pins too (v1.25)
   const req = taskById(taskId).requiresCert;
   if (req && !certValid(w, req, state.time)) {
     return { ok: true, message: `Warning: ${w.name}'s ${certById(req).name} has expired.` };
@@ -850,6 +862,7 @@ export function assignProject(state: GameState, workerId: number, projectId: str
   w.lotId = undefined;
   if (["surveyLot", "clearLot", "digLot"].includes(w.task)) w.task = "idle";
   if (w.isPlayer) state.playerSiteId = projectId;
+  notePlanWork(state, w);
   return { ok: true, message: `${w.name} → ${p.name}.` };
 }
 
@@ -1070,6 +1083,108 @@ export function setPolicyRule(state: GameState, id: PolicyId, rule: string, valu
     return { ok: true, message: `Bid posture: ${c.margin}${c.commercialMargin ? ` (commercial ${c.commercialMargin})` : ""}, cash guard $${c.cashReserve.toLocaleString()}.` };
   }
   return fail("That policy has no rules to set — it runs on the foreman's judgement.");
+}
+
+/* ---------- The Calendar: binding phase scheduling (v1.25) ---------- */
+
+/**
+ * Pin a phase to a day inside the two-week horizon. Warnings —
+ * double booking, short scheduling, planning past a promise —
+ * ride back in the message and never block: the gamble is
+ * deliberate and visible (Richard's spec), strain collects.
+ */
+export function pinPlan(
+  state: GameState,
+  kind: "project" | "lot",
+  targetId: string,
+  task: TaskId | GroundTaskId,
+  day: number,
+): ActionResult {
+  const today = dayOf(state.time);
+  if (!Number.isInteger(day) || day < today || day > today + PLAN_HORIZON_DAYS - 1)
+    return fail(`The calendar plans ${PLAN_HORIZON_DAYS} days out — pin between day ${today} and day ${today + PLAN_HORIZON_DAYS - 1}.`);
+  const cal = calendarOf(state);
+  const pin: PlanPin = { id: 0, day, kind, createdDay: today };
+  if (kind === "project") {
+    const p = activeProjects(state).find((x) => x.id === targetId);
+    if (!p) return fail("That job isn't running — nothing to plan.");
+    if (!remainingPhaseTasks(p).includes(task as TaskId))
+      return fail(`${taskById(task as TaskId).label} isn't ahead on ${p.name} — plan the phases that remain.`);
+    pin.projectId = targetId;
+    pin.task = task as TaskId;
+  } else {
+    const lot = state.subdivision?.lots.find((l) => l.id === targetId);
+    if (!lot) return fail("No such lot — buy the subdivision first.");
+    if (!GROUND_ORDER.includes(task as GroundTaskId))
+      return fail("That isn't a task in the order of operations.");
+    pin.lotId = targetId;
+    pin.groundTask = task as GroundTaskId;
+  }
+  // One pin per phase: re-pinning moves the pin, it never stacks.
+  // Tap +3d on a phase planned for Monday and it now sits Thursday.
+  const existing = cal.pins.find(
+    (p) =>
+      p.kind === kind &&
+      p.projectId === pin.projectId &&
+      p.lotId === pin.lotId &&
+      p.task === pin.task &&
+      p.groundTask === pin.groundTask,
+  );
+  if (existing) {
+    if (existing.day === day) return fail(`${pinLabel(state, pin)} is already pinned to day ${day}.`);
+    const from = existing.day;
+    existing.day = day;
+    existing.honouredDay = undefined;
+    const warnings = planWarnings(state, existing);
+    return {
+      ok: true,
+      message: `Re-pinned: ${pinLabel(state, existing)} moved day ${from} → day ${day}.${warnings.length ? ` ⚠ ${warnings.join(" ")}` : ""}`,
+    };
+  }
+  if (cal.pins.length >= PLAN_MAX_PINS)
+    return fail(`The calendar holds ${PLAN_MAX_PINS} pins — unpin something before planning more. A plan nobody can read is a wish.`);
+  pin.id = (cal.nextPinId = (cal.nextPinId ?? 0) + 1);
+  cal.pins.push(pin);
+  const warnings = planWarnings(state, pin);
+  const buffer = pinBufferDays(state, pin);
+  const bufferNote =
+    buffer !== null && buffer > 0
+      ? ` Buffer: ${buffer} day${buffer === 1 ? "" : "s"} between plan and promise — buffer is not laziness.`
+      : "";
+  return {
+    ok: true,
+    message: `Pinned: ${pinLabel(state, pin)}, day ${day}.${bufferNote}${warnings.length ? ` ⚠ ${warnings.join(" ")}` : ""}`,
+  };
+}
+
+export function unpinPlan(state: GameState, pinId: number): ActionResult {
+  const cal = state.calendar;
+  const pin = cal?.pins.find((p) => p.id === pinId);
+  if (!cal || !pin) return fail("That pin is already gone.");
+  cal.pins = cal.pins.filter((p) => p.id !== pinId);
+  return { ok: true, message: `Unpinned: ${pinLabel(state, pin)} (was day ${pin.day}).` };
+}
+
+/**
+ * Binding execution toggle. Earned with a foreman or PM on staff —
+ * the plan becomes policy and the foreman's board prefers pinned
+ * work, online and in absence. Advisory is the default and the
+ * prologue's whole calendar: one body, one plan, your own thumb.
+ */
+export function setCalendarBinding(state: GameState, on: boolean): ActionResult {
+  if (on && !bindingEarned(state))
+    return fail(
+      careerStageOf(state) !== "owner"
+        ? "Binding plans need a foreman to run them — register the business and hire one. Until then the calendar advises and you drive."
+        : "Binding plans are earned by putting a foreman or project manager on staff — somebody has to run the board. The calendar advises until then.",
+    );
+  calendarOf(state).binding = on;
+  return {
+    ok: true,
+    message: on
+      ? "Plan is binding — the foreman's board will prefer pinned work on its day, here or while you're away. Your manual assignments still win."
+      : "Plan is advisory again — pins warn and teach, nobody is assigned by them.",
+  };
 }
 
 /* ---------- The career prologue: gigs, interview, sponsor, register ---------- */
@@ -2281,6 +2396,7 @@ export function assignGroundwork(state: GameState, workerId: number, lotId: stri
   if (blocker) return fail(blocker);
   w.lotId = lotId;
   w.task = GROUND_TASK_OF[task];
+  notePlanWork(state, w);
   return {
     ok: true,
     message: `${w.name} (${tradeStageLabel(w)}) → Lot ${lot.number}: ${GROUND_TASK_INFO[task].label.toLowerCase()}.`,

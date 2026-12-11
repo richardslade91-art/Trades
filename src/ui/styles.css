@@ -421,6 +421,9 @@ legend { margin-bottom: 8px; font-weight: 600; }
 .week-cell.today { outline: 2px solid var(--accent, #b7791f); }
 .week-mark { display: block; }
 .week-mark.promise { font-weight: 700; }
+/* v1.25 The Calendar: pinned phases on the two-week strip */
+.week-mark.plan { color: var(--accent, #b7791f); }
+.week-mark.plan.kept { color: var(--green, #2e7d32); }
 .warn-text { color: #c2410c; font-weight: 600; }
 @media (max-width: 640px) { .week-strip { grid-template-columns: repeat(4, 1fr); } .dispatch-hop { align-items: flex-start; } }
 

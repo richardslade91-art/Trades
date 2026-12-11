@@ -18,6 +18,8 @@ import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
 import { developerTerms, lotStageLabel, nextGroundTask } from "../src/game/groundwork";
 import { askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../src/game/sales";
 import { dayOf, daysToMinutes } from "../src/game/clock";
+import { pinPlan, unpinPlan, setCalendarBinding } from "../src/game/actions";
+import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
 
@@ -6330,5 +6332,228 @@ describe("v1.24 the founding (town stages)", () => {
     const dropped = deserialize(JSON.stringify(bad))!;
     expect(dropped.foundingTown).toEqual({ stageSeen: "field", settlersArrived: 0 });
     expect(activeProjects(dropped).some((p) => p.firstStructure)).toBe(false);
+  });
+});
+
+describe("v1.25 the calendar — binding phase scheduling", () => {
+  const career = (seed = 42) =>
+    newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed, careerStart: true });
+  const earn = (s: GameState) => advance(s, 15);
+
+  it("pins phases inside the two-week horizon, refuses outside it and duplicates", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    const p = activeProjects(s)[0];
+    const task = gigNextTask(p)!;
+    const today = dayOf(s.time);
+    expect(pinPlan(s, "project", p.id, task, today + PLAN_HORIZON_DAYS - 1).ok).toBe(true);
+    expect(pinPlan(s, "project", p.id, task, today + PLAN_HORIZON_DAYS).ok).toBe(false);
+    expect(pinPlan(s, "project", p.id, task, today - 1).ok).toBe(false);
+    expect(pinPlan(s, "project", p.id, task, today + PLAN_HORIZON_DAYS - 1).ok).toBe(false); // duplicate
+    expect(s.calendar!.pins).toHaveLength(1);
+    expect(unpinPlan(s, s.calendar!.pins[0].id).ok).toBe(true);
+    expect(s.calendar!.pins).toHaveLength(0);
+    // Planner rows offer the held gig's remaining phases.
+    expect(plannablePhases(s).some((r) => r.id === p.id)).toBe(true);
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("The Calendar");
+    expect(html).toContain("Buffer is not laziness");
+  });
+
+  it("double booking warns with a strain forecast and raises strain — allowed, never blocked", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    const [a, b] = activeProjects(s);
+    const today = dayOf(s.time);
+    // One body in the prologue: two sites pinned today is the gamble.
+    expect(pinPlan(s, "project", a.id, gigNextTask(a)!, today).ok).toBe(true);
+    const r = pinPlan(s, "project", b.id, gigNextTask(b)!, today);
+    expect(r.ok).toBe(true);
+    expect(r.ok ? r.message : "").toContain("Double-booked");
+    expect(r.ok ? r.message : "").toContain("strain forecast");
+    expect(juggleStrain(s).level).toBeGreaterThanOrEqual(1);
+    expect(juggleStrain(s).reason).toContain("Double-booked by your own calendar");
+    // Unpinning restores the promise-only reading.
+    unpinPlan(s, s.calendar!.pins[1].id);
+    expect(juggleStrain(s).reason).not.toContain("Double-booked by your own calendar");
+  });
+
+  it("short scheduling warns with the inspection date math", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    p.inspectedFramed = 0;
+    p.inspectionDueAt = s.time + daysToMinutes(3);
+    p.inspectionKind = "framing";
+    const today = dayOf(s.time);
+    const r = pinPlan(s, "project", p.id, "insulate", today);
+    expect(r.ok).toBe(true);
+    expect(r.ok ? r.message : "").toContain("Short schedule");
+    expect(r.ok ? r.message : "").toContain(`day ${today + 3}`);
+    // Planning past a promise is named too.
+    const c = career(9);
+    acceptGig(c, c.tenders[0].id);
+    const g = activeProjects(c)[0];
+    const late = pinPlan(c, "project", g.id, gigNextTask(g)!, g.gig!.promiseDay! + 1);
+    expect(late.ok ? late.message : "").toContain("Planned past the promise");
+    expect(pinBufferDays(c, c.calendar!.pins[0])).toBe(-1);
+  });
+
+  it("binding is earned with a foreman/PM; advisory is the default", () => {
+    const s = fresh();
+    expect(setCalendarBinding(s, true).ok).toBe(false);
+    s.cash = 30000;
+    hire(s, "foreman");
+    expect(setCalendarBinding(s, true).ok).toBe(true);
+    expect(s.calendar!.binding).toBe(true);
+    expect(setCalendarBinding(s, false).ok).toBe(true);
+    const c = career(9);
+    expect(setCalendarBinding(c, true).ok).toBe(false); // prologue: advisory only
+  });
+
+  it("binding plan prefers pinned work; manual assignment still wins", () => {
+    const s = fresh();
+    s.cash = 30000;
+    hire(s, "foreman");
+    earn(s);
+    setCalendarBinding(s, true);
+    s.time = 7 * 60;
+    s.lumberFloor = 100;
+    s.boardsFloor = 100;
+    const p = projectsOf(s)[0];
+    // Framing done and inspected; insulation and hanging both open.
+    // The board's fit would pick by skill — the pin must decide.
+    p.framed = p.totalSqFt;
+    p.inspectedFramed = p.totalSqFt;
+    p.insulated = p.totalSqFt;
+    const today = dayOf(s.time);
+    expect(pinPlan(s, "project", p.id, "hangWalls", today).ok).toBe(true);
+    const apprentice = s.workers.find((w) => w.role === "apprentice")!;
+    apprentice.task = "idle";
+    advance(s, 15);
+    expect(apprentice.task).toBe("hangWalls");
+    expect(s.calendar!.pins[0].honouredDay).toBe(today);
+    expect(s.calendar!.stats!.kept).toBeGreaterThanOrEqual(1);
+    // Manual wins: a hand productively on the player's task is
+    // never yanked onto a pin.
+    const labourer = s.workers.find((w) => w.role === "labourer")!;
+    labourer.task = "tape";
+    p.inspectedHung = p.totalSqFt * 0.5;
+    p.hungWalls = p.totalSqFt * 0.5;
+    advance(s, 15);
+    expect(labourer.task).toBe("tape");
+  });
+
+  it("unhonoured pins slip a day with the reason named", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    const p = activeProjects(s)[0];
+    const today = dayOf(s.time);
+    pinPlan(s, "project", p.id, gigNextTask(p)!, today);
+    // Park the player idle so nobody honours the pin, roll a day.
+    s.workers[0].task = "idle";
+    advance(s, daysToMinutes(1) + 60);
+    const pin = s.calendar!.pins.find((x) => x.projectId === p.id);
+    expect(pin).toBeDefined();
+    expect(pin!.day).toBeGreaterThan(today);
+    expect(pin!.slipped).toBeGreaterThanOrEqual(1);
+    expect(s.calendar!.stats!.slipped).toBeGreaterThanOrEqual(1);
+    expect(s.log.some((l) => l.title === "Plan slipped")).toBe(true);
+  });
+
+  it("buffered promise kept earns the whisper; unbuffered does not", () => {
+    const run = (buffered: boolean) => {
+      const s = career(9);
+      s.tenders = s.tenders.map((t) => ({
+        ...t,
+        gig: { ...t.gig!, archetype: "service" as const, scope: ["tape" as const], promiseDays: 3 },
+      }));
+      acceptGig(s, s.tenders[0].id);
+      const p = activeProjects(s)[0];
+      const today = dayOf(s.time);
+      if (buffered) pinPlan(s, "project", p.id, "tape", today); // promise is +3: 3d buffer
+      const player = s.workers[0];
+      player.projectId = p.id;
+      player.task = "tape";
+      for (let i = 0; i < 72 && !p.completed; i++) advance(s, 60);
+      expect(p.completed).toBe(true);
+      return s;
+    };
+    const withBuffer = run(true);
+    const without = run(false);
+    expect(withBuffer.wordOfMouth).toBe((without.wordOfMouth ?? 50) + 1);
+    expect(withBuffer.calendar!.stats!.buffered).toBe(1);
+    expect(withBuffer.log.some((l) => l.body.includes("Planned with buffer"))).toBe(true);
+  });
+
+  it("offline: binding plan executes in absence and the report notes adherence", () => {
+    const s = fresh();
+    s.cash = 30000;
+    hire(s, "foreman");
+    earn(s);
+    setCalendarBinding(s, true);
+    s.lumberFloor = 100;
+    const p = projectsOf(s)[0];
+    const today = dayOf(s.time);
+    pinPlan(s, "project", p.id, "frameWalls", today);
+    for (const w of s.workers) if (!w.isPlayer && w.role !== "foreman") w.task = "idle";
+    s.lastSavedReal = 0;
+    const summary = catchUpOffline(s, daysToMinutes(2) * 1000)!;
+    expect(summary.report?.plan).toBeDefined();
+    expect(summary.report!.plan!.kept).toBeGreaterThanOrEqual(1);
+    const html = renderGame(s, "site", null, { returnReport: summary.report });
+    expect(html).toContain("Your calendar, while you were away");
+  });
+
+  it("lot pins warn on order, binding musters idle hands to the lot", () => {
+    const s = fresh();
+    s.reputation = 6;
+    s.cash = 40000;
+    expect(buySubdivision(s).ok).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    const today = dayOf(s.time);
+    // Pinning excavation before surveying is short scheduling.
+    const early = pinPlan(s, "lot", lot.id, "excavate", today + 1);
+    expect(early.ok).toBe(true);
+    expect(early.ok ? early.message : "").toContain("Short schedule");
+    unpinPlan(s, s.calendar!.pins[0].id);
+    hire(s, "foreman");
+    earn(s);
+    setCalendarBinding(s, true);
+    expect(pinPlan(s, "lot", lot.id, "survey", today).ok).toBe(true);
+    for (const w of s.workers) if (!w.isPlayer && w.role !== "foreman") w.task = "idle";
+    s.time = Math.max(s.time, today * 1440 - 1440 + 7 * 60);
+    advance(s, 15);
+    expect(s.workers.some((w) => w.lotId === lot.id)).toBe(true);
+  });
+
+  it("no pins = identical play; malformed calendar drops on load", () => {
+    const a = fresh(11);
+    const b = fresh(11);
+    advance(a, daysToMinutes(5));
+    advance(b, daysToMinutes(5));
+    expect(serialize({ ...b, lastSavedReal: 0 })).toBe(serialize({ ...a, lastSavedReal: 0 }));
+    // Round-trip keeps pins; garbage pins filter out.
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    const p = activeProjects(s)[0];
+    pinPlan(s, "project", p.id, gigNextTask(p)!, dayOf(s.time) + 1);
+    const back = deserialize(serialize(s))!;
+    expect(back.calendar!.pins).toHaveLength(1);
+    const raw = JSON.parse(serialize(s));
+    raw.calendar.pins.push({ id: "x", day: "soon", kind: "moon" });
+    raw.calendar.binding = "yes";
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.calendar!.pins).toHaveLength(1);
+    expect(cleaned.calendar!.binding).toBeUndefined();
+    const bad = JSON.parse(serialize(s));
+    bad.calendar = { pins: "many" };
+    expect(deserialize(JSON.stringify(bad))!.calendar).toBeUndefined();
+    // Pre-v1.25 save: absent calendar, advisory nothing.
+    const old = JSON.parse(serialize(fresh(9)));
+    delete old.calendar;
+    expect(deserialize(JSON.stringify(old))!.calendar).toBeUndefined();
+    expect(planWarnings(s, s.calendar!.pins[0])).toBeDefined();
   });
 });

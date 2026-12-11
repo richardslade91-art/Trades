@@ -820,6 +820,13 @@ export interface ReturnReport {
   levelUps: string[];
   fatigue: { name: string; fatigue: number }[];
   notes: string[];
+  /** The Calendar (v1.25): plan adherence while away. */
+  plan?: {
+    lines: string[];
+    kept: number;
+    slipped: number;
+    buffered: number;
+  };
   /** Delegation (v1.17): what the pre-made policies did in absence. */
   policies?: {
     lines: string[];
@@ -1005,6 +1012,45 @@ export interface DelegationState {
   lastPauseLogDay?: Partial<Record<PolicyId, number>>;
   /** Assignment-log throttle: worker id → last day logged. */
   lastAssignLogDay?: Record<number, number>;
+}
+
+/* ---------- The Calendar: binding phase scheduling (v1.25) ---------- */
+
+/**
+ * One planned phase pinned to a day (Richard, 2026-12-10: "phase
+ * one on Monday and phase 2 on Thursday because two other projects
+ * are active on Tuesday and Wednesday"). A pin is a decision made
+ * in advance: advisory by default, binding once a foreman or PM
+ * runs the board — the plan becomes policy. Double booking and
+ * short scheduling are allowed and warned, never blocked: the
+ * gamble is deliberate and visible, and strain collects the bill.
+ */
+export interface PlanPin {
+  id: number;
+  /** Absolute game day the phase is planned for. */
+  day: number;
+  kind: "project" | "lot";
+  projectId?: string;
+  lotId?: string;
+  /** Project phase task (gig or contract). */
+  task?: TaskId;
+  /** Subdivision lot task, in groundwork order. */
+  groundTask?: GroundTaskId;
+  createdDay: number;
+  /** Day crew actually took the pinned work up. Absent = not yet. */
+  honouredDay?: number;
+  /** How many times the pin has slipped a day. */
+  slipped?: number;
+}
+
+export interface CalendarState {
+  /** Binding execution: the foreman's board prefers pinned work.
+   * Earned with a foreman/PM on staff (delegation-consistent);
+   * absent/false = advisory — pins warn and teach, never assign. */
+  binding?: boolean;
+  pins: PlanPin[];
+  nextPinId?: number;
+  stats?: { kept: number; slipped: number; buffered: number };
 }
 
 /* ---------- Developing & legacy (v1.5) ---------- */
@@ -1348,6 +1394,9 @@ export interface GameState {
   /* --- Delegation (v1.17). Absent = nothing earned, nothing on:
    * old saves play identically until the player opts in. --- */
   delegation?: DelegationState;
+  /* --- The Calendar (v1.25). Absent = no pins, advisory nothing:
+   * old saves play identically until the player plans a phase. --- */
+  calendar?: CalendarState;
   /* --- Groundwork (v1.18). Absent = no subdivision bought; the
    * game plays exactly as v1.17 until the player opts in. --- */
   subdivision?: Subdivision;

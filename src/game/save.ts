@@ -279,6 +279,36 @@ export function deserialize(json: string): GameState | null {
         }
       }
     }
+    // v1.25 The Calendar: absent = no pins, advisory nothing.
+    // Malformed calendar state drops wholesale; individual pins
+    // that don't parse are filtered, never trusted.
+    if (parsed.calendar !== undefined) {
+      const c = parsed.calendar;
+      const ok = c !== null && typeof c === "object" && Array.isArray(c.pins);
+      if (!ok) parsed.calendar = undefined;
+      else {
+        c.pins = c.pins.filter(
+          (p) =>
+            p !== null &&
+            typeof p === "object" &&
+            typeof p.id === "number" &&
+            typeof p.day === "number" &&
+            (p.kind === "project" || p.kind === "lot") &&
+            (p.kind === "project"
+              ? typeof p.projectId === "string" && typeof p.task === "string"
+              : typeof p.lotId === "string" && typeof p.groundTask === "string"),
+        );
+        if (c.binding !== undefined && typeof c.binding !== "boolean") c.binding = undefined;
+        if (
+          c.stats !== undefined &&
+          (c.stats === null ||
+            typeof c.stats.kept !== "number" ||
+            typeof c.stats.slipped !== "number" ||
+            typeof c.stats.buffered !== "number")
+        )
+          c.stats = undefined;
+      }
+    }
     // v1.18 Groundwork: a malformed subdivision is dropped, never
     // trusted — land you can't read is land you don't own. Lot
     // assignments pointing at vanished lots stand down.
@@ -493,6 +523,7 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
   // Delegation snapshot (v1.17): policies execute inside advance();
   // the report diffs their counters and quotes their log lines.
   const policyStatsBefore = { ...(state.delegation?.stats ?? {}) } as Record<string, number>;
+  const planStatsBefore = { ...(state.calendar?.stats ?? { kept: 0, slipped: 0, buffered: 0 }) };
   const ledgerBefore = { ...(state.industry?.ledger ?? { imports: 0, exports: 0, firmShare: 0 }) };
   const policyUnlocksBefore = new Set(Object.keys(state.delegation?.unlocked ?? {}));
   const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds, offline: true });
@@ -580,6 +611,18 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
     levelUps,
     fatigue: applied.fatigue,
     notes: applied.notes,
+    plan: (() => {
+      const after = state.calendar?.stats ?? { kept: 0, slipped: 0, buffered: 0 };
+      const kept = after.kept - planStatsBefore.kept;
+      const slipped = after.slipped - planStatsBefore.slipped;
+      const buffered = after.buffered - planStatsBefore.buffered;
+      const lines = newLogs
+        .filter((l) => l.title === "Plan slipped" || l.title === "Plan: binding")
+        .map((l) => l.body)
+        .slice(0, 8);
+      if (kept === 0 && slipped === 0 && buffered === 0 && lines.length === 0) return undefined;
+      return { lines, kept, slipped, buffered };
+    })(),
     policies: (() => {
       const after = (state.delegation?.stats ?? {}) as Record<string, number>;
       const diff = (k: string): number => (after[k] ?? 0) - (policyStatsBefore[k] ?? 0);

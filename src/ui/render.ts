@@ -119,6 +119,16 @@ import {
 import { isBiddableTender } from "../game/state";
 import { POLICY_DEFS, delegationOf, policyUnlocked } from "../game/policies";
 import {
+  PLAN_HORIZON_DAYS,
+  bindingEarned,
+  pinBufferDays,
+  pinLabel,
+  pinsOf,
+  planBinding,
+  planWarnings,
+  plannablePhases,
+} from "../game/calendar";
+import {
   BUILD_ORDER,
   GROUND_ORDER,
   GROUND_TASK_INFO,
@@ -544,7 +554,7 @@ function site(state: GameState): string {
     <section class="card">
       <p class="muted small">${esc(tier.name)} · Contracts ${contractProjects(state).length}/${maxProjects(state)} · Service gigs ${heldGigs(state).length}/${gigSlotCap(state)} (own lane)${state.bankruptcies ? ` · Bankruptcies: ${state.bankruptcies}` : ""}</p>
     </section>`;
-  const dispatch = dispatchCard(state);
+  const dispatch = dispatchCard(state) + plannerCard(state);
   const scenario = scenarioCard(state);
   const choice = choiceCard(state);
   const live = liveShiftCard(state);
@@ -806,7 +816,7 @@ function prologueSite(state: GameState): string {
   const act = activeProjects(state);
   const gigCards = act.map((p) => projectCard(state, p)).join("");
   const noGig = act.length ? "" : `<p class="muted">No gig on the go. The Bids tab is your gig board.</p>`;
-  return bev + status + dispatchCard(state) + next + gigCards + noGig;
+  return bev + status + dispatchCard(state) + plannerCard(state) + next + gigCards + noGig;
 }
 
 /** The permanent work record: lifetime counters, rival tallies, GC
@@ -1693,11 +1703,13 @@ function dispatchCard(state: GameState): string {
       </div>`;
     })
     .join("");
-  // Week strip: service promises and contract inspections together.
+  // Two-week strip (v1.25): promises, inspections, fault windows
+  // and planned phases together — double booking visible before
+  // it bites. Two rows of seven; the horizon you can pin to.
   const today = dayOf(state.time);
   const promiseDays = held.map((p) => p.gig?.promiseDay).filter((d) => d !== undefined);
   const collision = promiseDays.some((d, i) => promiseDays.indexOf(d) !== i);
-  const cells = Array.from({ length: 7 }, (_, i) => {
+  const cells = Array.from({ length: PLAN_HORIZON_DAYS }, (_, i) => {
     const day = today + i;
     const marks: string[] = [];
     for (const p of held) {
@@ -1710,6 +1722,12 @@ function dispatchCard(state: GameState): string {
         if (p.inspectionDueAt && dayOf(p.inspectionDueAt) === day)
           marks.push(`<span class="week-mark">Contract inspection: ${esc(p.name.split(",")[0])}</span>`);
       }
+    for (const pin of pinsOf(state).filter((x) => x.day === day)) {
+      const buffer = pinBufferDays(state, pin);
+      marks.push(
+        `<span class="week-mark plan${pin.honouredDay !== undefined ? " kept" : ""}">📌 ${esc(pinLabel(state, pin))}${buffer !== null && buffer > 0 ? ` · ${buffer}d buffer` : ""}${pin.slipped ? ` · slipped ×${pin.slipped}` : ""}</span>`,
+      );
+    }
     return `<div class="week-cell ${i === 0 ? "today" : ""}"><strong>Day ${day}</strong>${marks.join("") || `<span class="muted">—</span>`}</div>`;
   }).join("");
   return `<section class="card dispatch">
@@ -1720,6 +1738,63 @@ function dispatchCard(state: GameState): string {
     ${rows || `<p class="muted">Nothing held. ${gigSlotCap(state)} slots, one calendar — pick promises you can keep.</p>`}
     <div class="week-strip">${cells}</div>
     ${collision || strain.level > 0 ? `<p class="warn-text">Double-booked: promises collide this week. Strain dulls the eye — fatigue climbs faster, inspections and grades suffer. Buffer is not laziness.</p>` : ""}
+  </section>`;
+}
+
+/**
+ * The Calendar (v1.25): pin phases to days across a two-week
+ * horizon — phase one Monday, phase two Thursday, because Tuesday
+ * and Wednesday belong to other projects. Tap-to-plan (no drag
+ * library; phone first). Double booking and short scheduling warn
+ * visibly and never block. Advisory by default; binding is earned
+ * with a foreman/PM and the plan becomes policy.
+ */
+function plannerCard(state: GameState): string {
+  const pins = [...pinsOf(state)].sort((a, b) => a.day - b.day || a.id - b.id);
+  const stats = state.calendar?.stats;
+  const binding = planBinding(state);
+  const earned = bindingEarned(state);
+  const rows = plannablePhases(state)
+    .map((r) => {
+      const task = r.kind === "lot" ? r.groundTask! : r.task!;
+      const buttons = [0, 1, 3, 7]
+        .map(
+          (offset) =>
+            `<button data-action="plan-pin" data-kind="${r.kind}" data-id="${esc(r.id)}" data-task="${task}" data-offset="${offset}">+${offset}d</button>`,
+        )
+        .join(" ");
+      return `<div class="dispatch-row">
+        <div class="dispatch-main"><strong>${esc(r.label)}</strong><span class="muted">${esc(r.sub)}</span></div>
+        <div class="dispatch-hop"><span class="muted small">Pin to day</span><span>${buttons}</span></div>
+      </div>`;
+    })
+    .join("");
+  const pinRows = pins
+    .map((pin) => {
+      const warnings = planWarnings(state, pin);
+      const buffer = pinBufferDays(state, pin);
+      return `<div class="dispatch-row">
+        <div class="dispatch-main">
+          <strong>Day ${pin.day} — ${esc(pinLabel(state, pin))}</strong>
+          <span class="muted">${pin.honouredDay !== undefined ? "Kept — crew took it up as planned." : binding ? "Binding — the foreman's board prefers this on its day." : "Advisory — a plan, not an assignment."}${buffer !== null ? (buffer > 0 ? ` Buffer ${buffer} day${buffer === 1 ? "" : "s"} before the promise.` : buffer === 0 ? " No buffer — planned on the promise day itself." : ` Planned ${-buffer} day${buffer === -1 ? "" : "s"} past the promise.`) : ""}${pin.slipped ? ` Slipped ×${pin.slipped}.` : ""}</span>
+          ${warnings.map((w) => `<span class="warn-text">⚠ ${esc(w)}</span>`).join("")}
+        </div>
+        <div class="dispatch-hop"><button data-action="plan-unpin" data-id="${pin.id}">Unpin</button></div>
+      </div>`;
+    })
+    .join("");
+  return `<section class="card planner">
+    <div class="card-head"><h3>The Calendar</h3><span class="chip">${pins.length} pin${pins.length === 1 ? "" : "s"} · ${binding ? "binding" : "advisory"}</span></div>
+    <p class="muted">Plan phases onto days, two weeks out. Double-book if you dare — the calendar shows the collision and strain collects the bill. Buffer is not laziness.</p>
+    ${
+      earned
+        ? `<p><button data-action="plan-binding" data-value="${binding ? "0" : "1"}">${binding ? "Make the plan advisory" : "Make the plan binding"}</button>
+           <span class="muted small">${binding ? "The foreman's board prefers pinned work on its day, here or while you're away. Your manual assignments still win." : "Binding: the plan becomes policy, executed by your foreman like every delegation rule."}</span></p>`
+        : `<p class="muted small">Binding plans are earned by putting a foreman or project manager on staff — somebody has to run the board. Until then the calendar advises and you drive.</p>`
+    }
+    ${stats && stats.kept + stats.slipped + stats.buffered > 0 ? `<p class="muted small">Plan record: ${stats.kept} kept · ${stats.slipped} slipped · ${stats.buffered} buffered promise${stats.buffered === 1 ? "" : "s"} kept.</p>` : ""}
+    ${pinRows}
+    ${rows || `<p class="muted">Nothing to plan — hold a gig, win a contract, or buy the subdivision and the phases appear here.</p>`}
   </section>`;
 }
 
@@ -2157,6 +2232,16 @@ function returnReportCard(report: ReturnReport): string {
       ].filter(Boolean).join(" · ") || "Guards held; see below."}</p>
       ${report.policies.lines.map((l) => `<p class="muted small">· ${esc(l)}</p>`).join("")}`
     : "";
+  const plan = report.plan
+    ? `
+      <h3 class="eyebrow">Your calendar, while you were away</h3>
+      <p class="muted small">${[
+        report.plan.kept ? `${report.plan.kept} pin${report.plan.kept === 1 ? "" : "s"} kept` : "",
+        report.plan.slipped ? `${report.plan.slipped} slipped` : "",
+        report.plan.buffered ? `${report.plan.buffered} buffered promise${report.plan.buffered === 1 ? "" : "s"} kept — buffer is not laziness` : "",
+      ].filter(Boolean).join(" · ") || "The plan held its shape."}</p>
+      ${report.plan.lines.map((l) => `<p class="muted small">· ${esc(l)}</p>`).join("")}`
+    : "";
   return `
     <section class="card return-report">
       <div class="line"><h2>Welcome back</h2><span class="chip">${hours} game hours · ${report.shiftHours} shift hours</span></div>
@@ -2166,6 +2251,7 @@ function returnReportCard(report: ReturnReport): string {
       ${mall}
       ${trade}
       ${policies}
+      ${plan}
       ${levelUps}
       ${fatigue}
       ${notes}

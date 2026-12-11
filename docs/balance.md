@@ -2497,3 +2497,66 @@ standing. First structure stands day 5–31 depending on choice
 (frame slower than basement). Tuning pass: at 1,400 sq ft the
 first frame pushed registration past day 20; 700/900 sq ft keeps
 the landmark inside a fortnight of founding work.
+
+## v1.25 The Calendar (binding phase scheduling)
+
+Richard's spec (2026-12-10, Juggle §10): phase one Monday, phase
+two Thursday, because Tuesday and Wednesday belong to other
+projects; double booking and short scheduling deliberate and
+visible; overwhelm yourself and strain makes you fail flat;
+scheduling itself is the taught skill. Shipped: pins on held
+gigs, contracts and subdivision lots across a two-week horizon
+(tap-to-plan +0/+1/+3/+7d, one pin per phase — re-pinning moves
+it, cap 40); the dispatch strip grows to fourteen days with
+promises, inspections, fault windows and pins-with-buffer
+together. Warnings never block: more sites pinned today than
+hands (PMs excluded) raises juggle strain a level (two levels
+past capacity+1) with the forecast printed at pin time; pinning
+cover work before its predecessor inspection resolves, or a lot
+task ahead of the order (backfill before cure day), shows the
+date math; planning past a promise is named. Buffer is legible
+on every gig pin, and a promise planned with ≥1 day of buffer
+and kept earns +1 word of mouth — small, and un-farmable (the
+pin must predate the promise and the promise must hold).
+Advisory by default; **binding earned with a foreman/PM on
+staff** (delegation-consistent): the plan becomes policy, the
+foreman's board scores pinned work +30 on its day (capped at two
+hands per pin so the crew spreads — prefer, don't monopolize),
+lot pins muster up to two idle eligible hands, manual productive
+assignment is never yanked, and the plan executes in absence
+with kept/slipped/buffered adherence in the return report.
+Unhonoured pins slip to today at day rollover with the reason
+named (inspection wait / cure / faults / crew never got there),
+logged on the first and every third slip.
+
+**Isolation (same autopilot both engines, seeds 1–8, 200 days,
+planner unused).** Established-firm harness: cash seeded, foreman
+hired day 1, delegation on, two service gigs held, smallest
+tender bid fair. **Identical on every seed and metric** between
+v1.24 pristine and v1.25 (cash, min cash, rep, completions,
+bankruptcies, incidents, service completions/income, docked pay,
+penalty stages, walk-offs, word of mouth, strain days) — pins
+absent, the calendar touches no RNG, cash or assignment. Medians
+both engines: cash $336, min cash −$4,808, service completions
+180, docked $730, walk-offs 7, strain days 121. The harness is a
+gig-churn stress test (contracts never finish in any mode; read
+deltas, not absolutes).
+
+**Planned vs unplanned vs double-booked (v1.25, same harness).**
+Planned = binding, earliest promise pinned today, second gig at
+promise−1, contract phase +2d. Double-booked = binding,
+everything pinned today. Planned cuts docked pay (median $462 vs
+$730 unplanned; totals $3,862 vs $5,211) and banks buffered
+promises (median 96 kept) at a throughput cost in this churn
+harness (service completions median 133 vs 180 — the bot's
+future-dated pins delay work a player would interleave by hand).
+Double-booked focus raises throughput (completions 216, income
+$139,790 median, cash $7,801) and strain days fall (98 vs 121)
+because promises clear faster — the gamble pays when the crew
+can cover it, and the strain forecast plus dock totals
+($4,680, walk-offs 44 vs 46) show the bill when it can't.
+Plan adherence medians: planned 171 kept / 101 slipped;
+double-booked 402 kept / 208 slipped. Tuning note: the first
+bot pass stacked a pin per day per phase (slipped counts in the
+thousands); one-pin-per-phase move semantics and the two-hand
+bonus cap are the fixes that shipped.
