@@ -634,6 +634,9 @@ export interface Project {
    * pre-v1.9 saves and on jobs that never sub work out. --- */
   /** Signed subcontracts on this job, past and present. */
   subs?: SubContract[];
+  /** Masonry/glazing upgrade packages (v1.30). Absent = none
+   * ordered; the contract pays exactly as v1.29. */
+  packages?: PackageOrder[];
   /** Offers currently on the table for one phase, awaiting a
    * decision. Replaced whenever offers are viewed fresh. */
   subOffers?: { phase: SubPhase; list: SubOffer[] };
@@ -1030,6 +1033,60 @@ export interface Lot {
   gradeUse?: GradeUse;
   /** Subcontractor on the next task via build-needs (v1.21). */
   sub?: LotSub;
+  /** Masonry/glazing upgrade packages ordered from named sub
+   * firms (v1.30). Absent = spec house, as ever. */
+  packages?: PackageOrder[];
+}
+
+/* ---------- The Supply Web (v1.30) ---------- */
+
+/** A town in the web. The founding town is Halston; Port Sable is
+ * the harbour an hour down the coast. */
+export type TownId = "halston" | "portsable";
+
+/** What a town can learn to supply: sawn lumber, gypsum board,
+ * factory components, or food for the people who live there. */
+export type SupplyLineId = "lumber" | "board" | "components" | "food";
+
+/**
+ * Supply-web state: the player's built links into each town's
+ * specialization, by town then line, level 1–3 (yard, depot,
+ * siding). Absent = nothing built; specialization still derives
+ * from what stands in each town, but no price reads it until a
+ * link exists — towns feed towns once somebody builds the road.
+ */
+export interface SupplyState {
+  investments?: Partial<Record<TownId, Partial<Record<SupplyLineId, number>>>>;
+  /** Lifetime upkeep paid on yards/depots/sidings. */
+  upkeepPaid?: number;
+  /** Lifetime package spend (deposits + balances). */
+  packageSpend?: number;
+}
+
+/** Subcontractor-only upgrade packages (matrix call, v1.30):
+ * masonry and glazing are specialist firms you hire, never a
+ * player trade — specialists stay specialists. */
+export type PackageKind = "masonry" | "glazing";
+
+/** One ordered package: quoted, deposit paid, lead time running,
+ * then installed over days by the named firm. Quality is rolled
+ * at install from a derived stream — ordering never reshuffles
+ * inspections or tenders. */
+export interface PackageOrder {
+  kind: PackageKind;
+  firm: string;
+  /** Firm reliability 0.5–0.97, shown only as a word. */
+  reliability: number;
+  price: number;
+  depositPaid: number;
+  orderedDay: number;
+  /** Game day the crew and material land on site. */
+  arriveDay: number;
+  /** Install days remaining once arrived. */
+  installDaysLeft: number;
+  state: "ordered" | "installing" | "installed" | "fault";
+  /** Day the install finished (clean or fault). */
+  doneDay?: number;
 }
 
 /**
@@ -1574,6 +1631,11 @@ export interface GameState {
    * until the player buys iron or orders off-grade. --- */
   fleet?: FleetState;
   gradePiles?: GradePiles;
+  /* --- The Supply Web (v1.30). Absent = no yard, depot or siding
+   * built and no masonry/glazing package ordered: specialization
+   * is derived and displayed, but no price reads it, so old saves
+   * play exactly as v1.29 until the player invests. --- */
+  supply?: SupplyState;
   /* --- Groundwork (v1.18). Absent = no subdivision bought; the
    * game plays exactly as v1.17 until the player opts in. --- */
   subdivision?: Subdivision;

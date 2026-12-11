@@ -2772,3 +2772,65 @@ $155,510) carrying the finish cap and −8% sale price as the
 trade. Premium price raised 1.45→1.60× board after the first
 pass paid generally via pace; economy sale effect deepened
 −3%→−8% after it dominated houses.
+
+## v1.30 The Supply Web (towns feeding towns + masonry/glazing subs)
+
+Design calls: **specialization is derived and displayed always,
+priced only through a built link** — towns feed towns once
+somebody builds the road, which keeps the default game
+byte-identical and makes the web an earned investment rather than
+ambient noise. Four lines (lumber / board / components / food),
+score 0–100 from what stands in the town: local mill/plant +55,
+factory/farm standing up to +55, feed mill/cold storage +15 each,
+open mall +10, Port Sable's harbour components 30 from day one,
+founding Halston sawmill heritage lumber 20. Links are
+yard → depot → siding at $4k/$9k/$18k, $3/level/day upkeep,
+moving 60/80/100% of the score; cross-town flow keeps 65%
+(transport eats the rest) and orders sourced across the road run
++4 h until a level-3 siding. Effects bounded: board/lumber
+prices ease ≤9%, shortage spike 1.30 muted by ≤12 points,
+component imports ease ≤12%, food supports +0.8×flow population
+per day only where housing ≥45. **Masonry/glazing are
+subcontractor packages, never player trades** (matrix call):
+two named firms each (proven vs cheap: Kowalski 0.92 vs Redbrick
+0.76; Clearline 0.93 vs Harbour Glass 0.79, reliability shown as
+a word), order after framing (lots) or on 2,500+ sq ft contracts,
+40% deposit, lead 4–7 days, install 2–4 days, mortar stalls in
+rain and half of winter days, quality rolled at install from a
+derived stream (core RNG untouched), fault halves the bonus and
+is named in the build log; clean specialist work closes one open
+deficiency. Lot rates tuned after a first pass priced packages as
+a money pit ($2.90/sq ft masonry against +3.5% sale): now
+$1.10/$0.75 per footprint sq ft, project $0.35/$0.25 per contract
+sq ft against 2%/1.5% upgrade bonuses.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Established firm (rep 8, $40k, smallest tender fair, stock ahead,
+phase-sequenced crew), no links, no packages: serialized state
+(books/wall-clock stripped) **byte-identical to v1.29 pristine on
+every seed** — median cash −$22,868, median completions 2, harsh
+harness, zero drift.
+
+**Web economics.** Same firm with factory+farm standing and
+mill/plant local, eight link levels bought day one (lumber, board,
+food in Halston; components in Port Sable; $52k capital): board
+$15.66 → $14.75 (−5.8%, flow 0.64), lumber $63.60 → $55.96
+(flow 0.68, −6.1% from the web; the rest is stock divergence),
+population +~80 over 200 days from food flow, mean cash −$20,691
+vs −$21,620 unlinked — i.e. the links roughly carried their
+capital inside one 200-day run on a cash-bleeding harness, with
+completions diverging (median 1 vs 2) as prices reshuffle order
+timing. Honest read: price effects are the bounded, legible part;
+the cash comparison is noisy and should not be quoted as a
+payback period. Links are a multi-era asset like iron.
+
+**Package economics (micro, 1,400 sq ft footprint).** Finish 2
+asking $45,500: masonry clean +$1,500 against Kowalski $1,540 /
+Redbrick $1,263; glazing clean +$1,000 against Clearline $1,050 /
+Harbour $882; faults pay half. Finish 4 asking $49,000: +$1,750 /
++$1,250 clean. So the proven firm roughly breaks even on a spec
+house and pays on a finished one; the cheap firm pays clean and
+loses on a fault — the gamble is priced, not free. Project
+bonuses (2%/1.5% of contract) against $0.35/$0.25 per sq ft are
+the same shape at contract scale; landing after completion pays
+nothing, by design.

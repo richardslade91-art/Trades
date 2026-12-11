@@ -539,6 +539,69 @@ export function deserialize(json: string): GameState | null {
       if (soGrade !== undefined && !GRADES_OK.includes(soGrade) && parsed.delegation)
         parsed.delegation.standingOrders.grade = undefined;
     }
+    // v1.30 The Supply Web: absent = no links built, no packages
+    // ordered — specialization derives for display, no price reads
+    // it. Malformed investment levels drop; bad package orders are
+    // filtered, never trusted to bill a balance.
+    {
+      const LINES_OK = ["lumber", "board", "components", "food"];
+      if (parsed.supply !== undefined) {
+        const s = parsed.supply;
+        if (s === null || typeof s !== "object") parsed.supply = undefined;
+        else {
+          if (s.investments !== undefined) {
+            if (s.investments === null || typeof s.investments !== "object") s.investments = undefined;
+            else {
+              for (const town of ["halston", "portsable"] as const) {
+                const per = s.investments[town];
+                if (per === undefined) continue;
+                if (per === null || typeof per !== "object") {
+                  s.investments[town] = undefined;
+                  continue;
+                }
+                for (const line of Object.keys(per)) {
+                  const v = (per as Record<string, unknown>)[line];
+                  if (!LINES_OK.includes(line) || typeof v !== "number" || !Number.isFinite(v))
+                    delete (per as Record<string, unknown>)[line];
+                  else (per as Record<string, number>)[line] = Math.max(0, Math.min(3, Math.floor(v)));
+                }
+              }
+            }
+          }
+          if (s.upkeepPaid !== undefined && typeof s.upkeepPaid !== "number") s.upkeepPaid = undefined;
+          if (s.packageSpend !== undefined && typeof s.packageSpend !== "number") s.packageSpend = undefined;
+        }
+      }
+      const pkgOk = (p: unknown): boolean => {
+        if (p === null || typeof p !== "object") return false;
+        const o = p as Record<string, unknown>;
+        return (
+          (o.kind === "masonry" || o.kind === "glazing") &&
+          typeof o.firm === "string" &&
+          typeof o.reliability === "number" &&
+          typeof o.price === "number" && Number.isFinite(o.price) && (o.price as number) >= 0 &&
+          typeof o.depositPaid === "number" &&
+          typeof o.orderedDay === "number" &&
+          typeof o.arriveDay === "number" &&
+          typeof o.installDaysLeft === "number" &&
+          ["ordered", "installing", "installed", "fault"].includes(o.state as string)
+        );
+      };
+      for (const p of parsed.projects ?? []) {
+        if (p.packages !== undefined) {
+          if (!Array.isArray(p.packages)) p.packages = undefined;
+          else p.packages = p.packages.filter(pkgOk);
+        }
+      }
+      if (parsed.subdivision) {
+        for (const lot of parsed.subdivision.lots) {
+          if (lot.packages !== undefined) {
+            if (!Array.isArray(lot.packages)) lot.packages = undefined;
+            else lot.packages = lot.packages.filter(pkgOk);
+          }
+        }
+      }
+    }
     // v1.24 The Founding: absent = grandfathered career at Town, no
     // gates, no settler clock. Malformed founding state drops
     // wholesale — a corrupt stage must never gate a veteran's boards.

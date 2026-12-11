@@ -115,7 +115,21 @@ import {
   sellValue,
   serviceCost,
 } from "./iron";
-import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TechId, TradeId, Worker } from "./types";
+import {
+  PACKAGE_DEFS,
+  SUPPLY_DEFS,
+  SUPPLY_LEVEL_COSTS,
+  lotPackageBlocker,
+  packageFirm,
+  packageQuote,
+  projectPackageBlocker,
+  supplyFlow,
+  supplyLeadHours,
+  supplyLevel,
+  townName,
+  townSpec,
+} from "./supply";
+import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, TechId, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -198,7 +212,9 @@ export function orderMaterials(
   const quirkHours = activeProjects(state)[0]?.quirk.extraLeadHours ?? 0;
   // Winter roads and yard conditions add a couple of hours to every drop.
   const winterHours = seasonOfDay(dayOf(state.time)) === "Winter" ? 2 : 0;
-  const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours + winterHours;
+  // v1.30: sourcing across the road adds transport time until a
+  // level-3 siding kills the wait. Zero unlinked or local.
+  const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours + winterHours + supplyLeadHours(state, kind);
   const rush = opts?.rush === true;
   const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
   // Grade prices off the same base (scarcity, shortage, tariff and
@@ -326,6 +342,142 @@ export function setLotMaterialGrade(state: GameState, lotId: string, grade: Mate
   return {
     ok: true,
     message: `Lot ${lot.number} consumables: ${gradeLabel(grade).toLowerCase()} grade from here on.`,
+  };
+}
+
+/* ---------- The Supply Web (v1.30): links & packages ---------- */
+
+/**
+ * Build (or deepen) a supply link into a town's specialization:
+ * yard → depot → siding. Owner stage; capital can draw the credit
+ * line like iron. The town's score comes from what stands there —
+ * investing in a line a town hasn't grown moves little, and the
+ * panel says so before committing.
+ */
+export function investSupply(state: GameState, town: TownId, line: SupplyLineId): ActionResult {
+  if (careerStageOf(state) !== "owner")
+    return fail("Register the business first — supply links are an owner's decision.");
+  const def = SUPPLY_DEFS[line];
+  if (!def || !["halston", "portsable"].includes(town)) return fail("No such supply line.");
+  const level = supplyLevel(state, town, line);
+  if (level >= 3) return fail(`The ${def.linkNames[2].toLowerCase()} in ${townName(town)} is as deep as it goes.`);
+  const cost = SUPPLY_LEVEL_COSTS[level];
+  if (!canAfford(state, cost))
+    return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed for the ${def.linkNames[level].toLowerCase()})`);
+  state.cash -= cost;
+  state.supply ??= {};
+  state.supply.investments ??= {};
+  state.supply.investments[town] ??= {};
+  state.supply.investments[town]![line] = level + 1;
+  const score = townSpec(state, town)[line];
+  const flow = supplyFlow(state, line);
+  addHistory(state, {
+    kind: "milestone",
+    text: `Built the ${def.linkNames[level].toLowerCase()} in ${townName(town)} (${def.label.toLowerCase()} link, level ${level + 1}).`,
+  });
+  addLog(state, {
+    kind: "money",
+    title: `${def.linkNames[level]} built — ${townName(town)}`,
+    body: `$${cost.toLocaleString()} of yard, roof and road. ${townName(town)}'s ${def.label.toLowerCase()} specialization reads ${score}/100 from what stands there; the link now moves ${Math.round(flow.flow * 100)}% of that strength into ${townName(townOf(state))}${flow.remote ? " across the road — transport eats its share, and orders run ~4 h longer until a siding (level 3) kills the wait" : ""}. Upkeep $${3 * (level + 1)}/day. ${level === 0 ? def.flavour : ""}`,
+  });
+  return {
+    ok: true,
+    message: `${def.linkNames[level]} built in ${townName(town)} for $${cost.toLocaleString()}. ${def.label} flow into ${townName(townOf(state))}: ${Math.round(flow.flow * 100)}%.`,
+  };
+}
+
+const makePackage = (
+  state: GameState,
+  kind: PackageKind,
+  firmId: string,
+  areaSqFt: number,
+  lot: boolean,
+): PackageOrder | null => {
+  const firm = packageFirm(kind, firmId);
+  if (!firm) return null;
+  const { price, deposit } = packageQuote(kind, firm, areaSqFt, lot);
+  return {
+    kind,
+    firm: firm.name,
+    reliability: firm.reliability,
+    price,
+    depositPaid: deposit,
+    orderedDay: dayOf(state.time),
+    arriveDay: dayOf(state.time) + firm.leadDays,
+    installDaysLeft: firm.installDays,
+    state: "ordered",
+  };
+};
+
+/**
+ * Order a masonry/glazing package for a subdivision house from a
+ * named specialist firm. 40% deposit now, balance on install;
+ * the full price counts into the lot's invested. Brick and glass
+ * price into the sale when they land clean.
+ */
+export function orderLotPackage(
+  state: GameState,
+  lotId: string,
+  kind: PackageKind,
+  firmId: string,
+): ActionResult {
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot) return fail("No such lot.");
+  const blocker = lotPackageBlocker(state, lot, kind);
+  if (blocker) return fail(blocker);
+  const pkg = makePackage(state, kind, firmId, lot.footprintSqFt, true);
+  if (!pkg) return fail("No such firm.");
+  if (!canAfford(state, pkg.depositPaid))
+    return fail(`Not enough cash or credit ($${pkg.depositPaid.toLocaleString()} deposit needed)`);
+  state.cash -= pkg.depositPaid;
+  lot.invested += pkg.price;
+  (lot.packages ??= []).push(pkg);
+  state.supply ??= {};
+  state.supply.packageSpend = (state.supply.packageSpend ?? 0) + pkg.depositPaid;
+  const def = PACKAGE_DEFS[kind];
+  addLog(state, {
+    kind: "info",
+    title: `${def.label} ordered — Lot ${lot.number}`,
+    body: `${pkg.firm} takes the ${def.label.toLowerCase()} on Lot ${lot.number}: $${pkg.price.toLocaleString()} all-in, $${pkg.depositPaid.toLocaleString()} deposit paid, crew lands day ${pkg.arriveDay}, balance on completion. Installed clean it prices +${Math.round((def.saleMult - 1) * 1000) / 10}% into the sale.${kind === "masonry" ? " Mortar waits on weather — rain and deep cold hold the install clock." : ""}`,
+  });
+  return {
+    ok: true,
+    message: `${def.label} ordered from ${pkg.firm} for Lot ${lot.number} — $${pkg.price.toLocaleString()}, crew lands day ${pkg.arriveDay}.`,
+  };
+}
+
+/**
+ * Order a masonry/glazing package on a commercial contract. The
+ * owner pays an upgrade allowance when it lands before completion;
+ * land it after and the lesson is the only payment.
+ */
+export function orderProjectPackage(
+  state: GameState,
+  projectId: string,
+  kind: PackageKind,
+  firmId: string,
+): ActionResult {
+  const p = projectsOf(state).find((x) => x.id === projectId);
+  if (!p) return fail("No such project.");
+  const blocker = projectPackageBlocker(state, p, kind);
+  if (blocker) return fail(blocker);
+  const pkg = makePackage(state, kind, firmId, p.totalSqFt, false);
+  if (!pkg) return fail("No such firm.");
+  if (!canAfford(state, pkg.depositPaid))
+    return fail(`Not enough cash or credit ($${pkg.depositPaid.toLocaleString()} deposit needed)`);
+  state.cash -= pkg.depositPaid;
+  (p.packages ??= []).push(pkg);
+  state.supply ??= {};
+  state.supply.packageSpend = (state.supply.packageSpend ?? 0) + pkg.depositPaid;
+  const def = PACKAGE_DEFS[kind];
+  addLog(state, {
+    kind: "info",
+    title: `${def.label} ordered — ${p.name}`,
+    body: `${pkg.firm} takes the ${def.label.toLowerCase()} on ${p.name}: $${pkg.price.toLocaleString()} all-in, $${pkg.depositPaid.toLocaleString()} deposit paid, crew lands day ${pkg.arriveDay}. Installed before completion, the owner pays a ${Math.round(def.contractBonus * 1000) / 10}% upgrade allowance on the contract.`,
+  });
+  return {
+    ok: true,
+    message: `${def.label} ordered from ${pkg.firm} for ${p.name} — $${pkg.price.toLocaleString()}, crew lands day ${pkg.arriveDay}.`,
   };
 }
 

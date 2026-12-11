@@ -197,6 +197,23 @@ import {
   serviceCost,
   unitsOf,
 } from "../game/iron";
+import {
+  PACKAGE_DEFS,
+  PACKAGE_KINDS,
+  SUPPLY_DEFS,
+  SUPPLY_LEVEL_COSTS,
+  SUPPLY_LINES,
+  SUPPLY_UPKEEP_PER_LEVEL,
+  TOWN_IDS,
+  lotPackageBlocker,
+  packageQuote,
+  projectPackageBlocker,
+  supplyFlow,
+  supplyLevel,
+  townName,
+  townSpec,
+  townSpecReasons,
+} from "../game/supply";
 import type { CertId, GameState, HelpId, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
@@ -1555,7 +1572,7 @@ function cityPage(state: GameState): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + stageCard(state) + needs + map + tradeCard(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
+  return townButtons + stageCard(state) + needs + map + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
 }
 
 
@@ -1702,6 +1719,7 @@ function subdivisionPanel(state: GameState): string {
         })()}` : ""}
         ${checklist}
         ${leadNote}
+        ${packageBlock(state, lot, lot.footprintSqFt, lot, null)}
         ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>${lot.sub ? `<p class="muted small">Subbed: ${esc(lot.sub.firm)} on ${esc(GROUND_TASK_INFO[lot.sub.task].label.toLowerCase())} — ${money(lot.sub.price)} fixed, ${money(lot.sub.paid)} drawn.</p>` : ""}` : saleBlock(state, lot)}
         <details><summary>Build log</summary>${logLines}</details>
       </article>`;
@@ -1714,6 +1732,87 @@ function subdivisionPanel(state: GameState): string {
       ${soldThrough ? `<div class="row"><button data-action="sub-buy" ${state.cash >= nextLandCost ? "" : "disabled"}>Buy the next subdivision — ${money(nextLandCost)} cash</button></div><p class="muted small">This street sold through and families live here. The next field is dearer ground; your track record talks it down.</p>` : ""}
     </section>
     ${lots}`;
+}
+
+/**
+ * The Supply Web (v1.30): each town's specialization, derived from
+ * what stands there, and the links the player can build into it.
+ * Specialization is shown always; it prices nothing until a link
+ * (yard → depot → siding) exists. Flows read into the town you're
+ * based in; cross-town flow loses 35% to the road.
+ */
+function supplyPanel(state: GameState): string {
+  const owner = careerStageOf(state) === "owner";
+  const based = townOf(state);
+  const townBlocks = TOWN_IDS.map((town) => {
+    const spec = townSpec(state, town);
+    const reasons = townSpecReasons(state, town);
+    const rows = SUPPLY_LINES.map((line) => {
+      const def = SUPPLY_DEFS[line];
+      const level = supplyLevel(state, town, line);
+      const flow = supplyFlow(state, line, based);
+      const isSource = flow.flow > 0 && flow.source === town;
+      const nextCost = level < 3 ? SUPPLY_LEVEL_COSTS[level] : null;
+      return `
+      <div class="line"><span><strong>${esc(def.label)}</strong> <span class="muted small">specialization ${spec[line]}/100${level ? ` · ${esc(def.linkNames[level - 1])} (level ${level}) · upkeep ${money(level * SUPPLY_UPKEEP_PER_LEVEL)}/day` : " · no link built"}</span><br><span class="muted small">${esc(def.blurb)}</span>${isSource ? `<br><span class="small">Flowing into ${esc(townName(based))} at ${Math.round(flow.flow * 100)}%${flow.remote ? " across the road (transport eats 35%; orders +4 h until level 3)" : " locally"}.</span>` : ""}</span><span>${nextCost === null ? `<span class="chip">Siding built ✓</span>` : owner ? `<button data-action="supply-invest" data-town="${town}" data-line="${line}">Build ${esc(def.linkNames[level].toLowerCase())} — ${money(nextCost)}</button>` : `<span class="muted small">${money(nextCost)}</span>`}</span></div>
+      ${bar(spec[line] / 100, "var(--accent)", 4)}`;
+    }).join("");
+    return `
+      <h3>${esc(townName(town))}${town === based ? " — you're based here" : ""}</h3>
+      <p class="muted small">${reasons.length ? `Why: ${esc(reasons.join(" · "))}.` : "Nothing built here yet that a supply line can read — specialization grows from what stands."}</p>
+      ${rows}`;
+  }).join("");
+  const upkeep = state.supply?.upkeepPaid ?? 0;
+  const pkgSpend = state.supply?.packageSpend ?? 0;
+  return `
+    <section class="card">
+      <h2>The supply web — towns feeding towns</h2>
+      <p class="muted small">Each town specializes in what was built there: the mill town saws lumber, the farm town feeds people, Port Sable's harbour imports cheap. A specialization prices nothing until you build a link into it — yard, then depot, then siding. Local flow arrives whole; cross-town flow loses 35% to the road. Board and lumber ease up to 9%, shortage spikes mute, component imports ease up to 12%, food supports population where housing can take it.${owner ? "" : " Register the business to build links."}</p>
+      ${townBlocks}
+      ${upkeep || pkgSpend ? `<p class="muted small">Web so far: ${money(upkeep)} of link upkeep · ${money(pkgSpend)} spent on masonry/glazing packages.</p>` : ""}
+    </section>`;
+}
+
+/** Masonry/glazing package rows for a lot or project card (v1.30):
+ * ordered packages with state, and firm quotes where orderable. */
+function packageBlock(
+  state: GameState,
+  holder: { packages?: import("../game/types").PackageOrder[] },
+  areaSqFt: number,
+  lot: Lot | null,
+  project: Project | null,
+): string {
+  const rows: string[] = [];
+  for (const pkg of holder.packages ?? []) {
+    const def = PACKAGE_DEFS[pkg.kind];
+    const status =
+      pkg.state === "ordered"
+        ? `crew lands day ${pkg.arriveDay}`
+        : pkg.state === "installing"
+          ? `installing · ${pkg.installDaysLeft} day${pkg.installDaysLeft === 1 ? "" : "s"} left${pkg.kind === "masonry" ? " (weather holds mortar)" : ""}`
+          : pkg.state === "installed"
+            ? `installed clean day ${pkg.doneDay}`
+            : `installed day ${pkg.doneDay} — fault: ${def.faultLabel}`;
+    rows.push(
+      `<div class="line"><span>${esc(def.label)} — ${esc(pkg.firm)}</span><span class="muted small">${status} · ${money(pkg.price)}${pkg.state === "ordered" || pkg.state === "installing" ? ` · balance ${money(pkg.price - pkg.depositPaid)} on completion` : ""}</span></div>`,
+    );
+  }
+  for (const kind of PACKAGE_KINDS) {
+    const blocker = lot ? lotPackageBlocker(state, lot, kind) : projectPackageBlocker(state, project!, kind);
+    if (blocker) continue;
+    const def = PACKAGE_DEFS[kind];
+    for (const firm of def.firms) {
+      const q = packageQuote(kind, firm, areaSqFt, lot !== null);
+      const action = lot
+        ? `data-action="lot-package" data-lot="${lot.id}" data-kind="${kind}" data-firm="${firm.id}"`
+        : `data-action="project-package" data-p="${project!.id}" data-kind="${kind}" data-firm="${firm.id}"`;
+      rows.push(
+        `<div class="line"><span>${esc(def.label)} — ${esc(firm.name)}<br><small class="muted">${esc(firm.blurb)} ${reliabilityWord(firm.reliability)} · lands in ${firm.leadDays}d · installs ${firm.installDays}d${kind === "masonry" ? " · mortar waits on rain and deep cold" : ""} · ${lot ? `+${Math.round((def.saleMult - 1) * 1000) / 10}% sale if clean` : `${Math.round(def.contractBonus * 1000) / 10}% contract bonus if in before completion`}</small></span><button ${action}>Order — ${money(q.price)} (${money(q.deposit)} deposit)</button></div>`,
+      );
+    }
+  }
+  if (!rows.length) return "";
+  return `<div class="sub-box"><p class="small"><strong>Specialist packages — masonry & glazing</strong> <span class="muted small">(subcontractor firms; specialists stay specialists)</span></p>${rows.join("")}</div>`;
 }
 
 /**
@@ -2264,8 +2363,9 @@ function subSection(state: GameState, p: Project): string {
         );
     }
   }
-  if (!rows.length) return "";
-  return `<div class="sub-box"><p class="small"><strong>Subcontracting</strong></p>${rows.join("")}</div>`;
+  const packages = packageBlock(state, p, p.totalSqFt, null, p);
+  if (!rows.length && !packages) return "";
+  return `${rows.length ? `<div class="sub-box"><p class="small"><strong>Subcontracting</strong></p>${rows.join("")}</div>` : ""}${packages}`;
 }
 
 const loyaltyLabel = (w: Worker): string => {

@@ -1,5 +1,6 @@
 import { dayOf } from "./clock";
 import { activeCity, careerStageOf, townOf } from "./state";
+import { supplyImportMult } from "./supply";
 import type {
   GameState,
   IndustryState,
@@ -322,6 +323,9 @@ export function tradeFigures(state: GameState): TradeFigures {
       imports += bill;
     }
   }
+  // v1.30: a built components link (freight yard → factory siding,
+  // or the harbour road) eases the import bill. Exactly 1 unlinked.
+  imports *= supplyImportMult(state);
   const net = exports - imports;
   return {
     imports: Math.round(imports),

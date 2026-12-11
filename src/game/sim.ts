@@ -140,6 +140,7 @@ import {
 } from "./founders";
 import { dailySales, lotCarryPerDay } from "./sales";
 import { recordSnapshot } from "./ledger";
+import { dailySupply, supplyPriceMult, supplyShortageMult } from "./supply";
 import {
   EQUIPMENT_FOR_TASK,
   GRADES,
@@ -299,10 +300,13 @@ export const boardPrice = (state: GameState): number => {
   let price = state.supplier.basePrice * (1 + scarcity * 0.3);
   // Supplier markets (v1.4): a board shortage spikes the price 30%;
   // a tariff episode adds 15% on top. Gord's discount applies last.
-  if (shortageActive(state, "boards")) price *= 1.3;
+  // v1.30: a built supply link mutes the shortage spike and eases
+  // the base price. Both read exactly 1.30 / 1 unlinked.
+  if (shortageActive(state, "boards")) price *= supplyShortageMult(state, "boards");
   if (state.tariffUntilDay !== undefined && dayOf(state.time) <= state.tariffUntilDay) price *= 1.15;
   // v1.22: a local board plant takes the freight out of the price.
   if (state.industry?.components?.boardPlant?.local) price *= 0.95;
+  price *= supplyPriceMult(state, "boards");
   return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
@@ -310,9 +314,10 @@ export const lumberPrice = (state: GameState): number => {
   const stock = state.supplier.lumberStock ?? 300;
   const scarcity = Math.max(0, (300 - stock) / 300);
   let price = (state.supplier.lumberBasePrice ?? 60) * (1 + scarcity * 0.3);
-  if (shortageActive(state, "lumber")) price *= 1.3;
+  if (shortageActive(state, "lumber")) price *= supplyShortageMult(state, "lumber");
   // v1.22: a local lumber mill takes the freight out of the price.
   if (state.industry?.components?.lumberMill?.local) price *= 0.95;
+  price *= supplyPriceMult(state, "lumber");
   return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
@@ -454,6 +459,11 @@ function stepWorld(
       // shipped, the firm's distribution share credited. No factory
       // and no farm, no trade — pre-industry play is untouched.
       if (rolledDay) dailyTrade(state);
+      // The Supply Web (v1.30): link upkeep, food support, package
+      // crews. No investment and no packages = no-op, exactly v1.29.
+      if (rolledDay) {
+        for (const ev of dailySupply(state, today)) addLog(state, ev);
+      }
       // The founding fathers draft at dawn (v1.23): yesterday's
       // unfinished contract lapses with the player's share refunded
       // in full, the torch may pass, and a fresh contract waits on

@@ -24,6 +24,21 @@ import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from 
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
+import { investSupply, orderLotPackage, orderProjectPackage } from "../src/game/actions";
+import {
+  PACKAGE_DEFS,
+  dailySupply,
+  lotPackageBlocker,
+  packageQuote,
+  packageSaleMult,
+  supplyFlow,
+  supplyImportMult,
+  supplyLeadHours,
+  supplyLevel,
+  supplyPriceMult,
+  supplyShortageMult,
+  townSpec,
+} from "../src/game/supply";
 import {
   EQUIPMENT,
   breakevenDays,
@@ -7338,5 +7353,245 @@ describe("v1.29 Iron & Grades — equipment fleet + material grades", () => {
     expect(site).toContain("Premium shelf");
     s.tenders[0].specGrade = "premium";
     expect(renderGame(s, "bids", null)).toContain("Premium spec");
+  });
+});
+
+describe("v1.30 The Supply Web — towns feeding towns, masonry & glazing", () => {
+  const owner = (seed = 42) => {
+    const s = fresh(seed);
+    s.cash = 200000;
+    s.reputation = 12;
+    return s;
+  };
+
+  it("specialization derives from what stands: harbour, mill, farm", () => {
+    const s = owner();
+    // Port Sable's harbour imports cheap before anything is built.
+    expect(townSpec(s, "portsable").components).toBeGreaterThan(townSpec(s, "halston").components);
+    const before = townSpec(s, "halston").lumber;
+    s.industry = {
+      factory: {
+        kind: "factory", name: "Halston Works", town: "halston", unlockedDay: 1,
+        zones: [{ id: "shell", name: "Shell", pct: 100 }],
+        completedDay: 50,
+      },
+      components: { lumberMill: { local: true } },
+    };
+    expect(townSpec(s, "halston").lumber).toBeGreaterThanOrEqual(before + 50);
+    // The other town reads the mill only faintly — it stands in Halston.
+    expect(townSpec(s, "portsable").lumber).toBeLessThan(townSpec(s, "halston").lumber);
+  });
+
+  it("no link, no price effect — defaults are exactly v1.29", () => {
+    const s = owner();
+    s.industry = {
+      factory: {
+        kind: "factory", name: "Halston Works", town: "halston", unlockedDay: 1,
+        zones: [{ id: "shell", name: "Shell", pct: 100 }], completedDay: 50,
+      },
+      components: { lumberMill: { local: true }, boardPlant: { local: true } },
+    };
+    expect(supplyPriceMult(s, "boards")).toBe(1);
+    expect(supplyPriceMult(s, "lumber")).toBe(1);
+    expect(supplyShortageMult(s, "boards")).toBe(1.3);
+    expect(supplyImportMult(s)).toBe(1);
+    expect(supplyLeadHours(s, "boards")).toBe(0);
+    expect(dailySupply(s, dayOf(s.time) + 1)).toEqual([]);
+  });
+
+  it("investment builds levels, flow prices materials, shortage mutes, upkeep bills", () => {
+    const s = owner();
+    s.industry = {
+      factory: {
+        kind: "factory", name: "Halston Works", town: "halston", unlockedDay: 1,
+        zones: [{ id: "shell", name: "Shell", pct: 100 }], completedDay: 50,
+      },
+      components: { lumberMill: { local: true } },
+    };
+    const priceBefore = lumberPrice(s);
+    expect(investSupply(s, "halston", "lumber").ok).toBe(true);
+    expect(supplyLevel(s, "halston", "lumber")).toBe(1);
+    expect(supplyFlow(s, "lumber").flow).toBeGreaterThan(0.3);
+    expect(supplyPriceMult(s, "lumber")).toBeLessThan(1);
+    expect(supplyPriceMult(s, "lumber")).toBeGreaterThanOrEqual(0.91);
+    expect(lumberPrice(s)).toBeLessThan(priceBefore);
+    expect(supplyShortageMult(s, "lumber")).toBeLessThan(1.3);
+    expect(supplyShortageMult(s, "lumber")).toBeGreaterThanOrEqual(1.18);
+    // Deepen to the siding; a fourth level does not exist.
+    expect(investSupply(s, "halston", "lumber").ok).toBe(true);
+    expect(investSupply(s, "halston", "lumber").ok).toBe(true);
+    expect(investSupply(s, "halston", "lumber").ok).toBe(false);
+    const cashBefore = s.cash;
+    dailySupply(s, dayOf(s.time) + 1);
+    expect(s.cash).toBe(cashBefore - 9); // level 3 × $3 upkeep
+    expect(s.supply!.upkeepPaid).toBe(9);
+  });
+
+  it("cross-town flow loses to the road and adds lead time until the siding", () => {
+    const s = owner(); // based in Halston
+    expect(investSupply(s, "portsable", "components").ok).toBe(true);
+    const flow = supplyFlow(s, "components");
+    expect(flow.remote).toBe(true);
+    expect(flow.source).toBe("portsable");
+    expect(flow.flow).toBeCloseTo(0.3 * 0.6 * 0.65, 5);
+    expect(supplyImportMult(s)).toBeLessThan(1);
+    // Board sourced across the road: +4 h lead at level 1, gone at 3.
+    expect(investSupply(s, "portsable", "board").ok).toBe(true);
+    expect(supplyLeadHours(s, "boards")).toBe(4);
+    expect(investSupply(s, "portsable", "board").ok).toBe(true);
+    expect(investSupply(s, "portsable", "board").ok).toBe(true);
+    expect(supplyLeadHours(s, "boards")).toBe(0);
+  });
+
+  it("food flow supports population only where housing can take it", () => {
+    const s = owner();
+    s.industry = {
+      farm: {
+        kind: "farm", name: "Halston Acres", town: "halston", unlockedDay: 1,
+        zones: [{ id: "land", name: "Land", pct: 100 }], completedDay: 50,
+      },
+      components: { feedMill: { local: true }, coldStorage: { local: true } },
+    };
+    expect(investSupply(s, "halston", "food").ok).toBe(true);
+    const popBefore = cityOf(s).population;
+    dailySupply(s, dayOf(s.time) + 1);
+    expect(cityOf(s).population).toBeGreaterThan(popBefore);
+    cityOf(s).housing = 30;
+    const pop2 = cityOf(s).population;
+    dailySupply(s, dayOf(s.time) + 2);
+    expect(cityOf(s).population).toBe(pop2);
+  });
+
+  it("lot packages: framing gate, deposit, lead, install, sale price", () => {
+    const s = owner();
+    s.reputation = 5;
+    expect(buySubdivision(s).ok).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    // No frame, no veneer — order of operations.
+    expect(lotPackageBlocker(s, lot, "masonry")).toContain("Framing first");
+    expect(orderLotPackage(s, lot.id, "masonry", "kowalski").ok).toBe(false);
+    lot.done.framing = lot.required.framing;
+    lot.check = { framing: "passed" };
+    const askingBefore = askingPriceFor(s, lot);
+    const cashBefore = s.cash;
+    expect(orderLotPackage(s, lot.id, "masonry", "kowalski").ok).toBe(true);
+    const pkg = lot.packages![0];
+    expect(pkg.firm).toBe("Kowalski Masonry");
+    expect(s.cash).toBe(cashBefore - pkg.depositPaid);
+    expect(pkg.depositPaid).toBe(Math.round(pkg.price * 0.4));
+    expect(orderLotPackage(s, lot.id, "masonry", "redbrick").ok).toBe(false); // already ordered
+    // Lead time runs, then install days; balance lands on completion.
+    let day = dayOf(s.time);
+    for (let i = 0; i < 30 && pkg.state !== "installed" && pkg.state !== "fault"; i++) {
+      day += 1;
+      dailySupply(s, day);
+    }
+    expect(["installed", "fault"]).toContain(pkg.state);
+    expect(pkg.doneDay).toBeDefined();
+    expect(s.cash).toBe(cashBefore - pkg.price);
+    expect(lot.log.some((e) => e.result.includes("Brick & block veneer"))).toBe(true);
+    const mult = packageSaleMult(lot);
+    expect(mult).toBeGreaterThan(1);
+    expect(mult).toBeLessThanOrEqual(PACKAGE_DEFS.masonry.saleMult);
+    expect(askingPriceFor(s, lot)).toBeGreaterThanOrEqual(askingBefore);
+  });
+
+  it("masonry install stalls in the rain; glazing does not", () => {
+    const s = owner();
+    s.reputation = 5;
+    expect(buySubdivision(s).ok).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    lot.done.framing = lot.required.framing;
+    lot.check = { framing: "passed" };
+    expect(orderLotPackage(s, lot.id, "masonry", "redbrick").ok).toBe(true);
+    expect(orderLotPackage(s, lot.id, "glazing", "harbourglass").ok).toBe(true);
+    const masonry = lot.packages!.find((p) => p.kind === "masonry")!;
+    const glazing = lot.packages!.find((p) => p.kind === "glazing")!;
+    const today = dayOf(s.time);
+    masonry.state = "installing";
+    glazing.state = "installing";
+    const mLeft = masonry.installDaysLeft;
+    const gLeft = glazing.installDaysLeft;
+    s.weatherUntil = s.time + 60 * 24;
+    const events = dailySupply(s, today + 1);
+    expect(masonry.installDaysLeft).toBe(mLeft); // mortar waits
+    expect(glazing.installDaysLeft).toBe(gLeft - 1); // glass goes in
+    expect(events.some((e) => e.title.includes("Masonry waits"))).toBe(true);
+  });
+
+  it("project packages pay the upgrade bonus before completion, not after", () => {
+    const s = owner();
+    const p = projectsOf(s)[0];
+    p.totalSqFt = 6000;
+    p.contractValue = 100000;
+    p.solo = false;
+    expect(orderProjectPackage(s, p.id, "glazing", "clearline").ok).toBe(true);
+    const pkg = p.packages![0];
+    const cashBefore = s.cash;
+    let day = dayOf(s.time);
+    for (let i = 0; i < 30 && pkg.state !== "installed" && pkg.state !== "fault"; i++) {
+      day += 1;
+      dailySupply(s, day);
+    }
+    const bonus = Math.round(100000 * PACKAGE_DEFS.glazing.contractBonus * (pkg.state === "installed" ? 1 : 0.5));
+    expect(s.cash).toBe(cashBefore - (pkg.price - pkg.depositPaid) + bonus);
+    // Small work won't mobilize a specialist firm.
+    const small = projectsOf(s)[0];
+    small.packages = undefined;
+    small.totalSqFt = 1200;
+    expect(orderProjectPackage(s, small.id, "masonry", "kowalski").ok).toBe(false);
+  });
+
+  it("quotes: the proven firm costs more and lands later than the cheap one", () => {
+    const [proven, cheap] = PACKAGE_DEFS.masonry.firms;
+    const a = packageQuote("masonry", proven, 1200, true);
+    const b = packageQuote("masonry", cheap, 1200, true);
+    expect(a.price).toBeGreaterThan(b.price);
+    expect(proven.leadDays).toBeGreaterThan(cheap.leadDays);
+    expect(proven.reliability).toBeGreaterThan(cheap.reliability);
+  });
+
+  it("save round-trip keeps links and packages; malformed web drops", () => {
+    const s = owner();
+    expect(investSupply(s, "portsable", "components").ok).toBe(true);
+    s.reputation = 5;
+    expect(buySubdivision(s).ok).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    lot.done.framing = lot.required.framing;
+    lot.check = { framing: "passed" };
+    expect(orderLotPackage(s, lot.id, "glazing", "clearline").ok).toBe(true);
+    const loaded = deserialize(serialize(s))!;
+    expect(supplyLevel(loaded, "portsable", "components")).toBe(1);
+    expect(loaded.subdivision!.lots[0].packages).toHaveLength(1);
+    const corrupt = JSON.parse(serialize(s)) as Record<string, unknown>;
+    corrupt.supply = { investments: { halston: { lumber: "deep", board: 9 }, nowhere: { food: 2 } } };
+    const cleaned = deserialize(JSON.stringify(corrupt))!;
+    expect(supplyLevel(cleaned, "halston", "lumber")).toBe(0);
+    expect(supplyLevel(cleaned, "halston", "board")).toBe(3); // clamped
+    const mixed = JSON.parse(serialize(s)) as { subdivision: { lots: { packages: unknown[] }[] } };
+    mixed.subdivision.lots[0].packages.push({ kind: "stucco", price: -5 });
+    expect(deserialize(JSON.stringify(mixed))!.subdivision!.lots[0].packages).toHaveLength(1);
+    // Pre-v1.30 save: no supply field at all, plays untouched.
+    const old = JSON.parse(serialize(s)) as Record<string, unknown>;
+    delete old.supply;
+    const backfilled = deserialize(JSON.stringify(old))!;
+    expect(backfilled.supply).toBeUndefined();
+    expect(supplyPriceMult(backfilled, "boards")).toBe(1);
+  });
+
+  it("panels render: supply web on City, package quotes on the lot card", () => {
+    const s = owner();
+    s.reputation = 5;
+    expect(buySubdivision(s).ok).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    lot.done.framing = lot.required.framing;
+    lot.check = { framing: "passed" };
+    const city = renderGame(s, "city", null);
+    expect(city).toContain("The supply web");
+    expect(city).toContain("Port Sable");
+    expect(city).toContain("specialization");
+    expect(city).toContain("Kowalski Masonry");
+    expect(city).toContain("Clearline Glass");
+    expect(city).toContain("Specialist packages");
   });
 });

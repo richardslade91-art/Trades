@@ -6,6 +6,7 @@ import { skillLevel } from "./skills";
 import { addHistory, certValid, cityOf, economyOf, legacyOf, portCityOf, wordOfMouthOf } from "./state";
 import { hasTech, techSaleMult } from "./magnate";
 import { gradeAvgOf, saleGradeMult } from "./iron";
+import { packageSaleMult } from "./supply";
 import type { GameState, GroundTaskId, Lot } from "./types";
 
 /**
@@ -107,9 +108,12 @@ export function askingPriceFor(state: GameState, lot: Lot): number {
   // premium through the walls prices up, economy prices down.
   // Exactly 1 at a standard average.
   const gradeMult = saleGradeMult(gradeAvgOf(lot.gradeUse));
+  // Masonry/glazing packages (v1.30): brick and glass price from
+  // the street. Exactly 1 with none installed.
+  const packageMult = packageSaleMult(lot);
   const raw =
     lot.footprintSqFt * HOUSE_BASE_PER_SQFT * finishMult * qualityMult * housingMult * economyMult * seasonMult *
-    techSaleMult(state) * advisorSynergy * gradeMult;
+    techSaleMult(state) * advisorSynergy * gradeMult * packageMult;
   return Math.round(raw / 250) * 250;
 }
 
