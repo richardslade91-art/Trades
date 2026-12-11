@@ -2695,3 +2695,80 @@ harness, identical both engines; the point is zero drift).
 200 snapshots recorded per run. **Save size:** fresh save
 8,337 B; full 400-day ring 40,268 B — ring delta 31,931 B
 (~80 B/day), bounded by the cap.
+
+## v1.29 Iron & Grades (equipment fleet + material grades)
+
+Design calls: **five machines** (excavator, concrete pump truck,
+trench box & pump, scaffold & lift package, telehandler — crane
+folded into telehandler at this scale), panel on the **City tab**
+under the subdivision. Rentals are **operated rentals**; owned
+iron needs your own operator (excavation/concrete/plumbing-or-
+electrical journeyperson, Working at Heights/EWP card for
+scaffold, forklift card for telehandler; the owner always
+counts). Owned units dispatch themselves, float between sites
+for a fee with rent billing until they land, stay put while busy
+(worked another site within a day), wear per worked hour, bill
+maintenance instead of rent, break down when neglected
+(condition-scaled), and fall back to rental whenever busy,
+broken, in transit or operator-less. Commercial excavation and
+ceiling hanging read the fleet too (pace bonus only — no rent
+was invented there); the telehandler stocks floors ×1.5. Forming
+stays rental (formwork is consumable carpentry). **Grades:
+Economy / Standard / Premium** for board, lumber and lot
+consumables (pipe/shingle ride the consumable grade). Grade is
+chosen per order or on the standing-orders rule; premium draws
+a limited premium shelf at the supplier on top of common stock;
+Gord's discount and scarcity sit inside the base price the grade
+multiplier reads. Waste, inspection/deficiency pressure, finish
+roll/ceiling (economy caps Level 3), subdivision sale price and
+**premium-spec tenders** (large commercial, ~20%, hash-derived
+so no core RNG is spent; +8% allowance when board averages
+premium, unmet simply doesn't pay) all read the grade that
+actually went into the work, tracked as weighted piles.
+Defaults are renting + standard: no fleet, no piles, nothing
+stored until the player opts in.
+
+**Breakevens** (buy ÷ (headline rent − maintenance − upkeep),
+worked days; headline = the machine's signature task):
+excavator $9,900 / ($180−$30−$6) ≈ **69 d**; pump truck $5,700 /
+($220−$34−$5) ≈ **32 d**; trench box $2,500 / ($90−$8−$2) ≈
+**32 d** (50 d against the $60 electrical rent); scaffold
+$2,800 / ($60−$10−$2) ≈ **59 d** (41 d framing, 100 d drywall);
+telehandler $2,900 / ($40−$9−$3) ≈ **104 d** on rent alone —
+its case is stocking pace, and the panel says so.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Contract firm (rep 8, $40k, smallest tender fair, stock ahead,
+phase-sequenced crew): cash, completions, finish and reputation
+**identical on every seed** vs v1.28 pristine (mean cash
+$12,735, 7–9 completions); serialized state identical after
+stripping books, wall-clock and the new spec stamps, except one
+seed's single "premium spec not met" info log — new content,
+zero economics. Subdivision harness (rep 8, $160k, six hands,
+eight lots built/listed/sold): renting variant **identical**
+cash/invested/sold on every seed.
+
+**Fleet economics (subdivision harness).** Buying all five
+($23,800) vs renting: mean cash $155,510 vs $183,888 after one
+subdivision — i.e. about $4,600 behind net of the capital,
+having saved ~$5,200 of rent over ~104 worked machine-days,
+paid ~$3,100 in floats, near-zero breakdowns at full condition.
+Iron is a multi-subdivision asset with ~40% resale value, not a
+one-job flip; the panel states breakevens before committing.
+First tuning pass cut buy prices ~40% (payback was ~7
+subdivisions) and added the busy-iron-stays rule (transport
+ping-pong was eating the savings).
+
+**Grade economics.** Contract firm: premium-everything mean
+cash $7,876 vs standard $12,735 (finish 2.6–3.3 vs 1.75–2.86,
+completions up on pace, cash down on price — premium pays only
+where spec/finish rewards it; the bot bids smallest tenders so
+spec bonuses went unexercised, unit-tested instead). Economy
+firm $5,692 — cheaper sheets, dearer waste/deficiencies.
+Subdivision: premium-everything is a money pit ($64k mean cash
+pre-retune; invested +~$75k against +4% sale), economy houses
+land at parity with standard after tuning (mean $154,928 vs
+$155,510) carrying the finish cap and −8% sale price as the
+trade. Premium price raised 1.45→1.60× board after the first
+pass paid generally via pace; economy sale effect deepened
+−3%→−8% after it dominated houses.

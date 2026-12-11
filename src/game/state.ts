@@ -848,6 +848,15 @@ function generateTenderCards(state: GameState, rng: Rng, count: number): Tender[
         kind === "commercial" && sqft >= 15000 && (gc.id === "trueNorth" || gc.id === "harbourline")
           ? true
           : undefined,
+      // Premium material spec (v1.29): big commercial work
+      // sometimes carries a premium-board allowance. Hash-derived
+      // from the card itself — no RNG spent, so the plan room
+      // reshuffles nothing downstream.
+      specGrade:
+        kind === "commercial" && sqft >= 4500 &&
+        ((state.nextId * 2654435761 + sqft * 40503) >>> 0) % 100 < 20
+          ? "premium"
+          : undefined,
     });
   }
   return tenders;
@@ -1514,6 +1523,7 @@ export function projectFromTender(state: GameState, t: Tender, contractValue: nu
     gcName: t.gcName,
     town: t.town ?? townOf(state),
     rivalPressure: t.rivalPressure,
+    specGrade: t.specGrade,
     payDelta: t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0,
     gig: t.gig ? { ...t.gig, scope: [...t.gig.scope] } : undefined,
     // Contract sites sit in the same town plane as gigs (v1.14), so a

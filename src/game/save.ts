@@ -462,6 +462,83 @@ export function deserialize(json: string): GameState | null {
     }
     if (parsed.founding !== undefined && parsed.founding !== "basement" && parsed.founding !== "frame")
       parsed.founding = undefined;
+    // v1.29 Iron & Grades: absent = renting, standard grade.
+    // Malformed fleet/pile state drops wholesale — a corrupt
+    // machine must never bill or dispatch. Individual bad units
+    // and grade stamps are filtered, never trusted.
+    {
+      const GRADES_OK = ["economy", "standard", "premium"];
+      const KINDS_OK = ["excavator", "pumpTruck", "trenchBox", "scaffold", "telehandler"];
+      if (parsed.fleet !== undefined) {
+        const f = parsed.fleet;
+        if (f === null || typeof f !== "object" || !Array.isArray(f.units)) parsed.fleet = undefined;
+        else {
+          f.units = f.units.filter(
+            (u) =>
+              u !== null && typeof u === "object" &&
+              typeof u.id === "number" && KINDS_OK.includes(u.kind) &&
+              typeof u.condition === "number" && typeof u.site === "string",
+          );
+          for (const u of f.units) {
+            u.condition = Math.max(0, Math.min(100, u.condition));
+            if (typeof u.boughtDay !== "number") u.boughtDay = dayOf(parsed.time);
+            if (typeof u.hoursWorked !== "number") u.hoursWorked = 0;
+            if (u.transitUntil !== undefined && typeof u.transitUntil !== "number") u.transitUntil = undefined;
+            if (u.downUntil !== undefined && typeof u.downUntil !== "number") u.downUntil = undefined;
+          }
+          if (f.stats !== undefined && (f.stats === null || typeof f.stats !== "object")) f.stats = undefined;
+        }
+      }
+      if (parsed.gradePiles !== undefined) {
+        const gp = parsed.gradePiles;
+        const pileOk = (p: unknown): boolean =>
+          p !== null && typeof p === "object" &&
+          GRADES_OK.every((g) => typeof (p as Record<string, unknown>)[g] === "number");
+        const ok =
+          gp !== null && typeof gp === "object" &&
+          pileOk(gp.boards?.yard) && pileOk(gp.boards?.floor) &&
+          pileOk(gp.lumber?.yard) && pileOk(gp.lumber?.floor);
+        if (!ok) parsed.gradePiles = undefined;
+      }
+      if (parsed.supplier?.premiumStock !== undefined) {
+        const ps = parsed.supplier.premiumStock;
+        if (ps === null || typeof ps.boards !== "number" || typeof ps.lumber !== "number")
+          parsed.supplier.premiumStock = undefined;
+      }
+      for (const o of parsed.orders ?? []) {
+        if (o.grade !== undefined && !GRADES_OK.includes(o.grade)) o.grade = undefined;
+      }
+      for (const t of [...(parsed.tenders ?? []), ...(parsed.serviceBoard ?? [])]) {
+        if (t.specGrade !== undefined && !GRADES_OK.includes(t.specGrade)) t.specGrade = undefined;
+      }
+      for (const p of parsed.projects ?? []) {
+        if (p.specGrade !== undefined && !GRADES_OK.includes(p.specGrade)) p.specGrade = undefined;
+        if (p.gradeUse !== undefined) {
+          const gu = p.gradeUse;
+          const useOk = (u: unknown): boolean =>
+            u === undefined ||
+            (u !== null && typeof u === "object" &&
+              typeof (u as { points?: unknown }).points === "number" &&
+              typeof (u as { weight?: unknown }).weight === "number");
+          if (gu === null || typeof gu !== "object" || !useOk(gu.board) || !useOk(gu.lumber))
+            p.gradeUse = undefined;
+        }
+      }
+      if (parsed.subdivision) {
+        for (const lot of parsed.subdivision.lots) {
+          if (lot.materialGrade !== undefined && !GRADES_OK.includes(lot.materialGrade))
+            lot.materialGrade = undefined;
+          if (
+            lot.gradeUse !== undefined &&
+            (lot.gradeUse === null || typeof lot.gradeUse.points !== "number" || typeof lot.gradeUse.weight !== "number")
+          )
+            lot.gradeUse = undefined;
+        }
+      }
+      const soGrade = parsed.delegation?.standingOrders?.grade;
+      if (soGrade !== undefined && !GRADES_OK.includes(soGrade) && parsed.delegation)
+        parsed.delegation.standingOrders.grade = undefined;
+    }
     // v1.24 The Founding: absent = grandfathered career at Town, no
     // gates, no settler clock. Malformed founding state drops
     // wholesale — a corrupt stage must never gate a veteran's boards.

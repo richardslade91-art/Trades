@@ -28,6 +28,7 @@ import {
   workerProject,
 } from "./state";
 import { acceptGig, assignGroundwork, assignProject, orderMaterials, submitBid, taskBlocker } from "./actions";
+import { gradePriceMult, premiumStockOf } from "./iron";
 import { notePlanWork, pinsOn, planBinding, planBonusFor } from "./calendar";
 import { GROUND_TASK_OF, groundBlocker, nextGroundTask } from "./groundwork";
 import {
@@ -238,11 +239,17 @@ function runStandingOrders(state: GameState): void {
     let amount = Math.ceil(target - have);
     const supplierStock = kind === "boards" ? state.supplier.stock : (state.supplier.lumberStock ?? 300);
     amount = Math.min(amount, Math.floor(supplierStock));
+    // Standing-order grade (v1.29): premium draws the scarce shelf.
+    const grade = cfg.grade ?? "standard";
+    if (grade === "premium") {
+      const premium = premiumStockOf(state);
+      amount = Math.min(amount, Math.floor(kind === "boards" ? premium.boards : premium.lumber));
+    }
     if (amount <= 0) {
       pause(state, "standingOrders", `The supplier is out of ${kind === "boards" ? "board" : "lumber"} — standing orders wait for the yard to restock.`);
       return;
     }
-    const unit = (kind === "boards" ? boardPrice(state) : lumberPrice(state)) * (cfg.rush ? 1.25 : 1);
+    const unit = (kind === "boards" ? boardPrice(state) : lumberPrice(state)) * gradePriceMult(grade, kind) * (cfg.rush ? 1.25 : 1);
     const cost = Math.round(unit * amount);
     if (state.cash - cost < cfg.cashReserve) {
       pause(
@@ -253,7 +260,7 @@ function runStandingOrders(state: GameState): void {
       return;
     }
     const cashBefore = state.cash;
-    const result = orderMaterials(state, kind, amount, { rush: cfg.rush });
+    const result = orderMaterials(state, kind, amount, { rush: cfg.rush, grade });
     if (!result.ok) {
       pause(state, "standingOrders", `Standing order held: ${result.reason}.`);
       return;

@@ -23,6 +23,18 @@ import { CHALLENGES, TECH_TREE, dailyMagnate, energyScoreOf, hasTech, isMagnate,
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
+import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
+import {
+  EQUIPMENT,
+  breakevenDays,
+  deficiencyGradeMult,
+  dispatchEquipment,
+  finishGradeCeiling,
+  gradeAvgOf,
+  saleGradeMult,
+  wasteGradeMult,
+  workEquipment,
+} from "../src/game/iron";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
 
@@ -7008,5 +7020,323 @@ describe("v1.28 The Ledger — statistics, compacting, contextual help", () => {
     expect(cleaned.books?.snapshots).toHaveLength(1);
     expect(cleaned.books?.compactNumbers).toBeUndefined();
     expect(cleaned.books?.seenHelp).toEqual({ credit: 5 });
+  });
+});
+
+describe("v1.29 Iron & Grades — equipment fleet + material grades", () => {
+  const withSubdivision = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 5;
+    s.cash = 80000;
+    s.time = 7 * 60;
+    expect(buySubdivision(s).ok).toBe(true);
+    return s;
+  };
+
+  it("defaults are renting and standard: no fleet, no piles, nothing stored", () => {
+    const s = fresh();
+    advance(s, 3 * 1440);
+    expect(s.fleet).toBeUndefined();
+    expect(s.gradePiles).toBeUndefined();
+    expect(s.supplier.premiumStock).toBeUndefined();
+  });
+
+  it("buy, service and sell iron; breakevens are stated and sane", () => {
+    const s = fresh();
+    s.cash = 80000;
+    expect(buyEquipment(s, "excavator").ok).toBe(true);
+    expect(s.fleet!.units).toHaveLength(1);
+    expect(s.cash).toBe(80000 - EQUIPMENT.excavator.buyPrice);
+    const unit = s.fleet!.units[0];
+    expect(unit.condition).toBe(100);
+    expect(unit.site).toBe("yard");
+    // Breakeven = price / (rent − maintenance − upkeep), worked days.
+    expect(breakevenDays("excavator")).toBe(
+      Math.ceil(9900 / (180 - 30 - 6)),
+    );
+    for (const kind of ["excavator", "pumpTruck", "trenchBox", "scaffold", "telehandler"] as const) {
+      expect(breakevenDays(kind)).toBeGreaterThan(30);
+      expect(breakevenDays(kind)).toBeLessThan(200);
+    }
+    // Service restores condition and takes the unit down a day.
+    unit.condition = 35;
+    const cashBefore = s.cash;
+    expect(serviceEquipment(s, unit.id).ok).toBe(true);
+    expect(unit.condition).toBe(100);
+    expect(unit.downUntil).toBeGreaterThan(s.time);
+    expect(s.cash).toBeLessThan(cashBefore);
+    // Sell at condition-scaled value.
+    const cash2 = s.cash;
+    expect(sellEquipment(s, unit.id).ok).toBe(true);
+    expect(s.fleet!.units).toHaveLength(0);
+    expect(s.cash).toBeGreaterThan(cash2);
+  });
+
+  it("operator gate: owned excavator without an operator rents; the owner arriving puts it to work", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    lot.done.survey = lot.required.survey;
+    lot.check = { survey: "passed" };
+    expect(buyEquipment(s, "excavator").ok).toBe(true);
+    const unit = s.fleet!.units[0];
+    unit.site = lot.id; // already floated over
+    const framer = s.workers.find((w) => !w.isPlayer)!;
+    framer.trade = "framing";
+    framer.role = "journeyperson";
+    expect(assignGroundwork(s, framer.id, lot.id).ok).toBe(true);
+    const investedBefore = lot.invested;
+    advance(s, 60); // one shift hour of clearing, operated rental bills
+    expect(lot.done.clear).toBeGreaterThan(0);
+    expect(unit.condition).toBe(100); // owned iron never turned a wheel
+    expect(s.fleet!.stats?.rentSaved ?? 0).toBe(0);
+    expect(lot.invested).toBeGreaterThan(investedBefore);
+    // The owner is the operator: owned iron works, wears, saves rent.
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(assignGroundwork(s, player.id, lot.id).ok).toBe(true);
+    advance(s, 60);
+    expect(unit.condition).toBeLessThan(100);
+    expect(s.fleet!.stats!.rentSaved).toBeGreaterThan(0);
+    expect(s.fleet!.stats!.maintenancePaid).toBeGreaterThan(0);
+  });
+
+  it("transport: floating iron to another site charges the fee and rents until it lands", () => {
+    const s = withSubdivision();
+    expect(buyEquipment(s, "trenchBox").ok).toBe(true);
+    const unit = s.fleet!.units[0];
+    const player = s.workers.find((w) => w.isPlayer)!;
+    const cashBefore = s.cash;
+    const dispatch = dispatchEquipment(s, "trenchBox", "lot-a", [player]);
+    expect(dispatch.mode).toBe("rent"); // on the float
+    expect(s.cash).toBe(cashBefore - EQUIPMENT.trenchBox.transportFee);
+    expect(unit.site).toBe("lot-a");
+    expect(unit.transitUntil).toBeGreaterThan(s.time);
+    // Still in transit: rent, no second fee.
+    const cash2 = s.cash;
+    expect(dispatchEquipment(s, "trenchBox", "lot-a", [player]).mode).toBe("rent");
+    expect(s.cash).toBe(cash2);
+    // Landed: owned mode at the bonus rate.
+    s.time = unit.transitUntil! + 1;
+    const landed = dispatchEquipment(s, "trenchBox", "lot-a", [player]);
+    expect(landed.mode).toBe("owned");
+    expect(landed.rateMult).toBe(EQUIPMENT.trenchBox.rateBonus);
+  });
+
+  it("wear, maintenance and breakdown: rough iron quits and bills", () => {
+    const s = fresh();
+    s.cash = 80000;
+    expect(buyEquipment(s, "pumpTruck").ok).toBe(true);
+    const unit = s.fleet!.units[0];
+    const rng = createRng(7);
+    const cashBefore = s.cash;
+    workEquipment(s, unit, 8, rng, undefined, 220);
+    expect(unit.condition).toBeCloseTo(100 - EQUIPMENT.pumpTruck.wearPerHour * 8, 5);
+    expect(s.cash).toBeCloseTo(cashBefore - EQUIPMENT.pumpTruck.maintPerDay, 5);
+    expect(s.fleet!.stats!.rentSaved).toBeCloseTo(220, 5);
+    // Neglected iron breaks: condition 5, worked shift-days.
+    unit.condition = 5;
+    let broke = false;
+    for (let i = 0; i < 300 && !broke; i++) {
+      s.time += 15;
+      workEquipment(s, unit, 8, rng);
+      broke = (s.fleet!.stats!.breakdowns ?? 0) > 0;
+    }
+    expect(broke).toBe(true);
+    expect(unit.downUntil).toBeGreaterThan(s.time);
+    // Down iron rents.
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(dispatchEquipment(s, "pumpTruck", "lot-x", [player]).mode).toBe("rent");
+  });
+
+  it("grade pricing: economy cheaper, premium dearer and shelf-limited, Gord inside the base", () => {
+    const s = fresh();
+    s.cash = 80000;
+    const standard = orderMaterials(s, "boards", 50);
+    expect(standard.ok).toBe(true);
+    const cashAfterStandard = s.cash;
+    expect(orderMaterials(s, "boards", 50, { grade: "economy" }).ok).toBe(true);
+    const economyCost = cashAfterStandard - s.cash;
+    const cashAfterEconomy = s.cash;
+    expect(orderMaterials(s, "boards", 50, { grade: "premium" }).ok).toBe(true);
+    const premiumCost = cashAfterEconomy - s.cash;
+    expect(economyCost).toBeLessThan(80000 - cashAfterStandard);
+    expect(premiumCost).toBeGreaterThan(80000 - cashAfterStandard);
+    expect(s.supplier.premiumStock!.boards).toBe(450);
+    expect(s.orders.some((o) => o.grade === "premium")).toBe(true);
+    expect(s.orders.some((o) => o.grade === "economy")).toBe(true);
+    // The premium shelf empties and refuses.
+    s.supplier.premiumStock!.boards = 10;
+    const refused = orderMaterials(s, "boards", 50, { grade: "premium" });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("premium shelf");
+  });
+
+  it("grade piles land on delivery and waste reads the floor mix", () => {
+    const setup = (grade: "economy" | "premium") => {
+      const s = fresh(11);
+      s.cash = 80000;
+      s.time = 7 * 60;
+      const p = projectsOf(s)[0];
+      p.framed = p.totalSqFt;
+      p.insulated = p.totalSqFt;
+      p.inspectedFramed = p.totalSqFt;
+      p.inspectedHung = 0;
+      p.hungWalls = 0;
+      p.hungCeilings = 0;
+      s.boardsFloor = 200;
+      s.gradePiles = {
+        boards: {
+          yard: { economy: 0, standard: 0, premium: 0 },
+          floor: { economy: grade === "economy" ? 200 : 0, standard: 0, premium: grade === "premium" ? 200 : 0 },
+        },
+        lumber: {
+          yard: { economy: 0, standard: 0, premium: 0 },
+          floor: { economy: 0, standard: 0, premium: 0 },
+        },
+      };
+      const hanger = s.workers.find((w) => !w.isPlayer && w.role !== "labourer")!;
+      for (const w of s.workers) w.task = "idle";
+      hanger.task = "hangWalls";
+      hanger.projectId = p.id;
+      advance(s, 60);
+      return { s, p, boardsUsed: 200 - s.boardsFloor };
+    };
+    const eco = setup("economy");
+    const prem = setup("premium");
+    expect(eco.p.hungWalls).toBeGreaterThan(0);
+    expect(prem.p.hungWalls).toBeGreaterThan(0);
+    // Same hands, same hour: economy board burns more sheets.
+    expect(eco.boardsUsed).toBeGreaterThan(prem.boardsUsed);
+    expect(gradeAvgOf(eco.p.gradeUse?.board)).toBeCloseTo(0, 5);
+    expect(gradeAvgOf(prem.p.gradeUse?.board)).toBeCloseTo(2, 5);
+  });
+
+  it("grade multipliers read exactly 1 at standard and move at the ends", () => {
+    expect(wasteGradeMult(1)).toBe(1);
+    expect(deficiencyGradeMult(1)).toBe(1);
+    expect(saleGradeMult(1)).toBe(1);
+    expect(wasteGradeMult(0)).toBeGreaterThan(1);
+    expect(wasteGradeMult(2)).toBeLessThan(1);
+    expect(deficiencyGradeMult(0)).toBeGreaterThan(1);
+    expect(deficiencyGradeMult(2)).toBeLessThan(1);
+    expect(saleGradeMult(2)).toBeGreaterThan(1);
+    expect(saleGradeMult(0)).toBeLessThan(1);
+    expect(finishGradeCeiling(0)).toBe(3);
+    expect(finishGradeCeiling(1)).toBe(5);
+    expect(finishGradeCeiling(2)).toBe(5);
+  });
+
+  it("premium spec pays its bonus only when the board averages premium", () => {
+    const complete = (boardAvg: number) => {
+      const s = fresh(5);
+      s.time = 7 * 60;
+      const p = projectsOf(s)[0];
+      p.specGrade = "premium";
+      p.gradeUse = { board: { points: boardAvg * 1000, weight: 1000 } };
+      p.framed = p.totalSqFt;
+      p.insulated = p.totalSqFt;
+      p.inspectedFramed = p.totalSqFt;
+      p.inspectedHung = p.totalSqFt;
+      p.hungWalls = p.totalSqFt * (1 - p.ceilingShare);
+      p.hungCeilings = p.totalSqFt * p.ceilingShare;
+      p.taped = p.totalSqFt;
+      const receivablesBefore = s.receivables.length;
+      advance(s, 15);
+      return { s, p, newReceivables: s.receivables.slice(receivablesBefore) };
+    };
+    const met = complete(2);
+    expect(met.p.completed).toBe(true);
+    expect(met.newReceivables.some((r) => r.label.includes("premium-spec bonus"))).toBe(true);
+    const unmet = complete(1);
+    expect(unmet.p.completed).toBe(true);
+    expect(unmet.newReceivables.some((r) => r.label.includes("premium-spec bonus"))).toBe(false);
+  });
+
+  it("standing orders buy the grade on the rule", () => {
+    const s = fresh();
+    s.reputation = 2;
+    s.cash = 80000;
+    advance(s, 15); // earn standing orders
+    expect(setPolicyRule(s, "standingOrders", "grade", "premium").ok).toBe(true);
+    expect(s.delegation!.standingOrders.grade).toBe("premium");
+    expect(setPolicyEnabled(s, "standingOrders", true).ok).toBe(true);
+    s.boardsYard = 0;
+    s.boardsFloor = 0;
+    s.orders = [];
+    advance(s, 15);
+    expect(s.orders.some((o) => o.grade === "premium")).toBe(true);
+    // Back to standard clears the stamp.
+    expect(setPolicyRule(s, "standingOrders", "grade", "standard").ok).toBe(true);
+    expect(s.delegation!.standingOrders.grade).toBeUndefined();
+  });
+
+  it("lot consumable grade prices the work and writes the house's grade", () => {
+    const run = (grade: "standard" | "premium") => {
+      const s = withSubdivision(9);
+      const lot = s.subdivision!.lots[0];
+      // Jump the lot to underground plumbing.
+      for (const t of ["survey", "clear", "excavate"] as const) {
+        lot.done[t] = lot.required[t];
+      }
+      lot.check = { survey: "passed", clear: "passed", excavate: "passed" };
+      if (grade !== "standard") expect(setLotMaterialGrade(s, lot.id, grade).ok).toBe(true);
+      const player = s.workers.find((w) => w.isPlayer)!;
+      expect(assignGroundwork(s, player.id, lot.id).ok).toBe(true);
+      const investedBefore = lot.invested;
+      advance(s, 4 * 60);
+      return { s, lot, spent: lot.invested - investedBefore };
+    };
+    const standard = run("standard");
+    const premium = run("premium");
+    expect(standard.lot.done.plumbing).toBeGreaterThan(0);
+    expect(premium.spent).toBeGreaterThan(standard.spent);
+    expect(gradeAvgOf(premium.lot.gradeUse)).toBeCloseTo(2, 5);
+    expect(standard.lot.gradeUse).toBeUndefined();
+  });
+
+  it("sale price reads the grade that went into the house", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    const standardPrice = askingPriceFor(s, lot);
+    lot.gradeUse = { points: 2000, weight: 1000 }; // premium average
+    const premiumPrice = askingPriceFor(s, lot);
+    lot.gradeUse = { points: 0, weight: 1000 }; // economy average
+    const economyPrice = askingPriceFor(s, lot);
+    expect(premiumPrice).toBeGreaterThan(standardPrice);
+    expect(economyPrice).toBeLessThan(standardPrice);
+  });
+
+  it("save round-trip keeps fleet and piles; malformed iron drops", () => {
+    const s = fresh();
+    s.cash = 80000;
+    expect(buyEquipment(s, "scaffold").ok).toBe(true);
+    expect(orderMaterials(s, "boards", 25, { grade: "premium" }).ok).toBe(true);
+    advance(s, 24 * 60); // delivery lands, piles form
+    const loaded = deserialize(serialize(s))!;
+    expect(loaded.fleet!.units).toHaveLength(1);
+    expect(loaded.fleet!.units[0].kind).toBe("scaffold");
+    expect(loaded.gradePiles!.boards.yard.premium).toBeGreaterThan(0);
+    const corrupt = JSON.parse(serialize(s)) as Record<string, unknown>;
+    corrupt.fleet = { units: "several, honest" };
+    corrupt.gradePiles = { boards: { yard: { economy: "x" } } };
+    const cleaned = deserialize(JSON.stringify(corrupt))!;
+    expect(cleaned.fleet).toBeUndefined();
+    expect(cleaned.gradePiles).toBeUndefined();
+    const mixed = JSON.parse(serialize(s)) as { fleet: { units: unknown[] } };
+    mixed.fleet.units.push({ id: "x", kind: "crane", condition: 50, site: "yard" });
+    expect(deserialize(JSON.stringify(mixed))!.fleet!.units).toHaveLength(1);
+  });
+
+  it("panels render: fleet breakevens, grade selector, premium spec chip", () => {
+    const s = withSubdivision();
+    const city = renderGame(s, "city", null);
+    expect(city).toContain("Iron — equipment fleet");
+    expect(city).toContain("Breakeven");
+    expect(city).toContain("Excavator");
+    expect(city).toContain("consumables");
+    const site = renderGame(s, "site", null, { orderGrade: "premium" });
+    expect(site).toContain("Premium · board $");
+    expect(site).toContain("Premium shelf");
+    s.tenders[0].specGrade = "premium";
+    expect(renderGame(s, "bids", null)).toContain("Premium spec");
   });
 });

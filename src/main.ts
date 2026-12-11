@@ -1,12 +1,12 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, listHouse, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, GameState, GroundTaskId, HelpId, Margin, OfflineAssignment, OfflineProjectKind, ReturnReport, Role, TechId, SideWorkFocus, SubPhase, TaskId, TradeComponentId } from "./game/types";
+import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, ReturnReport, Role, TechId, SideWorkFocus, SubPhase, TaskId, TradeComponentId } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
 
 const app = document.getElementById("app")!;
@@ -27,6 +27,8 @@ let returnReport: ReturnReport | null = null;
 /* Ledger graph view (v1.28): range + metric, view state only. */
 let ledgerRange = 90;
 let ledgerMetric: LedgerMetric = "cash";
+/* Material grade selector (v1.29), view state only. */
+let orderGrade: MaterialGrade = "standard";
 
 /* Live Shift mini-game (v1.2): the marker's current position and the
  * strikes collected toward a round live here (view state only — the
@@ -68,7 +70,7 @@ function draw(): void {
     active instanceof HTMLTextAreaElement && active.id === "saveCode"
       ? { start: active.selectionStart, end: active.selectionEnd }
       : null;
-  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds, returnReport, ledgerRange, ledgerMetric });
+  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds, returnReport, ledgerRange, ledgerMetric, orderGrade });
   if (saveSelection) {
     const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
     if (box) {
@@ -159,7 +161,23 @@ app.addEventListener("click", (e) => {
       window.scrollTo(0, 0);
       break;
     case "order":
-      handle(orderMaterials(state, (d.kind as "boards" | "lumber") ?? "boards", Number(d.n), { rush: d.rush === "1" }));
+      handle(orderMaterials(state, (d.kind as "boards" | "lumber") ?? "boards", Number(d.n), { rush: d.rush === "1", grade: (d.grade as MaterialGrade) ?? orderGrade }));
+      break;
+    case "order-grade":
+      orderGrade = (d.grade as MaterialGrade) ?? "standard";
+      draw();
+      break;
+    case "fleet-buy":
+      handle(buyEquipment(state, d.kind as EquipmentKind));
+      break;
+    case "fleet-service":
+      handle(serviceEquipment(state, Number(d.id)));
+      break;
+    case "fleet-sell":
+      handle(sellEquipment(state, Number(d.id)));
+      break;
+    case "lot-grade":
+      handle(setLotMaterialGrade(state, String(d.lot ?? ""), (d.grade as MaterialGrade) ?? "standard"));
       break;
     case "task":
       handle(assignTask(state, Number(d.w), d.t as TaskId));

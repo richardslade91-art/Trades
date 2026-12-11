@@ -105,7 +105,17 @@ import {
   remainingPhaseTasks,
 } from "./calendar";
 import { EXPLAINERS, booksOf, dismissHelp } from "./ledger";
-import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TechId, TradeId, Worker } from "./types";
+import {
+  EQUIPMENT,
+  breakevenDays,
+  conditionLabel,
+  gradeLabel,
+  gradePriceMult,
+  premiumStockOf,
+  sellValue,
+  serviceCost,
+} from "./iron";
+import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TechId, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -160,9 +170,10 @@ export function orderMaterials(
   state: GameState,
   kind: MaterialKind,
   amount: number,
-  opts?: { rush?: boolean },
+  opts?: { rush?: boolean; grade?: MaterialGrade },
 ): ActionResult {
   const isLumber = kind === "lumber";
+  const grade = opts?.grade ?? "standard";
   const stock = isLumber ? (state.supplier.lumberStock ?? 300) : state.supplier.stock;
   if (amount <= 0) return fail(isLumber ? "Order at least one bundle" : "Order at least one board");
   if (stock < amount)
@@ -171,6 +182,17 @@ export function orderMaterials(
         ? `Supplier only has ${Math.floor(stock)} bundles of lumber`
         : `Supplier only has ${Math.floor(stock)} boards`,
     );
+  // Premium is the scarce shelf (v1.29): its own availability,
+  // restocking slower than the common stock. Economy and standard
+  // draw the common stock as they always have.
+  if (grade === "premium") {
+    const premium = premiumStockOf(state);
+    const available = isLumber ? premium.lumber : premium.boards;
+    if (available < amount)
+      return fail(
+        `The yard's premium shelf only has ${Math.floor(available)} ${isLumber ? "bundles" : "boards"} — premium restocks slowly. Order standard, or wait.`,
+      );
+  }
   const player = state.workers.find((w) => w.isPlayer);
   const orderingLevel = player ? skillLevel(player, "ordering") : 1;
   const quirkHours = activeProjects(state)[0]?.quirk.extraLeadHours ?? 0;
@@ -179,14 +201,26 @@ export function orderMaterials(
   const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours + winterHours;
   const rush = opts?.rush === true;
   const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
-  const basePrice = isLumber ? lumberPrice(state) : boardPrice(state);
+  // Grade prices off the same base (scarcity, shortage, tariff and
+  // Gord's discount all inside it) — grade is the last multiplier.
+  const basePrice = (isLumber ? lumberPrice(state) : boardPrice(state)) * gradePriceMult(grade, kind);
   const unitPrice = rush ? basePrice * 1.25 : basePrice;
   const cost = Math.round(unitPrice * amount);
   if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed)`);
   state.cash -= cost;
   if (isLumber) state.supplier.lumberStock = stock - amount;
   else state.supplier.stock -= amount;
-  state.orders.push({ kind, boards: amount, arrivesAt: state.time + Math.round(leadHours * 60) });
+  if (grade === "premium") {
+    const premium = premiumStockOf(state);
+    if (isLumber) premium.lumber -= amount;
+    else premium.boards -= amount;
+  }
+  state.orders.push({
+    kind,
+    boards: amount,
+    arrivesAt: state.time + Math.round(leadHours * 60),
+    ...(grade !== "standard" ? { grade } : {}),
+  });
   if (player) player.xp.ordering += 15;
   // Gord's ledger (v1.4): the yard remembers its steady customers —
   // every tenth order earns a little goodwill. Rush jobs spend a
@@ -201,11 +235,97 @@ export function orderMaterials(
     }
   }
   const noun = isLumber ? `${amount} bundles of lumber` : `${amount} boards`;
+  const gradeNote = grade !== "standard" ? `${gradeLabel(grade).toLowerCase()} ` : "";
   return {
     ok: true,
     message: rush
-      ? `${noun} ordered for $${cost.toLocaleString()}, rush delivery in ~${Math.round(leadHours)} h.`
-      : `${noun} ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.`,
+      ? `${gradeNote}${noun} ordered for $${cost.toLocaleString()}, rush delivery in ~${Math.round(leadHours)} h.`
+      : `${gradeNote}${noun} ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.`,
+  };
+}
+
+/* ---------- Iron & Grades (v1.29): fleet actions ---------- */
+
+/** Buy a machine instead of renting it by the shift-day. Capital
+ * can draw the credit line like any purchase; the panel shows the
+ * breakeven before committing. Owner stage only — a labourer
+ * moonlighting doesn't own a pump truck. */
+export function buyEquipment(state: GameState, kind: EquipmentKind): ActionResult {
+  if (careerStageOf(state) !== "owner")
+    return fail("Register the business first — iron is an owner's decision.");
+  const def = EQUIPMENT[kind];
+  if (!canAfford(state, def.buyPrice))
+    return fail(`Not enough cash or credit ($${def.buyPrice.toLocaleString()} needed for the ${def.label.toLowerCase()})`);
+  state.cash -= def.buyPrice;
+  state.fleet ??= { units: [] };
+  const unit = {
+    id: state.nextId++,
+    kind,
+    condition: 100,
+    site: "yard",
+    boughtDay: dayOf(state.time),
+    hoursWorked: 0,
+  };
+  state.fleet.units.push(unit);
+  addHistory(state, { kind: "milestone", text: `Bought a ${def.label.toLowerCase()} for $${def.buyPrice.toLocaleString()}.` });
+  addLog(state, {
+    kind: "money",
+    title: `${def.label} bought`,
+    body: `Your own ${def.label.toLowerCase()} stands in the yard — $${def.buyPrice.toLocaleString()} of iron. It beats the $${def.headlineRentPerDay}/day rental after ~${breakevenDays(kind)} worked days, needs ${def.operatorLabel}, and wears like everything that works.`,
+  });
+  return { ok: true, message: `${def.label} bought for $${def.buyPrice.toLocaleString()}. It dispatches itself to work that needs it.` };
+}
+
+/** Service a unit: condition to 100, a day in the shop. */
+export function serviceEquipment(state: GameState, unitId: number): ActionResult {
+  const unit = state.fleet?.units.find((u) => u.id === unitId);
+  if (!unit) return fail("No such machine.");
+  const def = EQUIPMENT[unit.kind];
+  if (unit.condition >= 99) return fail(`The ${def.label.toLowerCase()} is already sound — nothing to service.`);
+  const cost = serviceCost(unit);
+  if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed)`);
+  state.cash -= cost;
+  unit.condition = 100;
+  unit.warnedAt = undefined;
+  unit.downUntil = Math.max(unit.downUntil ?? 0, state.time + 1440);
+  unit.site = "yard";
+  unit.transitUntil = undefined;
+  addLog(state, {
+    kind: "info",
+    title: `${def.label} serviced`,
+    body: `The ${def.label.toLowerCase()} got a full service for $${cost.toLocaleString()} — condition back to 100%, back on site tomorrow.`,
+  });
+  return { ok: true, message: `${def.label} serviced for $${cost.toLocaleString()} — condition 100%, back tomorrow.` };
+}
+
+/** Sell a unit at condition-scaled value. */
+export function sellEquipment(state: GameState, unitId: number): ActionResult {
+  const units = state.fleet?.units;
+  const idx = units?.findIndex((u) => u.id === unitId) ?? -1;
+  if (!units || idx < 0) return fail("No such machine.");
+  const unit = units[idx];
+  const def = EQUIPMENT[unit.kind];
+  const value = sellValue(unit);
+  units.splice(idx, 1);
+  state.cash += value;
+  addLog(state, {
+    kind: "money",
+    title: `${def.label} sold`,
+    body: `The ${def.label.toLowerCase()} (${conditionLabel(unit.condition)}, ${Math.round(unit.hoursWorked)} worked hours) sold for $${value.toLocaleString()}. Renting covers that work again.`,
+  });
+  return { ok: true, message: `${def.label} sold for $${value.toLocaleString()}.` };
+}
+
+/** Set the grade of lot consumables (pipe, shingle, fixtures)
+ * bought as a lot's work accrues. */
+export function setLotMaterialGrade(state: GameState, lotId: string, grade: MaterialGrade): ActionResult {
+  const lot = state.subdivision?.lots.find((l) => l.id === lotId);
+  if (!lot) return fail("No such lot.");
+  if (!["economy", "standard", "premium"].includes(grade)) return fail("Unknown grade.");
+  lot.materialGrade = grade === "standard" ? undefined : grade;
+  return {
+    ok: true,
+    message: `Lot ${lot.number} consumables: ${gradeLabel(grade).toLowerCase()} grade from here on.`,
   };
 }
 
@@ -1081,8 +1201,10 @@ export function setPolicyRule(state: GameState, id: PolicyId, rule: string, valu
     else if (rule === "lumberFloor") c.lumberFloor = clampNum(num, 0, 60);
     else if (rule === "rush") c.rush = value === "1";
     else if (rule === "cashReserve") c.cashReserve = clampNum(num, -20000, 20000);
+    else if (rule === "grade" && ["economy", "standard", "premium"].includes(value))
+      c.grade = value === "standard" ? undefined : (value as MaterialGrade);
     else return fail("Unknown rule.");
-    return { ok: true, message: `Standing orders: board floor ${c.boardFloor}, lumber floor ${c.lumberFloor}${c.rush ? ", rush" : ""}, cash guard $${c.cashReserve.toLocaleString()}.` };
+    return { ok: true, message: `Standing orders: board floor ${c.boardFloor}, lumber floor ${c.lumberFloor}${c.rush ? ", rush" : ""}${c.grade ? `, ${c.grade} grade` : ""}, cash guard $${c.cashReserve.toLocaleString()}.` };
   }
   if (id === "serviceDispatch") {
     const c = d.serviceDispatch;

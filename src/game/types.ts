@@ -106,6 +106,70 @@ export type AttributeId = "strength" | "dexterity" | "stamina" | "focus";
  * shift's work/rest rhythm. Worker traits modify compliance. */
 export type BreakPolicy = "strict" | "flexible" | "push";
 
+/* ---------- Iron & Grades (v1.29) ---------- */
+
+/** Material grade (v1.29): economy / standard / premium board and
+ * lumber (and lot consumables — pipe, shingle, fixtures). Standard
+ * is the historical default everywhere: an old save, or a player
+ * who never touches the grade selector, plays exactly as v1.28. */
+export type MaterialGrade = "economy" | "standard" | "premium";
+
+/** Owned equipment kinds (v1.29). Everything else still rents. */
+export type EquipmentKind = "excavator" | "pumpTruck" | "trenchBox" | "scaffold" | "telehandler";
+
+/** One owned machine. It lives somewhere (yard, a lot, a project),
+ * wears with worked hours, breaks down when neglected, and rides
+ * a float between sites at a fee. Absent fleet = renting, as ever. */
+export interface EquipmentUnit {
+  id: number;
+  kind: EquipmentKind;
+  /** 0..100. Wear per worked hour; service restores it. */
+  condition: number;
+  /** "yard", a lot id, or a project id — where the iron stands. */
+  site: string;
+  /** Game minute the float arrives. Absent = on site. */
+  transitUntil?: number;
+  /** Game minute a breakdown/shop visit ends. Absent = runnable. */
+  downUntil?: number;
+  boughtDay: number;
+  /** Lifetime worked hours on this unit. */
+  hoursWorked: number;
+  /** Condition warnings already logged (40 / 20 thresholds). */
+  warnedAt?: number;
+  /** Last game minute wear/maintenance was charged (step guard). */
+  lastWearAt?: number;
+}
+
+export interface FleetState {
+  units: EquipmentUnit[];
+  /** Lifetime fleet counters for the panel and balance. */
+  stats?: {
+    rentSaved: number;
+    maintenancePaid: number;
+    transportPaid: number;
+    breakdowns: number;
+    workedDays: number;
+  };
+}
+
+/** Grade mix of a stockpile, in boards or bundles. Piles exist only
+ * once non-standard material first lands; before that every pile
+ * reads as all-standard and nothing is stored. */
+export type GradePile = Record<MaterialGrade, number>;
+
+export interface GradePiles {
+  boards: { yard: GradePile; floor: GradePile };
+  lumber: { yard: GradePile; floor: GradePile };
+}
+
+/** Weighted grade of material actually consumed on a job: points
+ * (economy 0, standard 1, premium 2) summed over weight (sq ft or
+ * work units). Absent = standard throughout, as before v1.29. */
+export interface GradeUse {
+  points: number;
+  weight: number;
+}
+
 export type CertId =
   | "awareness"
   | "whmis"
@@ -511,6 +575,13 @@ export interface Project {
   /** Finish grade awarded at completion, on the industry 0–5 scale.
    * Absent on projects completed before v0.10. */
   finishLevel?: number;
+  /** Premium-spec job (v1.29): the GC's allowance pays a bonus if
+   * the board that went up averages premium grade. Copied from the
+   * tender at award. Absent = no spec, as before. */
+  specGrade?: MaterialGrade;
+  /** Weighted grade of board/lumber consumed on this job (v1.29).
+   * Absent = standard throughout. */
+  gradeUse?: { board?: GradeUse; lumber?: GradeUse };
   /** The taper worked this job's box by hand in a Live Shift
    * mini-game (v1.2). Finish Level 5 — glass-smooth — is only ever
    * awarded to hands-on work; the completion roll caps at 4 without it. */
@@ -633,6 +704,10 @@ export interface Tender {
   /** How hard rival subs are chasing this tender (0 to 0.15, subtracted
    * from the bid's win chance). Absent on pre-v0.8 saves (no pressure). */
   rivalPressure?: number;
+  /** Premium material spec (v1.29): big commercial work sometimes
+   * carries a premium-board allowance — a completion bonus if the
+   * board averages premium. Absent = no spec. */
+  specGrade?: MaterialGrade;
   /** Freelance gig terms (v1.13). Absent on owner tenders and on
    * pre-v1.13 gig-board saves (those accept as legacy full-scope work). */
   gig?: GigInfo;
@@ -644,6 +719,8 @@ export interface Order {
   arrivesAt: number;
   /** Material ordered. Absent on pre-v0.5 saves (means boards). */
   kind?: "boards" | "lumber";
+  /** Grade ordered (v1.29). Absent means standard, as ever. */
+  grade?: MaterialGrade;
 }
 
 export interface Receivable {
@@ -944,6 +1021,13 @@ export interface Lot {
   invested: number;
   /** Sale state once Complete (v1.21). Absent = unlisted. */
   sale?: LotSale;
+  /** Grade of lot consumables bought as work accrues — pipe,
+   * shingle, fixtures (v1.29). Absent means standard. */
+  materialGrade?: MaterialGrade;
+  /** Weighted grade of everything that went into the house
+   * (v1.29): lumber, board and consumables. Prices the sale.
+   * Absent = standard throughout. */
+  gradeUse?: GradeUse;
   /** Subcontractor on the next task via build-needs (v1.21). */
   sub?: LotSub;
 }
@@ -989,6 +1073,8 @@ export interface DelegationState {
     /** Cash guard: an order may never push cash below this line
      * (negative = that much of the credit line may be used). */
     cashReserve: number;
+    /** Grade the standing order buys (v1.29). Absent = standard. */
+    grade?: MaterialGrade;
   };
   foremanBoard: { enabled: boolean };
   serviceDispatch: {
@@ -1483,6 +1569,11 @@ export interface GameState {
    * ring starts at the next day rollover and no sim value reads
    * it, so old saves play exactly as v1.27. --- */
   books?: BooksState;
+  /* --- Iron & Grades (v1.29). Absent = renting everything and
+   * standard grade throughout: old saves play exactly as v1.28
+   * until the player buys iron or orders off-grade. --- */
+  fleet?: FleetState;
+  gradePiles?: GradePiles;
   /* --- Groundwork (v1.18). Absent = no subdivision bought; the
    * game plays exactly as v1.17 until the player opts in. --- */
   subdivision?: Subdivision;
@@ -1627,6 +1718,10 @@ export interface GameState {
     lumberStock?: number;
     /** Base price per lumber bundle. Absent on pre-v0.5 saves (means $60). */
     lumberBasePrice?: number;
+    /** Premium-grade availability at the yard (v1.29): premium is
+     * the scarce shelf, restocking slower than standard. Absent
+     * until premium is first ordered (then seeded full). */
+    premiumStock?: { boards: number; lumber: number };
   };
   receivables: Receivable[];
   log: LogEntry[];

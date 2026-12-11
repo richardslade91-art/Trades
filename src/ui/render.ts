@@ -180,7 +180,24 @@ import {
   townStageOf,
 } from "../game/founding";
 import { GLOSSARY, LEDGER_METRICS, compactNumber, compactOn, explainerById, formatMoney, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
-import type { CertId, GameState, HelpId, Lot, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
+import {
+  EQUIPMENT,
+  EQUIPMENT_FOR_TASK,
+  EQUIPMENT_KINDS,
+  GRADE_IDS,
+  GRADES,
+  SPEC_BONUS_RATE,
+  breakevenDays,
+  conditionLabel,
+  gradeAvgLabel,
+  gradeAvgOf,
+  gradePriceMult,
+  pileMixLabel,
+  sellValue,
+  serviceCost,
+  unitsOf,
+} from "../game/iron";
+import type { CertId, GameState, HelpId, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -197,6 +214,8 @@ export interface RenderUiState {
   /** Ledger graph view (v1.28): range in days (0 = all) + metric. */
   ledgerRange?: number;
   ledgerMetric?: LedgerMetric;
+  /** Material grade selected on the Site tab (v1.29). */
+  orderGrade?: MaterialGrade;
 }
 
 export const esc = (s: string): string =>
@@ -500,7 +519,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
       </div>
     </section>
     ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
-    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
+    ${tab === "site" ? site(state, ui) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
   return `
   <div class="screen">
     ${header}
@@ -515,44 +534,58 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
   </div>`;
 }
 
-function site(state: GameState): string {
+function site(state: GameState, ui: RenderUiState = {}): string {
   if (careerStageOf(state) === "labourer") return prologueSite(state);
   const act = activeProjects(state);
   const onOrderBoards = state.orders.filter((o) => o.kind !== "lumber").reduce((s, o) => s + o.boards, 0);
   const onOrderLumber = state.orders.filter((o) => o.kind === "lumber").reduce((s, o) => s + o.boards, 0);
-  const price = boardPrice(state);
+  // Material grades (v1.29): the selector prices every order
+  // button below; standard is the historical default.
+  const grade = ui.orderGrade ?? "standard";
+  const price = boardPrice(state) * gradePriceMult(grade, "boards");
   const rushPrice = price * 1.25;
-  const lPrice = lumberPrice(state);
+  const lPrice = lumberPrice(state) * gradePriceMult(grade, "lumber");
   const lRushPrice = lPrice * 1.25;
+  const premium = state.supplier.premiumStock;
+  const gradeButtons = GRADE_IDS.map(
+    (g) =>
+      `<button class="task${g === grade ? " on" : ""}" data-action="order-grade" data-grade="${g}" aria-pressed="${g === grade}">${GRADES[g].label} · board $${(boardPrice(state) * gradePriceMult(g, "boards")).toFixed(2)} · lumber $${(lumberPrice(state) * gradePriceMult(g, "lumber")).toFixed(2)}</button>`,
+  ).join("");
+  const mixLine = state.gradePiles
+    ? `<p class="muted small">Yard mix — board: ${pileMixLabel(state.gradePiles.boards.yard)} · lumber: ${pileMixLabel(state.gradePiles.lumber.yard)}. Floor mix — board: ${pileMixLabel(state.gradePiles.boards.floor)} · lumber: ${pileMixLabel(state.gradePiles.lumber.floor)}.</p>`
+    : "";
   const leadLine = `<p class="muted small">Standard delivery ≈ ${Math.max(4, Math.round(state.supplier.leadHours))}h · Rush ≈ ${Math.max(1, Math.ceil(Math.max(4, state.supplier.leadHours) / 4))}h (+25%)</p>`;
   const materials = `
     <section class="card">
       <h2>Materials</h2>
+      <div class="tasks" role="group" aria-label="Material grade">${gradeButtons}</div>
+      <p class="muted small">${esc(GRADES[grade].blurb)}${grade === "premium" ? ` Premium shelf at the yard: ${premium ? `${Math.floor(premium.boards)} boards · ${Math.floor(premium.lumber)} bundles` : "full"} — restocks slowly.` : ""}</p>
+      ${mixLine}
       <div class="stats">
         <div><span class="pixel">${Math.floor(state.boardsYard)}</span><small>in the yard</small></div>
         <div><span class="pixel">${Math.floor(state.boardsFloor)}</span><small>on the floor</small></div>
         <div><span class="pixel">${onOrderBoards}</span><small>on order</small></div>
       </div>
-      <p class="muted small">5/8" board at $${price.toFixed(2)} each · supplier has ${Math.floor(state.supplier.stock)}</p>
+      <p class="muted small">5/8" ${grade} board at $${price.toFixed(2)} each · supplier has ${Math.floor(state.supplier.stock)}</p>
       ${leadLine}
       <p class="muted small"><strong>Stock floors</strong> is the yard-to-floor step: deliveries land in the yard first, then a worker assigned to Stock floors in the Crew tab moves board and lumber onto the floor, where framing and hanging can use them.</p>
       <div class="row">
-        ${[25, 50, 100].map((n) => `<button data-action="order" data-kind="boards" data-n="${n}">+${n} (${money(n * price)})</button>`).join("")}
+        ${[25, 50, 100].map((n) => `<button data-action="order" data-kind="boards" data-grade="${grade}" data-n="${n}">+${n} (${money(n * price)})</button>`).join("")}
       </div>
       <div class="row">
-        ${[25, 50, 100].map((n) => `<button data-action="order" data-kind="boards" data-rush="1" data-n="${n}">Rush +${n} (${money(n * rushPrice)})</button>`).join("")}
+        ${[25, 50, 100].map((n) => `<button data-action="order" data-kind="boards" data-grade="${grade}" data-rush="1" data-n="${n}">Rush +${n} (${money(n * rushPrice)})</button>`).join("")}
       </div>
       <div class="stats">
         <div><span class="pixel">${Math.floor(state.lumberYard ?? 0)}</span><small>bundles in the yard</small></div>
         <div><span class="pixel">${Math.floor(state.lumberFloor ?? 0)}</span><small>bundles on the floor</small></div>
         <div><span class="pixel">${onOrderLumber}</span><small>bundles on order</small></div>
       </div>
-      <p class="muted small">Lumber bundle (frames 100 sq ft) at $${lPrice.toFixed(2)} each · supplier has ${Math.floor(state.supplier.lumberStock ?? 300)}</p>
+      <p class="muted small">${GRADES[grade].label} lumber bundle (frames 100 sq ft) at $${lPrice.toFixed(2)} each · supplier has ${Math.floor(state.supplier.lumberStock ?? 300)}</p>
       <div class="row">
-        ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-n="${n}">+${n} (${money(n * lPrice)})</button>`).join("")}
+        ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-grade="${grade}" data-n="${n}">+${n} (${money(n * lPrice)})</button>`).join("")}
       </div>
       <div class="row">
-        ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-rush="1" data-n="${n}">Rush +${n} (${money(n * lRushPrice)})</button>`).join("")}
+        ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-grade="${grade}" data-rush="1" data-n="${n}">Rush +${n} (${money(n * lRushPrice)})</button>`).join("")}
       </div>
     </section>`;
   const tier = tierOf(state);
@@ -1522,7 +1555,7 @@ function cityPage(state: GameState): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + stageCard(state) + needs + map + tradeCard(state) + subdivisionPanel(state) + giveBack;
+  return townButtons + stageCard(state) + needs + map + tradeCard(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
 }
 
 
@@ -1656,7 +1689,17 @@ function subdivisionPanel(state: GameState): string {
       return `
       <article class="card">
         <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lot.sale?.occupiedDay !== undefined ? `Lived in — the ${lot.sale.family ?? "new"} family` : lot.sale?.closedDay !== undefined ? "Closed — moving in" : lot.sale?.soldDay !== undefined ? "Sold — awaiting closing" : lot.sale?.offer ? "Offer on the table" : lot.sale ? "Listed" : lotStageLabel(lot, state.time))}</span></div>
-        <p class="muted small">${num(lot.footprintSqFt)} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}</p>
+        <p class="muted small">${num(lot.footprintSqFt)} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}${lot.gradeUse ? ` · material grade so far: ${gradeAvgLabel(gradeAvgOf(lot.gradeUse))}` : ""}</p>
+        ${next ? `<div class="tasks" role="group" aria-label="Lot ${lot.number} consumable grade">${GRADE_IDS.map((g) => `<button class="task${(lot.materialGrade ?? "standard") === g ? " on" : ""}" data-action="lot-grade" data-lot="${lot.id}" data-grade="${g}" aria-pressed="${(lot.materialGrade ?? "standard") === g}">${GRADES[g].label} consumables</button>`).join("")}</div>
+        ${(() => {
+          const kind = EQUIPMENT_FOR_TASK[next];
+          if (!kind) return "";
+          const owned = unitsOf(state, kind);
+          if (!owned.length)
+            return `<p class="muted small">Equipment for ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}: renting the ${EQUIPMENT[kind].label.toLowerCase()} by the shift-day. Owning one is on the fleet panel below.</p>`;
+          const here = owned.find((u) => u.site === lot.id);
+          return `<p class="muted small">Equipment: your ${EQUIPMENT[kind].label.toLowerCase()} ${here ? `stands on this lot (condition ${Math.round(here.condition)}%)` : "will float over when the crew works — rental covers until it lands"}; needs ${esc(EQUIPMENT[kind].operatorLabel)}.</p>`;
+        })()}` : ""}
         ${checklist}
         ${leadNote}
         ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>${lot.sub ? `<p class="muted small">Subbed: ${esc(lot.sub.firm)} on ${esc(GROUND_TASK_INFO[lot.sub.task].label.toLowerCase())} — ${money(lot.sub.price)} fixed, ${money(lot.sub.paid)} drawn.</p>` : ""}` : saleBlock(state, lot)}
@@ -1671,6 +1714,62 @@ function subdivisionPanel(state: GameState): string {
       ${soldThrough ? `<div class="row"><button data-action="sub-buy" ${state.cash >= nextLandCost ? "" : "disabled"}>Buy the next subdivision — ${money(nextLandCost)} cash</button></div><p class="muted small">This street sold through and families live here. The next field is dearer ground; your track record talks it down.</p>` : ""}
     </section>
     ${lots}`;
+}
+
+/**
+ * Iron & Grades (v1.29): the equipment fleet panel. Buy vs rent
+ * with the breakeven stated before committing; owned units show
+ * condition, where they stand, and service/sell. Rental fallback
+ * is the default everywhere — owning is the opt-in.
+ */
+function fleetPanel(state: GameState): string {
+  if (careerStageOf(state) !== "owner") return "";
+  const siteLabel = (site: string): string => {
+    if (site === "yard") return "in the yard";
+    const lot = state.subdivision?.lots.find((l) => l.id === site);
+    if (lot) return `on Lot ${lot.number}`;
+    const p = (state.projects ?? []).find((x) => x.id === site);
+    return p ? `at ${p.name}` : "on site";
+  };
+  const rows = EQUIPMENT_KINDS.map((kind) => {
+    const def = EQUIPMENT[kind];
+    const owned = unitsOf(state, kind);
+    const unitRows = owned
+      .map((u) => {
+        const down = u.downUntil !== undefined && state.time < u.downUntil;
+        const transit = !down && u.transitUntil !== undefined && state.time < u.transitUntil;
+        const status = down
+          ? `down until day ${dayOf(u.downUntil!)}`
+          : transit
+            ? "on the float"
+            : siteLabel(u.site);
+        return `
+      <div class="line"><span>Your ${def.label.toLowerCase()} · ${status} · ${Math.round(u.hoursWorked)} worked h</span><span class="chip${u.condition < 40 ? " warn" : ""}">condition ${Math.round(u.condition)}% · ${conditionLabel(u.condition)}</span></div>
+      ${bar(u.condition / 100, u.condition < 40 ? "var(--red, #b33)" : "var(--green)", 4)}
+      <div class="row">
+        <button data-action="fleet-service" data-id="${u.id}" ${u.condition >= 99 ? "disabled" : ""}>Service — ${money(serviceCost(u))} (condition to 100%, back tomorrow)</button>
+        <button data-action="fleet-sell" data-id="${u.id}">Sell — ${money(sellValue(u))}</button>
+      </div>`;
+      })
+      .join("");
+    return `
+      <div class="line"><h3>${def.label}</h3><span class="chip">${owned.length ? `${owned.length} owned` : `renting · ${money(def.headlineRentPerDay)}/day`}</span></div>
+      <p class="muted small">${esc(def.blurb)} Buy ${money(def.buyPrice)} · maintenance ${money(def.maintPerDay)}/worked day · upkeep ${money(def.upkeepPerDay)}/day · float ${money(def.transportFee)} between sites · needs ${esc(def.operatorLabel)}. <strong>Breakeven ≈ ${breakevenDays(kind)} worked days</strong> against the ${money(def.headlineRentPerDay)}/day rental.</p>
+      ${unitRows}
+      <div class="row"><button data-action="fleet-buy" data-kind="${kind}">Buy ${owned.length ? "another" : "the"} ${def.label.toLowerCase()} — ${money(def.buyPrice)}</button></div>`;
+  }).join("");
+  const stats = state.fleet?.stats;
+  const statsLine =
+    stats && stats.workedDays > 0
+      ? `<p class="muted small">Fleet so far: ${stats.workedDays.toFixed(0)} worked days · ${money(stats.rentSaved)} of rent not paid · ${money(stats.maintenancePaid)} maintenance · ${money(stats.transportPaid)} floats · ${stats.breakdowns} breakdown${stats.breakdowns === 1 ? "" : "s"}.</p>`
+      : "";
+  return `
+    <section class="card">
+      <h2>Iron — equipment fleet</h2>
+      <p class="muted small">Renting is the default and always available (operated rental, billed per shift-day worked). Owned iron dispatches itself to the lot or site that needs it, works a little faster, and bills maintenance instead of rent — but it wears, breaks when neglected, rides a float between sites, and needs your own operator. Busy, broken or operator-less, the rental covers.</p>
+      ${rows}
+      ${statsLine}
+    </section>`;
 }
 
 function scenarioCard(state: GameState): string {
@@ -1935,6 +2034,7 @@ function projectCard(state: GameState, p: Project): string {
     <section class="card site">
       <div class="line"><h2>${esc(p.name)}</h2><span class="pixel accent">${pct(projectCompletion(p))}</span></div>
       <p class="muted small">${num(p.totalSqFt)} sq ft · ${money(p.contractValue)} · ${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} for the ${esc(p.gig.client.toLowerCase())}` : p.kind} · ${esc(p.quirk.label)}</p>
+      ${p.specGrade === "premium" ? `<p class="small"><span class="chip">Premium spec</span> <span class="muted">Board averaging premium pays a ${Math.round(SPEC_BONUS_RATE * 100)}% bonus at completion${p.gradeUse?.board ? ` — board so far averages ${gradeAvgLabel(gradeAvgOf(p.gradeUse.board))}` : ""}.</span></p>` : p.gradeUse?.board || p.gradeUse?.lumber ? `<p class="muted small">Material grade so far — board: ${gradeAvgLabel(gradeAvgOf(p.gradeUse.board))} · lumber: ${gradeAvgLabel(gradeAvgOf(p.gradeUse.lumber))}.</p>` : ""}
       ${p.gig ? `<p class="${(p.gig.penaltyStage ?? 0) > 0 ? "warn-text" : "muted"} small">${promiseText(state, p)} · ${gigPhaseState(state, p)}</p>` : ""}
       ${assigned.length ? `<div class="chips">${assigned.map((w) => `<span class="chip">${esc(w.name)}</span>`).join("")}</div>` : ""}
       ${
@@ -2415,6 +2515,7 @@ function delegationCard(state: GameState): string {
           ${cycle(def.id, "boardFloor", [0, 20, 40, 80, 160], c.boardFloor, "Board floor")}
           ${cycle(def.id, "lumberFloor", [0, 3, 6, 12, 24], c.lumberFloor, "Lumber floor")}
           ${ruleBtn(def.id, "rush", c.rush ? "0" : "1", c.rush ? "Rush delivery" : "Standard delivery", c.rush)}
+          ${GRADE_IDS.map((g) => ruleBtn(def.id, "grade", g, `${GRADES[g].label} grade`, (c.grade ?? "standard") === g)).join("")}
           ${cycle(def.id, "cashReserve", [-10000, -5000, -2000, 0, 2000, 5000], c.cashReserve, "Cash guard $")}
         </div>`;
       } else if (def.id === "serviceDispatch") {
@@ -2892,7 +2993,7 @@ function bids(state: GameState): string {
           return `
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
-        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${isBiddableTender(state, t) ? `<span class="chip">Within reach</span>` : `<span class="chip warn">Out of reach for now</span>`}${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}</div>
+        <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${isBiddableTender(state, t) ? `<span class="chip">Within reach</span>` : `<span class="chip warn">Out of reach for now</span>`}${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}${t.specGrade === "premium" ? `<span class="chip">Premium spec · +${Math.round(SPEC_BONUS_RATE * 100)}% if board averages premium</span>` : ""}</div>
         ${scopeChips(t)}
         <p class="muted small">${num(t.totalSqFt)} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}

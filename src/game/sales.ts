@@ -5,6 +5,7 @@ import { createRng } from "./rng";
 import { skillLevel } from "./skills";
 import { addHistory, certValid, cityOf, economyOf, legacyOf, portCityOf, wordOfMouthOf } from "./state";
 import { hasTech, techSaleMult } from "./magnate";
+import { gradeAvgOf, saleGradeMult } from "./iron";
 import type { GameState, GroundTaskId, Lot } from "./types";
 
 /**
@@ -102,9 +103,13 @@ export function askingPriceFor(state: GameState, lot: Lot): number {
     state.workers.some((w) => certValid(w, "energyAdvisor", state.time))
       ? 1.01
       : 1;
+  // Material grade (v1.29): buyers' inspectors read the house —
+  // premium through the walls prices up, economy prices down.
+  // Exactly 1 at a standard average.
+  const gradeMult = saleGradeMult(gradeAvgOf(lot.gradeUse));
   const raw =
     lot.footprintSqFt * HOUSE_BASE_PER_SQFT * finishMult * qualityMult * housingMult * economyMult * seasonMult *
-    techSaleMult(state) * advisorSynergy;
+    techSaleMult(state) * advisorSynergy * gradeMult;
   return Math.round(raw / 250) * 250;
 }
 

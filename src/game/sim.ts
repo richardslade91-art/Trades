@@ -141,6 +141,27 @@ import {
 import { dailySales, lotCarryPerDay } from "./sales";
 import { recordSnapshot } from "./ledger";
 import {
+  EQUIPMENT_FOR_TASK,
+  GRADES,
+  PREMIUM_RESTOCK_PER_HOUR,
+  PREMIUM_STOCK_CAP,
+  SPEC_BONUS_RATE,
+  SPEC_MIN_AVG,
+  addToPile,
+  consumePile,
+  dailyFleetUpkeep,
+  deficiencyGradeMult,
+  dispatchEquipment,
+  finishGradeBonus,
+  finishGradeCeiling,
+  floorMixAvg,
+  gradeAvgOf,
+  movePile,
+  recordGradeUse,
+  wasteGradeMult,
+  workEquipment,
+} from "./iron";
+import {
   STAGE_UP_LEGACY,
   foundingStageOf,
   isFoundingStart,
@@ -399,6 +420,9 @@ function stepWorld(
       // and no sim input, so play is exactly v1.27.
       if (rolledDay) recordSnapshot(state, today - 1);
       if (tierIndexOf(state) >= 1) state.cash -= OFFICE_OVERHEAD_PER_DAY;
+      // Iron & Grades (v1.29): owned machines bill insurance and
+      // storage daily, worked or not. No fleet, no charge.
+      if (rolledDay) dailyFleetUpkeep(state);
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
       checkScenario(state);
       driftLoyalty(state, rng);
@@ -506,23 +530,37 @@ function stepWorld(
 
   // Deliveries arrive in the yard. Orders from old saves have no kind: boards.
   for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {
+    const gradeNote = o.grade && o.grade !== "standard" ? `${o.grade} ` : "";
     if (o.kind === "lumber") {
       state.lumberYard = (state.lumberYard ?? 0) + o.boards;
+      addToPile(state, "lumber", "yard", o.grade ?? "standard", o.boards);
       addLog(state, {
         kind: "info",
         title: "Delivery arrived",
-        body: `${o.boards} bundles of lumber dropped in the yard.`,
+        body: `${o.boards} bundles of ${gradeNote}lumber dropped in the yard.`,
       });
     } else {
       state.boardsYard += o.boards;
-      addLog(state, { kind: "info", title: "Delivery arrived", body: `${o.boards} boards dropped in the yard.` });
+      addToPile(state, "boards", "yard", o.grade ?? "standard", o.boards);
+      addLog(state, { kind: "info", title: "Delivery arrived", body: `${o.boards} ${gradeNote}boards dropped in the yard.` });
     }
   }
   state.orders = state.orders.filter((o) => o.arrivesAt > state.time);
 
-  // The supplier restocks slowly.
+  // The supplier restocks slowly. The premium shelf (v1.29)
+  // restocks slower still, once it exists.
   state.supplier.stock = Math.min(2000, state.supplier.stock + 30 * hours);
   state.supplier.lumberStock = Math.min(300, (state.supplier.lumberStock ?? 300) + 30 * hours);
+  if (state.supplier.premiumStock) {
+    state.supplier.premiumStock.boards = Math.min(
+      PREMIUM_STOCK_CAP.boards,
+      state.supplier.premiumStock.boards + PREMIUM_RESTOCK_PER_HOUR.boards * hours,
+    );
+    state.supplier.premiumStock.lumber = Math.min(
+      PREMIUM_STOCK_CAP.lumber,
+      state.supplier.premiumStock.lumber + PREMIUM_RESTOCK_PER_HOUR.lumber * hours,
+    );
+  }
 
   // Payments come in when due.
   for (const r of state.receivables.filter((r) => r.dueAt <= state.time)) {
@@ -838,17 +876,29 @@ function stepWorld(
       // everyone on a big site waits for the same hoist.
       const hoistBlocked = state.hoistUntil !== undefined && state.time < state.hoistUntil;
       const stockBlocked = weatherBlocked || hoistBlocked;
+      // Owned telehandler (v1.29): iron on the forks stocks half
+      // again as fast, with a ticketed operator. No fleet, the
+      // old pace exactly.
+      const tele =
+        stockBlocked || (state.boardsYard <= 0 && (state.lumberYard ?? 0) <= 0)
+          ? null
+          : dispatchEquipment(state, "telehandler", p.id, [w]);
+      const teleMult = tele?.mode === "owned" ? 1.5 : 1;
       did = stockBlocked
         ? 0
-        : Math.min(state.boardsYard, rate * p.quirk.stockMult * seasonMult * forkliftMult * hours);
+        : Math.min(state.boardsYard, rate * p.quirk.stockMult * seasonMult * forkliftMult * teleMult * hours);
       state.boardsYard -= did;
       state.boardsFloor += did;
+      movePile(state, "boards", did);
       // The same trip moves lumber, a few bundles at a time (no forklift bonus).
       const didLumber = stockBlocked
         ? 0
-        : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * seasonMult * hours);
+        : Math.min(state.lumberYard ?? 0, rate * 0.04 * p.quirk.stockMult * seasonMult * teleMult * hours);
       state.lumberYard = (state.lumberYard ?? 0) - didLumber;
       state.lumberFloor = (state.lumberFloor ?? 0) + didLumber;
+      movePile(state, "lumber", didLumber);
+      if (tele?.mode === "owned" && tele.unit && (did > 0 || didLumber > 0))
+        workEquipment(state, tele.unit, hours, rng);
     } else if (w.task === "excavate" && !isGigProject(p)) {
       // Digging is priced in sq ft equivalents of footprint. The dirt
       // sets the pace: sand flies, clay fights, shallow rock and a high
@@ -857,9 +907,16 @@ function stepWorld(
         (p.plot ? (SOIL_DIG_MULT[p.plot.soil] ?? 1) : 1) *
         (p.plot?.bedrock === "shallow" ? 0.7 : 1) *
         (p.plot?.water === "high" ? 0.85 : 1);
+      // Owned excavator (v1.29): commercial digs never rented —
+      // the GC's iron was in the price — so owned iron reads as
+      // pace, not rent saved. No fleet, the old pace exactly.
+      const digCrew = state.workers.filter((x) => workerProject(state, x) === p);
+      const digEquip = dispatchEquipment(state, "excavator", p.id, digCrew);
       const before = dugOf(p);
-      did = Math.max(0, Math.min(rate * soilMult * hours, p.totalSqFt - before));
+      did = Math.max(0, Math.min(rate * soilMult * digEquip.rateMult * hours, p.totalSqFt - before));
       p.dug = before + did;
+      if (digEquip.mode === "owned" && digEquip.unit && did > 0)
+        workEquipment(state, digEquip.unit, hours, rng);
       if (did > 0 && before < p.totalSqFt && p.dug >= p.totalSqFt - 1e-6) {
         p.dug = p.totalSqFt;
         addLog(state, {
@@ -914,10 +971,19 @@ function stepWorld(
       );
       p.framed = framedOf(p) + did;
       if (!p.solo) {
+        // Grade waste (v1.29): crooked economy studs cull, premium
+        // frames clean. Reads 1 at a standard floor mix.
         const wasteMult =
           (1 - Math.min(0.3, layoutLvl * 0.01)) *
-          techLumberMult(state, p.kind === "commercial");
-        state.lumberFloor = (state.lumberFloor ?? 0) - (did / SQFT_PER_LUMBER_BUNDLE) * wasteMult;
+          techLumberMult(state, p.kind === "commercial") *
+          wasteGradeMult(floorMixAvg(state, "lumber"));
+        const bundlesUsed = (did / SQFT_PER_LUMBER_BUNDLE) * wasteMult;
+        state.lumberFloor = (state.lumberFloor ?? 0) - bundlesUsed;
+        if (state.gradePiles && did > 0) {
+          const avg = consumePile(state, "lumber", bundlesUsed);
+          p.gradeUse ??= {};
+          recordGradeUse((p.gradeUse.lumber ??= { points: 0, weight: 0 }), avg, did);
+        }
       }
       summary.sqftFramed += did;
       bumpTotals(state, "framed", did);
@@ -938,9 +1004,29 @@ function stepWorld(
       const scope = p.totalSqFt * share;
       const cap = Math.min(scope, framedOf(p) * share, inspectedFramedOf(p) * share, insulatedOf(p) * share);
       const done = isCeiling ? p.hungCeilings : p.hungWalls;
-      const boardsLimit = p.solo ? Infinity : (state.boardsFloor * SQFT_PER_BOARD) / WASTE_FACTOR;
-      did = Math.max(0, Math.min(rate * techBoardMult(state) * hours, cap - done, boardsLimit));
-      if (!p.solo) state.boardsFloor -= (did / SQFT_PER_BOARD) * WASTE_FACTOR;
+      // Grade waste (v1.29): economy board breaks and culls,
+      // premium cuts clean. Reads 1 at a standard floor mix.
+      const gradeWaste = wasteGradeMult(floorMixAvg(state, "boards"));
+      const boardsLimit = p.solo ? Infinity : (state.boardsFloor * SQFT_PER_BOARD) / (WASTE_FACTOR * gradeWaste);
+      // Owned scaffold package (v1.29) lifts ceiling work.
+      const scaffold = isCeiling
+        ? dispatchEquipment(state, "scaffold", p.id, state.workers.filter((x) => workerProject(state, x) === p))
+        : null;
+      did = Math.max(
+        0,
+        Math.min(rate * techBoardMult(state) * (scaffold?.rateMult ?? 1) * hours, cap - done, boardsLimit),
+      );
+      if (scaffold?.mode === "owned" && scaffold.unit && did > 0)
+        workEquipment(state, scaffold.unit, hours, rng);
+      if (!p.solo) {
+        const boardsUsed = (did / SQFT_PER_BOARD) * WASTE_FACTOR * gradeWaste;
+        state.boardsFloor -= boardsUsed;
+        if (state.gradePiles && did > 0) {
+          const avg = consumePile(state, "boards", boardsUsed);
+          p.gradeUse ??= {};
+          recordGradeUse((p.gradeUse.board ??= { points: 0, weight: 0 }), avg, did);
+        }
+      }
       if (isCeiling) p.hungCeilings += did;
       else p.hungWalls += did;
       summary.sqftHung += did;
@@ -1179,6 +1265,15 @@ function processGroundwork(
     // panel says why. Pushing through is how leaks are born.
     const roofWeathered =
       task === "roofing" && state.weatherUntil !== undefined && state.time < state.weatherUntil;
+    // Iron & Grades (v1.29): owned equipment dispatches to the
+    // lot whose task needs it; busy/broken/in-transit/no-operator
+    // falls back to the operated rental at the old rate. No fleet
+    // owned, dispatch reads rent and nothing changes.
+    const equipKind = EQUIPMENT_FOR_TASK[task];
+    const equip =
+      equipKind && crew.length > 0 && hasLead && !curing && !roofWeathered
+        ? dispatchEquipment(state, equipKind, lot.id, crew)
+        : null;
     let lotWorked = false;
     let unitsDone = 0;
     for (const w of crew) {
@@ -1237,7 +1332,8 @@ function processGroundwork(
         1;
       const rate =
         taskDef.baseRate * breakPaceMult(breakPolicy) * (1 + level * 0.02) * mods.rateMult *
-        fit.rate * fatigueMult * soilMult * seasonMult * advisorMult * prestigeMult(state) * techMult;
+        fit.rate * fatigueMult * soilMult * seasonMult * advisorMult * prestigeMult(state) * techMult *
+        (equip?.rateMult ?? 1);
       const remaining = Math.max(0, lot.required[task] - lot.done[task]);
       // Framing eats lumber bundles and drywall eats boards from
       // yard stock (v1.20) — the existing stockpile, not a second
@@ -1247,24 +1343,38 @@ function processGroundwork(
         task === "framing"
           ? ((state.lumberYard ?? 0) + (state.lumberFloor ?? 0)) * SQFT_PER_LUMBER_BUNDLE
           : task === "drywall"
-            ? ((state.boardsYard + state.boardsFloor) * SQFT_PER_BOARD) / WASTE_FACTOR
+            ? ((state.boardsYard + state.boardsFloor) * SQFT_PER_BOARD) /
+              (WASTE_FACTOR * wasteGradeMult(floorMixAvg(state, "boards")))
             : Infinity;
       const did = Math.min(rate * hours, remaining, stockLimit);
       if (did > 0 && task === "framing") {
-        let bundles = (did / SQFT_PER_LUMBER_BUNDLE) * techLumberMult(state);
+        let bundles =
+          (did / SQFT_PER_LUMBER_BUNDLE) * techLumberMult(state) *
+          wasteGradeMult(floorMixAvg(state, "lumber"));
         lot.invested += bundles * 50; // yard stock at base price (v1.21 accounting)
+        const bundlesTotal = bundles;
         const fromFloor = Math.min(state.lumberFloor ?? 0, bundles);
         state.lumberFloor = (state.lumberFloor ?? 0) - fromFloor;
         bundles -= fromFloor;
         state.lumberYard = Math.max(0, (state.lumberYard ?? 0) - bundles);
+        if (state.gradePiles) {
+          const avg = consumePile(state, "lumber", bundlesTotal);
+          recordGradeUse((lot.gradeUse ??= { points: 0, weight: 0 }), avg, did);
+        }
       }
       if (did > 0 && task === "drywall") {
-        let boards = (did / SQFT_PER_BOARD) * WASTE_FACTOR;
+        let boards =
+          (did / SQFT_PER_BOARD) * WASTE_FACTOR * wasteGradeMult(floorMixAvg(state, "boards"));
         lot.invested += boards * 16; // yard stock at base price (v1.21 accounting)
+        const boardsTotal = boards;
         const fromFloor = Math.min(state.boardsFloor, boards);
         state.boardsFloor -= fromFloor;
         boards -= fromFloor;
         state.boardsYard = Math.max(0, state.boardsYard - boards);
+        if (state.gradePiles) {
+          const avg = consumePile(state, "boards", boardsTotal);
+          recordGradeUse((lot.gradeUse ??= { points: 0, weight: 0 }), avg, did);
+        }
       }
       if (did > 0) {
         lot.done[task] += did;
@@ -1334,12 +1444,19 @@ function processGroundwork(
     }
     // Equipment rental: per lot worked, not per hand. A wet trench
     // also rents the pump; winter cure rents blankets and heat.
-    if (lotWorked && GROUND_EQUIPMENT_PER_DAY[task] > 0) {
+    // Owned iron on the task (v1.29) bills maintenance instead of
+    // rent, and the trench box's own pump covers the wet trench.
+    if (lotWorked && equip?.mode === "owned" && equip.unit) {
+      workEquipment(state, equip.unit, hours, rng, lot, GROUND_EQUIPMENT_PER_DAY[task]);
+    } else if (lotWorked && GROUND_EQUIPMENT_PER_DAY[task] > 0) {
       const rent = (GROUND_EQUIPMENT_PER_DAY[task] / 8) * hours;
       state.cash -= rent;
       lot.invested += rent;
     }
-    if (lotWorked && (task === "plumbing" || task === "electrical") && lot.plot.water === "high") {
+    if (
+      lotWorked && (task === "plumbing" || task === "electrical") && lot.plot.water === "high" &&
+      equip?.mode !== "owned"
+    ) {
       const pump = (PUMPING_PER_DAY / 8) * hours;
       state.cash -= pump;
       lot.invested += pump;
@@ -1351,10 +1468,21 @@ function processGroundwork(
     }
     // Materials are consumed as the work accrues: pipe in the
     // ground, conduit in the trench, concrete in the forms.
+    // Lot consumable grade (v1.29) prices pipe/shingle/fixtures;
+    // standard reads exactly the old bill.
     if (unitsDone > 0 && GROUND_MATERIAL_PER_UNIT[task] > 0) {
-      const materials = unitsDone * GROUND_MATERIAL_PER_UNIT[task];
+      const consumableGrade = lot.materialGrade ?? "standard";
+      const materials =
+        unitsDone * GROUND_MATERIAL_PER_UNIT[task] * GRADES[consumableGrade].consumableMult;
       state.cash -= materials;
       lot.invested += materials;
+      if (consumableGrade !== "standard" || lot.gradeUse) {
+        recordGradeUse(
+          (lot.gradeUse ??= { points: 0, weight: 0 }),
+          GRADES[consumableGrade].points,
+          unitsDone,
+        );
+      }
     }
     // Verification: the task is worked out — check it before the
     // next task in order covers it.
@@ -1419,6 +1547,10 @@ function verifyGroundTask(
     task === "finalInspection" ? 0.97 :
     task === "deficiencies" ? 0.95 :
     0.92; // backfill
+  // Material grade (v1.29): premium work inspects cleaner,
+  // economy work gives the inspector more to find. No grade
+  // recorded, no modifier — the old odds exactly.
+  if (lot.gradeUse) passChance += (gradeAvgOf(lot.gradeUse) - 1) * 0.03;
   passChance = Math.max(0.6, Math.min(0.98, passChance));
   const names = crew.map((w) => w.name);
   lot.check = { ...(lot.check ?? {}) };
@@ -1474,7 +1606,14 @@ function verifyGroundTask(
     // master. Level 5 stays Live Shift glass, not spec-house work.
     if (task === "drywall") {
       const taperLevel = lead ? skillLevel(lead, "taping") : 1;
-      lot.finishLevel = taperLevel >= 14 ? 4 : taperLevel >= 8 ? 3 : 2;
+      // Grade (v1.29): premium board lowers the taper bar a level
+      // band; economy board caps the house at Level 3.
+      const avg = gradeAvgOf(lot.gradeUse);
+      const bar = avg >= 1.6 ? 2 : 0;
+      lot.finishLevel = Math.min(
+        finishGradeCeiling(avg),
+        taperLevel >= 14 - bar ? 4 : taperLevel >= 8 - bar ? 3 : 2,
+      );
     }
     lot.log.push({
       task,
@@ -1491,7 +1630,14 @@ function verifyGroundTask(
       const qcLevel = lead ? skillLevel(lead, "qualityControl") : 1;
       const count = Math.max(
         0,
-        Math.min(10, Math.round((5 - qcLevel * 0.3 + faultCount * 0.5 + rng.int(-2, 2)) * techDeficiencyMult(state))),
+        Math.min(
+          10,
+          Math.round(
+            (5 - qcLevel * 0.3 + faultCount * 0.5 + rng.int(-2, 2)) *
+              techDeficiencyMult(state) *
+              deficiencyGradeMult(gradeAvgOf(lot.gradeUse)),
+          ),
+        ),
       );
       const pool = [...DEFICIENCY_POOL];
       lot.deficiencies = [];
@@ -2424,6 +2570,18 @@ function runBankruptcy(state: GameState): void {
   state.boardsFloor = 0;
   state.lumberYard = Math.floor((state.lumberYard ?? 0) * 0.25);
   state.lumberFloor = 0;
+  // Grade piles quarter with the stock they describe (v1.29);
+  // owned iron is seized by the trustee — capital is what a
+  // bankruptcy takes first.
+  if (state.gradePiles) {
+    for (const kind of ["boards", "lumber"] as const) {
+      for (const g of ["economy", "standard", "premium"] as const) {
+        state.gradePiles[kind].yard[g] *= 0.25;
+        state.gradePiles[kind].floor[g] = 0;
+      }
+    }
+  }
+  if (state.fleet) state.fleet.units = [];
   // Keep the player and the two most experienced hands. On a tie the
   // project managers go first — salary is the first thing a trustee cuts.
   const player = state.workers.find((w) => w.isPlayer);
@@ -2540,6 +2698,11 @@ export function inspectionPassChance(state: GameState, p: Project, kind: "framin
     0,
   );
   let chance = 0.7 + 0.01 * qc + 0.01 * skillBonus;
+  // Material grade (v1.29): straight premium lumber and flat
+  // premium board inspect cleaner; economy gives the inspector
+  // more to find. Untracked grade reads standard, odds unchanged.
+  const gradeUse = kind === "framing" ? p.gradeUse?.lumber : p.gradeUse?.board;
+  if (gradeUse) chance += (gradeAvgOf(gradeUse) - 1) * 0.02;
   // Strain dulls the eye (v1.13), at the body's rate (v1.16):
   // double-booked work inspects worse, worse still on a thin body.
   if (p.solo) chance -= 0.02 * juggleStrain(state).level * strainBodyFactor(state);
@@ -3517,7 +3680,9 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     // gets found out at walk-through time twice as often.
     let deficiencyChance =
       (p.shortcut ? Math.min(0.6, baseDeficiencyChance * 2) : baseDeficiencyChance) *
-      techDeficiencyMult(state);
+      techDeficiencyMult(state) *
+      // Grade (v1.29): economy board writes longer lists.
+      deficiencyGradeMult(gradeAvgOf(p.gradeUse?.board));
     // A quality toolbox talk (v1.2 Live Shift) halves this job's
     // deficiency chance — once. The flag is consumed here.
     if (p.liveQuality) {
@@ -3556,16 +3721,45 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     // and since v1.2 it is hands-on only: the raw roll can reach 5,
     // but a job nobody worked by hand (Live Shift mini-game) caps at
     // Level 4. Glass-smooth is a thing hands do, not a thing dice do.
+    const boardAvg = gradeAvgOf(p.gradeUse?.board);
     const rawFinishLevel = Math.max(
       0,
       Math.min(
-        5,
+        // Economy board caps the finish at Level 3 (v1.29) — the
+        // sheet itself won't take glass, whatever the hand.
+        finishGradeCeiling(boardAvg),
         Math.round(
-          2 + qcLevel * 0.08 + (p.incidents === 0 ? 1 : 0) - (deficiencyCharged ? 1.5 : 0) + (rng.next() - 0.5),
+          2 + qcLevel * 0.08 + (p.incidents === 0 ? 1 : 0) - (deficiencyCharged ? 1.5 : 0) +
+            finishGradeBonus(boardAvg) + (rng.next() - 0.5),
         ),
       ),
     );
     const finishLevel = rawFinishLevel === 5 && !p.handsOn ? 4 : rawFinishLevel;
+    // Premium spec (v1.29): the allowance pays when the board
+    // that went up averages premium. Unmet, it simply doesn't —
+    // an allowance, not a hard spec.
+    if (p.specGrade === "premium") {
+      if (boardAvg >= SPEC_MIN_AVG) {
+        const bonus = Math.round(p.contractValue * SPEC_BONUS_RATE);
+        state.receivables.push({
+          label: `${p.name} premium-spec bonus`,
+          amount: bonus,
+          dueAt: state.time + daysToMinutes(Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (p.payDelta ?? 0))),
+        });
+        adjustGcRep(state, p.gcId, 1);
+        addLog(state, {
+          kind: "money",
+          title: "Premium spec met",
+          body: `${p.name} was boarded to the premium spec — the GC's allowance pays $${bonus.toLocaleString()} on top of the contract, and the finish was noticed.`,
+        });
+      } else {
+        addLog(state, {
+          kind: "info",
+          title: "Premium spec not met",
+          body: `${p.name} carried a premium-board allowance; the board that went up averaged below premium, so the allowance stays with the GC. The contract itself pays in full.`,
+        });
+      }
+    }
     p.finishLevel = finishLevel;
     // Character signal (v1.6): fine work, cleanly closed out, is
     // the detail-oriented teacher.
