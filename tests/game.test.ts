@@ -53,7 +53,8 @@ import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { scenarioProgress } from "../src/game/scenarios";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { CARD_THEMES, cardCollected, codexShelves, collectedCardIds } from "../src/game/codex";
-import { defenseRating, isFractured, salvagePriceMult } from "../src/game/aegis";
+import { CREEP_CAP, SOVEREIGN_SEAL_TARGET, creepOf, creepSpreadPerDay, defenseRating, fortDefense, fortTier, isFractured, salvagePriceMult } from "../src/game/aegis";
+import { repairBastion, startFortification, startSealing } from "../src/game/actions";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
@@ -8352,13 +8353,13 @@ describe("v1.35 Story Beats — the people arc", () => {
       "registration", "firstHire", "firstFailedInspection",
       "firstHouseOccupied", "rep10", "rep20", "torch", "magnate", "retirement",
     ]);
-    expect(STORY_BEATS).toHaveLength(9);
+    expect(STORY_BEATS).toHaveLength(13); // 9 Act I + 4 Act II (v1.41)
     const people = STORY_BEATS.map((b) => b.person);
     for (const who of ["bev", "brent", "dana", "gord", "crowe", "venn"])
       expect(people).toContain(who);
     // Character beats have no wrong answer; consequence beats trade.
     expect(STORY_BEATS.filter((b) => b.kind === "character").map((b) => b.id)).toEqual([
-      "registration", "firstHouseOccupied", "rep10", "retirement",
+      "registration", "firstHouseOccupied", "rep10", "retirement", "bevShelter", "gordSalvage",
     ]);
   });
 
@@ -8902,12 +8903,12 @@ describe("v1.37 The Town in Three Dimensions (isometric city)", () => {
 });
 
 describe("the codex complete (v1.38): learning corpus", () => {
-  it("thirty-three cards on four shelves (30 + 3 Act II, v1.40), every term cross-linked to the glossary", () => {
-    expect(CARDS).toHaveLength(33);
-    expect(new Set(CARDS.map((c) => c.id)).size).toBe(33);
+  it("thirty-four cards on four shelves (30 + 4 Act II, v1.41), every term cross-linked to the glossary", () => {
+    expect(CARDS).toHaveLength(34);
+    expect(new Set(CARDS.map((c) => c.id)).size).toBe(34);
     const shelves = codexShelves(fresh());
     expect(shelves.map((s) => s.theme)).toEqual(["site", "business", "town", "people"]);
-    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(33);
+    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(34);
     expect(shelves.every((s) => s.total >= 4)).toBe(true);
     const glossaryTerms = new Set(GLOSSARY.map((g) => g.term));
     for (const c of CARDS) for (const term of c.terms ?? []) expect(glossaryTerms.has(term)).toBe(true);
@@ -8977,7 +8978,7 @@ describe("the codex complete (v1.38): learning corpus", () => {
     s.unlockedCards = ["holdback"];
     const html = renderGame(s, "cards", null);
     for (const label of ["Site craft", "Business", "Town", "People"]) expect(html).toContain(label);
-    expect(html).toContain("1/33");
+    expect(html).toContain("1/34");
     expect(html).toContain('href="#glossary-holdback"');
     const record = renderGame(s, "record", null);
     expect(record).toContain('id="glossary-holdback"');
@@ -9267,6 +9268,241 @@ describe("the turn (v1.40): Aegis Phase A", () => {
     const a = run();
     expect(a.aegis).toBeUndefined();
     expect(a.pendingChoice?.id).not.toBe("aegisTurn");
+    expect(serialize({ ...a, lastSavedReal: 0 })).toBe(serialize({ ...run(), lastSavedReal: 0 }));
+  });
+});
+
+describe("the wound (v1.41): Aegis Phase B", () => {
+  const eligible = (seed = 7) => {
+    const s = fresh(seed);
+    s.reputation = 20;
+    s.legacyScore = 60;
+    s.cash = 200000;
+    s.developments = [{
+      id: 1, name: "First Flip", town: "halston", landCost: 20000,
+      buildSqFt: 4000, kind: "residential", stage: "sold", progress: 4000,
+      daysElapsed: 60, salePrice: 90000, profit: 20000,
+    }];
+    return s;
+  };
+  const crewUp = (s: ReturnType<typeof fresh>, n = 6) => {
+    const traits = ["safetyMinded", "bullHeaded", "detailOriented", "oldSchool", "passionate", "networker"] as const;
+    for (let i = 0; i < n; i++)
+      s.workers.push(makeWorker(100 + i, `Hand${i}`, "journeyperson", traits[i % traits.length]));
+    return s;
+  };
+  const turn = (s: ReturnType<typeof fresh>) => {
+    advance(s, 60 * 24 * 2);
+    expect(s.pendingChoice?.id).toBe("aegisTurn");
+    expect(resolveChoice(s, "aegisTurn", "face").ok).toBe(true);
+    expect(isFractured(s)).toBe(true);
+    return s;
+  };
+  const stockUp = (s: ReturnType<typeof fresh>) => {
+    if (s.aegis) s.aegis.salvage = 5000;
+    s.boardsYard = 20000;
+    return s;
+  };
+
+  it("creep seeds at the Fracturing, spreads adjacent, and degrades the town", () => {
+    const s = stockUp(crewUp(eligible(21)));
+    turn(s);
+    stockUp(s);
+    expect(creepOf(s, "halston").length).toBe(3);
+    const housingBefore = s.city!.housing;
+    const defenseBefore = defenseRating(s, "halston");
+    // A hard sky: pressure and saturation drive the seep.
+    s.aegis!.pressure = 100;
+    s.aegis!.saturation = 100;
+    expect(creepSpreadPerDay(s, "halston")).toBeGreaterThan(0.1);
+    for (let d = 0; d < 60; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    const tiles = creepOf(s, "halston");
+    expect(tiles.length).toBeGreaterThan(3);
+    expect(tiles.length).toBeLessThanOrEqual(CREEP_CAP);
+    expect(new Set(tiles).size).toBe(tiles.length);
+    // Every tile after the seeds touches ground already taken.
+    for (let i = 3; i < tiles.length; i++) {
+      const t = tiles[i];
+      const col = t % 8;
+      const row = Math.floor(t / 8);
+      const neighbours = [
+        col > 0 ? t - 1 : -1, col < 7 ? t + 1 : -1,
+        row > 0 ? t - 8 : -1, row < 5 ? t + 8 : -1,
+      ];
+      expect(neighbours.some((n) => tiles.slice(0, i).includes(n))).toBe(true);
+    }
+    expect(s.city!.housing).toBeLessThan(housingBefore);
+    expect(defenseRating(s, "halston")).toBeLessThanOrEqual(defenseBefore + 12);
+    // The map shows the wound, labelled, in both languages.
+    const scene = deriveTownScene(s);
+    expect(scene.tiles.some((t) => t.creep)).toBe(true);
+    const city = renderGame(s, "city", null);
+    expect(city).toContain("Rift creep");
+    expect(city).toContain("Sovereign sealing");
+    s.prefs = { language: "fr" };
+    expect(renderGame(s, "city", null)).toContain("Corruption de la Faille");
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("fortifications build by crew-days, raise defense, slow creep, and take upkeep", () => {
+    const s = stockUp(crewUp(eligible(22)));
+    turn(s);
+    stockUp(s);
+    const defenseBefore = defenseRating(s, "halston");
+    const spreadBefore = creepSpreadPerDay(s, "halston");
+    // One work per town.
+    expect(startFortification(s, "halston", "wall").ok).toBe(true);
+    expect(startFortification(s, "halston", "pylon").ok).toBe(false);
+    expect(startSealing(s, "halston").ok).toBe(false);
+    for (let d = 0; d < 20 && fortTier(s, "halston", "wall") < 1; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(fortTier(s, "halston", "wall")).toBe(1);
+    expect(fortDefense(s, "halston")).toBe(6);
+    expect(defenseRating(s, "halston")).toBeGreaterThan(defenseBefore);
+    // Pylons slow the seep.
+    expect(startFortification(s, "halston", "pylon").ok).toBe(true);
+    for (let d = 0; d < 20 && fortTier(s, "halston", "pylon") < 1; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(fortTier(s, "halston", "pylon")).toBe(1);
+    expect(creepSpreadPerDay(s, "halston")).toBeLessThan(spreadBefore);
+    // Upkeep is a payroll: cash falls on a quiet day with works standing.
+    const cashBefore = s.cash;
+    advance(s, 60 * 24);
+    expect(s.cash).toBeLessThan(cashBefore + 5000);
+    // Repair restores chewed condition for cash and salvage.
+    s.aegis!.fortifications!.halston!.condition = 40;
+    const chewed = fortDefense(s, "halston");
+    expect(repairBastion(s, "halston").ok).toBe(true);
+    expect(fortDefense(s, "halston")).toBeGreaterThan(chewed);
+    expect(repairBastion(s, "halston").ok).toBe(false);
+    // Act I answers plainly.
+    const calm = fresh(1);
+    expect(startFortification(calm, "halston", "wall").ok).toBe(false);
+    expect(startSealing(calm, "halston").ok).toBe(false);
+  });
+
+  it("sealing pushes creep back, banks the Sovereign ledger, and never kills", () => {
+    const s = stockUp(crewUp(eligible(23), 8));
+    s.workers.push(makeWorker(300, "Dana", "journeyperson", "bullHeaded"));
+    turn(s);
+    stockUp(s);
+    s.aegis!.creep!.halston = [0, 1, 2, 3, 4, 5, 6, 7, 15, 23];
+    const crewBefore = s.workers.length;
+    expect(startSealing(s, "halston").ok).toBe(true);
+    for (let d = 0; d < 20 && (s.aegis!.sealedTiles ?? 0) < 1; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(s.aegis!.sealedTiles).toBe(3);
+    expect(s.aegis!.sealWorks).toBe(1);
+    expect(creepOf(s, "halston").length).toBeLessThanOrEqual(10);
+    expect(s.workers.length).toBe(crewBefore); // injuries possible, deaths never
+    expect(s.workers.some((w) => w.name === "Dana")).toBe(true);
+    expect(SOVEREIGN_SEAL_TARGET).toBe(60);
+    expect(cardCollected(s, "woundCard")).toBe(true);
+    // Clean ground refuses a sealing work.
+    s.aegis!.creep!.halston = [];
+    expect(startSealing(s, "halston").ok).toBe(false);
+  });
+
+  it("offline sealing never injures; breaches feed creep and chew the works", () => {
+    const s = stockUp(crewUp(eligible(24), 8));
+    turn(s);
+    stockUp(s);
+    s.aegis!.creep!.halston = [0, 1, 2, 3, 4, 5];
+    s.aegis!.fortifications = { halston: { wall: 2, condition: 100 } };
+    expect(startSealing(s, "halston").ok).toBe(true);
+    advance(s, 60 * 24 * 6, { offline: true });
+    expect(s.aegis!.sealedTiles).toBeGreaterThanOrEqual(3);
+    expect(s.log.some((e) => e.title.startsWith("Hurt at the creep edge"))).toBe(false);
+    // A hopeless breach, held online: creep grows, condition falls.
+    const creepBefore = creepOf(s, "halston").length;
+    s.aegis!.forecast = {
+      town: "halston", tier: 3, strength: 500,
+      breachDay: dayOf(s.time) + 1, muster: "hold", musterAsked: true,
+    };
+    advance(s, 60 * 24 * 3);
+    const rec = s.aegis?.history?.at(-1);
+    expect(rec?.outcome).toBe("breach");
+    expect(creepOf(s, "halston").length).toBeGreaterThanOrEqual(creepBefore + 1);
+    expect(s.aegis!.fortifications!.halston!.condition!).toBeLessThan(100);
+    for (const name of rec!.deaths)
+      expect(["Bev", "Brent", "Dana", "Gord"]).not.toContain(name);
+  });
+
+  it("a Phase A save grows its wound on the first day roll, stated once", () => {
+    const s = stockUp(crewUp(eligible(25)));
+    turn(s);
+    stockUp(s);
+    // Strip Phase B fields, as a v1.40 save would read.
+    delete s.aegis!.creep;
+    delete s.aegis!.fortifications;
+    delete s.aegis!.works;
+    s.aegis!.breaches = 4;
+    advance(s, 60 * 24 * 2);
+    expect(creepOf(s, "halston").length).toBeGreaterThanOrEqual(7);
+    expect(s.log.some((e) => e.title === "The wound shows itself")).toBe(true);
+    const round = deserialize(serialize(s));
+    expect(creepOf(round!, "halston").length).toBe(creepOf(s, "halston").length);
+    // Malformed Phase B fields drop safely, tile by tile.
+    const bad = JSON.parse(serialize(s));
+    bad.aegis.creep = { halston: [0, 1, 999, -3, "x", 1], nowhere: [2] };
+    bad.aegis.fortifications = { halston: { wall: 9, pylon: "tall", condition: 400 } };
+    bad.aegis.works = [
+      { town: "halston", kind: "seal", progress: 1, required: 18, startedDay: 5 },
+      { town: "halston", kind: "wall", progress: 1, required: 24, startedDay: 5 },
+      { town: "moon", kind: "seal", progress: 1, required: 18, startedDay: 5 },
+    ];
+    bad.aegis.sealedTiles = -4;
+    const healed = deserialize(JSON.stringify(bad));
+    expect(healed?.aegis?.creep?.halston).toEqual([0, 1]);
+    expect(healed?.aegis?.fortifications?.halston?.wall).toBe(3);
+    expect(healed?.aegis?.fortifications?.halston?.pylon).toBeUndefined();
+    expect(healed?.aegis?.fortifications?.halston?.condition).toBe(100);
+    expect(healed?.aegis?.works).toHaveLength(1);
+    expect(healed?.aegis?.sealedTiles).toBeUndefined();
+  });
+
+  it("Act II scenes: Brent survives worse, and the principals answer", () => {
+    const s = stockUp(crewUp(eligible(26)));
+    s.story = { seen: {}, queue: [], answered: {} };
+    turn(s);
+    stockUp(s);
+    // A week on, Brent's scene queues first among the Act II four.
+    for (let d = 0; d < 12 && !s.story?.queue?.includes("brentWorse"); d++)
+      advance(s, 60 * 24);
+    expect(s.story?.queue).toContain("brentWorse");
+    const def = storyBeatById("brentWorse")!;
+    expect(def.person).toBe("brent");
+    expect(def.bodyFr.length).toBeGreaterThan(50);
+    for (const id of ["bevShelter", "danaWall", "gordSalvage"] as const) {
+      const beat = storyBeatById(id)!;
+      expect(beat.titleFr.length).toBeGreaterThan(3);
+      expect(beat.options.every((o) => o.labelFr && o.outcomeFr)).toBe(true);
+      // None of them can trigger in the calm.
+      expect(beat.triggered(fresh(3))).toBe(false);
+    }
+    expect(def.triggered(fresh(3))).toBe(false);
+  });
+
+  it("pre-trigger play is untouched: no creep, no works, no drift", () => {
+    const run = () => {
+      const s = fresh(17);
+      s.reputation = 8;
+      s.cash = 40000;
+      for (let d = 0; d < 60; d++) advance(s, 60 * 24);
+      return s;
+    };
+    const a = run();
+    expect(a.aegis).toBeUndefined();
+    expect(deriveTownScene(a).tiles.every((t) => !t.creep)).toBe(true);
     expect(serialize({ ...a, lastSavedReal: 0 })).toBe(serialize({ ...run(), lastSavedReal: 0 }));
   });
 });

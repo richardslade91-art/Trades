@@ -28,7 +28,23 @@ import {
   truckTierDef,
 } from "../game/content";
 import { HEADERS, KEYART_ACT1, KEYART_ACT2, PORTRAITS, TOWN_PLATES } from "./art";
-import { defenseRating, integrityOf, isFractured, resonantOf } from "../game/aegis";
+import {
+  CREEP_CAP,
+  FORT_DEFS,
+  FORT_UPKEEP_PER_TIER,
+  SEAL_COST,
+  SOVEREIGN_SEAL_TARGET,
+  creepOf,
+  creepSpreadPerDay,
+  defenseRating,
+  fortCondition,
+  fortOf,
+  integrityOf,
+  isFractured,
+  resonantOf,
+  workIn,
+} from "../game/aegis";
+import type { FortKind } from "../game/types";
 import { dayOf } from "../game/clock";
 import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
 import {
@@ -1634,9 +1650,11 @@ function stageCard(state: GameState): string {
     </section>`;
 }
 
-/** The bastion panel (v1.40, Act II): defense, integrity, the
- * gathering Rift, and the intrusions already weathered. Renders
- * nothing in Act I — a save that never turns sees none of it. */
+/** The bastion panel (v1.40, Act II; Phase B v1.41 adds creep,
+ * fortifications, sealing and the Sovereign ledger): defense,
+ * integrity, the gathering Rift, the wound, and the works that
+ * answer it. Renders nothing in Act I — a save that never turns
+ * sees none of it. */
 function bastionPanel(state: GameState): string {
   if (!isFractured(state)) return "";
   const town = townOf(state);
@@ -1644,15 +1662,51 @@ function bastionPanel(state: GameState): string {
   const f = aegis.forecast;
   const today = dayOf(state.time);
   const history = (aegis.history ?? []).slice(-5).reverse();
+  const fr = lang === "fr";
+  const creep = creepOf(state, town).length;
+  const spread = creepSpreadPerDay(state, town);
+  const fort = fortOf(state, town);
+  const condition = Math.round(fortCondition(state, town));
+  const work = workIn(state, town);
+  const salvage = aegis.salvage ?? 0;
+  const costLine = (cost: [number, number, number, number]): string =>
+    `${money(cost[0])} · ${num(cost[1])} ${fr ? "récupération" : "salvage"} · ${num(cost[2])} ${fr ? "panneaux" : "boards"} · ${cost[3]} ${t(lang, "aegis.crewDays")}`;
+  const afford = (cost: [number, number, number, number]): boolean =>
+    salvage >= cost[1] && state.boardsYard >= cost[2];
+  const fortRows = (Object.keys(FORT_DEFS) as FortKind[])
+    .map((kind) => {
+      const def = FORT_DEFS[kind];
+      const tier = fort[kind] ?? 0;
+      const pips = "●".repeat(tier) + "○".repeat(3 - tier);
+      const next = tier < 3 ? def.costs[tier] : null;
+      return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong> <span aria-label="${t(lang, "aegis.tier")} ${tier}/3">${pips}</span><br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)}${tier ? ` ${t(lang, "aegis.upkeep")} ${money(FORT_UPKEEP_PER_TIER * tier)}/${fr ? "jour" : "day"}.` : ""}</span></span>${
+        next
+          ? `<button data-action="fort-build" data-town="${town}" data-kind="${kind}" ${work || !afford(next) ? "disabled" : ""}>${t(lang, "aegis.build")} ${t(lang, "aegis.tier")} ${tier + 1}<br/><small>${costLine(next)}</small></button>`
+          : `<span class="chip">${t(lang, "aegis.maxTier")}</span>`
+      }</div>`;
+    })
+    .join("");
+  const anyFort = (fort.wall ?? 0) + (fort.pylon ?? 0) + (fort.watch ?? 0) > 0;
+  const sealed = aegis.sealedTiles ?? 0;
   return keep(`
     <section class="card bastion">
       <div class="line"><h2>${t(lang, "aegis.bastion")} — ${esc(activeCity(state).name)}</h2><span class="chip">${t(lang, "aegis.defense")} <span class="pixel">${defenseRating(state, town)}</span></span></div>
       <div class="progress"><span>${t(lang, "aegis.integrity")}</span>${bar(integrityOf(state, town) / 100, "var(--accent)")}<span>${Math.round(integrityOf(state, town))}%</span></div>
       <div class="progress"><span>${t(lang, "aegis.saturation")}</span>${bar((aegis.saturation ?? 0) / 100, "var(--blue)")}<span>${Math.round(aegis.saturation ?? 0)}%</span></div>
       <div class="progress"><span>${t(lang, "aegis.pressure")}</span>${bar((aegis.pressure ?? 0) / 100, "var(--red)")}<span>${Math.round(aegis.pressure ?? 0)}%</span></div>
-      <div class="line"><span>${t(lang, "aegis.salvage")}</span><span class="pixel">${num(aegis.salvage ?? 0)}</span></div>
-      ${f ? `<p class="warn">⚠ ${t(lang, "aegis.forecast")} — ${lang === "fr" ? "palier" : "tier"} ${f.tier}, ${t(lang, "aegis.strength")} ${f.strength}, ${t(lang, "aegis.breachIn")} ${Math.max(0, f.breachDay - today)} ${t(lang, "aegis.days")} (${esc(f.town === "portsable" ? "Port Sable" : "New Halston")}).</p>` : `<p class="muted small">${t(lang, "aegis.quiet")}</p>`}
-      ${history.length ? `<h3>${t(lang, "aegis.history")}</h3>${history.map((r) => `<div class="line"><span>${lang === "fr" ? "Jour" : "Day"} ${r.day} · ${lang === "fr" ? "palier" : "tier"} ${r.tier} · ${esc(r.outcome)}</span><span class="muted small">${r.defense} / ${r.strength}${r.deaths.length ? ` · ✕ ${r.deaths.map(esc).join(", ")}` : ""}</span></div>`).join("")}` : ""}
+      <div class="line"><span>${t(lang, "aegis.salvage")}</span><span class="pixel">${num(salvage)}</span></div>
+      ${f ? `<p class="warn">⚠ ${t(lang, "aegis.forecast")} — ${fr ? "palier" : "tier"} ${f.tier}, ${t(lang, "aegis.strength")} ${f.strength}, ${t(lang, "aegis.breachIn")} ${Math.max(0, f.breachDay - today)} ${t(lang, "aegis.days")} (${esc(f.town === "portsable" ? "Port Sable" : "New Halston")}).</p>` : `<p class="muted small">${t(lang, "aegis.quiet")}</p>`}
+      <h3>${t(lang, "aegis.creep")}</h3>
+      <div class="progress"><span>✕ ${creep} ${t(lang, "aegis.creepTiles")}</span>${bar(creep / CREEP_CAP, "#7c3aed")}<span>${creep}/${CREEP_CAP}</span></div>
+      ${creep ? `<p class="muted small">${t(lang, "aegis.creepForecast")} ${spread.toFixed(2)} ${t(lang, "aegis.creepPerDay")}.</p>` : `<p class="muted small">${t(lang, "aegis.creepClean")}</p>`}
+      <h3>${t(lang, "aegis.fortifications")}${anyFort ? ` — ${t(lang, "aegis.condition")} ${condition}%` : ""}</h3>
+      ${fortRows}
+      ${anyFort && condition < 100 ? `<div class="line"><span class="muted small">${fr ? "Les brèches mâchent les ouvrages; l'état porte la défense." : "Breaches chew the works; condition carries the defense."}</span><button data-action="fort-repair" data-town="${town}">${t(lang, "aegis.repair")}</button></div>` : ""}
+      <div class="line"><span><strong>${t(lang, "aegis.seal")}</strong><br/><span class="muted small">${t(lang, "aegis.sealNote")}</span></span><button data-action="seal-creep" data-town="${town}" ${work || creep === 0 || !afford(SEAL_COST) ? "disabled" : ""}>${t(lang, "aegis.seal")}<br/><small>${costLine(SEAL_COST)}</small></button></div>
+      ${work ? `<div class="progress"><span>${t(lang, "aegis.workUnderWay")}: ${work.kind === "seal" ? t(lang, "aegis.seal") : `${esc(fr ? FORT_DEFS[work.kind].labelFr : FORT_DEFS[work.kind].label)} ${t(lang, "aegis.tier")} ${work.tier}`}</span>${bar(Math.min(1, work.progress / work.required), "var(--accent)")}<span>${Math.floor(work.progress)}/${work.required}</span></div>` : ""}
+      <div class="progress"><span>${t(lang, "aegis.sovereign")}</span>${bar(Math.min(1, sealed / SOVEREIGN_SEAL_TARGET), "#7c3aed")}<span>${sealed}/${SOVEREIGN_SEAL_TARGET}</span></div>
+      <p class="muted small">${t(lang, "aegis.sovereignNote")}</p>
+      ${history.length ? `<h3>${t(lang, "aegis.history")}</h3>${history.map((r) => `<div class="line"><span>${fr ? "Jour" : "Day"} ${r.day} · ${fr ? "palier" : "tier"} ${r.tier} · ${esc(r.outcome)}</span><span class="muted small">${r.defense} / ${r.strength}${r.deaths.length ? ` · ✕ ${r.deaths.map(esc).join(", ")}` : ""}</span></div>`).join("")}` : ""}
     </section>`);
 }
 

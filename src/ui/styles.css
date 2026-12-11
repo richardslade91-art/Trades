@@ -302,6 +302,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
   white-space: nowrap;
 }
 .town-flat-cell.on { border-color: var(--accent); color: var(--accent); }
+.town-flat-cell.creep { border-color: #7c3aed; color: #c4b5fd; background: rgba(124, 58, 237, 0.16); }
 .town-flat-cell.empty { border: 1px dashed var(--line); border-radius: 8px; }
 
 /* ---------- Events ---------- */

@@ -88,6 +88,8 @@ export interface TownTile {
   lotStage?: LotVisualStage;
   /** Somebody lives here: lit windows, chimney smoke. */
   occupied?: boolean;
+  /** Rift creep stands on this tile (v1.41, Act II only). */
+  creep?: boolean;
 }
 
 export interface TownScene {
@@ -541,6 +543,19 @@ export function deriveTownScene(state: GameState): TownScene {
     }
   }
 
+  /* Rift creep (v1.41, Phase B): violet ground, read from the
+   * save's tile indices. Act I has no creep field and marks
+   * nothing — the calm map is byte-identical. */
+  const creepTiles = new Set(state.aegis?.creep?.[town] ?? []);
+  if (creepTiles.size) {
+    for (const tile of tiles) {
+      if (!creepTiles.has(tile.col + tile.row * TOWN_COLS)) continue;
+      tile.creep = true;
+      tile.detail += " Rift creep has this ground — housing, jobs and the grid degrade where it stands.";
+      tile.detailFr += " La corruption de la Faille tient ce sol — logement, emplois et réseau s'y dégradent.";
+    }
+  }
+
   tiles.sort((a, b) => a.col + a.row - (b.col + b.row) || a.row - b.row);
   return {
     town,
@@ -880,7 +895,10 @@ export function renderTownSvg(scene: TownScene, lang: Language, selectedId?: str
       const label = fr ? tile.labelFr : tile.label;
       const detail = fr ? tile.detailFr : tile.detail;
       const selected = tile.id === selectedId;
-      return `<g class="town-tile${selected ? " selected" : ""}" role="button" tabindex="0" data-action="town-tile" data-id="${esc(tile.id)}" aria-label="${esc(label)} — ${esc(detail)}" aria-pressed="${selected}"><title>${esc(label)} — ${esc(detail)}</title>${tileArt(tile, scene, pal)}<polygon class="tile-ring" points="${diamond(cx, cyTop, 1.02)}" fill="none" stroke="#f2ddae" stroke-width="2.4"/></g>`;
+      const creep = tile.creep
+        ? `<polygon points="${diamond(cx, cyTop, 0.98)}" fill="#7c3aed" opacity="0.42" pointer-events="none"/><path d="M${cx - 18} ${cyTop + 20} l10 -6 l8 5 l12 -7 M${cx - 8} ${cyTop + 26} l9 -5 l10 4" stroke="#c4b5fd" stroke-width="1.8" fill="none" opacity="0.85" pointer-events="none"/>`
+        : "";
+      return `<g class="town-tile${selected ? " selected" : ""}${tile.creep ? " creep" : ""}" role="button" tabindex="0" data-action="town-tile" data-id="${esc(tile.id)}" aria-label="${esc(label)} — ${esc(detail)}" aria-pressed="${selected}"><title>${esc(label)} — ${esc(detail)}</title>${tileArt(tile, scene, pal)}${creep}<polygon class="tile-ring" points="${diamond(cx, cyTop, 1.02)}" fill="none" stroke="#f2ddae" stroke-width="2.4"/></g>`;
     })
     .join("");
   const aria = fr
@@ -911,10 +929,11 @@ export function renderTownFlat(scene: TownScene, lang: Language, selectedId?: st
       }
       const label = fr ? tile.labelFr : tile.label;
       const detail = fr ? tile.detailFr : tile.detail;
-      const mark =
-        tile.kind === "home" ? "⌂" : tile.kind === "tower" ? "♜" : tile.kind === "water" ? "≈" : tile.kind === "maple" ? "♣" : tile.kind === "lot" ? "▦" : tile.kind === "active" ? "⚒" : tile.kind === "mega" ? "▤" : tile.kind === "empty" ? "·" : "▣";
+      const mark = tile.creep
+        ? "✕"
+        : tile.kind === "home" ? "⌂" : tile.kind === "tower" ? "♜" : tile.kind === "water" ? "≈" : tile.kind === "maple" ? "♣" : tile.kind === "lot" ? "▦" : tile.kind === "active" ? "⚒" : tile.kind === "mega" ? "▤" : tile.kind === "empty" ? "·" : "▣";
       cells.push(
-        `<button class="town-flat-cell${tile.id === selectedId ? " on" : ""}" data-action="town-tile" data-id="${esc(tile.id)}" aria-label="${esc(label)} — ${esc(detail)}" aria-pressed="${tile.id === selectedId}"><span aria-hidden="true">${mark}</span><small>${esc(label)}</small></button>`,
+        `<button class="town-flat-cell${tile.id === selectedId ? " on" : ""}${tile.creep ? " creep" : ""}" data-action="town-tile" data-id="${esc(tile.id)}" aria-label="${esc(label)} — ${esc(detail)}" aria-pressed="${tile.id === selectedId}"><span aria-hidden="true">${mark}</span><small>${esc(label)}</small></button>`,
       );
     }
   }

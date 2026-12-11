@@ -1341,7 +1341,12 @@ export type StoryBeatId =
   | "rep20"
   | "torch"
   | "magnate"
-  | "retirement";
+  | "retirement"
+  // Act II scenes (v1.41, Phase B): the principals, re-read.
+  | "brentWorse"
+  | "bevShelter"
+  | "danaWall"
+  | "gordSalvage";
 
 /** The people arc's bookkeeping. Absent on a pre-v1.35 save means
  * the career predates the beats: on the first day roll every beat
@@ -1425,6 +1430,34 @@ export interface MemorialEntry {
   note: string;
 }
 
+/** Fortification kinds (v1.41, Phase B): the wall holds, the
+ * pylon array calms the air and slows creep, the watchtower
+ * sees the Rift gather sooner. Tiers 0–3 each, per town. */
+export type FortKind = "wall" | "pylon" | "watch";
+
+export interface Fortification {
+  wall?: number;
+  pylon?: number;
+  watch?: number;
+  /** Shared condition 0–100: breaches chew it, repair restores
+   * it, and the Defense bonus scales with it. Absent = 100. */
+  condition?: number;
+}
+
+/** A bastion work in progress: fortification tier or sealing
+ * push, paid up front in cash, salvage and boards, advanced
+ * daily by the hands available (crew-days). One per town. */
+export interface BastionWork {
+  town: "halston" | "portsable";
+  kind: FortKind | "seal";
+  /** Tier being built (fortification only). */
+  tier?: number;
+  /** Crew-days banked / required. */
+  progress: number;
+  required: number;
+  startedDay: number;
+}
+
 /**
  * Act II state. Absent = Act I exactly: no offer machinery, no
  * bastions, no intrusions, byte-identical play. The offer fields
@@ -1456,6 +1489,20 @@ export interface AegisState {
   memorial?: MemorialEntry[];
   repelled?: number;
   breaches?: number;
+  /* --- Phase B: The Wound (v1.41). All optional; a v1.40
+   * fractured save grows its wound on the first day roll, and
+   * a pre-trigger save never carries any of it. --- */
+  /** Rift creep per town: corrupted isometric tile indices
+   * (col + row × 8, the townView frame), in spread order —
+   * sealing takes the most recent first. */
+  creep?: Partial<Record<"halston" | "portsable", number[]>>;
+  fortifications?: Partial<Record<"halston" | "portsable", Fortification>>;
+  /** Bastion works in progress, at most one per town. */
+  works?: BastionWork[];
+  /** Creep tiles sealed, lifetime — the Sovereign ledger. */
+  sealedTiles?: number;
+  /** Sealing works completed, lifetime. */
+  sealWorks?: number;
 }
 
 /* ---------- Developing & legacy (v1.5) ---------- */

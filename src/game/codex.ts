@@ -83,6 +83,12 @@ const ENCOUNTERED: Record<string, (s: GameState) => boolean> = {
   damagedStructure: (s) => s.aegis?.fracturedDay !== undefined,
   disasterBasics: (s) => (s.aegis?.history?.length ?? 0) >= 1,
   bastionBuilding: (s) => (s.aegis?.repelled ?? 0) >= 1,
+  // Phase B (v1.41): the wound, answered with works.
+  woundCard: (s) =>
+    (s.aegis?.sealedTiles ?? 0) >= 1 ||
+    Object.values(s.aegis?.fortifications ?? {}).some(
+      (f) => (f?.wall ?? 0) + (f?.pylon ?? 0) + (f?.watch ?? 0) >= 1,
+    ),
 };
 
 /** Every card the career has collected: sim-event record ∪ derived. */

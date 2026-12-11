@@ -864,6 +864,15 @@ export const CARDS: CardDef[] = [
     realWorld: "Resilience research says the same of real towns: social infrastructure — halls, arenas, libraries — is what communities actually shelter in, and it is built in peacetime or not at all.",
     hint: "Repel an intrusion",
   },
+  {
+    id: "woundCard",
+    theme: "town",
+    terms: [],
+    title: "Holding ground, taking it back",
+    body: "Creep is a maintenance problem before it is a battle: it spreads where nobody is looking, degrades what it stands on, and costs more to remove than to prevent. Fortifications are a payroll, not a purchase — walls chew, pylons draw upkeep, watchtowers only pay if somebody acts on what they see. Sealing is the reverse trade: slow, close work at the edge, priced in crew-days and risk. The Sovereign ledger counts tiles, but what it measures is whether a town still believes the ground is theirs.",
+    realWorld: "Real defensive works live or die on maintenance budgets — flood levees, firebreaks and snow fences all fail the same way, by deferred upkeep in quiet years. Prevention is cheaper than reclamation in every trade that touches ground.",
+    hint: "Raise a fortification or seal creep back",
+  },
 ];
 
 export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);

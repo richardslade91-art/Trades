@@ -355,6 +355,7 @@ export function deserialize(json: string): GameState | null {
           "registration", "firstHire", "firstFailedInspection",
           "firstHouseOccupied", "rep10", "rep20", "torch",
           "magnate", "retirement",
+          "brentWorse", "bevShelter", "danaWall", "gordSalvage",
         ];
         if (st.seen !== undefined) {
           if (st.seen === null || typeof st.seen !== "object") st.seen = undefined;
@@ -447,6 +448,82 @@ export function deserialize(json: string): GameState | null {
               ag.memorial = ag.memorial.filter(
                 (m) => m && typeof m === "object" && typeof m.name === "string" && finite(m.day),
               );
+          }
+          // Phase B (v1.41): creep tiles, fortifications, works,
+          // the Sovereign ledger. Malformed drops field by field;
+          // a v1.40 fractured save simply has none of it yet and
+          // grows its wound on the first day roll.
+          for (const k of ["sealedTiles", "sealWorks"] as const) {
+            if (ag[k] !== undefined && (!finite(ag[k]) || ag[k]! < 0)) ag[k] = undefined;
+          }
+          if (ag.creep !== undefined) {
+            if (ag.creep === null || typeof ag.creep !== "object") ag.creep = undefined;
+            else
+              for (const town of Object.keys(ag.creep)) {
+                const tiles = (ag.creep as Record<string, unknown>)[town];
+                if ((town !== "halston" && town !== "portsable") || !Array.isArray(tiles)) {
+                  delete (ag.creep as Record<string, unknown>)[town];
+                  continue;
+                }
+                (ag.creep as Record<string, number[]>)[town] = [
+                  ...new Set(
+                    tiles.filter(
+                      (t): t is number =>
+                        typeof t === "number" && Number.isInteger(t) && t >= 0 && t < 48,
+                    ),
+                  ),
+                ].slice(0, 32);
+              }
+          }
+          if (ag.fortifications !== undefined) {
+            if (ag.fortifications === null || typeof ag.fortifications !== "object")
+              ag.fortifications = undefined;
+            else
+              for (const town of Object.keys(ag.fortifications)) {
+                const f = (ag.fortifications as Record<string, unknown>)[town];
+                if (
+                  (town !== "halston" && town !== "portsable") ||
+                  f === null ||
+                  typeof f !== "object"
+                ) {
+                  delete (ag.fortifications as Record<string, unknown>)[town];
+                  continue;
+                }
+                const rec = f as Record<string, unknown>;
+                for (const kind of ["wall", "pylon", "watch"] as const) {
+                  const v = rec[kind];
+                  if (v !== undefined)
+                    rec[kind] =
+                      typeof v === "number" && Number.isFinite(v)
+                        ? Math.max(0, Math.min(3, Math.floor(v)))
+                        : undefined;
+                }
+                if (rec.condition !== undefined)
+                  rec.condition =
+                    typeof rec.condition === "number" && Number.isFinite(rec.condition)
+                      ? Math.max(0, Math.min(100, rec.condition))
+                      : undefined;
+              }
+          }
+          if (ag.works !== undefined) {
+            if (!Array.isArray(ag.works)) ag.works = undefined;
+            else {
+              const seenTowns = new Set<string>();
+              ag.works = ag.works.filter((w) => {
+                const ok =
+                  w &&
+                  typeof w === "object" &&
+                  (w.town === "halston" || w.town === "portsable") &&
+                  ["wall", "pylon", "watch", "seal"].includes(w.kind) &&
+                  finite(w.progress) &&
+                  finite(w.required) &&
+                  w.required > 0 &&
+                  finite(w.startedDay) &&
+                  !seenTowns.has(w.town);
+                if (ok) seenTowns.add(w.town);
+                return ok;
+              });
+            }
           }
         }
       }

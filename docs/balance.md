@@ -3235,3 +3235,36 @@ prices and repair bills — while reconstruction income,
 rep and legacy keep moving. Strength tuned once from bot
 data (74+tier×10 → 62+tier×9) so a prepared bastion repels
 early tiers more often than not.
+
+## v1.41 — The Wound (Aegis Phase B)
+
+Isolation: established firm (rep 8 / $40,000, 4 crew), 8 seeds
+× 200 days, same decisions both engines (stock kept ahead,
+smallest biddable tender at tight margin, phase-sequenced crew).
+Serialized state (prefs/wall-clock stripped) **byte-identical to
+v1.40 pristine, 8/8 seeds** — per-seed SHA-256 matched exactly;
+`aegis` absent in every run.
+
+Act II: eligible firm (rep 20 / legacy 60 / development sold,
+$120,000, 8 crew) faces the turn and holds the wall, 8 seeds ×
+200 days, this harness's bot being a weaker operator than the
+v1.40 run's (undeveloped town, Defense far below the prepared
+bastion's 81 median — deaths here are a stress bound, not the
+expected career). Unbuilt control: creep median **20.5 tiles**
+(16–27 of the 32 cap), 59 intrusions, 6 repelled, **36 deaths**,
+integrity 81–96, housing 5–14, median cash +$5.5k, legacy
+67–73. Fortifying/sealing treatment (wall 2, pylons 2, watch 1,
+seal at 8+ creep, repair under 55% condition): creep median
+**9.5 tiles** (5–24), 33 tiles sealed across 8 careers,
+13 repelled, **13 deaths**, integrity 77–100, housing 5–24,
+legacy 73–85 — at a median cash of −$11.3k, the bot spending
+its wage bill on works and ending with one hand standing. The
+trade is legible and intended: cash for ground, people and
+legacy. Tuned from bot data three times: creep spread cut
+~5× from first draft (it capped every town by day 200),
+breach creep gain 2→1 tile, degradation and Defense drag
+roughly halved, fortification salvage/cash costs and upkeep
+eased until sealing actually happened in treatment runs.
+Sovereign threshold 60 sealed tiles is a multi-year ledger at
+treatment pace (~4 tiles/200 days for this bot; a developed
+bastion seals faster) — tracked, not opened, per Phase B scope.

@@ -377,6 +377,146 @@ export const STORY_BEATS: StoryBeatDef[] = [
     defaultOption: "number",
     triggered: (s) => (s.prestige?.retirements ?? 0) >= 1,
   },
+  /* --- Act II scenes (v1.41, Phase B). The principals survived
+   * the Fracturing; nobody said unchanged. Brent first, as
+   * ruled: he survives, and he's worse. --- */
+  {
+    id: "brentWorse",
+    person: "brent",
+    title: "QuickHang, re-read",
+    titleFr: "QuickHang, relu",
+    body: "A week after the sky broke, Brent's crew is hanging shelter ceilings at a pace that would have been merely greedy in the calm. Now it's something else: salvage board, no permits, cash up front, and a grin with too many teeth in it. \"Council pays slow,\" he says. \"Fear pays fast. You in, or are you still doing quality?\"",
+    bodyFr: "Une semaine après la rupture du ciel, l'équipe de Brent pose des plafonds d'abri à un rythme qui aurait été simplement avide dans le calme. Maintenant c'est autre chose : panneaux de récupération, aucun permis, comptant d'avance, et un sourire avec trop de dents. « Le Conseil paie lentement, dit-il. La peur paie vite. T'es dedans, ou tu fais encore dans la qualité? »",
+    kind: "consequence",
+    options: [
+      {
+        id: "refuse",
+        label: "“Quality. Especially now. Especially ceilings over sleeping families.”",
+        labelFr: "« La qualité. Surtout maintenant. Surtout des plafonds au-dessus de familles qui dorment. »",
+        outcome: "Brent laughs like you told the old joke. \"There's the bastion talking.\" But two of his hands are listening, and by Friday one of them is asking Bev about your crew list. Even Brent can't outrun what he is; he can only hire people who notice.",
+        outcomeFr: "Brent rit comme si vous aviez raconté la vieille blague. « Voilà le bastion qui parle. » Mais deux de ses mains écoutent, et vendredi l'une d'elles demande à Bev votre liste d'équipe. Même Brent ne peut pas fuir ce qu'il est; il peut seulement embaucher des gens qui le remarquent.",
+        effect: { opinion: [["brent", -3, "Refused the fear work"]], loyalty: 2, legacy: 1 },
+      },
+      {
+        id: "warn",
+        label: "Warn Dana what he's hanging, and where",
+        labelFr: "Avertir Dana de ce qu'il pose, et où",
+        outcome: "Dana walks Brent's shelter job with a level and a flashlight and shuts it down before supper. Brent will know it was you by morning. The families under that ceiling will never know anything, which is the point.",
+        outcomeFr: "Dana parcourt le chantier d'abri de Brent avec un niveau et une lampe de poche et le ferme avant le souper. Brent saura avant le matin que c'était vous. Les familles sous ce plafond ne sauront jamais rien, et c'est le but.",
+        effect: { opinion: [["dana", 4, "Flagged Brent's shelter ceilings"], ["brent", -5, "Reported his shelter work to Dana"]], legacy: 2 },
+      },
+      {
+        id: "buy",
+        label: "Buy his salvage board off him — starve the shortcut",
+        labelFr: "Lui acheter ses panneaux de récupération — affamer le raccourci",
+        outcome: "It costs real money and Brent preens like he won. Maybe he did, this round. But the board goes into your yard, under your standards, and his crew stands idle in a town that is learning whose ceilings hold.",
+        outcomeFr: "Ça coûte de l'argent réel et Brent se pavane comme s'il avait gagné. Peut-être que oui, cette manche. Mais les panneaux vont dans votre cour, sous vos normes, et son équipe reste inactive dans une ville qui apprend quels plafonds tiennent.",
+        effect: { cash: -400, opinion: [["brent", 2, "Bought his salvage board at his price"]], wom: 2 },
+      },
+    ],
+    defaultOption: "refuse",
+    triggered: (s) =>
+      s.aegis?.fracturedDay !== undefined &&
+      Math.floor(s.time / 1440) + 1 >= s.aegis.fracturedDay + 7,
+  },
+  {
+    id: "bevShelter",
+    person: "bev",
+    title: "The list",
+    titleFr: "La liste",
+    body: "Bev coordinates the shelter crews now, and she keeps the muster list in a taping notebook, names in pencil, updated twice a day. You find her re-writing a page that didn't need re-writing. \"If I write them,\" she says, \"I have to know where they are. That's the whole job now. Knowing where they are.\"",
+    bodyFr: "Bev coordonne maintenant les équipes d'abri, et elle tient la liste de présence dans un cahier de tirage de joints, les noms au crayon, mise à jour deux fois par jour. Vous la trouvez en train de réécrire une page qui n'avait pas besoin d'être réécrite. « Si je les écris, dit-elle, je dois savoir où ils sont. C'est ça, tout le travail, maintenant. Savoir où ils sont. »",
+    kind: "character",
+    options: [
+      {
+        id: "sit",
+        label: "Sit with her. Read the names back, together",
+        labelFr: "S'asseoir avec elle. Relire les noms, ensemble",
+        outcome: "It takes twenty minutes neither of you has. She corrects your pronunciation of two names and adds a third you didn't know had joined. The list is longer than your crew. It always was; now it's written down.",
+        outcomeFr: "Ça prend vingt minutes qu'aucun de vous n'a. Elle corrige votre prononciation de deux noms et en ajoute un troisième que vous ne saviez pas arrivé. La liste est plus longue que votre équipe. Elle l'a toujours été; maintenant c'est écrit.",
+        effect: { opinion: [["bev", 5, "Read the muster list with her"]], loyalty: 2 },
+      },
+      {
+        id: "system",
+        label: "“Let's get you a board, a radio, and a second pair of eyes.”",
+        labelFr: "« On va te trouver un tableau, une radio, et une deuxième paire d'yeux. »",
+        outcome: "\"A board,\" Bev says, like you're offering her a cathedral. By evening the shelter crews run on her system instead of her memory, and she sleeps four hours straight for the first time since the sky broke.",
+        outcomeFr: "« Un tableau, dit Bev, comme si vous lui offriez une cathédrale. Le soir même, les équipes d'abri roulent sur son système plutôt que sur sa mémoire, et elle dort quatre heures d'affilée pour la première fois depuis la rupture du ciel.",
+        effect: { cash: -200, opinion: [["bev", 4, "Built Bev a muster system"]], wom: 2 },
+      },
+    ],
+    defaultOption: "sit",
+    triggered: (s) =>
+      s.aegis?.fracturedDay !== undefined &&
+      ((s.aegis.history?.length ?? 0) >= 1 ||
+        Math.floor(s.time / 1440) + 1 >= s.aegis.fracturedDay + 21),
+  },
+  {
+    id: "danaWall",
+    person: "dana",
+    title: "The wall walk",
+    titleFr: "La marche du mur",
+    body: "Dana walks your fortifications the way she used to walk a pour — slow, tapping, unimpressed on principle. \"Councils argue about walls like they're philosophy,\" she says. \"They're not. They're a load path with a deadline. Show me where yours carries, and where it just looks like it does.\"",
+    bodyFr: "Dana parcourt vos fortifications comme elle parcourait une coulée — lentement, en tapotant, pas impressionnée par principe. « Les Conseils débattent des murs comme si c'était de la philosophie, dit-elle. Ça ne l'est pas. C'est un chemin de charge avec une échéance. Montre-moi où le tien porte, et où il a seulement l'air de porter. »",
+    kind: "consequence",
+    options: [
+      {
+        id: "honest",
+        label: "Show her the weak stretch first",
+        labelFr: "Lui montrer d'abord le tronçon faible",
+        outcome: "She marks it, prices the fix from memory, and puts your name on the Council's short list for the next fortification contract. \"Contractors who show me the weak stretch,\" she says, \"are the only ones I let build strong ones.\"",
+        outcomeFr: "Elle le marque, évalue la correction de mémoire, et met votre nom sur la courte liste du Conseil pour le prochain contrat de fortification. « Les entrepreneurs qui me montrent le tronçon faible, dit-elle, sont les seuls à qui je laisse bâtir des tronçons forts. »",
+        effect: { opinion: [["dana", 4, "Showed Dana the weak stretch first"]], legacy: 1 },
+      },
+      {
+        id: "proud",
+        label: "Walk her past the best of it — the crew earned the pride",
+        labelFr: "La faire passer devant le meilleur — l'équipe a mérité la fierté",
+        outcome: "The crew stands a little straighter as Dana passes, and that is worth something real. She finds the weak stretch anyway, on her own, at the end, and looks at you over it. Nothing is said. Everything is filed.",
+        outcomeFr: "L'équipe se tient un peu plus droite au passage de Dana, et ça vaut quelque chose de réel. Elle trouve le tronçon faible quand même, toute seule, à la fin, et vous regarde par-dessus. Rien n'est dit. Tout est classé.",
+        effect: { opinion: [["dana", -2, "Walked her past the best of the wall"]], loyalty: 3 },
+      },
+    ],
+    defaultOption: "honest",
+    triggered: (s) =>
+      s.aegis?.fracturedDay !== undefined &&
+      (Object.values(s.aegis.fortifications ?? {}).some(
+        (f) => (f?.wall ?? 0) + (f?.pylon ?? 0) + (f?.watch ?? 0) >= 1,
+      ) ||
+        Math.floor(s.time / 1440) + 1 >= s.aegis.fracturedDay + 35),
+  },
+  {
+    id: "gordSalvage",
+    person: "gord",
+    title: "The exchange",
+    titleFr: "L'échange",
+    body: "Gord's yard is the salvage exchange now: weighed, graded, argued over. He keeps a brass scale by the gate and a second, quieter ledger under the counter. \"Salvage is just material that survived something,\" he says. \"Same as us. Price is price, but I keep a column for who held the wall. Don't tell Brent.\"",
+    bodyFr: "La cour de Gord est maintenant l'échange de récupération : pesé, classé, débattu. Il garde une balance en laiton près de la grille et un deuxième registre, plus discret, sous le comptoir. « La récupération, c'est juste du matériau qui a survécu à quelque chose, dit-il. Comme nous. Le prix, c'est le prix, mais je garde une colonne pour ceux qui ont tenu le mur. Dis pas ça à Brent. »",
+    kind: "character",
+    options: [
+      {
+        id: "column",
+        label: "“Put the crew's names in the column. All of them.”",
+        labelFr: "« Mets les noms de l'équipe dans la colonne. Tous. »",
+        outcome: "Gord writes slowly, asking spellings. The exchange prices don't change — Gord is Gord — but the next salvage load that comes through the gate is graded by a man who knows exactly whose hands it is for.",
+        outcomeFr: "Gord écrit lentement, en demandant l'orthographe. Les prix de l'échange ne changent pas — Gord, c'est Gord — mais le prochain chargement de récupération qui passe la grille est classé par un homme qui sait exactement pour quelles mains il est.",
+        effect: { opinion: [["gord", 5, "Put the crew's names in Gord's column"]], loyalty: 2 },
+      },
+      {
+        id: "trade",
+        label: "Trade him fairly and often — keep the exchange honest",
+        labelFr: "Commercer juste et souvent — garder l'échange honnête",
+        outcome: "\"Fair and often,\" Gord repeats, stamping the chit. \"That's the whole economy now.\" Word travels the salvage lines: your yard pays, your word holds, and in a scarcity market that is a kind of fortification too.",
+        outcomeFr: "« Juste et souvent, répète Gord, en tamponnant le bon. C'est toute l'économie, maintenant. » La nouvelle circule dans les files de récupération : votre cour paie, votre parole tient, et dans un marché de rareté, c'est aussi une sorte de fortification.",
+        effect: { opinion: [["gord", 3, "Traded fair at the salvage exchange"]], wom: 2, cash: 150 },
+      },
+    ],
+    defaultOption: "column",
+    triggered: (s) =>
+      s.aegis?.fracturedDay !== undefined &&
+      ((s.aegis.salvage ?? 0) >= 400 ||
+        Math.floor(s.time / 1440) + 1 >= s.aegis.fracturedDay + 28),
+  },
 ];
 
 export const storyBeatById = (id: string): StoryBeatDef | undefined =>

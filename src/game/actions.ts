@@ -19,6 +19,7 @@ import {
   canAfford,
   canPayGas,
   careerStageOf,
+  creditLimitFor,
   contractProjects,
   certValid,
   difficultyOf,
@@ -64,8 +65,14 @@ import {
 } from "./state";
 import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
-import { AEGIS_DEFER_DAYS, fracture } from "./aegis";
-import type { MusterChoice } from "./types";
+import {
+  AEGIS_DEFER_DAYS,
+  beginFortification,
+  beginSealing,
+  fracture,
+  repairFortifications,
+} from "./aegis";
+import type { FortKind, MusterChoice } from "./types";
 import { TRAITS } from "./content";
 import {
   assignmentOf,
@@ -2981,6 +2988,37 @@ export function maintainHeirloom(state: GameState, id: HeirloomId): ActionResult
     ok: true,
     message: `${def.name}: sharpened, oiled, wiped down ($${HEIRLOOM_MAINTAIN_COST}). Full strength again.`,
   };
+}
+
+/**
+ * Bastion works (v1.41, Aegis Phase B): fortification tiers,
+ * sealing pushes, fortification repair. Logic lives in
+ * aegis.ts; these wrappers price the credit floor and log.
+ * Act I answers plainly — the sky is still whole.
+ */
+export function startFortification(
+  state: GameState,
+  town: TownId,
+  kind: FortKind,
+): ActionResult {
+  const r = beginFortification(state, town, kind, dayOf(state.time), -creditLimitFor(state.reputation));
+  if (!r.ok) return fail(r.reason ?? "The work can't start.");
+  addLog(state, { kind: "info", title: "Bastion work begins", body: r.message! });
+  return { ok: true, message: r.message };
+}
+
+export function startSealing(state: GameState, town: TownId): ActionResult {
+  const r = beginSealing(state, town, dayOf(state.time), -creditLimitFor(state.reputation));
+  if (!r.ok) return fail(r.reason ?? "The work can't start.");
+  addLog(state, { kind: "info", title: "Sealing work begins", body: r.message! });
+  return { ok: true, message: r.message };
+}
+
+export function repairBastion(state: GameState, town: TownId): ActionResult {
+  const r = repairFortifications(state, town, -creditLimitFor(state.reputation));
+  if (!r.ok) return fail(r.reason ?? "Nothing to repair.");
+  addLog(state, { kind: "money", title: "Fortifications made whole", body: r.message! });
+  return { ok: true, message: r.message };
 }
 
 /**
