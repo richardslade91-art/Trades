@@ -1157,7 +1157,7 @@ export interface CardFr {
   hint: string;
 }
 
-/** All 13 learning cards, translated whole. */
+/** All 30 learning cards, translated whole. */
 export const CARDS_FR: Record<string, CardFr> = {
   firstPunch: {
     title: "La première liste de déficiences",
@@ -1236,6 +1236,108 @@ export const CARDS_FR: Record<string, CardFr> = {
     body: "Une blessure n'est jamais juste une blessure. La réclamation bouge votre prime d'assurance; un motif de réclamations amène les inspecteurs; une enquête arrête le travail et retombe sur tout le monde en haut de la chaîne — l'entrepreneur général, comme constructeur, en porte une partie, et le superviseur qui tenait le site peut être accusé personnellement. Le chemin du retour est un programme de redressement : recyclage, audits, et des semaines de travail propre. La prévention n'est pas moins chère que le redressement d'un peu. Elle est moins chère d'un ordre de grandeur.",
     realWorld: "Sous la Loi ontarienne sur la santé et la sécurité au travail, constructeurs et superviseurs portent des devoirs légaux personnels pour la sécurité du site — les accusations visent des personnes, pas seulement des entreprises. Les primes WSIB sont tarifées selon l'expérience : votre historique de réclamations bouge votre taux.",
     hint: "Faire face à une enquête du ministère",
+  },
+  faultFix: {
+    title: "Corriger avant leur retour",
+    body: "Une inspection ratée ici est une liste, pas un verdict : l'inspecteur nomme chaque défaut, et si l'équipe les corrige tous dans le délai, l'approbation se fait sans deuxième visite. C'est ainsi que roulent les bons chantiers — attraper, corriger, prouver. Laissez le délai passer, ou couvrez du travail jamais inspecté, et la petite liste devient reprise, arrachage et une histoire que l'entrepreneur général raconte sur vous.",
+    realWorld: "Les services du bâtiment de l'Ontario émettent des avis de correction énumérant les déficiences; une réinspection est requise avant que le travail soit couvert ou que le permis ferme.",
+    hint: "Rencontrer des défauts d'inspection nommés",
+  },
+  orderOps: {
+    title: "L'ordre des opérations",
+    body: "Excavation, coffrage, coulage, charpente, plomberie, électricité, isolation, gypse, peinture, armoires, électroménagers, finition. La séquence n'est pas une tradition — chaque métier a besoin du travail du précédent en place et inspecté avant de pouvoir le cacher. Une maison n'est pas vendable, et personne ne peut y vivre, tant que chaque tâche n'est pas faite en ordre. Les portées partielles sont du travail normal; le travail hors d'ordre est de la reprise.",
+    realWorld: "Le Code du bâtiment de l'Ontario fixe des étapes d'inspection requises qui imposent cette séquence : structure, travaux bruts, isolation et pare-vapeur, puis finitions.",
+    hint: "Acheter un lotissement",
+  },
+  underground: {
+    title: "Rien d'enterré sans inspection",
+    body: "La plomberie souterraine entre plus profondément que l'électricité, testée sous pression avant qu'une pelletée de remblai la couvre — parce qu'un test raté après remblai veut dire tout redéterrer, et une tranchée inondée facture quelqu'un. Les apprentis creusent et posent le tuyau; un compagnon signe. Le béton durcit à son rythme, plus lentement l'hiver, et le remblai l'attend.",
+    realWorld: "L'Ontario exige l'inspection de la plomberie et du drainage souterrains avant le remblai; le test de pression des conduites d'eau est standard avant de couvrir.",
+    hint: "Passer une inspection souterraine sur un lot",
+  },
+  roofingCard: {
+    title: "À l'abri de l'eau",
+    body: "Le toit ferme la maison : revêtement, sous-couche, bardeaux et solins transforment une charpente ouverte en bâtiment qui peut prendre la météo. Tant qu'il n'est pas posé, chaque tempête est une facture — bâchage, bois trempé, panneau gonflé. La toiture est du travail en hauteur avec une fenêtre météo : la pluie l'arrête, une carte Travail en hauteur expirée double le risque, et une fuite trouvée à l'inspection coûte plus que les solins auraient coûté.",
+    realWorld: "La protection contre les chutes est requise en Ontario là où un ouvrier peut tomber de plus de 3 mètres; la toiture est parmi les métiers résidentiels les plus risqués.",
+    hint: "Poser le toit d'une maison du lotissement",
+  },
+  hvacCard: {
+    title: "L'air est un système",
+    body: "Les conduits sont de la géométrie avec des conséquences : les plus gros parcours réclament les passages d'abord, entre les tuyaux profonds de la plomberie et le fil flexible de l'électricité. Ensuite la fournaise et le climatiseur sont posés, chargés et mis en service — démarrés, mesurés et prouvés, pas seulement installés. Un appel sans chauffage en janvier est du travail d'urgence, et seule une firme avec une main licenciée peut le prendre. Les spécialistes restent spécialistes.",
+    realWorld: "En Ontario, le travail au gaz exige une certification de la TSSA, et l'équipement de chauffage doit être mis en service selon les exigences du fabricant et du code avant l'occupation.",
+    hint: "Poser et mettre en service une fournaise sur un lot",
+  },
+  gradesCard: {
+    title: "La qualité est une promesse",
+    body: "Le panneau économique coûte moins et gaspille plus; le premium coupe plus propre, finit plus haut et se vend plus cher — là où la spécification le récompense. La qualité n'est pas du snobisme, c'est assortir le matériau à la promesse : du premium partout est un puits d'argent, de l'économique sous une finition de niveau 4 est un plafond de qualité qu'aucun tireur de joints ne peut sabler. Ce qui est entré dans la maison est écrit dans son journal de construction, et les acheteurs le tarifent.",
+    realWorld: "Les qualités de panneaux de gypse et de bois d'œuvre (SPF n°2 et mieux, qualité colombage) sont normalisées; les niveaux de finition 0 à 5 viennent de la Gypsum Association.",
+    hint: "Commander un matériau hors qualité standard",
+  },
+  breakCard: {
+    title: "Les pauses sont des droits",
+    body: "Le quart roule de 7 h à 15 h avec des temps à 9 h 30, dîner à midi et 14 h — et les pauses sont payées. Une équipe au rythme rachète l'heure en rendement; pousser échange les pauses contre des minutes brutes et paie en fatigue, en incidents et en loyauté. Tirer les joints est du travail de concentration, les plafonds de la force : le corps tient le registre dans les deux cas, et ce qu'on n'utilise pas, on le perd.",
+    realWorld: "La Loi ontarienne sur les normes d'emploi exige une période de repas de 30 minutes après cinq heures; les conventions collectives ajoutent des pauses-café payées. La fatigue est un danger de sécurité reconnu.",
+    hint: "Fixer une politique de pauses",
+  },
+  scheduling: {
+    title: "Le tampon n'est pas de la paresse",
+    body: "Phase un lundi, phase deux jeudi, mardi et mercredi déjà pris. L'horaire est l'habileté enseignée de ce métier : épingler le travail, voir la double réservation avant qu'elle morde, et savoir que l'horaire serré est un pari choisi les yeux ouverts. Surchargez-vous et la tension vous fait échouer à plat; laissez un tampon et la promesse tient. Le calendrier est un outil, pas un défi.",
+    realWorld: "L'horaire prospectif (plans de deux à six semaines) est pratique standard chez les entrepreneurs généraux; la marge dans un horaire absorbe la météo et les inspections.",
+    hint: "Épingler une phase au calendrier",
+  },
+  gasCard: {
+    title: "L'argent de l'essence",
+    body: "Charpenter le contrat A, attendre l'inspection, poser le panneau du contrat B à l'autre bout de la ville — si vous pouvez payer le trajet. Le déplacement est un intrant chiffré comme le panneau et les salaires : distance, minutes et carburant, cotés avant que quiconque roule. Et si vous ne pouvez pas payer l'essence, vous attendez et vous vous faites payer. Le flux de trésorerie n'est pas une abstraction quand le camion est le goulot.",
+    realWorld: "Les coûts d'exploitation d'un véhicule — carburant, assurance, usure — sont de vrais frais généraux; les entrepreneurs tarifent le déplacement et la mobilisation dans leurs soumissions ou les saignent en silence.",
+    hint: "Conduire entre des sites de contrats",
+  },
+  serviceCard: {
+    title: "Le tableau de service",
+    body: "L'enregistrement ne met pas fin aux petits travaux; il change qui les répartit. Réparations, appels de service et travaux de panneau s'affichent dans leur propre voie à côté des appels d'offres, tarifés par le bouche-à-oreille, urgents à prime, exécutés par vos mains dans votre camion. Le client fournit le matériau; vous fournissez la promesse. Tenez-la et la rue connaît votre nom; glissez et la retenue est de l'arithmétique, pas de la malice.",
+    realWorld: "Le travail de service et d'entretien est le flux de trésorerie stable de beaucoup de firmes de métiers, adoucissant les longs cycles de paiement des contrats de construction.",
+    hint: "Terminer un travail du tableau de service",
+  },
+  sideWorkCard: {
+    title: "Le travail au noir, honnêtement",
+    body: "Pendant que la firme dort, le métier travaille encore : travail d'appoint dans votre métier de concentration, équipes assignées avant le départ, mégaprojets qui ne montent qu'en absence. Vous revenez à une croissance d'habileté, un rapport de compétence, et une ville changée — un centre commercial où il y avait un champ, des emplois où il n'y en avait pas. Le hors-ligne bâtit la demande; le en-ligne la sert. Mais les commandes permanentes vieillissent, et une firme laissée trop longtemps saigne dans sa marge de crédit.",
+    realWorld: "Beaucoup de gens de métier font des travaux d'appoint; les employeurs et syndicats restreignent souvent le travail concurrent, et la couverture WSIB ne suit pas les travaux non déclarés.",
+    hint: "Gagner des heures de travail d'appoint en absence",
+  },
+  equipmentCard: {
+    title: "Acheter le fer ou le louer",
+    body: "Louer, c'est de la location opérée : la machine arrive avec son opérateur et sa facture. Posséder coûte moins par jour travaillé — passé un seuil de rentabilité que le panneau énonce honnêtement — mais le fer a besoin de votre opérateur, votre entretien, votre transport entre sites, et il brise selon votre horaire, pas celui du parc de location. Un lotissement paie rarement une flotte; une carrière de lotissements, oui.",
+    realWorld: "L'économie de la propriété d'équipement tourne sur l'utilisation : la location convertit le coût en capital en coût d'exploitation, la propriété ne gagne qu'à usage élevé et constant.",
+    hint: "Acheter une pièce d'équipement",
+  },
+  supplyCard: {
+    title: "Les villes se nourrissent",
+    body: "Une ville de scierie expédie du bois; une ville portuaire débarque des composantes; une ville agricole nourrit les gens. La spécialisation dérive de ce qui se tient dans chaque lieu, mais rien ne bouge tant que quelqu'un ne bâtit pas la route — cour, dépôt, voie d'évitement. Le transport prend sa part, les pénuries mordent encore, et une ville liée adoucit la pointe. Le réseau est un investissement, pas de la météo.",
+    realWorld: "Les chaînes d'approvisionnement régionales sont réelles : le bois, le gypse et les composantes de l'Ontario voyagent par camion et par rail, et le fret est tarifé dans chaque feuille et chaque colombage.",
+    hint: "Bâtir un lien d'approvisionnement",
+  },
+  foundersCard: {
+    title: "La bourse des fondateurs",
+    body: "Une jeune ville coûte cher, et quelqu'un la finance avant qu'elle puisse se financer. Ici les fondateurs rédigent un contrat chaque matin et portent la plupart du coût; votre part en fiducie grandit à mesure que la ville mûrit, jusqu'à ce que le flambeau passe et que financer l'endroit soit votre siège à la table. Refuser ne coûte rien. La série, par contre — la ville remarque qui se présente chaque jour.",
+    realWorld: "Les nouveaux développements sont semés par un investissement d'ancrage — un moulin, un magasin, un chemin de fer — bien avant que les toits les rendent autonomes.",
+    hint: "Terminer un contrat quotidien des fondateurs",
+  },
+  townStageCard: {
+    title: "Du champ à la métropole",
+    body: "Champ, hameau, village, ville, cité, métropole : l'établissement grandit par stades, et les systèmes se débloquent à mesure que l'endroit peut les soutenir — le travail de service à l'échelle du village, la salle des plans à l'échelle de la ville. Les maisons ont besoin d'emplois, les emplois d'industrie, l'industrie de logements. Vous vivez dans la ville que vous élevez; son stade est votre carrière à une deuxième échelle.",
+    realWorld: "Les vrais établissements grandissent de la même façon : services et métiers suivent les toits, et l'infrastructure municipale suit l'assiette d'évaluation.",
+    hint: "Faire grandir une ville fondatrice à l'échelle du village",
+  },
+  techCard: {
+    title: "Comment le bâtiment se fait",
+    body: "Passé entrepreneur général se pose une autre question : non quels travaux prendre, mais comment le bâtiment se fait. Murs panélisés, bois massif, implantation robotisée, modèles numériques — de la recherche achetée avec de l'argent et des jours de bureau, prérequis en ordre, effets bornés et permanents. Rien ici n'est à vendre pour de la chance; l'arbre se grimpe comme la carrière, un échelon gagné à la fois.",
+    realWorld: "Les constructeurs ontariens adoptent la panélisation, le bois massif et le BIM là où la rareté de main-d'œuvre et la pression d'horaire justifient le capital — lentement, puis d'un coup.",
+    hint: "Lancer un projet de recherche",
+  },
+  heirloomCard: {
+    title: "Des outils avec provenance",
+    body: "Certains outils cessent d'être de l'équipement et deviennent un registre : la truelle qui vous a enseigné, l'équerre qui a charpenté la salle. Les héritages se gagnent aux jalons, jamais achetés ni joués; le travail de terrain les émousse lentement, un aiguisage et de l'huile les restaurent, et ils traversent la retraite entiers — la boîte à outils transmise. Un par paire de mains : quelles mains, c'est votre décision.",
+    realWorld: "Les gens de métier gardent leurs outils des décennies; le coffre d'un compagnon est capital, identité et héritage à la fois.",
+    hint: "Gagner un héritage",
   },
 };
 

@@ -544,8 +544,14 @@ export const SITE_NAMES = [
 
 /* ---------- Learning cards ---------- */
 
+export type CardTheme = "site" | "business" | "town" | "people";
+
 export interface CardDef {
   id: string;
+  /** Codex shelf (v1.38): Site craft / Business / Town / People. */
+  theme: CardTheme;
+  /** Glossary terms this card teaches, cross-linked in the codex. */
+  terms?: string[];
   title: string;
   body: string;
   realWorld: string;
@@ -555,11 +561,16 @@ export interface CardDef {
 
 /**
  * Real Ontario construction knowledge, collected by playing. Each card is
- * unlocked by the moment on site that teaches the lesson.
+ * unlocked by the moment on site that teaches the lesson — the original
+ * thirteen by sim events, the v1.38 corpus derived from career facts
+ * (see codex.ts), so veterans collect retroactively and nothing in
+ * the sim changes.
  */
 export const CARDS: CardDef[] = [
   {
     id: "firstPunch",
+    theme: "site",
+    terms: ["Deficiency list"],
     title: "The first deficiency list",
     body: "Before a job closes, the GC walks it with a list: every scuff, gap and missed screw gets written down, and the sub fixes each item at their own cost. Finding your own deficiencies first — with a flashlight and a critical eye — is always cheaper than having them found for you.",
     realWorld: "Deficiency lists are standard practice at substantial performance. Items left uncorrected can hold up release of holdback.",
@@ -567,6 +578,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "holdback",
+    theme: "business",
+    terms: ["Holdback"],
     title: "Holdback & the Construction Act",
     body: "On every payment, the payer keeps back 10% of the price. That holdback is your protection money pooled with everyone else's: if someone down the chain isn't paid, the holdback is there to cover it. It is released once the work is substantially performed and the lien period runs out.",
     realWorld: "Ontario's Construction Act requires a basic holdback of 10% on every payment, held until 60 days after publication of substantial performance.",
@@ -574,6 +587,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "promptPay",
+    theme: "business",
+    terms: ["Progress billing", "Receivable"],
     title: "Prompt payment",
     body: "Ontario's prompt payment rules put the money on a clock: once a proper invoice is given, the owner has 28 days to pay the contractor, and the contractor then has 7 days to pay each subcontractor. Disagreements go to a notice of non-payment — silence is not an option.",
     realWorld: "Prompt payment and interim adjudication came into force in Ontario on October 1, 2019, under the Construction Act.",
@@ -581,6 +596,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "heights",
+    theme: "site",
+    terms: ["Working at Heights"],
     title: "Working at heights",
     body: "Falls are the leading cause of death and critical injury in Ontario construction. Working at Heights training teaches harnesses, anchors and guardrails before a worker ever leaves the ground — and the card expires, because skills and standards both fade.",
     realWorld: "Working at Heights certification is valid for 3 years in Ontario; a refresher is needed before it lapses.",
@@ -588,6 +605,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "inspectionCard",
+    theme: "site",
+    terms: ["Close-in inspection"],
     title: "Cover nothing before inspection",
     body: "The Building Code requires inspections at set stages, and work covered up before its inspection can be ordered opened again — at your cost. A failed inspection is rarely a disaster; covering work you knew wasn't inspected is.",
     realWorld: "Required inspection stages are set out in the Ontario Building Code; the building department must be notified at each stage.",
@@ -595,6 +614,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "incidentCard",
+    theme: "people",
+    terms: ["WSIB"],
     title: "When someone gets hurt",
     body: "The first hour after an injury is about the worker, not the paperwork: first aid, emergency services if needed, and securing the scene. Then the notifications start — supervisor, employer, and for critical injuries the Ministry and the joint health and safety committee.",
     realWorld: "Critically injured workers trigger immediate notice duties under Ontario's Occupational Health and Safety Act, and the scene generally must not be disturbed.",
@@ -602,6 +623,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "wsib",
+    theme: "business",
+    terms: ["WSIB"],
     title: "WSIB & premiums",
     body: "Workplace insurance isn't a fixed tax: your premiums follow your record. Injuries and lost time push the rate up for years, while a clean record and a real return-to-work program pull it down. Safety is a line item whether you manage it or not.",
     realWorld: "Ontario's WSIB rate framework adjusts an employer's premium based on its own injury and claims experience.",
@@ -609,6 +632,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "unionCard",
+    theme: "people",
+    terms: ["Journeyperson"],
     title: "Union vs open shop",
     body: "A union shop trades higher wages and dues for trained labour on call, standardized ratios and a deep safety culture. An open shop trades flexibility and lower overhead for doing your own recruiting and training. Neither is free — you pick which bill you'd rather pay.",
     realWorld: "In Ontario's ICI sector, collective agreements set wages, ratios and working conditions for unionized trades; open-shop contractors set their own terms within employment law.",
@@ -616,13 +641,17 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "lien",
+    theme: "business",
+    terms: ["Holdback"],
     title: "Lien deadlines",
-    body: "A construction lien is powerful but perishable: it must be preserved within 60 days of last supply, and perfected within two years, or it vanishes. Miss the deadline and your best leverage for getting paid evaporates with it.",
+    body: "A construction lien is powerful but perishable: it must be preserved within 60 days of last supply, and perfected within two years after that period expires, or it vanishes. Miss the deadline and your best leverage for getting paid evaporates with it.",
     realWorld: "Under Ontario's Construction Act, liens expire unless preserved (registered or a claim issued) within 60 days after last supply of services or materials.",
     hint: "Wait 45 days for a holdback",
   },
   {
     id: "supervisionCard",
+    theme: "people",
+    terms: ["Journeyperson", "Strain"],
     title: "Ratios keep people alive",
     body: "Supervision ratios and lead capacities aren't paperwork targets — they're how much attention one experienced person can actually give. Spread a lead too thin and the first thing that slips is the thing that hurts somebody.",
     realWorld: "Ontario law caps apprentice-to-journeyperson ratios by trade, and supervisors carry personal legal duties for the workers they direct.",
@@ -630,6 +659,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "creditCard",
+    theme: "business",
+    terms: ["Operating line", "Receivable"],
     title: "The line of credit",
     body: "Almost no sub is paid before they're out of pocket: materials land this week, wages are due Friday, and the cheque arrives in five weeks. An operating line bridges that gap — and the interest is simply the rent you pay for time.",
     realWorld: "Working-capital financing is the norm in construction; lenders size operating lines against receivables and the contractor's track record.",
@@ -637,6 +668,8 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "bankruptcyCard",
+    theme: "business",
+    terms: ["Subcontractor"],
     title: "Starting over",
     body: "When a contractor fails, contracts terminate, sureties step in, and the owner's record follows them to the next venture. What survives is skill and whatever reputation can be rebuilt — which is why the comeback is a trades story of its own.",
     realWorld: "An assignment in bankruptcy lets GCs terminate contracts; owners often restart smaller, with bonding harder to get until a new record is built.",
@@ -644,10 +677,165 @@ export const CARDS: CardDef[] = [
   },
   {
     id: "liability",
+    theme: "people",
+    terms: ["WSIB", "COR"],
     title: "When the Ministry comes",
     body: "An injury is never just an injury. The claim moves your insurance premium; a pattern of claims brings inspectors; an investigation stops the job and lands on everyone up the chain — the GC, as constructor, wears part of it, and the supervisor who ran the site can be charged personally. The way back is a recovery program: retraining, audits, and weeks of clean work. Prevention is not cheaper than recovery by a little. It is cheaper by an order of magnitude.",
     realWorld: "Under Ontario's Occupational Health and Safety Act, constructors and supervisors carry personal legal duties for site safety — charges are laid against people, not just companies. WSIB premiums are experience-rated: your claims history moves your rate.",
     hint: "Face a Ministry investigation",
+  },
+  {
+    id: "faultFix",
+    theme: "site",
+    terms: ["Deficiency list", "Close-in inspection"],
+    title: "Fix it before they come back",
+    body: "A failed inspection here is a list, not a verdict: the inspector names each fault, and if the crew fixes them all inside the window, sign-off happens without a second visit. That is how good sites run — catch it, fix it, prove it. Let the window lapse, or cover work that was never inspected, and the small list becomes rework, tear-out and a story the GC tells about you.",
+    realWorld: "Ontario building departments issue correction notices listing deficiencies; re-inspection is required before the work is covered or the permit closes.",
+    hint: "Meet named inspection faults",
+  },
+  {
+    id: "orderOps",
+    theme: "site",
+    terms: ["Rough-in", "Scope"],
+    title: "The order of operations",
+    body: "Excavation, forming, pouring, framing, plumbing, electrical, insulation, drywall, painting, cabinetry, appliances, finishing. The sequence is not tradition — each trade needs the last one's work in place and inspected before it can hide it. A house is not sellable, and nobody can live in it, until every task is done in order. Partial scopes are normal work; out-of-order work is rework.",
+    realWorld: "The Ontario Building Code sets required inspection stages that enforce this sequence: structure, rough-ins, insulation and vapour barrier, then finishes.",
+    hint: "Buy a subdivision",
+  },
+  {
+    id: "underground",
+    theme: "site",
+    terms: ["Rough-in", "Backcharge"],
+    title: "Nothing buried uninspected",
+    body: "Underground plumbing goes in deeper than the electrical, pressure-tested before a shovel of backfill covers it — because a failed test after backfill means digging it all up again, and a flooded trench bills somebody. Apprentices trench and lay pipe; a journeyperson signs off. Concrete cures on its own clock, longer in winter, and backfill waits for it.",
+    realWorld: "Ontario requires inspection of underground plumbing and drainage before backfilling; pressure testing of water lines is standard before cover.",
+    hint: "Pass an underground inspection on a lot",
+  },
+  {
+    id: "roofingCard",
+    theme: "site",
+    terms: ["Working at Heights"],
+    title: "Dried in",
+    body: "The roof closes the house: sheathing, underlay, shingles and flashing turn an open frame into a building that can take weather. Until it is on, every storm is a bill — tarping, soaked lumber, swollen board. Roofing is height work with a weather window: rain stalls it, an expired Working at Heights card doubles the risk, and a leak found at inspection costs more than the flashing would have.",
+    realWorld: "Fall protection is required in Ontario where a worker may fall more than 3 metres; roofing is among the highest-risk residential trades.",
+    hint: "Roof a house in the subdivision",
+  },
+  {
+    id: "hvacCard",
+    theme: "site",
+    terms: ["Rough-in", "Journeyperson"],
+    title: "Air is a system",
+    body: "Ductwork is geometry with consequences: the biggest runs claim the chases first, between plumbing's deep pipes and electrical's flexible wire. Then the furnace and air conditioner are set, charged and commissioned — started, measured and proven, not just installed. A no-heat call in January is emergency work, and only a firm with a licensed hand can take it. Specialists stay specialists.",
+    realWorld: "In Ontario, gas work requires TSSA certification, and heating equipment must be commissioned to manufacturer and code requirements before occupancy.",
+    hint: "Set and commission a furnace on a lot",
+  },
+  {
+    id: "gradesCard",
+    theme: "site",
+    terms: ["Finish level"],
+    title: "Grade is a promise",
+    body: "Economy board is cheaper and wastes more; premium cuts cleaner, finishes higher and sells dearer — where the spec rewards it. Grade is not snobbery, it is matching material to the promise: premium everywhere is a money pit, economy under a Level 4 finish is a ceiling on quality no taper can sand past. What went into the house is written in its build log, and buyers price it.",
+    realWorld: "Gypsum board grades and lumber grades (SPF No.2 and better, stud grade) are standardized; finish levels 0–5 come from the Gypsum Association.",
+    hint: "Order off-standard material grade",
+  },
+  {
+    id: "breakCard",
+    theme: "people",
+    terms: ["Strain"],
+    title: "Breaks are entitlements",
+    body: "The shift runs 07:00 to 15:00 with beats at 09:30, lunch at noon and 14:00 — and the breaks are paid. A paced crew buys the hour back in output; pushing trades breaks for raw minutes and pays in fatigue, incidents and loyalty. Taping is focus work, ceilings are strength: the body keeps the ledger either way, and what you don't use, you lose.",
+    realWorld: "Ontario's Employment Standards Act requires a 30-minute eating period after five hours; union agreements add paid coffee breaks. Fatigue is a recognized safety hazard.",
+    hint: "Set a break policy",
+  },
+  {
+    id: "scheduling",
+    theme: "business",
+    terms: ["Strain", "Scope"],
+    title: "Buffer is not laziness",
+    body: "Phase one Monday, phase two Thursday, Tuesday and Wednesday spoken for. Scheduling is the taught skill of this trade: pin the work, see the double-booking before it bites, and know that short-scheduling is a gamble you chose with your eyes open. Overwhelm yourself and strain makes you fail flat; leave buffer and the promise holds. The calendar is a tool, not a dare.",
+    realWorld: "Look-ahead scheduling (two- to six-week plans) is standard practice with general contractors; float in a schedule is what absorbs weather and inspections.",
+    hint: "Pin a phase on the calendar",
+  },
+  {
+    id: "gasCard",
+    theme: "business",
+    terms: ["Receivable"],
+    title: "Gas money",
+    body: "Frame gig A, wait on inspection, board gig B across town — if you can pay for the hop. Travel is a costed input like board and wages: distance, minutes and fuel, quoted before anyone rolls. And if you can't pay for gas, you wait it out and get paid. Cash flow is not an abstraction when the truck is the bottleneck.",
+    realWorld: "Vehicle operating costs — fuel, insurance, wear — are real overhead; contractors price travel and mobilization into bids or bleed it quietly.",
+    hint: "Drive between gig sites",
+  },
+  {
+    id: "serviceCard",
+    theme: "business",
+    terms: ["Scope", "Subcontractor"],
+    title: "The service board",
+    body: "Registration does not end small work; it changes who dispatches it. Repairs, service calls and board jobs post in their own lane beside the tenders, priced by word of mouth, rushed at a premium, crewed by your hands in your truck. The client supplies material; you supply the promise. Keep it and the street knows your name; slip and the dock is arithmetic, not malice.",
+    realWorld: "Service and maintenance work is the steady cash flow of many trades firms, smoothing the long payment cycles of construction contracts.",
+    hint: "Complete a service-board job",
+  },
+  {
+    id: "sideWorkCard",
+    theme: "business",
+    terms: ["Journeyperson"],
+    title: "Moonlighting honestly",
+    body: "While the firm sleeps, the trade still works: side work in your focus trade, crews assigned before you leave, mega-projects that only rise in absence. You come back to skill growth, a competency report, and a town that changed — a mall where a field was, jobs where none were. Offline builds demand; online serves it. But standing orders go stale, and a firm left too long bleeds into its credit line.",
+    realWorld: "Many tradespeople moonlight; employers and unions often restrict competing side work, and WSIB coverage does not follow unreported jobs.",
+    hint: "Earn side-work hours while away",
+  },
+  {
+    id: "equipmentCard",
+    theme: "business",
+    terms: ["Backcharge"],
+    title: "Buy iron or rent it",
+    body: "Renting is operated rental: the machine arrives with its operator and its bill. Owning is cheaper per worked day — past a breakeven the panel states honestly — but the iron needs your operator, your maintenance, your float between sites, and it breaks down on your schedule, not the rental yard's. One subdivision rarely pays for a fleet; a career of them does.",
+    realWorld: "Equipment ownership economics turn on utilization: rental converts capital cost to operating cost, ownership wins only at high, steady use.",
+    hint: "Buy a piece of equipment",
+  },
+  {
+    id: "supplyCard",
+    theme: "town",
+    terms: ["Tender"],
+    title: "Towns feed towns",
+    body: "A sawmill town ships lumber; a harbour town lands components; a farm town feeds people. Specialization is derived from what stands in each place, but nothing moves until somebody builds the road — yard, depot, siding. Transport eats its share, shortages still bite, and a linked town mutes the spike. The web is an investment, not weather.",
+    realWorld: "Regional supply chains are real: Ontario lumber, gypsum and components move by truck and rail, and freight is priced into every sheet and stud.",
+    hint: "Build a supply link",
+  },
+  {
+    id: "foundersCard",
+    theme: "town",
+    terms: ["Change order"],
+    title: "The founders' purse",
+    body: "A young town is expensive, and somebody funds it before it can fund itself. Here the founders draft a contract every morning and carry most of the cost; your escrowed share grows as the town matures, until the torch passes and funding the place is your seat at the table. Declining costs nothing. The streak, though — the town notices who shows up daily.",
+    realWorld: "New developments are seeded by anchor investment — a mill, a store, a railway — long before rooftops make them self-sustaining.",
+    hint: "Complete a founders' daily contract",
+  },
+  {
+    id: "townStageCard",
+    theme: "town",
+    terms: [],
+    title: "Field to metropolis",
+    body: "Field, hamlet, village, town, city, metropolis: the settlement grows in stages, and systems unlock as the place can support them — service work at village scale, the plan room at town scale. Houses need jobs, jobs need industry, industry needs housing. You live in the town you are raising; its stage is your career at a second scale.",
+    realWorld: "Real settlements grow the same way: services and trades follow rooftops, and municipal infrastructure follows assessment base.",
+    hint: "Grow a founding town to village scale",
+  },
+  {
+    id: "techCard",
+    theme: "town",
+    terms: ["RFI"],
+    title: "How building itself is done",
+    body: "Past general contractor sits a different question: not which jobs to take, but how building is done. Panelized walls, mass timber, robotic layout, digital models — research bought with cash and office days, prerequisites in order, effects bounded and permanent. Nothing here is for sale for luck; the tree is climbed the way the career was, one earned rung at a time.",
+    realWorld: "Ontario builders adopt panelization, mass timber and BIM where labour scarcity and schedule pressure justify the capital — slowly, then all at once.",
+    hint: "Start a research project",
+  },
+  {
+    id: "heirloomCard",
+    theme: "people",
+    terms: ["Red Seal"],
+    title: "Tools with provenance",
+    body: "Some tools stop being equipment and become record: the trowel that taught you, the square that framed the hall. Heirlooms are earned at milestones, never bought and never gambled for; field work dulls them slowly, a sharpen-and-oil restores them, and they carry across retirement whole — the tool box handed down. One per pair of hands: whose hands is your call.",
+    realWorld: "Tradespeople keep tools for decades; a journeyperson's kit is capital, identity and inheritance at once.",
+    hint: "Earn an heirloom",
   },
 ];
 

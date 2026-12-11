@@ -52,6 +52,7 @@ import { STORY_BEATS, dailyStory, presentedBeat, storyBeatById, storyQueueLength
 import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { scenarioProgress } from "../src/game/scenarios";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
+import { CARD_THEMES, cardCollected, codexShelves, collectedCardIds } from "../src/game/codex";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
@@ -8896,5 +8897,108 @@ describe("v1.37 The Town in Three Dimensions (isometric city)", () => {
     };
     expect(run("flat")).toBe(run("iso"));
     expect(run(undefined)).toBe(run("iso"));
+  });
+});
+
+describe("the codex complete (v1.38): learning corpus", () => {
+  it("thirty cards on four shelves, every term cross-linked to the glossary", () => {
+    expect(CARDS).toHaveLength(30);
+    expect(new Set(CARDS.map((c) => c.id)).size).toBe(30);
+    const shelves = codexShelves(fresh());
+    expect(shelves.map((s) => s.theme)).toEqual(["site", "business", "town", "people"]);
+    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(30);
+    expect(shelves.every((s) => s.total >= 4)).toBe(true);
+    const glossaryTerms = new Set(GLOSSARY.map((g) => g.term));
+    for (const c of CARDS) for (const term of c.terms ?? []) expect(glossaryTerms.has(term)).toBe(true);
+    expect(CARD_THEMES).toHaveLength(4);
+  });
+
+  it("a fresh career has collected nothing; encounters collect retroactively, writing nothing", () => {
+    const s = fresh();
+    expect(collectedCardIds(s).size).toBe(0);
+    const before = serialize(s);
+    // Veteran facts, stamped straight onto the save.
+    s.juggleStats = { gasSpent: 40, trips: 3, penaltyStages: 0, walkOffs: 0, dockedPay: 0, serviceCompleted: 2 };
+    s.breakPolicy = "strict";
+    s.calendar = { pins: [], stats: { kept: 2, slipped: 0, buffered: 1 } };
+    s.daily = { streak: 1, bestStreak: 1, completed: 1, founderFunded: 100, playerFunded: 10 };
+    s.heirlooms = { bevTrowel: { earnedDay: 5 } };
+    const collected = collectedCardIds(s);
+    for (const id of ["gasCard", "serviceCard", "breakCard", "scheduling", "foundersCard", "heirloomCard"])
+      expect(collected.has(id)).toBe(true);
+    expect(cardCollected(s, "techCard")).toBe(false);
+    // Derivation is a pure read: the save is untouched by looking.
+    const stamped = serialize(s);
+    collectedCardIds(s);
+    codexShelves(s);
+    expect(serialize(s)).toBe(stamped);
+    expect(before).not.toBe(stamped);
+  });
+
+  it("lot, fleet, supply, grade and research encounters each collect their card", () => {
+    const s = fresh();
+    s.reputation = 5;
+    s.cash = 50000;
+    expect(buySubdivision(s).ok).toBe(true);
+    expect(cardCollected(s, "orderOps")).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    lot.check = { plumbing: "passed", roofing: "passed", hvacSet: "passed" };
+    expect(cardCollected(s, "underground")).toBe(true);
+    expect(cardCollected(s, "roofingCard")).toBe(true);
+    expect(cardCollected(s, "hvacCard")).toBe(true);
+    lot.check = { framing: "fault" };
+    expect(cardCollected(s, "faultFix")).toBe(true);
+    lot.materialGrade = "premium";
+    expect(cardCollected(s, "gradesCard")).toBe(true);
+    s.fleet = { units: [{ kind: "excavator" } as never] };
+    expect(cardCollected(s, "equipmentCard")).toBe(true);
+    s.supply = { investments: { portsable: { components: 1 } } };
+    expect(cardCollected(s, "supplyCard")).toBe(true);
+    s.magnate = { research: { id: "droneSurvey", startedDay: 1, doneDay: 11 } };
+    expect(cardCollected(s, "techCard")).toBe(true);
+    s.sideWork = { stats: { absences: 1, shiftHours: 8, sideSqFt: 0, sideWages: 0, mallWages: 0, mallShiftHours: 0 } };
+    expect(cardCollected(s, "sideWorkCard")).toBe(true);
+    s.foundingStart = true;
+    s.city = { ...(s.city ?? { name: "New Halston", housing: 55, jobs: 50, power: 60, water: 60, buildings: [] }), population: 200 };
+    expect(cardCollected(s, "townStageCard")).toBe(true);
+  });
+
+  it("every card is bilingual whole, and the shelves render grouped with counts", () => {
+    expect(Object.keys(CARDS_FR)).toHaveLength(CARDS.length);
+    for (const c of CARDS) {
+      expect(CARDS_FR[c.id].title.length).toBeGreaterThan(3);
+      expect(CARDS_FR[c.id].body.length).toBeGreaterThan(40);
+      expect(CARDS_FR[c.id].realWorld.length).toBeGreaterThan(20);
+      expect(CARDS_FR[c.id].hint.length).toBeGreaterThan(3);
+    }
+    expect(missingFrKeys()).toEqual([]);
+    const s = fresh();
+    s.unlockedCards = ["holdback"];
+    const html = renderGame(s, "cards", null);
+    for (const label of ["Site craft", "Business", "Town", "People"]) expect(html).toContain(label);
+    expect(html).toContain("1/30");
+    expect(html).toContain('href="#glossary-holdback"');
+    const record = renderGame(s, "record", null);
+    expect(record).toContain('id="glossary-holdback"');
+    s.prefs = { language: "fr" };
+    const fr = renderGame(s, "cards", null);
+    expect(fr).toContain("Métier de chantier");
+    expect(fr).toContain(CARDS_FR.holdback.title);
+  });
+
+  it("presentation only: deriving the codex daily changes no career", () => {
+    const run = (look: boolean) => {
+      const s = fresh(21);
+      for (let d = 0; d < 30; d++) {
+        advance(s, 60 * 24);
+        if (look) {
+          collectedCardIds(s);
+          codexShelves(s);
+          renderGame(s, "cards", null);
+        }
+      }
+      return serialize({ ...s, lastSavedReal: 0 });
+    };
+    expect(run(true)).toBe(run(false));
   });
 });

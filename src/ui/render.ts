@@ -183,6 +183,7 @@ import {
 import { GLOSSARY, LEDGER_METRICS, compactOn, explainerById, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
 import { HEIRLOOMS, HEIRLOOM_MAINTAIN_COST, equippedHeirloom, heirloomRecord, heirloomsEarned } from "../game/heirlooms";
 import { scenarioProgress } from "../game/scenarios";
+import { codexShelves, collectedCardIds } from "../game/codex";
 import { presentedBeat, storyQueueLength } from "../game/story";
 import {
   EQUIPMENT,
@@ -1339,7 +1340,8 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
   // What you've learned (v1.4): the collection so far, in the
   // player's own record — every unlocked card with its opening
   // line, and the career's honest counters beside it.
-  const unlockedCards = CARDS.filter((c) => (state.unlockedCards ?? []).includes(c.id));
+  const collectedIds = collectedCardIds(state);
+  const unlockedCards = CARDS.filter((c) => collectedIds.has(c.id));
   const firstSentence = (body: string): string => {
     const end = body.indexOf(". ");
     return end === -1 ? body : body.slice(0, end + 1);
@@ -1482,9 +1484,10 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
       ${keep(
         GLOSSARY.map((g) => {
           const fr = lang === "fr" ? GLOSSARY_FR[g.term] : undefined;
+          const anchor = `glossary-${g.term.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
           return fr
-            ? `<p class="small"><strong>${esc(g.term)}</strong> <span class="muted">(${esc(fr.gloss)})</span> — ${esc(fr.def)}</p>`
-            : `<p class="small"><strong>${esc(g.term)}</strong> — ${esc(g.def)}</p>`;
+            ? `<p class="small" id="${anchor}"><strong>${esc(g.term)}</strong> <span class="muted">(${esc(fr.gloss)})</span> — ${esc(fr.def)}</p>`
+            : `<p class="small" id="${anchor}"><strong>${esc(g.term)}</strong> — ${esc(g.def)}</p>`;
         }).join(""),
       )}
     </section>`;
@@ -2055,15 +2058,27 @@ function scenarioCard(state: GameState, detailed = false): string {
 }
 
 function cardsPage(state: GameState): string {
-  const unlocked = state.unlockedCards ?? [];
-  const grid = CARDS.map((c) => {
-    if (unlocked.includes(c.id)) {
+  // The Codex Complete (v1.38): thirty cards on four shelves —
+  // Site craft / Business / Town / People — each with its own
+  // completion count. Collection is derived from career facts
+  // (codex.ts), so veterans collect retroactively; glossary
+  // terms a card teaches cross-link to the Record codex.
+  const collected = collectedCardIds(state);
+  const termChips = (terms?: string[]): string =>
+    terms?.length
+      ? `<p class="small muted">${lang === "fr" ? "Termes du glossaire" : "Glossary terms"}: ${terms
+          .map((term) => `<a href="#glossary-${term.toLowerCase().replace(/[^a-z0-9]+/g, "-")}">${esc(term)}</a>`)
+          .join(" · ")}</p>`
+      : "";
+  const cardHtml = (c: (typeof CARDS)[number]): string => {
+    if (collected.has(c.id)) {
       const fr = lang === "fr" ? CARDS_FR[c.id] : undefined;
       return keep(`
       <article class="card">
         <h2>${esc(fr?.title ?? c.title)}</h2>
         <p>${esc(fr?.body ?? c.body)}</p>
         <div class="realworld"><span class="pixel small">${lang === "fr" ? "Sur un vrai chantier" : "On a real site"}</span><p>${esc(fr?.realWorld ?? c.realWorld)}</p></div>
+        ${termChips(c.terms)}
       </article>`);
     }
     return `
@@ -2071,13 +2086,22 @@ function cardsPage(state: GameState): string {
         <h2 class="muted">🔒 Locked</h2>
         <p class="muted small">${lang === "fr" ? "Déblocage" : "Unlock"}: ${esc((lang === "fr" ? CARDS_FR[c.id]?.hint : undefined) ?? c.hint)}</p>
       </article>`;
-  }).join("");
+  };
+  const shelves = codexShelves(state)
+    .map(
+      (shelf) => `
+    <section class="card">
+      <div class="line"><h2>${keep(esc(lang === "fr" ? shelf.labelFr : shelf.label))}</h2><span class="pixel accent">${shelf.collected}/${shelf.total}</span></div>
+    </section>
+    ${shelf.cards.map(cardHtml).join("")}`,
+    )
+    .join("");
   return `
     <section class="card">
-      <div class="line"><h2>Collection</h2><span class="pixel accent">${unlocked.length}/${CARDS.length}</span></div>
-      <p class="muted small">Collected ${unlocked.length}/${CARDS.length}. Cards unlock the moment the lesson happens on your sites.</p>
+      <div class="line"><h2>Collection</h2><span class="pixel accent">${collected.size}/${CARDS.length}</span></div>
+      <p class="muted small">Collected ${collected.size}/${CARDS.length}. Cards unlock the moment the lesson happens on your sites.</p>
     </section>
-    ${grid}`;
+    ${shelves}`;
 }
 
 const promiseText = (state: GameState, p: Project): string => {

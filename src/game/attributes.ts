@@ -1,4 +1,5 @@
 import { CARDS } from "./content";
+import { collectedCardIds } from "./codex";
 import { dayOf } from "./clock";
 import { skillLevel } from "./skills";
 import type { AttributeId, BreakPolicy, GameState, Role, SkillId, TaskId, TraitId, Worker } from "./types";
@@ -512,7 +513,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     blurb: "Someone on the crew reached a top attribute band.",
     test: (s) => s.workers.some((w) => ATTRIBUTE_IDS.some((a) => attrOf(w, a) >= BAND_EDGES[3])),
   },
-  { id: "fullCards", name: "The whole notebook", blurb: "Every learning card collected.", test: (s) => (s.unlockedCards ?? []).length >= CARDS.length },
+  { id: "fullCards", name: "The whole notebook", blurb: "Every learning card collected.", test: (s) => collectedCardIds(s).size >= CARDS.length },
 ];
 
 /** Unlock any achievements the state now earns. Retroactive by

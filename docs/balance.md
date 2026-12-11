@@ -3139,3 +3139,30 @@ are counted in the caption), so cost is bounded by construction
 and no memoization is needed at the 1 s redraw cadence. Nothing
 animates — smoke is a static curl — so reduced-motion is
 respected without a media query.
+
+## v1.38 The Codex Complete (learning corpus)
+
+Content and presentation only. Learning cards grow 13 → 30 on
+four shelves (Site craft 9, Business 11, Town 4, People 6);
+collection is derived from career facts by `src/game/codex.ts`
+(pure reads, union with the original sim-event unlock record),
+so veterans collect retroactively, there is no save-format
+change, and nothing in the sim reads the codex. The one
+sim-adjacent touch is the "whole notebook" achievement, whose
+test now counts the derived collection against the full thirty
+instead of the unlock record against thirteen.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Established firm (owner start seeded reputation 8 / $40,000),
+daily decisions: stock kept ahead, smallest biddable tender bid
+at fair margin when no contract runs, crew onto the running
+contract phase-sequenced (frame → insulate → hang → tape, faults
+fixed when named). The v1.38 engine additionally derives the
+codex collection and shelves every day. Serialized state
+(books/prefs/wall-clock stripped) is **byte-identical to v1.37
+pristine on every seed** — per-seed SHA-256 matched exactly
+(8/8). The harness is harsh (median cash −$20,352, reputation
+9–12, 1–3 completions, one bankruptcy per seed in both
+engines); zero drift is the point. Unlock records reached
+4–11 of the original thirteen, so the achievement threshold
+change never bit in either engine.
