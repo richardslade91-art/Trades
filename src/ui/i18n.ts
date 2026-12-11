@@ -1369,6 +1369,39 @@ Object.assign(PHRASES, {
   "Rich (32%)": "Riche (32 %)",
 });
 
+/* Heirlooms (v1.34): names, provenance, terms and effects are
+ * bilingual in heirlooms.ts and render through keep(); the
+ * display-case chrome and log fragments translate here. */
+Object.assign(PHRASES, {
+  "Heirlooms — the display case": "Héritages — la vitrine",
+  Heirlooms: "Héritages",
+  "in the display case": "dans la vitrine",
+  "Named tools with provenance, earned at career milestones — never bought, never gambled for. One per pair of hands; field work dulls the edge slowly, and they carry across retirement whole.":
+    "Des outils nommés, avec leur histoire, gagnés aux jalons d'une carrière — jamais achetés, jamais gagnés au hasard. Un par paire de mains; le chantier émousse le fil lentement, et ils traversent la retraite entiers.",
+  "Earned day": "Gagné le jour",
+  condition: "état",
+  "carried by": "porté par",
+  "Give to": "Donner à",
+  "Return to case": "Remettre dans la vitrine",
+  "Sharpen & oil": "Aiguiser et huiler",
+  "Sharpen &amp; oil": "Aiguiser et huiler",
+  "Heirloom earned": "Héritage gagné",
+  "It waits in the display case on the Record tab — equip it to the hands it belongs in.":
+    "Il attend dans la vitrine de l'onglet Registre — confiez-le aux mains auxquelles il appartient.",
+  "Heirlooms carry over whole — the tool box handed down.":
+    "Les héritages traversent entiers — la boîte à outils transmise.",
+  "The heirlooms in the display case carry over whole — a tool box handed down, nothing spent and nothing picked.":
+    "Les héritages de la vitrine traversent entiers — une boîte à outils transmise, rien de dépensé, rien de choisi.",
+  "is back in the display case": "est de retour dans la vitrine",
+  "carries": "porte",
+  "returns to the case — one heirloom per pair of hands":
+    "retourne dans la vitrine — un héritage par paire de mains",
+  "sharpened, oiled, wiped down": "aiguisé, huilé, essuyé",
+  "Full strength again": "Pleine force, de nouveau",
+  "That heirloom hasn't been earned yet": "Cet héritage n'a pas encore été gagné",
+  "is already sharp and oiled": "est déjà aiguisé et huilé",
+});
+
 /* ---------- The localizer ---------- */
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

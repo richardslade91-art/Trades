@@ -1290,6 +1290,34 @@ export interface BooksState {
   seenHelp?: Partial<Record<HelpId, number>>;
 }
 
+/* ---------- Heirlooms (v1.34) ----------
+ * Named tools with provenance, earned deterministically at
+ * career milestones — never bought, never rolled for, and never
+ * sold for prestige currency (the legacy shop stays tabled).
+ * One per worker; small bounded effects tied to each tool's
+ * story; they carry across retirement in the literal sense. */
+
+export type HeirloomId =
+  | "bevTrowel"
+  | "foundersSquare"
+  | "firstHouseLevel"
+  | "redSealHammer"
+  | "hundredGigKnife"
+  | "cleanBookPlumbBob"
+  | "cityLaserLevel"
+  | "augustCompass";
+
+export interface HeirloomRecord {
+  /** Game day the milestone earned it. */
+  earnedDay: number;
+  /** Worker carrying it. Absent/null = in the display case. */
+  workerId?: number | null;
+  /** Condition 0–100. Absent means 100 (fresh from the story).
+   * Field work wears it slowly; a sharpen-and-oil restores it.
+   * The effect never falls below 60% of its posted strength. */
+  condition?: number;
+}
+
 export interface MagnateState {
   /** Game day the magnate stage was recognized. Absent = not yet:
    * the stage is also derived live from its terms, so a veteran
@@ -1652,6 +1680,10 @@ export interface GameState {
    * challenges banked: old saves play exactly as v1.26 until the
    * stage is earned. --- */
   magnate?: MagnateState;
+  /* --- Heirlooms (v1.34). Absent = none earned yet: old saves
+   * play exactly as v1.33, and earning is retroactive on the
+   * next day roll, so a veteran's milestones are honoured. --- */
+  heirlooms?: Partial<Record<HeirloomId, HeirloomRecord>>;
   /* --- The Ledger (v1.28). Absent = nothing recorded yet; the
    * ring starts at the next day rollover and no sim value reads
    * it, so old saves play exactly as v1.27. --- */

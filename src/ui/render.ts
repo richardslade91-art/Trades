@@ -180,6 +180,7 @@ import {
   townStageOf,
 } from "../game/founding";
 import { GLOSSARY, LEDGER_METRICS, compactOn, explainerById, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
+import { HEIRLOOMS, HEIRLOOM_MAINTAIN_COST, equippedHeirloom, heirloomRecord, heirloomsEarned } from "../game/heirlooms";
 import {
   EQUIPMENT,
   EQUIPMENT_FOR_TASK,
@@ -1302,7 +1303,7 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
       ? `
     <section class="card">
       <h2>Retire the company</h2>
-      <p class="muted small">Bank this career's legacy (${state.prestige?.bankedLegacy ? `${state.prestige.bankedLegacy} already banked; ` : ""}${legacyScore} banked on retiring) and start a new company under the same name. Each retirement grants +2% crew output forever (cap +10%) and +$1,500 starting cash per retirement.</p>
+      <p class="muted small">Bank this career's legacy (${state.prestige?.bankedLegacy ? `${state.prestige.bankedLegacy} already banked; ` : ""}${legacyScore} banked on retiring) and start a new company under the same name. Each retirement grants +2% crew output forever (cap +10%) and +$1,500 starting cash per retirement. Heirlooms carry over whole — the tool box handed down.</p>
       <div class="row"><button data-action="retire-ask">Retire and start fresh</button></div>
     </section>`
       : "";
@@ -1372,6 +1373,7 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
     <section class="card">
       <h2>Codex</h2>
       <div class="line"><span>Learning cards</span><span>${unlockedCards.length} of ${CARDS.length}</span></div>
+      <div class="line"><span>Heirlooms</span><span>${heirloomsEarned(state)} of ${HEIRLOOMS.length} in the display case</span></div>
       <div class="line"><span>Heirloom kit</span><span>${(player?.toolTier ?? 0) >= 2 ? "Premium kit in hand" : "Not yet earned"}</span></div>
       <div class="line"><span>Best finish</span><span>Level ${bestFinish}${(t.level5 ?? 0) ? ` · ${t.level5} glass-smooth` : ""}</span></div>
       <div class="line"><span>Finishes by level</span><span class="muted small">${finishCounts.map((n, lvl) => `L${lvl} ×${n}`).join(" · ")}</span></div>
@@ -1426,7 +1428,35 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
         return `<div class="line"><span class="${done ? "" : "muted"}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.blurb)}</span></span><span class="${done ? "chip" : "muted small"}">${done ? `Day ${state.magnate?.challenges?.[def.id]} · legacy +${def.legacy}` : `${cur} / ${def.target} ${esc(def.unit)} · legacy +${def.legacy}`}</span></div>`;
       }).join("")}
     </section>`;
-  return settingsCard(state, ui) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
+  // Heirlooms (v1.34): the display case. Named tools earned at
+  // milestones, never bought and never rolled for; one per
+  // worker, equipped here, maintained for the price of the
+  // stone and oil. Locked ones show their terms, like
+  // achievements — goals you can read are goals you chase.
+  const heirloomSection = `
+    <section class="card">
+      <h2>Heirlooms — the display case</h2>
+      <div class="line"><span>Earned</span><span class="pixel">${heirloomsEarned(state)} of ${HEIRLOOMS.length}</span></div>
+      <p class="muted small">Named tools with provenance, earned at career milestones — never bought, never gambled for. One per pair of hands; field work dulls the edge slowly, and they carry across retirement whole.</p>
+      ${HEIRLOOMS.map((def) => {
+        const record = heirloomRecord(state, def.id);
+        const name = lang === "fr" ? def.nameFr : def.name;
+        if (!record)
+          return `<div class="line"><span class="muted">${keep(esc(name))} <span class="small">${keep(esc(lang === "fr" ? def.termsFr : def.terms))}</span></span><span class="muted small">not yet</span></div>`;
+        const carrier = state.workers.find((w) => w.id === record.workerId);
+        const condition = Math.round(record.condition ?? 100);
+        const giveButtons = state.workers
+          .filter((w) => w.role !== "pm" && w.id !== record.workerId)
+          .map(
+            (w) =>
+              `<button class="small" data-action="heirloom-equip" data-id="${def.id}" data-w="${w.id}">Give to ${esc(w.name)}</button>`,
+          )
+          .join("");
+        return `<div class="line"><span><strong>${keep(esc(name))}</strong> <span class="muted small">${keep(esc(lang === "fr" ? def.provenanceFr : def.provenance))}</span><br><span class="small">${keep(esc(lang === "fr" ? def.effectFr : def.effect))}</span><br><span class="muted small">Earned day ${record.earnedDay} · condition ${condition}% · ${carrier ? `carried by ${esc(carrier.name)}` : "in the display case"}</span></span><span class="chip">Day ${record.earnedDay}</span></div>
+        <div class="row wrap">${giveButtons}${carrier ? `<button class="small" data-action="heirloom-equip" data-id="${def.id}" data-w="">Return to case</button>` : ""}${condition < 100 ? `<button class="small" data-action="heirloom-maintain" data-id="${def.id}">Sharpen &amp; oil · ${money(HEIRLOOM_MAINTAIN_COST)}</button>` : ""}</div>`;
+      }).join("")}
+    </section>`;
+  return settingsCard(state, ui) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + heirloomSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**
@@ -2888,6 +2918,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
         .join("");
       const lead = isLead(w, state.time);
       const toolTier: ToolTier = w.toolTier ?? 0;
+      const carried = equippedHeirloom(state, w.id);
       const toolRow =
         w.role === "pm"
           ? ""
@@ -2896,7 +2927,11 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
             toolTier < 2
               ? `<button class="small" data-action="tools" data-w="${w.id}">Upgrade tools · ${money(toolUpgradeCost(toolTier))}</button>`
               : `<span class="muted small">Best there is</span>`
-          }</div>`;
+          }</div>${
+            carried
+              ? `<div class="line"><span class="small">⚒ ${keep(esc(lang === "fr" ? carried.def.nameFr : carried.def.name))} <span class="muted">${keep(esc(lang === "fr" ? carried.def.effectFr : carried.def.effect))} · condition ${Math.round(carried.record.condition ?? 100)}%</span></span></div>`
+              : ""
+          }`;
       return `
       <article class="card worker">
         <div class="line sheet-head">

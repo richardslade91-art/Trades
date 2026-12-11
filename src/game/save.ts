@@ -297,6 +297,51 @@ export function deserialize(json: string): GameState | null {
     }
     if (parsed.achievements !== undefined && (typeof parsed.achievements !== "object" || parsed.achievements === null))
       parsed.achievements = undefined;
+    // v1.34 Heirlooms: absent = none earned, play exactly as
+    // v1.33. Unknown ids and malformed records drop entry by
+    // entry; condition clamps; an equip pointing at a worker who
+    // left the crew returns to the display case; one heirloom
+    // per worker, first claim wins.
+    if (parsed.heirlooms !== undefined) {
+      const h = parsed.heirlooms;
+      if (h === null || typeof h !== "object") parsed.heirlooms = undefined;
+      else {
+        const heirloomIds = [
+          "bevTrowel", "foundersSquare", "firstHouseLevel", "redSealHammer",
+          "hundredGigKnife", "cleanBookPlumbBob", "cityLaserLevel", "augustCompass",
+        ];
+        const claimed = new Set<number>();
+        for (const id of Object.keys(h)) {
+          const rec = (h as Record<string, unknown>)[id] as
+            | { earnedDay?: unknown; workerId?: unknown; condition?: unknown }
+            | null;
+          if (
+            !heirloomIds.includes(id) ||
+            rec === null ||
+            typeof rec !== "object" ||
+            typeof rec.earnedDay !== "number" ||
+            !Number.isFinite(rec.earnedDay) ||
+            rec.earnedDay < 0
+          ) {
+            delete (h as Record<string, unknown>)[id];
+            continue;
+          }
+          rec.condition =
+            typeof rec.condition === "number" && Number.isFinite(rec.condition)
+              ? Math.max(0, Math.min(100, rec.condition))
+              : 100;
+          const wid = rec.workerId;
+          if (
+            typeof wid !== "number" ||
+            !parsed.workers.some((w) => w.id === wid) ||
+            claimed.has(wid)
+          )
+            rec.workerId = null;
+          else claimed.add(wid);
+        }
+        if (Object.keys(h).length === 0) parsed.heirlooms = undefined;
+      }
+    }
     // v1.28 The Ledger: absent = nothing recorded yet; recording
     // starts at the next day rollover, honestly dated. Malformed
     // books drop wholesale; individual snapshots that don't parse

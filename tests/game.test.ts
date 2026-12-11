@@ -32,6 +32,22 @@ import { askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../src/g
 import { dayOf, daysToMinutes } from "../src/game/clock";
 import { pinPlan, unpinPlan, setCalendarBinding, startResearch } from "../src/game/actions";
 import { CHALLENGES, TECH_TREE, dailyMagnate, energyScoreOf, hasTech, isMagnate, magnateTerms, researchBlocker, techBidBonus, techDeficiencyMult, techFramingMult, techLumberMult, techSaleMult, techSurveyMult } from "../src/game/magnate";
+import {
+  HEIRLOOMS,
+  cleanSubdivision,
+  conditionFactor,
+  dailyHeirlooms,
+  equippedHeirloom,
+  gigsFinished,
+  heirloomFatigueMult,
+  heirloomMentorXpMult,
+  heirloomPaceMult,
+  heirloomQualityMult,
+  heirloomXpMult,
+  heirloomsEarned,
+  wearHeirloom,
+} from "../src/game/heirlooms";
+import { equipHeirloom, maintainHeirloom } from "../src/game/actions";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
@@ -8072,5 +8088,221 @@ describe("in the pocket (v1.33): installable PWA + offline cache", () => {
     advance(b, 60 * 24 * 30);
     const strip = (x: typeof a) => serialize({ ...x, lastSavedReal: 0 } as never);
     expect(strip(b)).toBe(strip(a));
+  });
+});
+
+describe("v1.34 Heirlooms — named tool loot with history", () => {
+  const player = (s: GameState) => s.workers.find((w) => w.isPlayer)!;
+
+  it("milestones earn deterministically on the day roll, retroactive for veterans", () => {
+    const s = fresh();
+    expect(dailyHeirlooms(s, 10)).toEqual([]);
+    expect(s.heirlooms).toBeUndefined();
+    // Ten gigs, however they were finished, earn Bev's trowel.
+    s.gigRecord = { gigs: 7, quality: 0, speed: 0, safety: 0, waste: 0 };
+    s.juggleStats = { gasSpent: 0, trips: 0, penaltyStages: 0, walkOffs: 0, dockedPay: 0, serviceCompleted: 3 };
+    expect(gigsFinished(s)).toBe(10);
+    const events = dailyHeirlooms(s, 40);
+    expect(events.map((e) => e.title)).toEqual(["Heirloom earned — Bev's first trowel"]);
+    expect(s.heirlooms?.bevTrowel).toEqual({ earnedDay: 40, workerId: null, condition: 100 });
+    // Earned once, never twice.
+    expect(dailyHeirlooms(s, 41)).toEqual([]);
+    // The rest of the case, milestone by milestone.
+    s.gigRecord.gigs = 100;
+    s.subdivisionRecord = { housesSold: 1, housesOccupied: 1, qualitySum: 90, profit: 1 };
+    player(s).certs.redSeal = Infinity;
+    s.daily = { streak: 0, bestStreak: 0, completed: 0, founderFunded: 0, playerFunded: 0, torchPassedDay: 50 };
+    s.magnate = { sinceDay: 1, challenges: { buildAStreet: 60 } };
+    const more = dailyHeirlooms(s, 61).map((e) => e.title);
+    expect(more).toContain("Heirloom earned — The hundred-gig utility knife");
+    expect(more).toContain("Heirloom earned — The level that set the first sill");
+    expect(more).toContain("Heirloom earned — The Red Seal hammer");
+    expect(more).toContain("Heirloom earned — The square that framed the founders' hall");
+    expect(more).toContain("Heirloom earned — August Thibault's brass compass");
+    expect(heirloomsEarned(s)).toBe(6);
+    expect(HEIRLOOMS).toHaveLength(8);
+  });
+
+  it("city stage and the clean subdivision close the case", () => {
+    const s = fresh();
+    s.city = {
+      name: "New Halston", population: 1700, housing: 60, jobs: 60, power: 60, water: 60,
+      buildings: Array.from({ length: 14 }, (_, i) => ({ name: `B${i}`, kind: "commercial" as const, sqFt: 5000, day: 1 })),
+    };
+    expect(dailyHeirlooms(s, 90).map((e) => e.title)).toContain(
+      "Heirloom earned — The city-stage laser level",
+    );
+    // A clean subdivision: eight lots, deficiencies passed, no
+    // items, no fault lines. One fault spoils the whole street.
+    const lot = (fault: boolean) =>
+      ({
+        check: { deficiencies: "passed" },
+        deficiencies: [],
+        log: fault ? [{ task: "framing", day: 1, workers: [], result: "x", fault: true }] : [],
+      }) as never;
+    s.subdivision = { lots: Array.from({ length: 8 }, () => lot(false)) } as never;
+    expect(cleanSubdivision(s)).toBe(true);
+    s.subdivision = { lots: [...Array.from({ length: 7 }, () => lot(false)), lot(true)] } as never;
+    expect(cleanSubdivision(s)).toBe(false);
+    s.subdivision = { lots: Array.from({ length: 8 }, () => lot(false)) } as never;
+    expect(dailyHeirlooms(s, 91).map((e) => e.title)).toContain(
+      "Heirloom earned — The clean-book plumb bob",
+    );
+  });
+
+  it("equip is one per worker, swaps are stated, the case takes returns", () => {
+    const s = fresh();
+    expect(equipHeirloom(s, "bevTrowel", player(s).id).ok).toBe(false); // not earned
+    s.heirlooms = {
+      bevTrowel: { earnedDay: 1, workerId: null, condition: 100 },
+      foundersSquare: { earnedDay: 2, workerId: null, condition: 100 },
+    };
+    const me = player(s);
+    expect(equipHeirloom(s, "bevTrowel", me.id).ok).toBe(true);
+    expect(equippedHeirloom(s, me.id)?.def.id).toBe("bevTrowel");
+    const swap = equipHeirloom(s, "foundersSquare", me.id);
+    expect(swap.ok).toBe(true);
+    expect(swap.ok && swap.message).toContain("one heirloom per pair of hands");
+    expect(s.heirlooms.bevTrowel?.workerId).toBeNull();
+    expect(equippedHeirloom(s, me.id)?.def.id).toBe("foundersSquare");
+    expect(equipHeirloom(s, "foundersSquare", null).ok).toBe(true);
+    expect(equippedHeirloom(s, me.id)).toBeNull();
+    expect(equipHeirloom(s, "foundersSquare", 9999).ok).toBe(false);
+  });
+
+  it("effects are bounded, story-tied, and read 1 with an empty case", () => {
+    const s = fresh();
+    const me = player(s);
+    expect(heirloomPaceMult(s, me)).toBe(1);
+    expect(heirloomXpMult(s, me)).toBe(1);
+    expect(heirloomFatigueMult(s, me)).toBe(1);
+    expect(heirloomQualityMult(s, [me.id])).toBe(1);
+    expect(heirloomMentorXpMult(s, me, [me.id])).toBe(1);
+    s.heirlooms = {
+      foundersSquare: { earnedDay: 1, workerId: me.id, condition: 100 },
+      cityLaserLevel: { earnedDay: 1, workerId: null, condition: 100 },
+      firstHouseLevel: { earnedDay: 1, workerId: null, condition: 100 },
+      redSealHammer: { earnedDay: 1, workerId: null, condition: 100 },
+      cleanBookPlumbBob: { earnedDay: 1, workerId: null, condition: 100 },
+      bevTrowel: { earnedDay: 1, workerId: null, condition: 100 },
+    };
+    expect(heirloomPaceMult(s, me)).toBeCloseTo(1.03);
+    // Unequipped heirlooms do nothing: the case is not a buff.
+    expect(heirloomXpMult(s, me)).toBe(1);
+    expect(heirloomQualityMult(s, [me.id])).toBe(1);
+    equipHeirloom(s, "redSealHammer", me.id);
+    expect(heirloomQualityMult(s, [me.id])).toBeCloseTo(0.88);
+    expect(heirloomQualityMult(s, [9999])).toBe(1); // not on this job
+    // Condition scales strength, floored at 60%.
+    expect(conditionFactor({ earnedDay: 1, condition: 100 })).toBe(1);
+    expect(conditionFactor({ earnedDay: 1, condition: 0 })).toBeCloseTo(0.6);
+    s.heirlooms.redSealHammer!.condition = 0;
+    expect(heirloomQualityMult(s, [me.id])).toBeCloseTo(1 - 0.12 * 0.6);
+    // Mentor: apprentices beside the carrier, never the carrier.
+    const apprentice = { ...me, id: 777, isPlayer: false, role: "apprentice" as const };
+    s.workers.push(apprentice);
+    equipHeirloom(s, "bevTrowel", me.id);
+    expect(heirloomMentorXpMult(s, apprentice, [me.id, apprentice.id])).toBeCloseTo(1.1);
+    expect(heirloomMentorXpMult(s, apprentice, [apprentice.id])).toBe(1);
+    expect(heirloomMentorXpMult(s, me, [me.id, apprentice.id])).toBe(1);
+  });
+
+  it("wear is slow and maintenance is light-touch", () => {
+    const s = fresh();
+    const me = player(s);
+    s.heirlooms = { hundredGigKnife: { earnedDay: 1, workerId: me.id, condition: 100 } };
+    wearHeirloom(s, me, 8); // a full shift
+    expect(s.heirlooms.hundredGigKnife?.condition).toBeCloseTo(99.04);
+    s.heirlooms.hundredGigKnife!.condition = 40;
+    const cashBefore = s.cash;
+    expect(maintainHeirloom(s, "hundredGigKnife").ok).toBe(true);
+    expect(s.heirlooms.hundredGigKnife?.condition).toBe(100);
+    expect(cashBefore - s.cash).toBe(25);
+    expect(maintainHeirloom(s, "hundredGigKnife").ok).toBe(false); // already sharp
+    expect(maintainHeirloom(s, "bevTrowel").ok).toBe(false); // not earned
+  });
+
+  it("heirlooms carry across retirement whole — no shop, no choice", () => {
+    const s = fresh();
+    s.legacyScore = 50;
+    s.heirlooms = {
+      bevTrowel: { earnedDay: 12, workerId: player(s).id, condition: 63 },
+      augustCompass: { earnedDay: 200, workerId: null, condition: 100 },
+    };
+    expect(requestRetire(s).ok).toBe(true);
+    expect(s.pendingChoice?.body).toContain("tool box handed down");
+    expect(resolveChoice(s, "retire", "confirm").ok).toBe(true);
+    expect(s.prestige?.retirements).toBe(1);
+    expect(s.heirlooms?.bevTrowel).toEqual({ earnedDay: 12, workerId: null, condition: 63 });
+    expect(s.heirlooms?.augustCompass?.earnedDay).toBe(200);
+    expect(heirloomsEarned(s)).toBe(2);
+  });
+
+  it("the display case renders, crew cards name the carrier, French is whole", () => {
+    const s = fresh();
+    const locked = renderGame(s, "record", null);
+    expect(locked).toContain("Heirlooms — the display case");
+    expect(locked).toContain("Bev&#39;s first trowel");
+    expect(locked).toContain("Finish 10 gigs with your own hands.");
+    s.heirlooms = { bevTrowel: { earnedDay: 33, workerId: player(s).id, condition: 82 } };
+    const record = renderGame(s, "record", null);
+    expect(record).toContain("Earned day 33");
+    expect(record).toContain("condition 82%");
+    expect(record).toContain('data-action="heirloom-maintain"');
+    expect(record).toContain("1 of 8 in the display case");
+    const crew = renderGame(s, "crew", null);
+    expect(crew).toContain("Bev&#39;s first trowel");
+    s.prefs = { language: "fr" };
+    const fr = renderGame(s, "record", null);
+    expect(fr).toContain("Héritages — la vitrine");
+    expect(fr).toContain("La première truelle de Bev");
+    expect(fr).toContain("Aiguiser et huiler");
+    expect(missingFrKeys()).toEqual([]);
+    // Every def is bilingual in all four fields.
+    for (const def of HEIRLOOMS) {
+      expect(def.nameFr.length).toBeGreaterThan(3);
+      expect(def.provenanceFr.length).toBeGreaterThan(20);
+      expect(def.termsFr.length).toBeGreaterThan(10);
+      expect(def.effectFr.length).toBeGreaterThan(10);
+    }
+  });
+
+  it("old saves backfill empty; malformed records drop entry by entry", () => {
+    const s = fresh();
+    s.heirlooms = { bevTrowel: { earnedDay: 5, workerId: player(s).id, condition: 71 } };
+    const round = deserialize(serialize(s))!;
+    expect(round.heirlooms?.bevTrowel).toEqual({
+      earnedDay: 5,
+      workerId: player(s).id,
+      condition: 71,
+    });
+    const old = JSON.parse(serialize(fresh())) as Record<string, unknown>;
+    delete old.heirlooms;
+    const loaded = deserialize(JSON.stringify(old))!;
+    expect(loaded.heirlooms).toBeUndefined();
+    expect(heirloomsEarned(loaded)).toBe(0);
+    const corrupt = JSON.parse(serialize(s)) as { heirlooms: unknown };
+    corrupt.heirlooms = {
+      bevTrowel: { earnedDay: 5, workerId: 9999, condition: 400 },
+      freeLunch: { earnedDay: 1 },
+      foundersSquare: { earnedDay: "soon" },
+      hundredGigKnife: { earnedDay: 9, workerId: player(s).id, condition: -5 },
+      cityLaserLevel: { earnedDay: 10, workerId: player(s).id, condition: 50 },
+    };
+    const cleaned = deserialize(JSON.stringify(corrupt))!;
+    expect(cleaned.heirlooms?.bevTrowel).toEqual({ earnedDay: 5, workerId: null, condition: 100 });
+    expect(cleaned.heirlooms?.hundredGigKnife?.condition).toBe(0);
+    // One per worker on load too: the second claim returns to the case.
+    expect(cleaned.heirlooms?.cityLaserLevel?.workerId).toBeNull();
+    expect(Object.keys(cleaned.heirlooms ?? {})).toHaveLength(3);
+  });
+
+  it("earning lands through the ordinary day roll in advance()", () => {
+    const s = fresh(7);
+    s.gigRecord = { gigs: 10, quality: 0, speed: 0, safety: 0, waste: 0 };
+    advance(s, 60 * 24 * 3);
+    expect(s.heirlooms?.bevTrowel).toBeDefined();
+    expect(s.log.some((l) => l.title.includes("Heirloom earned"))).toBe(true);
+    expect(s.history?.some((h) => h.text.includes("Heirloom earned"))).toBe(true);
   });
 });

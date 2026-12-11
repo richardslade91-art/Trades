@@ -78,6 +78,7 @@ import { delegationOf, policyDef, policyUnlocked } from "./policies";
 import { dailyOf, ensureDaily, founderById } from "./founders";
 import { stageGateOpen, townStageOf } from "./founding";
 import { magnateOf, researchBlocker, techBidBonus, techDef } from "./magnate";
+import { HEIRLOOM_MAINTAIN_COST, heirloomDef, heirloomRecord } from "./heirlooms";
 import { DEPOSIT_RATE, askingPriceFor, buildNeeds, logQuality } from "./sales";
 import {
   GROUND_ORDER,
@@ -129,7 +130,7 @@ import {
   townName,
   townSpec,
 } from "./supply";
-import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, SoundVolume, TechId, TextScale, TradeId, Worker } from "./types";
+import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, SoundVolume, TechId, TextScale, TradeId, Worker, HeirloomId } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -2555,7 +2556,7 @@ export function requestRetire(state: GameState): ActionResult {
   state.pendingChoice = {
     id: "retire",
     title: "Retire the company?",
-    body: "Bank this career's legacy and start fresh: a new company under the same name, the starter contract, the first crew. Every retirement leaves its mark — +2% crew output (up to +10%) and +$1,500 starting cash per retirement, forever.",
+    body: "Bank this career's legacy and start fresh: a new company under the same name, the starter contract, the first crew. Every retirement leaves its mark — +2% crew output (up to +10%) and +$1,500 starting cash per retirement, forever. The heirlooms in the display case carry over whole — a tool box handed down, nothing spent and nothing picked.",
     options: [
       { id: "confirm", label: "Retire and start fresh" },
       { id: "cancel", label: "Not yet" },
@@ -2589,6 +2590,18 @@ export function retireCompany(state: GameState): void {
     bankedLegacy: (state.prestige?.bankedLegacy ?? 0) + legacyOf(state),
   };
   fresh.cash += 1500 * newRetirements;
+  // Heirlooms (v1.34) carry across retirement whole — earned
+  // day and condition intact, back in the display case for the
+  // new crew's hands. Legacy in the literal sense; not the
+  // tabled legacy shop, because nothing is spent or chosen.
+  if (state.heirlooms) {
+    fresh.heirlooms = {};
+    for (const [id, record] of Object.entries(state.heirlooms)) {
+      if (record)
+        fresh.heirlooms[id as HeirloomId] = { ...record, workerId: null };
+    }
+    if (Object.keys(fresh.heirlooms).length === 0) fresh.heirlooms = undefined;
+  }
   for (const key of Object.keys(state)) delete (state as unknown as Record<string, unknown>)[key];
   Object.assign(state, fresh);
 }
@@ -2845,5 +2858,57 @@ export function startResearch(state: GameState, id: TechId): ActionResult {
   return {
     ok: true,
     message: `${def.name} research started — $${def.cost.toLocaleString()}, online day ${today + def.days}.`,
+  };
+}
+
+/**
+ * Equip an heirloom to a worker, or return it to the display
+ * case with workerId null (v1.34). One per worker: giving a
+ * second heirloom to the same hands puts the first back in the
+ * case — the swap is stated, never silent.
+ */
+export function equipHeirloom(
+  state: GameState,
+  id: HeirloomId,
+  workerId: number | null,
+): ActionResult {
+  const record = heirloomRecord(state, id);
+  if (!record) return fail("That heirloom hasn't been earned yet.");
+  const def = heirloomDef(id);
+  if (workerId === null) {
+    record.workerId = null;
+    return { ok: true, message: `${def.name} is back in the display case.` };
+  }
+  const w = state.workers.find((x) => x.id === workerId);
+  if (!w) return fail("No such worker");
+  let swapped = "";
+  for (const [otherId, other] of Object.entries(state.heirlooms ?? {})) {
+    if (other && otherId !== id && other.workerId === workerId) {
+      other.workerId = null;
+      swapped = ` ${heirloomDef(otherId as HeirloomId).name} returns to the case — one heirloom per pair of hands.`;
+    }
+  }
+  record.workerId = workerId;
+  return { ok: true, message: `${w.name} carries ${def.name} now.${swapped}` };
+}
+
+/**
+ * Sharpen and oil an heirloom back to full condition (v1.34).
+ * Light-touch maintenance: a flat $25, no downtime — the stone
+ * comes out at lunch, not for a service week.
+ */
+export function maintainHeirloom(state: GameState, id: HeirloomId): ActionResult {
+  const record = heirloomRecord(state, id);
+  if (!record) return fail("That heirloom hasn't been earned yet.");
+  const def = heirloomDef(id);
+  if ((record.condition ?? 100) >= 100)
+    return fail(`${def.name} is already sharp and oiled.`);
+  if (!canAfford(state, HEIRLOOM_MAINTAIN_COST))
+    return fail(`Not enough cash or credit ($${HEIRLOOM_MAINTAIN_COST} needed for the stone and oil)`);
+  state.cash -= HEIRLOOM_MAINTAIN_COST;
+  record.condition = 100;
+  return {
+    ok: true,
+    message: `${def.name}: sharpened, oiled, wiped down ($${HEIRLOOM_MAINTAIN_COST}). Full strength again.`,
   };
 }

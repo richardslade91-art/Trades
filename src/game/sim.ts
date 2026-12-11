@@ -139,6 +139,15 @@ import {
   founderById,
 } from "./founders";
 import { dailySales, lotCarryPerDay } from "./sales";
+import {
+  dailyHeirlooms,
+  heirloomFatigueMult,
+  heirloomMentorXpMult,
+  heirloomPaceMult,
+  heirloomQualityMult,
+  heirloomXpMult,
+  wearHeirloom,
+} from "./heirlooms";
 import { recordSnapshot } from "./ledger";
 import { dailySupply, supplyPriceMult, supplyShortageMult } from "./supply";
 import {
@@ -511,6 +520,16 @@ function stepWorld(
           addLog(state, { kind: "info", title: ev.title, body: ev.body });
         }
       }
+      // Heirlooms (v1.34): milestones put their named tools in
+      // the display case on the day roll, retroactive for
+      // veterans. Deterministic, no RNG; unequipped heirlooms
+      // change nothing, so a career without them plays v1.33.
+      if (rolledDay) {
+        for (const ev of dailyHeirlooms(state, today)) {
+          addHistory(state, { kind: "milestone", text: ev.history });
+          addLog(state, { kind: "info", title: ev.title, body: ev.body });
+        }
+      }
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.
       // Prologue board behaviour is Slice 1 exactly. Only
@@ -867,7 +886,7 @@ function stepWorld(
     const wearMult = wear >= 80 ? 0.8 : wear >= 60 ? 0.9 : 1;
     const rate =
       task.baseRate * breakPaceMult(breakPolicy) * (1 + level * 0.02) * mods.rateMult * fatigueMult * supEff * pmBonus * toolMult * liveMult *
-      prestigeMult(state) *
+      prestigeMult(state) * heirloomPaceMult(state, w) *
       (w.isPlayer ? truckRateMult(state) * wearMult : 1);
 
     let did = 0;
@@ -1084,11 +1103,22 @@ function stepWorld(
 
     if (liveShift && liveShift.projectId === p.id && did > 0) liveProgress += did;
     const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
-    if (did > 0 && effSkill) w.xp[effSkill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+    // Heirlooms (v1.34): the laser level teaches its carrier;
+    // Bev's trowel teaches the apprentices beside its carrier.
+    // Both read 1 with an empty case.
+    const xpHeirloomMult =
+      heirloomXpMult(state, w) *
+      heirloomMentorXpMult(
+        state,
+        w,
+        state.workers.filter((x) => workerProject(state, x) === p).map((x) => x.id),
+      );
+    if (did > 0 && effSkill) w.xp[effSkill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult * xpHeirloomMult;
     // Digging a commercial hole teaches excavation too (v1.18) —
     // the operator skill deepens wherever the dirt moves.
-    if (did > 0 && w.task === "excavate") w.xp.excavation += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
-    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+    if (did > 0 && w.task === "excavate") w.xp.excavation += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult * xpHeirloomMult;
+    w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult * xpHeirloomMult;
+    if (did > 0) wearHeirloom(state, w, hours);
     // Gig hours are apprenticeship hours: logged, and they count.
     if (p.solo && w.isPlayer && careerStageOf(state) === "labourer")
       state.apprenticeHours = (state.apprenticeHours ?? 0) + hours;
@@ -1113,7 +1143,8 @@ function stepWorld(
           fatigueRatePerHour(w, TASK_DEMANDS[w.task], wear) *
             hours *
             (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult) *
-            strainMult,
+            strainMult *
+            heirloomFatigueMult(state, w),
       );
       growAttributes(w, TASK_DEMANDS[w.task], hours, dayOf(state.time));
     }
@@ -1343,6 +1374,7 @@ function processGroundwork(
       const rate =
         taskDef.baseRate * breakPaceMult(breakPolicy) * (1 + level * 0.02) * mods.rateMult *
         fit.rate * fatigueMult * soilMult * seasonMult * advisorMult * prestigeMult(state) * techMult *
+        heirloomPaceMult(state, w) *
         (equip?.rateMult ?? 1);
       const remaining = Math.max(0, lot.required[task] - lot.done[task]);
       // Framing eats lumber bundles and drywall eats boards from
@@ -1391,17 +1423,22 @@ function processGroundwork(
         unitsDone += did;
         lotWorked = true;
         const xpHomeMult = w.isPlayer ? homeXpMult(state) : 1;
-        w.xp[info.skill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+        const xpHeirloomMult =
+          heirloomXpMult(state, w) *
+          heirloomMentorXpMult(state, w, crew.map((x) => x.id));
+        w.xp[info.skill] += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult * xpHeirloomMult;
         // Hang and tape is two skills on one task (v1.20).
-        if (task === "drywall") w.xp.taping += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
-        w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult;
+        if (task === "drywall") w.xp.taping += 10 * hours * mods.xpMult * xpLabourMult * xpHomeMult * xpHeirloomMult;
+        w.xp.safety += 1 * hours * mods.xpMult * xpLabourMult * xpHomeMult * xpHeirloomMult;
+        wearHeirloom(state, w, hours);
         if (w.isPlayer) state.playerWorkedDay = dayOf(state.time);
         const wear = w.isPlayer ? bodyOf(state) : 0;
         w.fatigue = Math.min(
           100,
           w.fatigue +
             fatigueRatePerHour(w, TASK_DEMANDS[taskDef.id], wear) * hours * fit.fatigue *
-              (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult),
+              (w.isPlayer ? truckFatigueMult(state) : crewFatigueMult) *
+              heirloomFatigueMult(state, w),
         );
         growAttributes(w, TASK_DEMANDS[taskDef.id], hours, dayOf(state.time));
         // Incident roll: groundwork is field work, with field risk.
@@ -1645,6 +1682,9 @@ function verifyGroundTask(
           Math.round(
             (5 - qcLevel * 0.3 + faultCount * 0.5 + rng.int(-2, 2)) *
               techDeficiencyMult(state) *
+              // Heirlooms (v1.34): quality tools on the lot crew
+              // shorten the inspector's list.
+              heirloomQualityMult(state, crew.map((w) => w.id)) *
               deficiencyGradeMult(gradeAvgOf(lot.gradeUse)),
           ),
         ),
@@ -3691,6 +3731,12 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     let deficiencyChance =
       (p.shortcut ? Math.min(0.6, baseDeficiencyChance * 2) : baseDeficiencyChance) *
       techDeficiencyMult(state) *
+      // Heirlooms (v1.34): the Red Seal hammer and the clean-book
+      // bob, carried by anyone on this job, shorten the list.
+      heirloomQualityMult(
+        state,
+        state.workers.filter((w) => workerProject(state, w) === p).map((w) => w.id),
+      ) *
       // Grade (v1.29): economy board writes longer lists.
       deficiencyGradeMult(gradeAvgOf(p.gradeUse?.board));
     // A quality toolbox talk (v1.2 Live Shift) halves this job's

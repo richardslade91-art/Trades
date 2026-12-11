@@ -2943,3 +2943,48 @@ limits in the settings copy: the save lives in browser storage
 (clearing site data erases it; export codes are the backup),
 still no cloud save, still no push — a closed app hears
 nothing and the return report tells the story.
+
+## v1.34 Heirlooms (named tool loot with history)
+
+Eight named tools earned deterministically at milestones — 10
+gigs (Bev's first trowel, mentor: apprentices beside the
+carrier +10% XP), founders' first structure or torch (the
+square, pace +3%), first family housed (the level, fatigue
+−8%), player Red Seal (the hammer, deficiency pressure −12%
+on the carrier's jobs), 100 gigs (the knife, pace +4%), a
+zero-deficiency fault-free subdivision (the plumb bob,
+deficiency −18%), City stage (the laser level, carrier XP
++5%), first magnate challenge (August's compass, fatigue
+−10%). No RNG, nothing for sale, no prestige currency — the
+legacy shop stays tabled. One per worker, equipped from the
+Record display case; unequipped heirlooms do nothing.
+Condition wears ~0.96/shift of field work, effect floored at
+60% of posted strength, $25 sharpen-and-oil restores 100 with
+no downtime. Retirement carries all heirlooms whole (earned
+day + condition, unequipped for the new crew).
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Owner-start firm seeded to rep 8 / $40k, smallest biddable
+tender bid at fair margin daily, gigs accepted as slots allow,
+stock kept ahead, phase-sequenced crew assigned daily:
+serialized state (books/prefs/heirlooms/wall-clock stripped,
+heirloom log/history lines filtered) **byte-identical to
+v1.33 pristine on every seed** — per-seed SHA-256 matched
+exactly (8d34dc80…, ba7a5281…, 2f09b2b7…, 5bdc4a6d…,
+661f9b30…, 5485bc07…, e78ae285…, 482b00f1…); median cash
+−$3,037, reputation 5–8, bankruptcies 1–2. Honest note: the
+harsh harness earned no heirlooms at all (its gigs never
+completed ten), so the strip/filter proved unnecessary this
+run — earning itself is unit-tested, and unequipped heirlooms
+read 1 on every multiplier by construction.
+
+**Effect size.** Same harness with the knife (+4% pace) on the
+player and the square (+3%) on the second hand from day one:
+end cash identical on 6 of 8 seeds; on seeds 4 and 6 the
+extra pace billed work ahead of a bankruptcy the unequipped
+firm hit (−$2,314 → +$1,225; −$6,977 → +$1,000). Bounded,
+legible, occasionally the difference between folding and
+finishing — the size a named tool should be. Quality/mentor/
+fatigue/XP magnitudes are exact-multiplier unit tests
+(0.88/0.82 deficiency, 1.10 apprentice XP, 0.92/0.90 fatigue,
+1.05 carrier XP at full condition).
