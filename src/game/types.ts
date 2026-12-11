@@ -1571,12 +1571,42 @@ export interface LogEntry {
   realWorld?: string;
 }
 
+/** Scenario progress (v0.8, deepened v1.36 Hard Winters). The
+ * baseline and resolution fields are optional so every pre-v1.36
+ * scenario save reads exactly as it did; absent/null in the
+ * sandbox and on standard starts. */
+export interface ScenarioState {
+  id: string;
+  startedDay: number;
+  status: "active" | "won" | "lost";
+  /** Counters captured at creation, so relative goals measure
+   * this career's work rather than a lifetime total. */
+  baseline?: {
+    cash: number;
+    projects: number;
+    gigs: number;
+    housesOccupied: number;
+    population: number;
+    legacy: number;
+  };
+  /** The inherited job In the Hole must close, if any. */
+  projectId?: string;
+  /** Day the goal completed or lapsed (Hard Winters only). */
+  resolvedDay?: number;
+  /** Completion legacy is banked once, on the day roll. */
+  legacyAwarded?: boolean;
+}
+
 export interface GameState {
   version: 1;
   seed: number;
   rngState: number;
   /** Game minutes since the start. Day 1 starts at minute 0 (midnight). */
   time: number;
+  /** Seasonal phase shift in days (v1.36 Deep Winter: 270, so
+   * career day 1 falls in January/Winter without renumbering the
+   * career). Absent means the standard spring start. */
+  seasonOffsetDays?: number;
   cash: number;
   reputation: number;
   /** Standing with each GC, tracked separately. Absent on pre-v0.6 saves
@@ -1598,7 +1628,7 @@ export interface GameState {
   /** Learning cards collected so far (card ids). Absent on pre-v0.8 saves. */
   unlockedCards?: string[];
   /** The scenario being played, if any. Absent/null in the sandbox. */
-  scenario?: { id: string; startedDay: number; status: "active" | "won" | "lost" } | null;
+  scenario?: ScenarioState | null;
   /** Lifetime project completions (survives bankruptcy). */
   projectsCompletedTotal?: number;
   /** Bids lost to each rival firm, by name. */

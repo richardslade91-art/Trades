@@ -1,9 +1,8 @@
-import { seasonOfDay, taskById } from "./content";
-import { dayOf } from "./clock";
+import { taskById } from "./content";
 import { GROUND_TASK_INFO, GROUND_TASK_OF, LOT_CARRY_PER_DAY, nextGroundTask, subdivisionNeeds, subdivisionRecordOf } from "./groundwork";
 import { createRng } from "./rng";
 import { skillLevel } from "./skills";
-import { addHistory, certValid, cityOf, economyOf, legacyOf, portCityOf, wordOfMouthOf } from "./state";
+import { addHistory, certValid, cityOf, economyOf, legacyOf, portCityOf, seasonOf, wordOfMouthOf } from "./state";
 import { hasTech, techSaleMult } from "./magnate";
 import { gradeAvgOf, saleGradeMult } from "./iron";
 import { packageSaleMult } from "./supply";
@@ -94,7 +93,7 @@ export function askingPriceFor(state: GameState, lot: Lot): number {
   const housingMult = Math.max(0.9, Math.min(1.12, 1 + (55 - city.housing) * 0.004));
   const phase = economyOf(state).phase;
   const economyMult = phase === "boom" ? 1.08 : phase === "growth" ? 1.04 : phase === "slowdown" ? 0.93 : 1;
-  const season = seasonOfDay(dayOf(state.time));
+  const season = seasonOf(state);
   const seasonMult = season === "Spring" ? 1.03 : season === "Summer" ? 1.02 : season === "Winter" ? 0.96 : 1;
   // Radiant heat and a posted energy score (v1.27) price into the
   // listing; an Energy Advisor on staff makes the score credible

@@ -1,4 +1,4 @@
-import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_BACKGROUNDS, SITE_NAMES, SITE_QUIRKS, backgroundById, certById, gcById, scenarioById, seasonOfDay, traitById, type TraitDef } from "./content";
+import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_BACKGROUNDS, SITE_NAMES, SITE_QUIRKS, backgroundById, certById, gcById, scenarioById, seasonOfDay, traitById, type ScenarioDef, type TraitDef } from "./content";
 import { createRng, type Rng } from "./rng";
 import { blankXp, skillLevel, xpForLevel } from "./skills";
 import { deriveAttributes, playerBodyAvg } from "./attributes";
@@ -198,6 +198,11 @@ export const leaningTrait = (state: GameState): TraitId | undefined =>
 
 /** Career stage accessor: anything but an explicit prologue is an owner. */
 export const careerStageOf = (s: GameState): "labourer" | "owner" => s.careerStage ?? "owner";
+
+/** The season this career is actually in (v1.36): Deep Winter
+ * shifts the phase so day 1 is January; absent offset is the
+ * standard spring start, byte-identical. */
+export const seasonOf = (s: GameState) => seasonOfDay(dayOf(s.time), s.seasonOffsetDays ?? 0);
 
 /**
  * The hidden liability risk score (v1.1), 0 to 100, lazy-initialized so
@@ -705,7 +710,7 @@ export const prestigeMult = (s: GameState): number =>
  */
 export function tenderBoardSize(state: GameState): number {
   let size = 5;
-  if (seasonOfDay(dayOf(state.time)) === "Winter") size -= 1;
+  if (seasonOf(state) === "Winter") size -= 1;
   const phase = economyOf(state).phase;
   if (phase === "boom") size += 1;
   else if (phase === "slowdown") size -= 1;
@@ -881,7 +886,7 @@ export const tenderBoardRng = (state: GameState): Rng =>
 export function generateTenders(state: GameState, rng: Rng, count?: number): Tender[] {
   if (count === undefined) {
     let core = 3;
-    if (seasonOfDay(dayOf(state.time)) === "Winter") core = Math.max(2, Math.floor(core * 0.75));
+    if (seasonOf(state) === "Winter") core = Math.max(2, Math.floor(core * 0.75));
     const phase = economyOf(state).phase;
     if (phase === "boom") core += 1;
     else if (phase === "slowdown") core = Math.max(2, core - 1);
@@ -893,7 +898,7 @@ export function generateTenders(state: GameState, rng: Rng, count?: number): Ten
     return board;
   }
   // Winter thins the plan room: fewer owners put work out in the slow season.
-  if (seasonOfDay(dayOf(state.time)) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
+  if (seasonOf(state) === "Winter") count = Math.max(2, Math.floor(count * 0.75));
   // The economy moves the plan room too (v1.3): a boom floods it, a
   // slowdown starves it. Steady and growth leave the count alone.
   const phase = economyOf(state).phase;
@@ -1369,7 +1374,7 @@ export function generateGigs(
   // Winter-weighted furnace work (v1.26): when it is −20° the
   // phones ring; in spring the calls thin to a trickle. Summer
   // no-cool work keeps a modest weight.
-  const season = seasonOfDay(dayOf(state.time));
+  const season = seasonOf(state);
   const hvacWeight = season === "Winter" ? 3 : season === "Fall" ? 0.5 : season === "Summer" ? 0.5 : 0;
   const weights: Record<GigArchetype, number> =
     wom >= 60
@@ -1580,7 +1585,7 @@ function applyBackgroundBonus(state: GameState): void {
  * settlement grows (service board at Village, plan room at Town);
  * founder dailies draft from day one, so work never runs dry.
  */
-function applyFoundingStart(state: GameState, rng: Rng, time: number): void {
+function applyFoundingStart(state: GameState, rng: Rng, time: number, payMult = 1): void {
   state.foundingStart = true;
   state.foundingTown = { stageSeen: "field", settlersArrived: 0 };
   if (!state.founding) state.founding = "basement";
@@ -1617,7 +1622,7 @@ function applyFoundingStart(state: GameState, rng: Rng, time: number): void {
   // of founding work (bot-tuned — at 1,400 sq ft registration
   // slipped past day 20).
   const sqft = basement ? 700 : 900;
-  const pay = basement ? 950 : 1200;
+  const pay = Math.round((basement ? 950 : 1200) * payMult);
   const gig: GigInfo = {
     archetype: "board",
     scope: ["framing", "insulation", "hang", "tape"],
@@ -1675,13 +1680,136 @@ function applyFoundingStart(state: GameState, rng: Rng, time: number): void {
   state.rngState = rng.state();
 }
 
+
+/**
+ * Hard Winters (v1.36): stamp a scenario's starting conditions
+ * onto a freshly built base start — cash, standing, legacy,
+ * prestige, the empty case — and capture the goal baseline.
+ * Starting conditions only: no certification and no trait is
+ * granted here, on any scenario. The background bonus applies
+ * after, as it does on every start. The v0.8 owner scenarios
+ * pass through the same door and land exactly as before.
+ */
+function applyScenarioStart(
+  state: GameState,
+  scenario: ScenarioDef,
+  time: number,
+  projectId?: string,
+): void {
+  state.cash = scenario.startCash;
+  state.reputation = scenario.startRep;
+  if (careerStageOf(state) === "owner") {
+    state.gcRep = {
+      harbourline: scenario.startRep,
+      mapleCity: scenario.startRep,
+      trueNorth: scenario.startRep,
+      cornerstone: scenario.startRep,
+    };
+  }
+  if (scenario.labourModel) {
+    state.labourModel = scenario.labourModel;
+    if (scenario.labourModel === "union") {
+      // Union wages from day one, matching setLabourModel's rescale.
+      for (const w of state.workers) {
+        if (!w.isPlayer) w.wagePerHour = round2(w.wagePerHour * UNION_WAGE_MULT);
+      }
+    }
+  }
+  if (scenario.startLegacy !== undefined) state.legacyScore = scenario.startLegacy;
+  if (scenario.startPrestige) state.prestige = { ...scenario.startPrestige };
+  if (scenario.emptyHeirloomCase) {
+    state.heirlooms = {};
+    // The retirement scene belongs to the generation that
+    // retired; the new hands meet Bev on their own thresholds.
+    if (state.story?.seen) state.story.seen.retirement = dayOf(time);
+  }
+  state.scenario = {
+    id: scenario.id,
+    startedDay: dayOf(time),
+    status: "active",
+    ...(scenario.hard
+      ? {
+          baseline: {
+            cash: Math.round(state.cash),
+            projects: state.projectsCompletedTotal ?? 0,
+            gigs:
+              (state.gigRecord?.gigs ?? 0) + (state.juggleStats?.serviceCompleted ?? 0),
+            housesOccupied: state.subdivisionRecord?.housesOccupied ?? 0,
+            population: Math.round(cityOf(state).population),
+            legacy: legacyOf(state),
+          },
+          ...(projectId ? { projectId } : {}),
+        }
+      : {}),
+  };
+  if (scenario.hard) {
+    addHistory(state, {
+      kind: "milestone",
+      text: `Started the ${scenario.name} scenario — ${scenario.goalLabel.charAt(0).toLowerCase()}${scenario.goalLabel.slice(1)}`,
+    });
+    state.log.push({
+      time,
+      kind: "info",
+      title: scenario.name,
+      body: `${scenario.terms ?? scenario.desc} The goal is tracked on the Record tab; if the window closes first, it lapses softly and the career continues.`,
+    });
+  }
+}
+
+/**
+ * In the Hole (v1.36): the starter contract becomes somebody
+ * else's half-finished duplex conversion — framed and inspected,
+ * half insulated and boarded, nothing taped — promised by the
+ * end of day 8, client supplying material, $9,500 cash on
+ * completion. The promise machinery (dock, walk-off) is the
+ * ordinary gig machinery; nothing here is a special case.
+ */
+function applyInheritedJob(p: Project, time: number): void {
+  const total = 2400;
+  p.name = "Inherited duplex conversion, Riverside";
+  p.totalSqFt = total;
+  p.ceilingShare = 0.3;
+  p.contractValue = 9500;
+  p.framed = total;
+  p.inspectedFramed = total;
+  p.insulated = total / 2;
+  p.hungWalls = (total / 2) * (1 - p.ceilingShare);
+  p.hungCeilings = (total / 2) * p.ceilingShare;
+  p.inspectedHung = total / 2;
+  p.taped = 0;
+  p.solo = true;
+  p.gcId = undefined;
+  p.gcName = "Homeowner";
+  p.gig = {
+    archetype: "reno",
+    scope: ["framing", "insulation", "hang", "tape"],
+    client: "Homeowner",
+    clientKind: "homeowner",
+    urgency: "standard",
+    materials: "client",
+    x: 1.2,
+    y: -0.8,
+    pay: 9500,
+    promiseDays: 7,
+    promiseDay: dayOf(time) + 7,
+    penaltyStage: 0,
+  };
+}
+
 export function newGame(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
   const rng = createRng(seed);
   const time = 6 * 60 + 30; // Day 1, 06:30
   // The Founding (v1.24) is the career prologue at Field scale.
-  const foundingStart = opts.foundingStart === true && !opts.scenarioId;
-  const career = (opts.careerStart ?? false) || foundingStart;
+  // Hard Winters scenarios (v1.36) name their own base start —
+  // career, founding or owner — beside the existing modes.
+  const scenario = opts.scenarioId ? scenarioById(opts.scenarioId) : undefined;
+  const foundingStart = scenario
+    ? scenario.base === "founding"
+    : opts.foundingStart === true;
+  const career = scenario
+    ? scenario.base === "career" || scenario.base === "founding"
+    : (opts.careerStart ?? false) || foundingStart;
   // Character build (v1.6): an explicit trait means a formed
   // character, born "set". Otherwise the background seeds the lean —
   // its trait runs at half strength while the real primary develops
@@ -1715,7 +1843,8 @@ export function newGame(opts: NewGameOptions): GameState {
     time,
     cash: 6000,
     reputation: 0,
-    difficulty: opts.difficulty ?? "journeyperson",
+    difficulty: scenario?.difficulty ?? opts.difficulty ?? "journeyperson",
+    ...(scenario?.seasonOffsetDays ? { seasonOffsetDays: scenario.seasonOffsetDays } : {}),
     companyName: opts.companyName || "Your Drywall Co.",
     city: defaultCity(),
     workers: [player],
@@ -1751,7 +1880,7 @@ export function newGame(opts: NewGameOptions): GameState {
     // The labourer opening: $400, no company, no crew. Work gigs, get
     // graded, get scouted, register — the owner game starts after that.
     state.careerStage = "labourer";
-    state.cash = 400;
+    state.cash = scenario?.startCash ?? 400;
     state.gigRecord = { gigs: 0, quality: 0, speed: 0, safety: 0, waste: 0 };
     state.apprenticeHours = 0;
     state.interview = null;
@@ -1760,7 +1889,12 @@ export function newGame(opts: NewGameOptions): GameState {
     state.travel = null;
     state.wordOfMouth = 50;
     state.juggleStats = { gasSpent: 0, trips: 0, penaltyStages: 0, walkOffs: 0, dockedPay: 0 };
-    addHistory(state, { kind: "milestone", text: "Started out with $400, a tool belt and something to prove." });
+    addHistory(state, {
+      kind: "milestone",
+      text: scenario
+        ? `Started out with $${state.cash.toLocaleString()}, a tool belt and something to prove.`
+        : "Started out with $400, a tool belt and something to prove.",
+    });
     state.tenders = generateGigs(state, rng, 3);
     state.rngState = rng.state();
     state.log.push({
@@ -1769,7 +1903,9 @@ export function newGame(opts: NewGameOptions): GameState {
       title: "Cheque to cheque",
       body: "No company, no crew — just you and a gig board. Hold two gigs at once, drive site to site around the inspections, keep your promises, and the scouts will notice.",
     });
-    if (foundingStart) applyFoundingStart(state, rng, time);
+    if (foundingStart)
+      applyFoundingStart(state, rng, time, scenario?.firstStructurePayMult ?? 1);
+    if (scenario) applyScenarioStart(state, scenario, time);
     applyBackgroundBonus(state);
     return state;
   }
@@ -1797,32 +1933,21 @@ export function newGame(opts: NewGameOptions): GameState {
 
   // Scenario starts override the sandbox's opening position: cash, standing
   // with every GC, and sometimes the labour model from day one.
-  const scenario = opts.scenarioId ? scenarioById(opts.scenarioId) : undefined;
+  // In the Hole also inherits its half-finished job (v1.36).
+  const inherited = scenario?.id === "inTheHole";
+  if (inherited) applyInheritedJob(starterProject, time);
   state.scenario = null;
-  if (scenario) {
-    state.cash = scenario.startCash;
-    state.reputation = scenario.startRep;
-    state.gcRep = {
-      harbourline: scenario.startRep,
-      mapleCity: scenario.startRep,
-      trueNorth: scenario.startRep,
-      cornerstone: scenario.startRep,
-    };
-    if (scenario.labourModel) {
-      state.labourModel = scenario.labourModel;
-      if (scenario.labourModel === "union") {
-        // Union wages from day one, matching setLabourModel's rescale.
-        for (const w of state.workers) {
-          if (!w.isPlayer) w.wagePerHour = round2(w.wagePerHour * UNION_WAGE_MULT);
-        }
-      }
-    }
-    state.scenario = { id: scenario.id, startedDay: dayOf(time), status: "active" };
-  }
+  if (scenario) applyScenarioStart(state, scenario, time, inherited ? starterProject.id : undefined);
   applyBackgroundBonus(state);
-  player.task = "frameWalls";
-  apprentice.task = "frameWalls";
-  labourer.task = "stockFloors";
+  if (inherited) {
+    player.task = "tape";
+    apprentice.task = "insulate";
+    labourer.task = "hangWalls";
+  } else {
+    player.task = "frameWalls";
+    apprentice.task = "frameWalls";
+    labourer.task = "stockFloors";
+  }
   for (const w of state.workers) {
     w.projectId = starterProject.id;
     w.siteId = starterProject.id;
@@ -1838,12 +1963,13 @@ export function newGame(opts: NewGameOptions): GameState {
   state.serviceBoard = generateGigs(state, serviceBoardRng(state), servicePostingCap(state));
   state.rngState = rng.state();
   const starterPayDays = Math.max(1, RESIDENTIAL_PAYMENT_DAYS + (starterProject.payDelta ?? 0));
-  state.log.push({
-    time,
-    kind: "info",
-    title: "First job awarded",
-    body: `${starterProject.name}: ${starter.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}. ${starter.gcName} pays ${starterPayDays} days after completion, with no holdback.`,
-  });
+  if (!inherited)
+    state.log.push({
+      time,
+      kind: "info",
+      title: "First job awarded",
+      body: `${starterProject.name}: ${starter.totalSqFt.toLocaleString()} sq ft at $${starterProject.contractValue.toLocaleString()}. ${starter.gcName} pays ${starterPayDays} days after completion, with no holdback.`,
+    });
   return state;
 }
 

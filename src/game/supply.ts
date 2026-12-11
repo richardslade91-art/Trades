@@ -1,6 +1,5 @@
-import { seasonOfDay } from "./content";
 import { createRng } from "./rng";
-import { activeCity, cityOf, portCityOf, townOf } from "./state";
+import { activeCity, cityOf, portCityOf, seasonOf, townOf } from "./state";
 import type {
   GameState,
   Lot,
@@ -391,7 +390,7 @@ export function dailySupply(state: GameState, today: number): SupplyEvent[] {
     }
   }
 
-  const season = seasonOfDay(today);
+  const season = seasonOf(state);
   const wet = state.weatherUntil !== undefined && state.time < state.weatherUntil;
 
   const advancePackage = (

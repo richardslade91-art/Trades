@@ -3033,3 +3033,77 @@ intended residue — Bev's opinion 25 → 33 (+4 registration,
 +4 first hire), Dana +4 on seeds whose inspection failed,
 legacy +1 where that beat's default banked it. Bounded,
 legible, and exactly the size a conversation should be.
+
+## v1.36 Hard Winters (scenario starts)
+
+Five scenario starts beside the existing modes, terms printed
+in full on the creation card: Deep Winter in Career and
+Founding variants (January via a +270-day season phase shift,
+forced Hard market), In the Hole (owner, reputation 3,
+−$8,500 on a $13,000 line, half-finished 2,400 sq ft duplex
+promised day 8, $9,500 cash on completion), One Truck Town
+(founding, $250, founder funding capped at 55%, first
+structure at 75% pay), and Second Generation (career, $1,900,
+legacy 20, one retirement banked, heirloom case seeded
+empty). Goals latch on the day roll, bank legacy once
+(+8…+20) with a history line, and lapse soft. No scenario
+grants a certification or a formed trait.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Standard owner start and standard career start under the
+autopilot below: serialized state (wall-clock stripped)
+**byte-identical to v1.35 pristine on every seed, both
+starts** — 8/8 owner, 8/8 career. Standard starts gain no
+scenario or season fields; the v0.8 scenarios resolve with
+their original status words and log lines.
+
+**Autopilot.** Hourly decisions: interview answered correctly,
+harbourlineSub sponsor, register when eligible, founders'
+daily accepted when escrow leaves a buffer, one gig held at a
+time (none while a contract runs), smallest biddable tender
+bid at fair margin daily, stock kept ahead (labourer stocks
+boards and lumber), phase-sequenced crew, story defaults
+dismissed. It is a harsh harness — it bids itself into the
+credit line the way the v1.34/v1.35 harness did (standard
+owner median cash −$7,622, 11 bankruptcies across 8 seeds;
+standard career median −$10,703, registration days 8–17, 24
+bankruptcies) — so scenario cash is read against that
+baseline, and survivability is judged on the opening: no
+soft-lock, no instant spiral, the goal reachable.
+
+**Scenario survival/pacing (seeds 1–8, day 200).**
+
+| Scenario | Registered | Goal at day 200 | Median cash (range) | Bankruptcies |
+|---|---|---|---|---|
+| Deep Winter — Career | day 9–10 | won 7/8 (resolved day 30–113), 1 lapsed soft | −$12,611 (−29,584..−1,317) | 12 |
+| Deep Winter — Founding | day 15–26 | active 8/8, population median 1,388 of 1,600 | −$8,461 (−21,854..385) | 33 |
+| In the Hole | owner day 1 | inherited job done day 3 on 8/8, no dock; won 3/8 by day 75, 5 lapsed soft | −$8,685 (−24,147..−3,655) | 11 |
+| One Truck Town | day 15–26 | active 8/8, population median 1,395, 0 houses (bot never subdivides) | −$16,990 (−34,810..−4,559) | 21 |
+| Second Generation | day 9–16 | active 8/8, legacy median 29.5 of 40 | −$20,277 (−37,194..−2,473) | 19 |
+
+Every scenario registered (or started registered), finished
+its inherited/first work, and kept playing to day 200 on
+every seed — no soft-lock and no opening bankruptcy spiral
+beyond what the same harness does to a standard start.
+In the Hole's promise was met on day 3 on all 8 seeds with
+zero docked pay; whether the goal then completes is the
+debt-free condition, which the harsh bot's daily bidding
+usually spends back into the line (3/8 won) — a player who
+banks the $9,500 and bids carefully clears it.
+
+**Tuning from the first bot pass.** Deep Winter — Career's
+first goal (register by day 75) resolved on day 10 on every
+seed and Deep Winter — Founding's (Village, 140 souls) on
+day 17–20: both were free legacy. They are now reputation 5
+by day 180 (won 7/8, resolved day 30–113) and City scale
+1,600 souls by day 360 (median 1,388 at day 200, on pace).
+In the Hole at −$6,500 resolved on day 4 on every seed; debt
+deepened to −$8,500, the inherited job grew to 2,400 sq ft,
+and the reward eased +12 → +8. One Truck Town's four-family
+goal is not bot-proven — the harness never buys the
+subdivision — but the v1.21 lifecycle (eight houses occupied
+~183–198 days after land purchase for a crew of three) makes
+four families by day 720 a pacing goal, not a wall; its
+opening (registration day 15–26, population ~1,395 by day
+200) tracks the standard founding bot's shape with thinner
+funding, as designed.

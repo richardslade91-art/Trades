@@ -16,8 +16,6 @@ import {
   certById,
   courseById,
   personById,
-  scenarioById,
-  seasonOfDay,
   taskById,
   toolTierOf,
   traitById,
@@ -69,6 +67,7 @@ import {
   prestigeMult,
   projectsOf,
   riskOf,
+  seasonOf,
   tierIndexOf,
   traitStageOf,
   truckFatigueMult,
@@ -150,6 +149,7 @@ import {
 } from "./heirlooms";
 import { recordSnapshot } from "./ledger";
 import { dailyStory } from "./story";
+import { dailyScenario } from "./scenarios";
 import { dailySupply, supplyPriceMult, supplyShortageMult } from "./supply";
 import {
   EQUIPMENT_FOR_TASK,
@@ -398,7 +398,7 @@ function stepWorld(
 ): void {
   const isAway = (w: Worker): boolean => away?.has(w.id) ?? false;
   const hours = step / 60;
-  const season = seasonOfDay(dayOf(state.time));
+  const season = seasonOf(state);
 
   // Interest on the operating line of credit. Negative cash is a loan, so
   // it accrues every step — even overnight and between projects — with a
@@ -439,7 +439,18 @@ function stepWorld(
       // storage daily, worked or not. No fleet, no charge.
       if (rolledDay) dailyFleetUpkeep(state);
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
-      checkScenario(state);
+      // Scenarios (v0.8; Hard Winters v1.36): the goal latch.
+      // Old scenarios resolve as they always have; Hard Winters
+      // complete or lapse only on a real day roll, banking
+      // legacy and history once. No scenario, no event.
+      {
+        const ev = dailyScenario(state, today, rolledDay);
+        if (ev) {
+          if (ev.legacy > 0) state.legacyScore = legacyOf(state) + ev.legacy;
+          if (ev.history) addHistory(state, { kind: "milestone", text: ev.history });
+          addLog(state, { kind: ev.kind, title: ev.title, body: ev.body });
+        }
+      }
       driftLoyalty(state, rng);
       dailyBody(state, today, offline);
       dailyLiability(state, today, rng);
@@ -2584,31 +2595,6 @@ function dailyLife(state: GameState, today: number, rng: Rng): void {
   }
 }
 
-/** Daily scenario progress check: win on the goal, lose on the deadline. */
-function checkScenario(state: GameState): void {
-  const sc = state.scenario;
-  if (!sc || sc.status !== "active") return;
-  const def = scenarioById(sc.id);
-  if (!def) return;
-  const progress =
-    def.goal.kind === "cash"
-      ? state.cash
-      : def.goal.kind === "projects"
-        ? (state.projectsCompletedTotal ?? 0)
-        : state.reputation;
-  if (progress >= def.goal.target) {
-    sc.status = "won";
-    addLog(state, { kind: "info", title: "Scenario complete", body: `${def.name}: ${def.goalLabel}` });
-  } else if (dayOf(state.time) - sc.startedDay >= def.goal.days) {
-    sc.status = "lost";
-    addLog(state, {
-      kind: "warn",
-      title: "Scenario failed",
-      body: `${def.name} slipped away. The sandbox continues — no shame in it.`,
-    });
-  }
-}
-
 /**
  * The firm collapses: contracts terminated, materials seized, most of
  * the crew laid off. The owner restarts on a $1,500 fresh-start loan,
@@ -3155,7 +3141,7 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
       // Precipitation until the start of the next game day: rain in the
       // warm months, a snow day in winter — either way, no stocking.
       state.weatherUntil = dayOf(state.time) * MINUTES_PER_DAY;
-      if (seasonOfDay(dayOf(state.time)) === "Winter") {
+      if (seasonOf(state) === "Winter") {
         addLog(state, {
           kind: "warn",
           title: "Snow day",
@@ -3459,7 +3445,7 @@ export function incidentMult(state: GameState, w: Worker, supervisionRisk: numbe
   // Union safety culture: toolbox talks and enforced breaks cut risk.
   if (labourModelOf(state) === "union") mult *= 0.85;
   // Seasons bite: winter footing and ice, summer heat.
-  const season = seasonOfDay(dayOf(state.time));
+  const season = seasonOf(state);
   if (season === "Winter") mult *= 1.15;
   else if (season === "Summer") mult *= 1.1;
   if (task.requiresCert && certExpired(w, task.requiresCert, state.time)) mult *= 20;

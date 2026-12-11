@@ -12,8 +12,8 @@ import {
 } from "../src/ui/pwa";
 import { ICON_PNG_BASE64 } from "../src/ui/pwaIcons";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
-import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard, wordOfMouthOf } from "../src/game/state";
-import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
+import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, seasonOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard, wordOfMouthOf } from "../src/game/state";
+import { CARDS, CERTS, COURSES, HARD_SCENARIOS, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
 import { renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, PORTRAITS } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
@@ -50,6 +50,7 @@ import {
 import { equipHeirloom, maintainHeirloom } from "../src/game/actions";
 import { STORY_BEATS, dailyStory, presentedBeat, storyBeatById, storyQueueLength } from "../src/game/story";
 import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
+import { scenarioProgress } from "../src/game/scenarios";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
@@ -8496,5 +8497,219 @@ describe("v1.35 Story Beats — the people arc", () => {
     // is the same scene, not a penalty.
     expect(dismissStoryBeat(s, "registration").ok).toBe(true);
     expect(presentedBeat(s)?.id).toBe("firstHire");
+  });
+});
+
+describe("v1.36 Hard Winters (scenario starts)", () => {
+  const hard = (id: string, seed = 7) =>
+    newGame({ playerName: "R", companyName: "C", seed, scenarioId: id, founding: "basement" });
+
+  it("five starts, honest terms, no starting certification or trait", () => {
+    expect(HARD_SCENARIOS.map((s) => s.id)).toEqual([
+      "deepWinterCareer",
+      "deepWinterFounding",
+      "inTheHole",
+      "oneTruckTown",
+      "secondGeneration",
+    ]);
+    for (const def of HARD_SCENARIOS) {
+      expect(def.terms && def.terms.length > 80).toBe(true);
+      expect(def.termsFr && def.termsFr.length > 80).toBe(true);
+      expect(def.nameFr).toBeTruthy();
+      expect(def.descFr).toBeTruthy();
+      expect(def.goalLabelFr).toBeTruthy();
+      const s = hard(def.id);
+      expect(s.scenario?.id).toBe(def.id);
+      expect(s.scenario?.status).toBe("active");
+      expect(s.scenario?.baseline).toBeDefined();
+      // Earned, not picked: no Red Seal, no trade certificate,
+      // no formed trait comes with any scenario.
+      for (const w of s.workers) expect(w.certs.redSeal).toBeUndefined();
+      if (def.base !== "owner")
+        expect(s.workers[0].certs.tradeCert).toBeUndefined();
+      // Only the background lean every start gets (signal 4) —
+      // no formed trait is granted by the scenario.
+      expect(Math.max(0, ...Object.values(s.traitSignals ?? {}))).toBeLessThanOrEqual(4);
+    }
+    const creation = renderCreation("en");
+    expect(creation).toContain("Hard Winters — scenario starts");
+    for (const def of HARD_SCENARIOS) {
+      expect(creation).toContain(def.name);
+      expect(creation).toContain(`value="${def.id}"`);
+    }
+    expect(creation).toContain("−$8,500");
+    expect(creation).toContain("55%");
+    expect(creation).toContain("empty heirloom case");
+  });
+
+  it("Deep Winter starts in January on a forced hard market, both bases", () => {
+    const career = newGame({
+      playerName: "R", companyName: "C", seed: 7,
+      scenarioId: "deepWinterCareer", difficulty: "apprentice",
+    });
+    expect(career.careerStage).toBe("labourer");
+    expect(career.difficulty).toBe("redseal"); // forced, selector ignored
+    expect(career.seasonOffsetDays).toBe(270);
+    expect(seasonOf(career)).toBe("Winter");
+    expect(seasonOfDay(1)).toBe("Spring"); // standard phase untouched
+    const founding = hard("deepWinterFounding");
+    expect(founding.foundingStart).toBe(true);
+    expect(founding.careerStage).toBe("labourer");
+    expect(seasonOf(founding)).toBe("Winter");
+    expect(cityOf(founding).population).toBe(36);
+    expect(projectsOf(founding)[0].firstStructure).toBe(true);
+    // Winter thins the boards from day one.
+    expect(founding.tenders.filter((t) => t.gig).length).toBeLessThanOrEqual(3);
+  });
+
+  it("In the Hole carries the line and the half-finished promise", () => {
+    const s = hard("inTheHole");
+    expect(s.careerStage).toBe("owner");
+    expect(s.cash).toBe(-8500);
+    expect(s.reputation).toBe(3);
+    expect(creditLimitFor(s.reputation)).toBe(13000);
+    const p = projectsOf(s).find((x) => x.id === s.scenario?.projectId)!;
+    expect(p.name).toContain("Inherited duplex");
+    expect(p.totalSqFt).toBe(2400);
+    expect(p.framed).toBe(2400);
+    expect(p.insulated).toBe(1200);
+    expect((p.hungWalls ?? 0) + (p.hungCeilings ?? 0)).toBe(1200);
+    expect(p.taped).toBe(0);
+    expect(p.contractValue).toBe(9500);
+    expect(p.gig?.materials).toBe("client");
+    expect(p.gig?.promiseDay).toBe(8);
+    expect(s.workers.map((w) => w.task)).toEqual(["tape", "insulate", "hangWalls"]);
+    const progress = scenarioProgress(s)!;
+    expect(progress.conditions).toHaveLength(2);
+    expect(progress.conditions[1].kind).toBe("debtFree");
+    expect(progress.met).toBe(false);
+  });
+
+  it("One Truck Town thins the founders' purse and the first stake", () => {
+    const s = hard("oneTruckTown");
+    expect(s.foundingStart).toBe(true);
+    expect(s.cash).toBe(250);
+    expect(founderShareFor(s)).toBe(0.55);
+    expect(projectsOf(s)[0].contractValue).toBe(713); // 75% of $950
+    const standard = newGame({
+      playerName: "R", companyName: "C", seed: 7, foundingStart: true, founding: "basement",
+    });
+    expect(founderShareFor(standard)).toBe(0.9);
+    expect(projectsOf(standard)[0].contractValue).toBe(950);
+  });
+
+  it("Second Generation: legacy head start, empty case, exact terms", () => {
+    const s = hard("secondGeneration");
+    expect(s.careerStage).toBe("labourer");
+    expect(s.cash).toBe(1900);
+    expect(legacyOf(s)).toBe(20);
+    expect(s.prestige).toEqual({ retirements: 1, bankedLegacy: 40 });
+    expect(prestigeMult(s)).toBeCloseTo(1.02);
+    expect(s.heirlooms).toEqual({});
+    expect(heirloomsEarned(s)).toBe(0);
+    // The retirement scene belongs to the previous generation.
+    advance(s, 60 * 24 * 2);
+    expect(s.story?.queue ?? []).not.toContain("retirement");
+    const progress = scenarioProgress(s)!;
+    expect(progress.conditions.map((c) => c.kind)).toEqual(["legacy", "registered"]);
+    expect(progress.conditions[0].current).toBe(20);
+  });
+
+  it("goal progress tracks on Site and Record, in both languages", () => {
+    const s = hard("inTheHole");
+    expect(renderGame(s, "site", null)).toContain("Finish the inherited job");
+    const record = renderGame(s, "record", null);
+    expect(record).toContain("In the Hole");
+    expect(record).toContain("Cash back to $0 or better");
+    expect(record).toContain("legacy on completion");
+    s.prefs = { ...(s.prefs ?? {}), language: "fr" };
+    const fr = renderGame(s, "record", null);
+    expect(fr).toContain("Dans le trou");
+    expect(fr).toContain("Terminer le chantier hérité");
+    const frCreation = renderCreation("fr");
+    expect(frCreation).toContain("Grand froid — départs en scénario");
+    expect(frCreation).toContain("Deuxième génération");
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("completion latches on the day roll, banks legacy once, writes history", () => {
+    const s = hard("inTheHole");
+    const p = projectsOf(s).find((x) => x.id === s.scenario?.projectId)!;
+    p.completed = true;
+    s.cash = 100;
+    // No latch mid-day: the goal is recognized on the roll.
+    advance(s, 60);
+    expect(s.scenario?.status).toBe("active");
+    advance(s, 60 * 24);
+    expect(s.scenario?.status).toBe("won");
+    expect(s.scenario?.resolvedDay).toBe(2);
+    expect(legacyOf(s)).toBe(8);
+    expect(s.history?.some((e) => /Completed the In the Hole scenario/.test(e.text))).toBe(true);
+    advance(s, 60 * 24 * 3);
+    expect(legacyOf(s)).toBe(8); // once, never twice
+  });
+
+  it("failure is soft: the goal lapses, the career continues", () => {
+    const s = hard("deepWinterCareer");
+    s.time = daysToMinutes(181);
+    s.lastOverheadDay = 181;
+    advance(s, 60 * 24);
+    expect(s.scenario?.status).toBe("lost");
+    expect(s.scenario?.resolvedDay).toBe(182);
+    expect(legacyOf(s)).toBe(0);
+    expect(s.history?.some((e) => /goal lapsed/.test(e.text))).toBe(true);
+    // Meeting the goal after the lapse does not resurrect it.
+    s.careerStage = "owner";
+    s.reputation = 9;
+    advance(s, 60 * 24);
+    expect(s.scenario?.status).toBe("lost");
+    expect(legacyOf(s)).toBe(0);
+  });
+
+  it("scenario state round-trips; old and malformed saves backfill", () => {
+    for (const def of HARD_SCENARIOS) {
+      const s = hard(def.id);
+      const round = deserialize(serialize(s))!;
+      expect(round.scenario?.id).toBe(def.id);
+      expect(round.scenario?.baseline).toEqual(s.scenario?.baseline);
+      expect(round.seasonOffsetDays).toBe(s.seasonOffsetDays);
+    }
+    // Second Generation's empty case survives as zero earned.
+    const gen = deserialize(serialize(hard("secondGeneration")))!;
+    expect(heirloomsEarned(gen)).toBe(0);
+    expect(legacyOf(gen)).toBe(20);
+    // Pre-v1.36 save: no scenario fields, reads as the sandbox.
+    const old = JSON.parse(serialize(fresh())) as Record<string, unknown>;
+    delete old.scenario;
+    delete old.seasonOffsetDays;
+    const loaded = deserialize(JSON.stringify(old))!;
+    expect(loaded.scenario).toBeUndefined();
+    expect(loaded.seasonOffsetDays).toBeUndefined();
+    expect(scenarioProgress(loaded)).toBeNull();
+    // Malformed scenario/season drop safely, never half-read.
+    const corrupt = JSON.parse(serialize(hard("deepWinterCareer"))) as Record<string, unknown>;
+    corrupt.scenario = { id: "freeLunch", startedDay: 1, status: "active" };
+    corrupt.seasonOffsetDays = 9999;
+    const cleaned = deserialize(JSON.stringify(corrupt))!;
+    expect(cleaned.scenario).toBeNull();
+    expect(cleaned.seasonOffsetDays).toBeUndefined();
+    const corrupt2 = JSON.parse(serialize(hard("inTheHole"))) as { scenario: Record<string, unknown> };
+    corrupt2.scenario.baseline = { cash: "lots" };
+    expect(deserialize(JSON.stringify(corrupt2))!.scenario).toBeNull();
+  });
+
+  it("standard starts carry no scenario fields", () => {
+    const career = newGame({ playerName: "R", companyName: "C", seed: 7, careerStart: true });
+    expect(career.scenario).toBeUndefined();
+    expect(career.seasonOffsetDays).toBeUndefined();
+    expect(seasonOf(career)).toBe("Spring");
+    const founding = newGame({
+      playerName: "R", companyName: "C", seed: 7, foundingStart: true, founding: "basement",
+    });
+    expect(founding.scenario).toBeUndefined();
+    expect(founding.seasonOffsetDays).toBeUndefined();
+    const quick = fresh(7);
+    expect(quick.scenario).toBeNull();
+    expect(quick.seasonOffsetDays).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import type { BackgroundId, CertId, GcId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, ToolTier, TraitId } from "./types";
+import type { BackgroundId, CertId, Difficulty, GcId, Role, SiteQuirk, SkillGroup, SkillId, TaskId, ToolTier, TraitId } from "./types";
 
 /** One real second is one game minute, so one real minute is one game hour. */
 export const GAME_MINUTES_PER_REAL_SECOND = 1;
@@ -220,6 +220,11 @@ export const SCENARIO_BACKGROUNDS: Record<string, BackgroundId> = {
   winterGrind: "money",
   comeback: "second",
   unionShop: "family",
+  deepWinterCareer: "money",
+  deepWinterFounding: "shop",
+  inTheHole: "second",
+  oneTruckTown: "shop",
+  secondGeneration: "family",
 };
 
 /** One line per trait for the moment it sets: why the work made you
@@ -650,15 +655,66 @@ export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c
 
 /* ---------- Scenarios ---------- */
 
+export type ScenarioGoalKind =
+  | "cash"
+  | "projects"
+  | "reputation"
+  | "gigs"
+  | "population"
+  | "houses"
+  | "legacy"
+  | "registered"
+  | "inheritedProject"
+  | "debtFree";
+
+export interface ScenarioCondition {
+  kind: ScenarioGoalKind;
+  target: number;
+  label: string;
+  labelFr: string;
+}
+
 export interface ScenarioDef {
   id: string;
   name: string;
+  nameFr?: string;
   desc: string;
+  descFr?: string;
+  /** Honest opening terms, printed on the creation card before
+   * the player commits (Hard Winters). */
+  terms?: string;
+  termsFr?: string;
   startCash: number;
   startRep: number;
   labourModel?: "open" | "union";
   goalLabel: string;
-  goal: { kind: "cash" | "projects" | "reputation"; target: number; days: number };
+  goalLabelFr?: string;
+  goal: { kind: ScenarioGoalKind; target: number; days: number };
+  /** Extra conditions that must all hold with the primary goal. */
+  conditions?: ScenarioCondition[];
+  /* --- Hard Winters (v1.36). Absent on the v0.8 scenarios,
+   * whose starts and resolution play exactly as before. --- */
+  hard?: boolean;
+  /** The start underneath the scenario: prologue, founding
+   * prologue, or owner. Absent means owner (the v0.8 shape). */
+  base?: "career" | "founding" | "owner";
+  /** Forced starting market, whatever the selector says. */
+  difficulty?: Difficulty;
+  /** Seasonal phase shift: 270 puts career day 1 in January. */
+  seasonOffsetDays?: number;
+  /** Legacy score the career starts carrying. */
+  startLegacy?: number;
+  /** Retirement record handed down (Second Generation). */
+  startPrestige?: { retirements: number; bankedLegacy: number };
+  /** Seed an explicitly empty heirloom display case. */
+  emptyHeirloomCase?: boolean;
+  /** Cap on the founders' daily funding share (One Truck Town:
+   * the purse is thinner, so your share starts bigger). */
+  founderShareCap?: number;
+  /** Multiplier on the founding first structure's pay. */
+  firstStructurePayMult?: number;
+  /** Legacy banked once if the goal completes in time. */
+  legacyReward?: number;
 }
 
 /** Goal-driven starts with deadlines. The sandbox stays open underneath. */
@@ -691,17 +747,155 @@ export const SCENARIOS: ScenarioDef[] = [
     goalLabel: "Reach reputation 10 in 90 days",
     goal: { kind: "reputation", target: 10, days: 90 },
   },
+  /* Hard Winters (v1.36): starting conditions, never starting
+   * certifications or traits — those are still bled for. Every
+   * term is printed before choosing; the background bonus still
+   * applies on top, as it does on every start. Failure is soft:
+   * the goal lapses, the career continues. */
+  {
+    id: "deepWinterCareer",
+    name: "Deep Winter — Career",
+    nameFr: "Grand froid — Carrière",
+    desc: "The labourer opening, begun in January on a hard market.",
+    descFr: "L'ouverture comme manœuvre, commencée en janvier sur un marché dur.",
+    terms:
+      "Career start: $400, no company, no crew. It is January — winter boards are thin, stocking is slow, and the market is forced Hard whatever the selector below says. Register the business and reach reputation 5 by day 180 for +10 legacy.",
+    termsFr:
+      "Départ Carrière : 400 $, pas d'entreprise, pas d'équipe. C'est janvier — les tableaux d'hiver sont minces, l'approvisionnement est lent, et le marché est forcé Dur, peu importe le sélecteur ci-dessous. Enregistrez l'entreprise et atteignez une réputation de 5 d'ici le jour 180 pour +10 d'héritage.",
+    startCash: 400,
+    startRep: 0,
+    goalLabel: "Register and reach reputation 5 by day 180",
+    goalLabelFr: "Enregistrer et atteindre une réputation de 5 d'ici le jour 180",
+    goal: { kind: "reputation", target: 5, days: 180 },
+    conditions: [
+      {
+        kind: "registered",
+        target: 1,
+        label: "Business registered",
+        labelFr: "Entreprise enregistrée",
+      },
+    ],
+    hard: true,
+    base: "career",
+    difficulty: "redseal",
+    seasonOffsetDays: 270,
+    legacyReward: 10,
+  },
+  {
+    id: "deepWinterFounding",
+    name: "Deep Winter — The Founding",
+    nameFr: "Grand froid — La Fondation",
+    desc: "Raise New Halston from a frozen field, in January, on a hard market.",
+    descFr: "Élevez New Halston à partir d'un champ gelé, en janvier, sur un marché dur.",
+    terms:
+      "Founding start: $400, 36 souls, the first structure waiting under snow. January and a forced Hard market. Grow the settlement to City scale (1,600 souls) by day 360 for +15 legacy.",
+    termsFr:
+      "Départ Fondation : 400 $, 36 âmes, la première structure sous la neige. Janvier et marché forcé Dur. Faites grandir l'établissement jusqu'à l'échelle d'une cité (1 600 âmes) d'ici le jour 360 pour +15 d'héritage.",
+    startCash: 400,
+    startRep: 0,
+    goalLabel: "Reach City scale — 1,600 souls — by day 360",
+    goalLabelFr: "Atteindre l'échelle d'une cité — 1 600 âmes — d'ici le jour 360",
+    goal: { kind: "population", target: 1600, days: 360 },
+    hard: true,
+    base: "founding",
+    difficulty: "redseal",
+    seasonOffsetDays: 270,
+    legacyReward: 15,
+  },
+  {
+    id: "inTheHole",
+    name: "In the Hole",
+    nameFr: "Dans le trou",
+    desc: "An owner start already carrying the line, with somebody else's half-finished job promised by day 8.",
+    descFr: "Un départ propriétaire déjà sur la marge de crédit, avec le chantier à moitié fini d'un autre promis pour le jour 8.",
+    terms:
+      "Owner start at reputation 3, cash −$8,500 on a $13,000 operating line (interest 0.15%/day). The inherited duplex conversion is half done — framed, half insulated and boarded, nothing taped — client supplies material, $9,500 cash on completion, promised by end of day 8 (10% docked day 9, 25% day 11, client walks day 14). Finish it and get cash back to $0 or better by day 75 for +8 legacy.",
+    termsFr:
+      "Départ propriétaire, réputation 3, argent à −8 500 $ sur une marge de crédit de 13 000 $ (intérêt de 0,15 % par jour). La conversion en duplex héritée est à moitié faite — charpentée, isolée et pannautée à moitié, rien de tiré — le client fournit les matériaux, 9 500 $ comptant à la fin, promis pour la fin du jour 8 (10 % retenu le jour 9, 25 % le jour 11, le client part le jour 14). Terminez-la et ramenez l'argent à 0 $ ou mieux d'ici le jour 75 pour +8 d'héritage.",
+    startCash: -8500,
+    startRep: 3,
+    goalLabel: "Finish the inherited job and clear the line by day 75",
+    goalLabelFr: "Terminer le chantier hérité et effacer la marge d'ici le jour 75",
+    goal: { kind: "inheritedProject", target: 1, days: 75 },
+    conditions: [
+      {
+        kind: "debtFree",
+        target: 0,
+        label: "Cash back to $0 or better",
+        labelFr: "Argent revenu à 0 $ ou mieux",
+      },
+    ],
+    hard: true,
+    base: "owner",
+    legacyReward: 8,
+  },
+  {
+    id: "oneTruckTown",
+    name: "One Truck Town",
+    nameFr: "Ville à un camion",
+    desc: "The Founding, but the founders' purse is thin and the first stake is smaller.",
+    descFr: "La Fondation, mais la bourse des fondateurs est mince et la première mise est plus petite.",
+    terms:
+      "Founding start with $250. The founders fund at most 55% of each daily contract (not 90%), so your escrowed share starts at 45%, and the first structure pays 75% of the usual stake. House four families of your own building by day 720 — year two — for +20 legacy.",
+    termsFr:
+      "Départ Fondation avec 250 $. Les fondateurs financent au plus 55 % de chaque contrat quotidien (pas 90 %), votre part en fiducie commence donc à 45 %, et la première structure paie 75 % de la mise habituelle. Logez quatre familles dans vos propres maisons d'ici le jour 720 — la deuxième année — pour +20 d'héritage.",
+    startCash: 250,
+    startRep: 0,
+    goalLabel: "House four families by day 720 (year two)",
+    goalLabelFr: "Loger quatre familles d'ici le jour 720 (deuxième année)",
+    goal: { kind: "houses", target: 4, days: 720 },
+    hard: true,
+    base: "founding",
+    founderShareCap: 0.55,
+    firstStructurePayMult: 0.75,
+    legacyReward: 20,
+  },
+  {
+    id: "secondGeneration",
+    name: "Second Generation",
+    nameFr: "Deuxième génération",
+    desc: "The name on the door is yours now. The display case is empty; the legacy is not.",
+    descFr: "Le nom sur la porte est le vôtre maintenant. La vitrine est vide; l'héritage, non.",
+    terms:
+      "Career start with $1,900 ($400 plus the $1,500 retirement dividend), legacy 20 already carrying your family name, one retirement banked behind you (+2% crew output), and an empty heirloom case — every named tool still has to be earned by your hands. No certification and no trait comes with the name. Register the business and reach legacy 40 by day 360 for +10 more.",
+    termsFr:
+      "Départ Carrière avec 1 900 $ (400 $ plus le dividende de retraite de 1 500 $), un héritage de 20 qui porte déjà votre nom de famille, une retraite en banque derrière vous (+2 % de rendement d'équipe), et une vitrine d'héritages vide — chaque outil nommé doit encore être gagné par vos mains. Aucune certification et aucun trait ne vient avec le nom. Enregistrez l'entreprise et atteignez un héritage de 40 d'ici le jour 360 pour +10 de plus.",
+    startCash: 1900,
+    startRep: 0,
+    goalLabel: "Register and reach legacy 40 by day 360",
+    goalLabelFr: "Enregistrer et atteindre un héritage de 40 d'ici le jour 360",
+    goal: { kind: "legacy", target: 40, days: 360 },
+    conditions: [
+      {
+        kind: "registered",
+        target: 1,
+        label: "Business registered",
+        labelFr: "Entreprise enregistrée",
+      },
+    ],
+    hard: true,
+    base: "career",
+    startLegacy: 20,
+    startPrestige: { retirements: 1, bankedLegacy: 40 },
+    emptyHeirloomCase: true,
+    legacyReward: 10,
+  },
 ];
 
 export const scenarioById = (id: string): ScenarioDef | undefined => SCENARIOS.find((s) => s.id === id);
+
+/** The Hard Winters starts (v1.36), in creation-screen order. */
+export const HARD_SCENARIOS: ScenarioDef[] = SCENARIOS.filter((s) => s.hard);
 
 /* ---------- Seasons ---------- */
 
 export type Season = "Spring" | "Summer" | "Fall" | "Winter";
 
-/** A 360-day seasonal cycle: 90 days per season, starting in Spring. */
-export const seasonOfDay = (day: number): Season => {
-  const d = ((day - 1) % 360) + 1;
+/** A 360-day seasonal cycle: 90 days per season, starting in
+ * Spring. `offsetDays` shifts the phase without renumbering the
+ * career (v1.36 Deep Winter: +270, so day 1 is in January). */
+export const seasonOfDay = (day: number, offsetDays = 0): Season => {
+  const d = (((day - 1 + offsetDays) % 360) + 360) % 360 + 1;
   return d <= 90 ? "Spring" : d <= 180 ? "Summer" : d <= 270 ? "Fall" : "Winter";
 };
 

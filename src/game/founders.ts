@@ -1,4 +1,5 @@
 import { dayOf } from "./clock";
+import { scenarioById } from "./content";
 import { createRng } from "./rng";
 import { activeCity, legacyOf, peopleOf, projectsOf, townOf } from "./state";
 import type {
@@ -241,7 +242,13 @@ export function townMaturity(state: GameState): number {
  */
 export function founderShareFor(state: GameState): number {
   if (state.daily?.torchPassedDay !== undefined) return 0;
-  return Math.round(Math.min(0.9, Math.max(0.1, 0.9 - townMaturity(state) * 0.95)) * 100) / 100;
+  // One Truck Town (v1.36): the founders' purse is thinner, so
+  // their share is capped lower and yours starts bigger. The
+  // maturity slide and 10% floor are unchanged underneath.
+  const cap = state.scenario
+    ? (scenarioById(state.scenario.id)?.founderShareCap ?? 0.9)
+    : 0.9;
+  return Math.round(Math.min(cap, Math.max(0.1, 0.9 - townMaturity(state) * 0.95)) * 100) / 100;
 }
 
 /** The accepted daily project running today, if any. */

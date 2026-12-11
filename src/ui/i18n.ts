@@ -117,6 +117,11 @@ const STRINGS = {
     "creation.onlyPick":
       "That's the only character pick. Your traits develop from how you play: the work makes you into someone, and experience rounds you out.",
     "creation.playMode": "Play mode",
+    "creation.hardWinters": "Hard Winters — scenario starts",
+    "creation.hardWintersSub":
+      "Starting conditions, printed in full before you choose — never starting certifications or traits; those are still earned. Your background bonus still applies on top. Each goal is tracked on the Record tab; complete it for legacy, or let it lapse softly while the career continues.",
+    "creation.hardWintersGoal": "Goal",
+    "creation.hardWintersLegacy": "legacy on completion",
     "creation.market": "Starting market",
     "creation.soft": "Soft market",
     "creation.softSub": "Work is plentiful, payers are patient, and the season is forgiving while you find your feet.",
@@ -233,6 +238,11 @@ const STRINGS = {
     "creation.onlyPick":
       "C'est le seul choix de personnage. Vos traits se développent selon votre façon de jouer : le travail fait de vous quelqu'un, et l'expérience vous complète.",
     "creation.playMode": "Mode de jeu",
+    "creation.hardWinters": "Grand froid — départs en scénario",
+    "creation.hardWintersSub":
+      "Des conditions de départ, imprimées au complet avant de choisir — jamais de certifications ni de traits de départ; ceux-là se gagnent encore. Votre bonus d'origine s'applique toujours par-dessus. Chaque objectif est suivi dans l'onglet Dossier; terminez-le pour de l'héritage, ou laissez-le expirer en douceur pendant que la carrière continue.",
+    "creation.hardWintersGoal": "Objectif",
+    "creation.hardWintersLegacy": "d'héritage à la réussite",
     "creation.market": "Marché de départ",
     "creation.soft": "Marché doux",
     "creation.softSub": "Le travail abonde, les payeurs sont patients et la saison pardonne pendant que vous prenez pied.",
@@ -1471,6 +1481,50 @@ Object.assign(PHRASES, {
   "Kept her number through retirement":
     "A gardé son numéro à travers la retraite",
   "Framed the first pay stub": "A encadré le premier talon de paie",
+});
+
+
+/* Hard Winters (v1.36): scenario definitions are bilingual in
+ * content.ts and render through keep(); the card chrome, log
+ * titles/bodies and history fragments translate here. */
+Object.assign(PHRASES, {
+  Scenario: "Scénario",
+  Complete: "Terminé",
+  Lapsed: "Expiré",
+  Failed: "Échoué",
+  "Scenario complete": "Scénario terminé",
+  "Scenario goal lapsed": "Objectif du scénario expiré",
+  "Scenario failed": "Scénario échoué",
+  "days left in the window": "jours restants dans la fenêtre",
+  "day left in the window": "jour restant dans la fenêtre",
+  "legacy on completion; if the window closes first, the goal lapses and the career continues":
+    "d'héritage à la réussite; si la fenêtre se ferme d'abord, l'objectif expire et la carrière continue",
+  "Done": "Fait",
+  "on day": "le jour",
+  "The career continues underneath, open-ended now.":
+    "La carrière continue en dessous, ouverte maintenant.",
+  "The window closed — the goal lapsed with no penalty, and the career continues underneath.":
+    "La fenêtre s'est fermée — l'objectif a expiré sans pénalité, et la carrière continue en dessous.",
+  "The deadline passed. The sandbox continues.":
+    "L'échéance est passée. Le bac à sable continue.",
+  "done": "fait",
+  "not yet": "pas encore",
+  "The goal is tracked on the Record tab; if the window closes first, it lapses softly and the career continues.":
+    "L'objectif est suivi dans l'onglet Dossier; si la fenêtre se ferme d'abord, il expire en douceur et la carrière continue.",
+  "Started the": "Début du scénario",
+  "scenario —": "—",
+  "Completed the": "Scénario terminé :",
+  "The towns remember a start like that": "Les villages se souviennent d'un départ comme celui-là",
+  "legacy). The career continues underneath, open-ended now.":
+    "d'héritage). La carrière continue en dessous, ouverte maintenant.",
+  "done on day": "fait le jour",
+  "of the goal window": "de la fenêtre d'objectif",
+  "the window closed. No penalty and no shame in it; the goal lapses and the career continues underneath, exactly as it was.":
+    "la fenêtre s'est fermée. Aucune pénalité et aucune honte; l'objectif expire et la carrière continue en dessous, exactement comme elle était.",
+  "scenario goal lapsed — the career carried on":
+    "objectif du scénario expiré — la carrière a continué",
+  "Inherited duplex conversion, Riverside": "Conversion en duplex héritée, Riverside",
+  Homeowner: "Propriétaire",
 });
 
 /* ---------- The localizer ---------- */

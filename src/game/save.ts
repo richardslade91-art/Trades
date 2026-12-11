@@ -1,4 +1,4 @@
-import { GAME_MINUTES_PER_REAL_SECOND, OFFLINE_CAP_MINUTES, SKILLS } from "./content";
+import { GAME_MINUTES_PER_REAL_SECOND, OFFLINE_CAP_MINUTES, SKILLS, scenarioById } from "./content";
 import { advance, type AdvanceSummary } from "./sim";
 import { dayOf } from "./clock";
 import { createRng } from "./rng";
@@ -391,6 +391,45 @@ export function deserialize(json: string): GameState | null {
           }
         }
       }
+    }
+    // v1.36 Hard Winters: absent season offset = the standard
+    // spring start; a malformed offset drops to spring rather
+    // than guessing a season. Scenario state validates against
+    // the known starts — unknown or malformed drops to the
+    // sandbox (null), never a half-read goal. Pre-v1.36 scenario
+    // saves carry no baseline and read exactly as they did.
+    if (parsed.seasonOffsetDays !== undefined) {
+      const off = parsed.seasonOffsetDays;
+      if (
+        typeof off !== "number" ||
+        !Number.isFinite(off) ||
+        !Number.isInteger(off) ||
+        off < 0 ||
+        off > 359
+      )
+        parsed.seasonOffsetDays = undefined;
+    }
+    if (parsed.scenario !== undefined && parsed.scenario !== null) {
+      const sc = parsed.scenario;
+      const finite = (v: unknown): v is number =>
+        typeof v === "number" && Number.isFinite(v);
+      const ok =
+        typeof sc === "object" &&
+        typeof sc.id === "string" &&
+        scenarioById(sc.id) !== undefined &&
+        finite(sc.startedDay) &&
+        sc.startedDay >= 1 &&
+        (sc.status === "active" || sc.status === "won" || sc.status === "lost") &&
+        (sc.baseline === undefined ||
+          (sc.baseline !== null &&
+            typeof sc.baseline === "object" &&
+            [sc.baseline.cash, sc.baseline.projects, sc.baseline.gigs,
+             sc.baseline.housesOccupied, sc.baseline.population, sc.baseline.legacy]
+              .every(finite))) &&
+        (sc.projectId === undefined || typeof sc.projectId === "string") &&
+        (sc.resolvedDay === undefined || finite(sc.resolvedDay)) &&
+        (sc.legacyAwarded === undefined || typeof sc.legacyAwarded === "boolean");
+      if (!ok) parsed.scenario = null;
     }
     // v1.28 The Ledger: absent = nothing recorded yet; recording
     // starts at the next day rollover, honestly dated. Malformed

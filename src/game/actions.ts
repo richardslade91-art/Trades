@@ -1,4 +1,4 @@
-import { FIRST_NAMES, GCS, SITE_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, legacyProjectById, liveTalkById, seasonOfDay, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
+import { FIRST_NAMES, GCS, SITE_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, legacyProjectById, liveTalkById, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
 import type { CourseDef } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
 import { createRng } from "./rng";
@@ -49,6 +49,7 @@ import {
   projectLocation,
   projectsOf,
   riskOf,
+  seasonOf,
   serviceBoardRng,
   servicePostingCap,
   bodyOf,
@@ -213,7 +214,7 @@ export function orderMaterials(
   const orderingLevel = player ? skillLevel(player, "ordering") : 1;
   const quirkHours = activeProjects(state)[0]?.quirk.extraLeadHours ?? 0;
   // Winter roads and yard conditions add a couple of hours to every drop.
-  const winterHours = seasonOfDay(dayOf(state.time)) === "Winter" ? 2 : 0;
+  const winterHours = seasonOf(state) === "Winter" ? 2 : 0;
   // v1.30: sourcing across the road adds transport time until a
   // level-3 siding kills the wait. Zero unlinked or local.
   const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours + winterHours + supplyLeadHours(state, kind);

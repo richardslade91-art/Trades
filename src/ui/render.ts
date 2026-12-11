@@ -11,6 +11,7 @@ import {
   LIVE_TALKS,
   PERSON_INFO,
   RESIDENTIAL_PAYMENT_DAYS,
+  HARD_SCENARIOS,
   ROLE_INFO,
   SCENARIOS,
   SKILLS,
@@ -20,8 +21,6 @@ import {
   TRUCK_TIERS,
   certById,
   gcById,
-  scenarioById,
-  seasonOfDay,
   sponsorById,
   taskById,
   toolUpgradeCost,
@@ -74,6 +73,7 @@ import {
   projectLocation,
   projectsOf,
   riskOf,
+  seasonOf,
   servicePostingCap,
   tierOf,
   townOf,
@@ -182,6 +182,7 @@ import {
 } from "../game/founding";
 import { GLOSSARY, LEDGER_METRICS, compactOn, explainerById, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
 import { HEIRLOOMS, HEIRLOOM_MAINTAIN_COST, equippedHeirloom, heirloomRecord, heirloomsEarned } from "../game/heirlooms";
+import { scenarioProgress } from "../game/scenarios";
 import { presentedBeat, storyQueueLength } from "../game/story";
 import {
   EQUIPMENT,
@@ -460,13 +461,25 @@ export function renderCreation(language: Language = "en"): string {
     <label class="trait">
       <input type="radio" name="scenario" value="quick" />
       <span><strong>${t(lang, "creation.quick")}</strong><small>${t(lang, "creation.quickSub")}</small></span>
-    </label>${SCENARIOS.map(
+    </label>${SCENARIOS.filter((s) => !s.hard).map(
       (s) => `
     <label class="trait">
       <input type="radio" name="scenario" value="${s.id}" />
       <span><strong>${s.name}</strong><small>${s.desc}</small></span>
     </label>`,
     ).join("")}`;
+
+  // Hard Winters (v1.36): scenario starts beside the existing
+  // modes, same radio group so exactly one start is chosen.
+  // Terms are printed in full before choosing — starting
+  // conditions, never starting certifications or traits.
+  const hardModes = HARD_SCENARIOS.map(
+    (s) => `
+    <label class="trait">
+      <input type="radio" name="scenario" value="${s.id}" />
+      <span><strong>${keep(esc(lang === "fr" ? (s.nameFr ?? s.name) : s.name))}</strong><small>${keep(esc(lang === "fr" ? (s.descFr ?? s.desc) : s.desc))}</small><small>${keep(esc(lang === "fr" ? (s.termsFr ?? s.terms ?? "") : (s.terms ?? "")))}</small><small>${t(lang, "creation.hardWintersGoal")}: ${keep(esc(lang === "fr" ? (s.goalLabelFr ?? s.goalLabel) : s.goalLabel))} · +${s.legacyReward ?? 0} ${t(lang, "creation.hardWintersLegacy")}</small></span>
+    </label>`,
+  ).join("");
   return localize(`
   <main class="screen creation" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
     <div class="row" role="group" aria-label="${t(lang, "settings.language")}">
@@ -492,6 +505,9 @@ export function renderCreation(language: Language = "en"): string {
       </fieldset>
       <p class="muted small">${t(lang, "creation.onlyPick")}</p>
       <fieldset><legend>${t(lang, "creation.playMode")}</legend>${modes}</fieldset>
+      <fieldset><legend>${t(lang, "creation.hardWinters")}</legend>
+        <p class="muted small">${t(lang, "creation.hardWintersSub")}</p>${hardModes}
+      </fieldset>
       <fieldset><legend>${t(lang, "creation.market")}</legend>
         <label class="trait">
           <input type="radio" name="difficulty" value="apprentice" />
@@ -539,7 +555,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
       <div class="chips-row">
         <span class="hchip"><span class="muted small">${t(lang, "header.reputation")}</span> <span class="pixel accent">${t(lang, "header.level")} ${state.reputation}</span></span>
         <span class="hchip">${clock(state.time)}</span>
-        <span class="hchip">${seasonLabel(lang, seasonOfDay(dayOf(state.time)))}</span>
+        <span class="hchip">${seasonLabel(lang, seasonOf(state))}</span>
         <span class="hchip"><span class="muted small">${t(lang, "header.economy")}</span> <span class="pixel">${economyLabel(lang, economyOf(state).phase)}</span></span>
         <span class="hchip"><span class="muted small">${t(lang, "header.credit")}</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
         <span class="hchip"><span class="muted small">${t(lang, "header.wordOfMouth")}</span> <span class="pixel">${wordOfMouthOf(state)}</span></span>
@@ -1528,7 +1544,7 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
         <div class="row wrap">${giveButtons}${carrier ? `<button class="small" data-action="heirloom-equip" data-id="${def.id}" data-w="">Return to case</button>` : ""}${condition < 100 ? `<button class="small" data-action="heirloom-maintain" data-id="${def.id}">Sharpen &amp; oil · ${money(HEIRLOOM_MAINTAIN_COST)}</button>` : ""}</div>`;
       }).join("")}
     </section>`;
-  return settingsCard(state, ui) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + heirloomSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
+  return settingsCard(state, ui) + scenarioCard(state, true) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + heirloomSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**
@@ -2082,37 +2098,54 @@ function fleetPanel(state: GameState): string {
     </section>`;
 }
 
-function scenarioCard(state: GameState): string {
-  const sc = state.scenario;
-  if (!sc) return "";
-  const def = scenarioById(sc.id);
-  if (!def) return "";
-  if (sc.status !== "active") {
-    return `
-    <section class="card">
-      <div class="line"><h2>${esc(def.name)}</h2><span class="chip">${sc.status === "won" ? "Complete" : "Failed"}</span></div>
-      <p class="muted small">${esc(def.goalLabel)} — ${sc.status === "won" ? "done. The sandbox continues." : "the deadline passed. The sandbox continues."}</p>
-    </section>`;
-  }
-  const day = Math.min(def.goal.days, dayOf(state.time) - sc.startedDay + 1);
-  const progress =
-    def.goal.kind === "cash"
-      ? `${money(state.cash)} / ${money(def.goal.target)}`
-      : def.goal.kind === "projects"
-        ? `${state.projectsCompletedTotal ?? 0} / ${def.goal.target} projects`
-        : `Reputation ${state.reputation} / ${def.goal.target}`;
-  const frac =
-    def.goal.kind === "cash"
-      ? state.cash / def.goal.target
-      : def.goal.kind === "projects"
-        ? (state.projectsCompletedTotal ?? 0) / def.goal.target
-        : state.reputation / def.goal.target;
+function scenarioCard(state: GameState, detailed = false): string {
+  const progress = scenarioProgress(state);
+  if (!progress) return "";
+  const { def } = progress;
+  const name = lang === "fr" ? (def.nameFr ?? def.name) : def.name;
+  const goalLabel = lang === "fr" ? (def.goalLabelFr ?? def.goalLabel) : def.goalLabel;
+  const statusChip =
+    progress.status === "active"
+      ? "Scenario"
+      : progress.status === "won"
+        ? "Complete"
+        : def.hard
+          ? "Lapsed"
+          : "Failed";
+  const conditionValue = (c: (typeof progress.conditions)[number]): string =>
+    c.kind === "cash" || c.kind === "debtFree"
+      ? `${money(c.current)} / ${money(c.target)}`
+      : c.kind === "registered" || c.kind === "inheritedProject"
+        ? c.met
+          ? "done"
+          : "not yet"
+        : `${c.current.toLocaleString()} / ${c.target.toLocaleString()}`;
+  const rows = progress.conditions
+    .map(
+      (c) => `
+      <div class="line"><span>${keep(esc(lang === "fr" ? c.labelFr : c.label))}</span><span>${c.met ? "✓ " : ""}${conditionValue(c)}</span></div>
+      ${bar(c.fraction, "var(--yellow)")}`,
+    )
+    .join("");
+  const terms =
+    detailed && def.terms
+      ? `<p class="muted small">${keep(esc(lang === "fr" ? (def.termsFr ?? def.terms) : def.terms))}</p>`
+      : "";
+  const footer =
+    progress.status === "active"
+      ? `Day ${progress.day} of ${progress.days} · ${progress.daysLeft} day${progress.daysLeft === 1 ? "" : "s"} left in the window${def.hard ? ` · +${def.legacyReward ?? 0} legacy on completion; if the window closes first, the goal lapses and the career continues` : ""}`
+      : progress.status === "won"
+        ? `Done${state.scenario?.resolvedDay ? ` on day ${state.scenario.resolvedDay}` : ""}. The career continues underneath, open-ended now.`
+        : def.hard
+          ? "The window closed — the goal lapsed with no penalty, and the career continues underneath."
+          : "The deadline passed. The sandbox continues.";
   return `
     <section class="card">
-      <div class="line"><h2>${esc(def.name)}</h2><span class="chip">Scenario</span></div>
-      <p class="muted small">${esc(def.goalLabel)}</p>
-      ${bar(frac, "var(--yellow)")}
-      <p class="muted small">${progress} · Day ${day} of ${def.goal.days}</p>
+      <div class="line"><h2>${keep(esc(name))}</h2><span class="chip">${statusChip}</span></div>
+      <p class="muted small">${keep(esc(goalLabel))}</p>
+      ${terms}
+      ${rows}
+      <p class="muted small">${footer}</p>
     </section>`;
 }
 
