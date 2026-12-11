@@ -1258,6 +1258,8 @@ export type Language = "en" | "fr";
 export type TextScale = 100 | 115 | 130;
 /** Cue volume percent (v1.32). Absent means 50. */
 export type SoundVolume = 25 | 50 | 75 | 100;
+/** City map presentation (v1.37). Absent means isometric. */
+export type TownViewMode = "iso" | "flat";
 
 export interface PrefsState {
   /** UI language. Absent means English (en-CA). */
@@ -1277,6 +1279,10 @@ export interface PrefsState {
   haptics?: boolean;
   /** System notifications while the tab is open. Absent/false = off. */
   notifications?: boolean;
+  /* --- The Town in Three Dimensions (v1.37). Presentation only:
+   * the isometric town or its flat-grid fallback. Absent reads as
+   * isometric; no sim value reads it either way. --- */
+  townView?: TownViewMode;
 }
 
 export interface BooksState {

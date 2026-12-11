@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
@@ -52,6 +52,9 @@ let ledgerRange = 90;
 let ledgerMetric: LedgerMetric = "cash";
 /* Material grade selector (v1.29), view state only. */
 let orderGrade: MaterialGrade = "standard";
+/* Town map (v1.37): the tile last tapped, named in the caption.
+ * View state only — the iso/flat choice itself is a saved pref. */
+let townTileId: string | undefined;
 /* Open Doors (v1.31): creation-screen language (carried into the
  * new career's prefs), plus a persistent screen-reader live
  * region for day-rollover announcements. */
@@ -189,6 +192,7 @@ function draw(forceCreation = false): void {
     install: installState({ hasPrompt: !!deferredInstall, standalone: isStandalone() }),
     installIos: isIos(navigator.userAgent, navigator.maxTouchPoints),
     offlineReady,
+    townTileId,
   });
   if (focusKey && !saveSelection) {
     const match = [...app.querySelectorAll<HTMLElement>("[data-action]")].find(
@@ -573,7 +577,16 @@ app.addEventListener("click", (e) => {
       draw();
       break;
     case "town":
+      townTileId = undefined;
       handle(switchTown(state, d.id ?? ""));
+      break;
+    case "town-tile":
+      // Naming a tile is view state only: no save, no sim read.
+      townTileId = d.id ?? undefined;
+      draw();
+      break;
+    case "town-view":
+      handle(setTownView(state, d.id === "flat" ? "flat" : "iso"));
       break;
     case "sub-buy":
       handle(buySubdivision(state));
@@ -675,6 +688,14 @@ app.addEventListener("click", (e) => {
 /* Arrow keys walk the tab bar (v1.31 keyboard access); Home/End
  * jump to the ends. Focus restoration in draw() keeps the ring. */
 app.addEventListener("keydown", (e) => {
+  /* Town tiles (v1.37) are button-role SVG groups: Enter/Space
+   * names the tile, like a tap. */
+  const tile = (e.target as HTMLElement).closest<HTMLElement>('[data-action="town-tile"]');
+  if (tile && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    tile.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    return;
+  }
   const el = (e.target as HTMLElement).closest<HTMLElement>('.tabs [data-action="tab"]');
   if (!el) return;
   const buttons = [...app.querySelectorAll<HTMLElement>('.tabs [data-action="tab"]')];

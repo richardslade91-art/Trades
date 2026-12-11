@@ -221,6 +221,7 @@ import {
 import type { CertId, GameState, HelpId, Language, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 import { CARDS_FR, EXPLAINERS_FR, GLOSSARY_FR, economyLabel, formatClockLang, formatMoneyLang, formatNumber, langOf, localizeHtml, seasonLabel, t } from "./i18n";
 import { notifyPermission } from "./feedback";
+import { deriveTownScene, renderTownFlat, renderTownSvg } from "./townView";
 import { APP_VERSION, type InstallState } from "./pwa";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
@@ -245,6 +246,8 @@ export interface RenderUiState {
   install?: InstallState;
   installIos?: boolean;
   offlineReady?: boolean;
+  /** Town map (v1.37): the tile last tapped, named in the caption. */
+  townTileId?: string;
 }
 
 export const esc = (s: string): string =>
@@ -584,7 +587,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
       </div>
     </section>
     ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
-    ${tab === "site" ? site(state, ui) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
+    ${tab === "site" ? site(state, ui) : tab === "city" ? cityPage(state, ui) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
   return localize(`
   <div class="${screenClass}" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
     ${header}
@@ -1617,7 +1620,7 @@ function stageCard(state: GameState): string {
     </section>`;
 }
 
-function cityPage(state: GameState): string {
+function cityPage(state: GameState, ui: RenderUiState = {}): string {
   const city = activeCity(state);
   const town = townOf(state);
   const townButtons = `
@@ -1646,133 +1649,35 @@ function cityPage(state: GameState): string {
       ${helpNote(state, "townStage")}
     </section>`;
 
-  const COLS = 6;
-  const ROWS = 5;
-  const OX = 176;
-  const OY = 96;
-  const r1 = (n: number): number => Math.round(n * 10) / 10;
-  const diamond = (cx: number, cyTop: number, scale = 1): string => {
-    const hw = 32 * scale;
-    const hh = 16 * scale;
-    const cy = cyTop + 16;
-    return `${r1(cx)},${r1(cy - hh)} ${r1(cx + hw)},${r1(cy)} ${r1(cx)},${r1(cy + hh)} ${r1(cx - hw)},${r1(cy)}`;
-  };
-  const box = (cx: number, cyTop: number, h: number, top: string, left: string, right: string, extra = ""): string => `
-      <polygon points="${cx},${cyTop + 32} ${cx - 32},${cyTop + 16} ${cx - 32},${cyTop + 16 - h} ${cx},${cyTop + 32 - h}" fill="${left}" ${extra}/>
-      <polygon points="${cx},${cyTop + 32} ${cx},${cyTop + 32 - h} ${cx + 32},${cyTop + 16 - h} ${cx + 32},${cyTop + 16}" fill="${right}" ${extra}/>
-      <polygon points="${diamond(cx, cyTop - h)}" fill="${top}" ${extra}/>`;
-  const heightFor = (sqFt: number): number => Math.round(Math.min(90, Math.max(12, 10 + sqFt / 800)));
-
-  type Cell =
-    | { sort: "empty" }
-    | { sort: "building"; name: string; kind: string; sqFt: number }
-    | { sort: "digging" | "building-up"; name: string; sqFt: number }
-    | { sort: "mall"; name: string; pct: number };
-  const cells: Cell[] = Array.from({ length: COLS * ROWS }, () => ({ sort: "empty" }) as Cell);
-  city.buildings.slice(-30).forEach((b, i) => {
-    cells[i] = { sort: "building", name: b.name, kind: b.kind, sqFt: b.sqFt };
-  });
-  let next = city.buildings.slice(-30).length;
-  // The offline mega-project (v1.15) stands in dusk colours with its
-  // completion % until it opens, then settles into the normal palette
-  // as a permanent building (it joins city.buildings on completion).
+  // The Town in Three Dimensions (v1.37): the isometric town
+  // derived from live state (src/ui/townView.ts) — subdivision
+  // lots climbing their street, mega-projects in their colours,
+  // founders' hall, water tower, maples, the white truck at home,
+  // season tint and lit windows after dark. Pure SVG, capped at
+  // 48 tiles; the flat grid is the same tiles as plain buttons.
+  // ensureMegaProjectsAnnounced stays: it is the existing
+  // unlock-announcement behaviour of this tab, unchanged.
   ensureMegaProjectsAnnounced(state);
-  const duskHere = allMegaProjects(state).filter(
-    (proj) => proj.town === town && proj.completedDay === undefined,
-  );
-  for (const proj of duskHere) {
-    if (next >= cells.length) break;
-    cells[next++] = { sort: "mall", name: proj.name, pct: projectTotalPct(proj) };
-  }
-  for (const p of activeProjects(state).filter((p) => (p.town ?? "halston") === town)) {
-    if (next >= cells.length) break;
-    cells[next++] = {
-      sort: p.requiresDig && dugOf(p) < p.totalSqFt ? "digging" : "building-up",
-      name: p.name,
-      sqFt: p.totalSqFt,
-    };
-  }
-
-  const tiles: string[] = [];
-  const drawOrder = cells
-    .map((cell, i) => ({ cell, col: i % COLS, row: Math.floor(i / COLS) }))
-    .sort((a, b) => a.col + a.row - (b.col + b.row) || a.row - b.row);
-  for (const { cell, col, row } of drawOrder) {
-    const cx = OX + (col - row) * 32;
-    const cyTop = OY + (col + row) * 16;
-    if (cell.sort === "building") {
-      const res = cell.kind === "residential";
-      tiles.push(`
-    <g><title>${esc(cell.name)} — ${esc(cell.kind)}, ${cell.sqFt.toLocaleString()} sq ft</title>
-      <polygon points="${diamond(cx, cyTop)}" fill="#3a4149"/>
-      ${box(cx, cyTop, heightFor(cell.sqFt), res ? "#d9b98c" : "#a9c0d4", res ? "#b8935e" : "#7490aa", res ? "#9c7a49" : "#5d7d99")}
-    </g>`);
-    } else if (cell.sort === "mall") {
-      const h = Math.round(14 + (cell.pct / 100) * 46);
-      tiles.push(`
-    <g><title>${esc(cell.name)} — offline mega-project, ${cell.pct}% complete. It only moves while you're away.</title>
-      <polygon points="${diamond(cx, cyTop)}" fill="#3d3350"/>
-      ${box(cx, cyTop, h, "#8e6cc8", "#5d4785", "#4a3868", `fill-opacity="0.85" stroke="#b79ae0" stroke-width="1.5"`)}
-      <text x="${cx}" y="${cyTop - h - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="#cdb4f2">${cell.pct}%</text>
-    </g>`);
-    } else if (cell.sort === "digging") {
-      tiles.push(`
-    <g><title>${esc(cell.name)} — excavation under way</title>
-      <polygon points="${diamond(cx, cyTop)}" fill="#5d4a33"/>
-      <polygon points="${diamond(cx, cyTop, 0.62)}" fill="#241a10"/>
-    </g>`);
-    } else if (cell.sort === "building-up") {
-      tiles.push(`
-    <g><title>${esc(cell.name)} — under construction</title>
-      <polygon points="${diamond(cx, cyTop)}" fill="#5d4a33"/>
-      ${box(cx, cyTop, Math.round(heightFor(cell.sqFt) * 0.4), "#ff8a1f", "#ff8a1f", "#ff8a1f", `fill-opacity="0.22" stroke="#ff8a1f" stroke-width="1.5"`)}
-      <path d="M${cx - 14} ${cyTop + 28} V${cyTop - 34} H${cx + 24}" stroke="#e8d44d" stroke-width="2" fill="none"/>
-      <path d="M${cx + 16} ${cyTop - 34} v14" stroke="#e8d44d" stroke-width="1.4"/>
-      <rect x="${cx + 12}" y="${cyTop - 20}" width="8" height="6" fill="#e8d44d"/>
-    </g>`);
-    } else {
-      // The ground itself densifies with the town's stage (v1.24):
-      // open field, then lots with fences and gardens, then streets
-      // and pavement — CSS/SVG only, no new art.
-      const stageIdx = stageIndex(townStageOf(state));
-      const ground = ["#2e4a2f", "#33512f", "#3a5531", "#3a4149", "#333a44", "#2c323c"][stageIdx];
-      const fence =
-        stageIdx >= 1 && stageIdx <= 3
-          ? `<path d="M${cx - 26} ${cyTop + 20} L${cx} ${cyTop + 7} L${cx + 26} ${cyTop + 20}" stroke="#8a6f4d" stroke-width="1.2" fill="none" opacity="0.7"/>`
-          : "";
-      const street =
-        stageIdx >= 3
-          ? `<path d="M${cx - 32} ${cyTop + 16} L${cx + 32} ${cyTop + 16}" stroke="#59636f" stroke-width="2" opacity="0.55"/>`
-          : "";
-      tiles.push(`
-    <g><title>${stageIdx === 0 ? "Surveyed lot — nothing standing yet" : stageIdx < 3 ? "Empty lot, fenced and waiting" : "Empty plot on a made street"}</title>
-      <polygon points="${diamond(cx, cyTop)}" fill="${ground}" stroke="#223a24"/>
-      ${fence}${street}
-    </g>`);
-    }
-  }
-
-  // You live within it (v1.24): your home stands on the map from
-  // the Field onward, in the corner lot by the road allowance.
-  {
-    const col = COLS - 1;
-    const row = ROWS - 1;
-    const cx = OX + (col - row) * 32;
-    const cyTop = OY + (col + row) * 16;
-    tiles.push(`
-    <g><title>Your home — you live in the town you're raising (${esc(stageDef(townStageOf(state)).name)} stage)</title>
-      ${box(cx, cyTop, 16, "#e8c98a", "#c9a35f", "#a9823f", `stroke="#f2ddae" stroke-width="1.5"`)}
-      <path d="M${cx - 20} ${cyTop - 2} L${cx} ${cyTop - 26} L${cx + 20} ${cyTop - 2}" stroke="#7a4a2b" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <rect x="${cx - 3}" y="${cyTop + 2}" width="6" height="9" fill="#5d3a1f"/>
-    </g>`);
-  }
+  const scene = deriveTownScene(state);
+  const townView = state.prefs?.townView ?? "iso";
+  const selectedTile =
+    scene.tiles.find((tile) => tile.id === ui.townTileId) ??
+    scene.tiles.find((tile) => tile.id === "home");
   const recent = city.buildings.slice(-5).reverse();
-  const map = `
+  const overflowLine = scene.overflow
+    ? lang === "fr"
+      ? ` ${scene.overflow} bâtiment${scene.overflow > 1 ? "s" : ""} de plus au-delà du cadre — la ville a dépassé la carte.`
+      : ` ${scene.overflow} more building${scene.overflow > 1 ? "s" : ""} beyond the frame — the town outgrew the map.`
+    : "";
+  const map = keep(`
     <section class="card">
-      <h2>The town so far</h2>
-      <svg class="city-svg" viewBox="0 0 384 272" role="img" aria-label="Isometric map of ${esc(city.name)}">${tiles.join("")}
-      </svg>
-      <p class="muted small">Tan buildings are homes; blue-grey are workplaces. An orange outline with a crane is a job under construction; a dark pit is a hole being dug.${duskHere.length ? ` The violet dusk building${duskHere.length > 1 ? "s are" : " is"} ${duskHere.map((proj) => esc(proj.name)).join(" and ")} — offline mega-project${duskHere.length > 1 ? "s" : ""}, only rising while you're away.` : ""}</p>
+      <div class="line"><h2>${t(lang, "town.title")}</h2><span class="tasks" role="group" aria-label="${t(lang, "town.viewLabel")}">
+        <button class="task${townView === "iso" ? " on" : ""}" data-action="town-view" data-id="iso" aria-pressed="${townView === "iso"}">${townView === "iso" ? "✓ " : ""}${t(lang, "town.iso")}</button>
+        <button class="task${townView === "flat" ? " on" : ""}" data-action="town-view" data-id="flat" aria-pressed="${townView === "flat"}">${townView === "flat" ? "✓ " : ""}${t(lang, "town.flat")}</button>
+      </span></div>
+      ${townView === "flat" ? renderTownFlat(scene, lang, selectedTile?.id) : renderTownSvg(scene, lang, selectedTile?.id)}
+      <p class="town-caption" aria-live="polite">${selectedTile ? `<strong>${esc(lang === "fr" ? selectedTile.labelFr : selectedTile.label)}</strong> — ${esc(lang === "fr" ? selectedTile.detailFr : selectedTile.detail)}` : ""}</p>
+      <p class="muted small">${t(lang, "town.hint")}${overflowLine}</p>
       ${
         recent.length
           ? recent
@@ -1781,9 +1686,9 @@ function cityPage(state: GameState): string {
                   `<div class="line"><span>${esc(b.name)}</span><span class="muted small">${esc(b.kind)} · ${num(b.sqFt)} sq ft · day ${b.day}</span></div>`,
               )
               .join("")
-          : `<p class="muted small">Nothing built yet. The first building you finish will stand here.</p>`
+          : `<p class="muted small">${lang === "fr" ? "Rien de construit encore. Le premier bâtiment terminé se tiendra ici." : "Nothing built yet. The first building you finish will stand here."}</p>`
       }
-    </section>`;
+    </section>`);
   const fundedHere = state.legacyProjects ?? [];
   const giveBack = `
     <section class="card">

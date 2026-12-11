@@ -3107,3 +3107,35 @@ four families by day 720 a pacing goal, not a wall; its
 opening (registration day 15–26, population ~1,395 by day
 200) tracks the standard founding bot's shape with thinner
 funding, as designed.
+
+## v1.37 The Town in Three Dimensions (isometric city)
+
+Presentation only: the City tab map is derived from live state
+by `src/ui/townView.ts` (pure function, no sim reads, no state
+writes) and drawn as inline SVG. The only save change is the
+optional `prefs.townView` ("iso" | "flat", absent = isometric,
+malformed drops back); no sim value reads it.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Established firm (owner start seeded reputation 8 / $40,000),
+daily decisions: stock kept ahead, smallest biddable tender bid
+at fair margin when no contract runs, crew onto the running
+contract phase-sequenced. Both engines open the City tab every
+20 days (its pre-existing mega-project unlock announcements are
+part of play); the v1.37 engine additionally derives and draws
+the town daily — isometric and flat, English and French by
+seed. Serialized state (books/prefs/wall-clock stripped) is
+**byte-identical to v1.36 pristine on every seed** — per-seed
+SHA-256 matched exactly (8/8). The harness is harsh (median
+cash −$17,742, reputation 6–8, no completions standing at day
+200 in either engine); zero drift is the point.
+
+**Render cost (measured, worst case).** A metropolis scene —
+60 finished buildings, 8 subdivision lots, an incomplete mall —
+derives and draws in ~2.6 ms per render (SVG ~57 kB of markup);
+the full City tab renders in ~2.9 ms. The frame caps at
+8×6 = 48 tiles whatever the career holds (overflow buildings
+are counted in the caption), so cost is bounded by construction
+and no memoization is needed at the 1 s redraw cadence. Nothing
+animates — smoke is a static curl — so reduced-motion is
+respected without a media query.

@@ -101,6 +101,11 @@ const STRINGS = {
     "settings.installDismissed": "No problem — the install button stays here in settings.",
     "settings.updateReady":
       "A new version just landed on site — close and reopen (or refresh) to play it. Your save carries over.",
+    "town.title": "The town so far",
+    "town.iso": "Isometric",
+    "town.flat": "Flat grid",
+    "town.viewLabel": "Town map view",
+    "town.hint": "Tap a tile to name it. The subdivision climbs its street lot by lot; lit windows mean somebody's home.",
     "help.gotIt": "Got it",
     "help.note": "Note",
     "help.dismiss": "Dismiss note about",
@@ -222,6 +227,11 @@ const STRINGS = {
     "settings.installDismissed": "Pas de problème — le bouton d'installation reste ici, dans les réglages.",
     "settings.updateReady":
       "Une nouvelle version vient d'arriver sur le chantier — fermez et rouvrez (ou actualisez) pour y jouer. Votre sauvegarde suit.",
+    "town.title": "La ville jusqu'ici",
+    "town.iso": "Isométrique",
+    "town.flat": "Grille plane",
+    "town.viewLabel": "Vue de la carte de la ville",
+    "town.hint": "Touchez une tuile pour la nommer. Le lotissement monte sa rue lot par lot; des fenêtres allumées, c'est quelqu'un à la maison.",
     "help.gotIt": "Compris",
     "help.note": "Note",
     "help.dismiss": "Fermer la note sur",

@@ -132,7 +132,7 @@ import {
   townName,
   townSpec,
 } from "./supply";
-import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, SoundVolume, TechId, TextScale, TradeId, Worker, HeirloomId } from "./types";
+import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TownViewMode, TradeComponentId, SoundVolume, TechId, TextScale, TradeId, Worker, HeirloomId } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -1405,6 +1405,27 @@ export function setNotifications(state: GameState, on: boolean): ActionResult {
       : on
         ? "Notifications on — inspections, promises due tomorrow, research done, a house sold. Only while the tab is open."
         : "Notifications off. Nothing will tap your shoulder.",
+  };
+}
+
+/* ---------- The Town in Three Dimensions (v1.37) ----------
+ * Presentation only, like the rest of prefs: the isometric town
+ * or its flat-grid fallback. The derivation lives in
+ * src/ui/townView.ts; the engine never sees the map. */
+export function setTownView(state: GameState, mode: TownViewMode): ActionResult {
+  if (mode !== "iso" && mode !== "flat")
+    return fail(state.prefs?.language === "fr" ? "Vue de ville inconnue." : "Unknown town view.");
+  state.prefs = { ...(state.prefs ?? {}), townView: mode };
+  const fr = state.prefs.language === "fr";
+  return {
+    ok: true,
+    message: fr
+      ? mode === "flat"
+        ? "Grille plane — chaque tuile garde son nom, sans le tableau."
+        : "La ville en trois dimensions — touchez une tuile pour la nommer."
+      : mode === "flat"
+        ? "Flat grid — every tile keeps its name, without the picture."
+        : "The town in three dimensions — tap a tile to name it.",
   };
 }
 

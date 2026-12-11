@@ -489,6 +489,10 @@ export function deserialize(json: string): GameState | null {
         if (p.haptics !== undefined && typeof p.haptics !== "boolean") p.haptics = undefined;
         if (p.notifications !== undefined && typeof p.notifications !== "boolean")
           p.notifications = undefined;
+        // v1.37 town view: absent = isometric. Malformed drops
+        // back to the picture, never the career.
+        if (p.townView !== undefined && p.townView !== "iso" && p.townView !== "flat")
+          p.townView = undefined;
       }
     }
     // v1.17 Delegation: absent = nothing earned, everything off.

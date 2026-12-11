@@ -57,7 +57,8 @@ import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
 import { investSupply, orderLotPackage, orderProjectPackage } from "../src/game/actions";
 import { setHighContrast, setLanguage, setTextScale } from "../src/game/actions";
-import { setHaptics, setNotifications, setSound, setSoundVolume } from "../src/game/actions";
+import { setHaptics, setNotifications, setSound, setSoundVolume, setTownView } from "../src/game/actions";
+import { TOWN_TILE_CAP, deriveTownScene, lotVisualStage, renderTownFlat, renderTownSvg } from "../src/ui/townView";
 import {
   CUES,
   CUE_IDS,
@@ -8711,5 +8712,189 @@ describe("v1.36 Hard Winters (scenario starts)", () => {
     const quick = fresh(7);
     expect(quick.scenario).toBeNull();
     expect(quick.seasonOffsetDays).toBeUndefined();
+  });
+});
+
+describe("v1.37 The Town in Three Dimensions (isometric city)", () => {
+  const passTasks = (lot: NonNullable<GameState["subdivision"]>["lots"][number], tasks: string[]) => {
+    lot.check = { ...(lot.check ?? {}) };
+    for (const t of tasks as (keyof typeof lot.done)[]) {
+      lot.done[t] = lot.required[t];
+      lot.check[t] = "passed";
+    }
+  };
+  const withSubdivision = () => {
+    const s = fresh(11);
+    s.reputation = 5;
+    s.cash = 40000;
+    expect(buySubdivision(s).ok).toBe(true);
+    return s;
+  };
+
+  it("derives a capped 8x6 scene with landmarks, purely", () => {
+    const s = newGame({ playerName: "R", companyName: "C", seed: 7, foundingStart: true, founding: "basement" });
+    const before = serialize({ ...s, lastSavedReal: 0 });
+    const scene = deriveTownScene(s);
+    expect(scene.tiles).toHaveLength(TOWN_TILE_CAP);
+    expect(scene.stage).toBe("field");
+    const kinds = scene.tiles.map((t) => t.kind);
+    expect(kinds).toContain("tower");
+    expect(kinds).toContain("hall");
+    expect(kinds).toContain("home");
+    // Pure derivation: same state, same town, no writes.
+    expect(deriveTownScene(s)).toEqual(scene);
+    expect(serialize({ ...s, lastSavedReal: 0 })).toBe(before);
+    // Every tile is named in both languages.
+    for (const tile of scene.tiles) {
+      expect(tile.label.length).toBeGreaterThan(0);
+      expect(tile.labelFr.length).toBeGreaterThan(0);
+      expect(tile.detailFr.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("subdivision lots climb their street by build stage", () => {
+    const s = withSubdivision();
+    const lots = s.subdivision!.lots;
+    passTasks(lots[1], ["survey", "clear"]);
+    passTasks(lots[2], ["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring"]);
+    passTasks(lots[3], ["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill"]);
+    passTasks(lots[4], ["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill", "framing"]);
+    passTasks(lots[5], ["survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill", "framing", "roofing"]);
+    passTasks(lots[6], [...GROUND_ORDER]);
+    passTasks(lots[7], [...GROUND_ORDER]);
+    lots[7].sale = { listedDay: 10, askingPrice: 40000, occupiedDay: 30, family: "Tremblay", familySize: 4 };
+    expect(lots.map((l) => lotVisualStage(l))).toEqual([
+      "raw", "pit", "foundation", "framed", "roofed", "shell", "finished", "occupied",
+    ]);
+    const scene = deriveTownScene(s);
+    const lotTiles = scene.tiles.filter((t) => t.kind === "lot");
+    expect(lotTiles).toHaveLength(8);
+    expect(lotTiles.every((t) => t.row === 3)).toBe(true);
+    expect(lotTiles.map((t) => t.col)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(lotTiles[7].occupied).toBe(true);
+    expect(lotTiles[7].detail).toContain("Tremblay");
+    expect(lotTiles[7].detailFr).toContain("Occupée");
+    const html = renderGame(s, "city", null);
+    expect(html).toContain('data-action="town-tile"');
+    expect(html).toContain("Lot 8");
+  });
+
+  it("mega-projects stand in their colours; completed ones stand once", () => {
+    const s = fresh(3);
+    s.offlineProject = {
+      kind: "mall", name: "Halston Crossing Mall", town: "halston", unlockedDay: 5,
+      zones: [
+        { id: "structure", name: "Structure & shell", pct: 100 },
+        { id: "interiors", name: "Interiors", pct: 50 },
+        { id: "fitout", name: "Fit-out & finishing", pct: 0 },
+      ],
+    };
+    s.industry = {
+      factory: {
+        kind: "factory", name: "Halston Works", town: "halston", unlockedDay: 5, completedDay: 90,
+        zones: [{ id: "shell", name: "Site & shell", pct: 100 }],
+      },
+    };
+    // Completed mega also stands in city.buildings — dedupe by name.
+    cityOf(s).buildings.push({ name: "Halston Works", kind: "commercial", sqFt: 45000, day: 90 });
+    const scene = deriveTownScene(s);
+    const megas = scene.tiles.filter((t) => t.kind === "mega");
+    expect(megas.map((t) => t.megaKind).sort()).toEqual(["factory", "mall"]);
+    expect(megas.find((t) => t.megaKind === "mall")!.pct).toBeGreaterThan(0);
+    expect(megas.find((t) => t.megaKind === "mall")!.pct).toBeLessThan(100);
+    expect(megas.find((t) => t.megaKind === "factory")!.pct).toBe(100);
+    expect(scene.tiles.filter((t) => t.label === "Halston Works")).toHaveLength(1);
+  });
+
+  it("Port Sable keeps its harbour; season and clock tint the scene", () => {
+    const s = fresh(5);
+    s.activeTown = "portsable";
+    s.portCity = { name: "Port Sable", population: 620, housing: 48, jobs: 42, power: 55, water: 70, buildings: [], amenities: [] };
+    const scene = deriveTownScene(s);
+    expect(scene.tiles.filter((t) => t.kind === "water")).toHaveLength(6);
+    expect(scene.tiles.some((t) => t.kind === "dock")).toBe(true);
+    expect(scene.tiles.some((t) => t.kind === "hall")).toBe(false);
+    // Winter night: season offset +270, clock at 22:00.
+    s.seasonOffsetDays = 270;
+    s.time = 22 * 60;
+    const winter = deriveTownScene(s);
+    expect(winter.season).toBe("Winter");
+    expect(winter.light).toBe("night");
+    const svg = renderTownSvg(winter, "en");
+    expect(svg).toContain("#c8d2dc"); // snow ground
+    expect(svg).toContain("#ffd98a"); // lit windows
+    s.time = 10 * 60;
+    expect(deriveTownScene(s).light).toBe("day");
+    s.time = 19 * 60;
+    expect(deriveTownScene(s).light).toBe("dusk");
+  });
+
+  it("stage densifies the ground; overflow buildings are counted", () => {
+    const s = fresh(9);
+    const founding = newGame({ playerName: "R", companyName: "C", seed: 9, foundingStart: true, founding: "frame" });
+    const field = deriveTownScene(founding);
+    expect(field.tiles.filter((t) => t.kind === "infill")).toHaveLength(0);
+    cityOf(s).population = 5000;
+    s.legacyScore = 90;
+    for (let i = 0; i < 60; i++)
+      cityOf(s).buildings.push({ name: `Block ${i}`, kind: i % 2 ? "commercial" : "residential", sqFt: 3000, day: i + 1 });
+    const metro = deriveTownScene(s);
+    expect(metro.stage).toBe("metropolis");
+    expect(metro.tiles).toHaveLength(TOWN_TILE_CAP);
+    expect(metro.overflow).toBeGreaterThan(0);
+    const html = renderGame(s, "city", null);
+    expect(html).toContain("beyond the frame");
+  });
+
+  it("flat grid is the same tiles as buttons; the choice persists", () => {
+    const s = withSubdivision();
+    expect(s.prefs?.townView).toBeUndefined(); // absent = isometric
+    expect(renderGame(s, "city", null)).toContain("town-svg");
+    expect(setTownView(s, "flat").ok).toBe(true);
+    const flat = renderGame(s, "city", null);
+    expect(flat).toContain("town-flat");
+    expect(flat).toContain('data-action="town-view"');
+    expect(flat).toContain("Lot 1");
+    const back = deserialize(serialize(s))!;
+    expect(back.prefs?.townView).toBe("flat");
+    // Malformed pref drops to isometric, never the career.
+    const raw = JSON.parse(serialize(s)) as { prefs: Record<string, unknown> };
+    raw.prefs.townView = "hologram";
+    expect(deserialize(JSON.stringify(raw))!.prefs?.townView).toBeUndefined();
+    expect(setTownView(s, "hologram" as never).ok).toBe(false);
+  });
+
+  it("tiles are accessible buttons with French labels", () => {
+    const s = withSubdivision();
+    const scene = deriveTownScene(s);
+    const svg = renderTownSvg(scene, "fr", "home");
+    expect(svg).toContain('role="button"');
+    expect(svg).toContain('tabindex="0"');
+    expect(svg).toContain("Votre maison");
+    expect(svg).toContain("Château d'eau");
+    expect(svg).toContain('aria-pressed="true"');
+    const flatFr = renderTownFlat(scene, "fr");
+    expect(flatFr).toContain("<button");
+    expect(flatFr).toContain("Votre maison");
+    s.prefs = { language: "fr" };
+    const html = renderGame(s, "city", null, { townTileId: "tower" });
+    expect(html).toContain("La ville jusqu'ici");
+    expect(html).toContain("Grille plane");
+    expect(html).toContain("Château d'eau");
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("presentation only: identical career with either view", () => {
+    const run = (view: "iso" | "flat" | undefined) => {
+      const s = fresh(21);
+      if (view) setTownView(s, view);
+      for (let d = 0; d < 30; d++) {
+        advance(s, 60 * 24);
+        deriveTownScene(s); // looking at the town changes nothing
+      }
+      return serialize({ ...s, prefs: undefined, lastSavedReal: 0 });
+    };
+    expect(run("flat")).toBe(run("iso"));
+    expect(run(undefined)).toBe(run("iso"));
   });
 });
