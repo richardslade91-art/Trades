@@ -2862,3 +2862,41 @@ pass left owing. Honest limit: sim-composed sentences (log
 bodies, blocker reasons, flavour lines) translate by phrase, so
 a long generated sentence can still carry English clauses around
 translated terms; proper nouns never translate by design.
+
+## v1.32 Site Sounds (sound, haptics, notifications)
+
+Presentation only: no sim value reads sound, volume, haptics or
+notifications. The watcher in main.ts diffs the log, total skill
+levels and the calendar day between ticks; cue mapping,
+notification selection and the dedupe/cap gate are pure logic in
+src/ui/feedback.ts, unit-tested without a browser. Cues are
+WebAudio recipes, not assets — the bundle gains code, no media.
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Established firm (rep 8, $40k, smallest biddable tender at fair
+margin, stock ahead, phase-sequenced crew assigned daily):
+serialized state (books/prefs/wall-clock stripped) **byte-identical
+to v1.31 pristine on every seed** — median cash −$15,690,
+completions 1–5 (median 2.5), reputation 3–7, bankruptcies 5–7.
+Harsh harness, zero drift: the point is that hammer taps, buzzes
+and pings change nothing underneath. A unit test also runs the
+same seed 30 days with every cue switched on vs off and compares
+serialized state directly.
+
+**Cue discipline.** Six cues, each under 1.2 s, gains bounded,
+vibration patterns distinct; the incident alarm is the longest,
+lowest and hardest buzz, never comic. Same-kind cues throttle to
+one per 900 ms (incidents always through); offline catch-up
+resets the watcher baseline so history never replays as a
+barrage — the return report tells that story in words.
+
+**Notification discipline.** Inspection results, research online
+and houses sold notify from the log's own words; promises due
+tomorrow read off held gigs. The gate dedupes per beat for the
+session, spaces pings ≥15 s and caps 6/hour; beats refused by
+the cap stay deliverable. Permission is requested only from the
+settings toggle. No service worker, no push: a closed tab hears
+nothing, and the settings copy says so plainly. Promise pings
+still land while the tab is hidden (the throttled save interval
+checks); other beats occur on the visible clock or land in the
+return report.

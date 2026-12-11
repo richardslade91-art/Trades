@@ -26,6 +26,17 @@ import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
 import { investSupply, orderLotPackage, orderProjectPackage } from "../src/game/actions";
 import { setHighContrast, setLanguage, setTextScale } from "../src/game/actions";
+import { setHaptics, setNotifications, setSound, setSoundVolume } from "../src/game/actions";
+import {
+  CUES,
+  CUE_IDS,
+  NotificationGate,
+  cueForLog,
+  cueLength,
+  notificationForLog,
+  promiseNotifications,
+  totalLevels,
+} from "../src/ui/feedback";
 import {
   CARDS_FR,
   CHROME_KEYS,
@@ -7741,6 +7752,169 @@ describe("open doors (v1.31): Canadian French + accessibility", () => {
     setLanguage(b, "fr");
     setTextScale(b, 130);
     setHighContrast(b, true);
+    advance(a, 60 * 24 * 30);
+    advance(b, 60 * 24 * 30);
+    const strip = (x: typeof a) => {
+      const c = { ...x, prefs: undefined, lastSavedReal: 0 };
+      return serialize(c as never);
+    };
+    expect(strip(b)).toBe(strip(a));
+  });
+});
+
+describe("site sounds (v1.32): sound, haptics, notifications", () => {
+  it("cue recipes are bounded, distinct and serious where it counts", () => {
+    expect(CUE_IDS).toHaveLength(6);
+    for (const cue of CUE_IDS) {
+      expect(cueLength(cue)).toBeGreaterThan(0.03);
+      expect(cueLength(cue)).toBeLessThan(1.2);
+      expect(CUES[cue].vibrate.length).toBeGreaterThan(0);
+      for (const tone of CUES[cue].tones) {
+        expect(tone.gain).toBeGreaterThan(0);
+        expect(tone.gain).toBeLessThanOrEqual(0.6);
+        expect(tone.freq).toBeGreaterThan(50);
+        expect(tone.freq).toBeLessThan(4000);
+      }
+      for (const burst of CUES[cue].noise) expect(burst.gain).toBeLessThanOrEqual(0.6);
+    }
+    // The incident alarm is the longest, lowest, hardest buzz —
+    // serious, never comic. The hammer is the shortest tap.
+    expect(cueLength("incident")).toBeGreaterThan(cueLength("levelUp"));
+    expect(Math.max(...CUES.incident.vibrate)).toBeGreaterThan(
+      Math.max(...CUES.levelUp.vibrate),
+    );
+    expect(cueLength("taskStart")).toBeLessThan(cueLength("inspection"));
+    // No two cues share a vibration pattern.
+    const patterns = CUE_IDS.map((c) => CUES[c].vibrate.join(","));
+    expect(new Set(patterns).size).toBe(CUE_IDS.length);
+  });
+
+  it("log beats map to cues; ordinary log lines stay silent", () => {
+    expect(cueForLog({ kind: "money", title: "Payment received" })).toBe("payment");
+    expect(cueForLog({ kind: "money", title: "Sold — Lot 3" })).toBe("payment");
+    expect(cueForLog({ kind: "info", title: "Framing inspection passed" })).toBe("inspection");
+    expect(cueForLog({ kind: "warn", title: "Close-in inspection failed" })).toBe("inspection");
+    expect(cueForLog({ kind: "warn", title: "Board inspection — corrections noted" })).toBe(
+      "inspection",
+    );
+    expect(cueForLog({ kind: "info", title: "Framing passed — Lot 2" })).toBe("inspection");
+    expect(cueForLog({ kind: "incident", title: "Incident: Jay hurt during hanging" })).toBe(
+      "incident",
+    );
+    expect(cueForLog({ kind: "info", title: "Training complete" })).toBe("levelUp");
+    expect(cueForLog({ kind: "info", title: "Achievement: First house" })).toBe("levelUp");
+    expect(cueForLog({ kind: "info", title: "Delivery arrived" })).toBeNull();
+    expect(cueForLog({ kind: "warn", title: "Rain delay" })).toBeNull();
+    expect(cueForLog({ kind: "money", title: "Paycheque & bills" })).toBeNull();
+  });
+
+  it("only inspection results, research online and houses sold notify from the log", () => {
+    const at = (title: string) => notificationForLog({ kind: "info", title, body: "b", time: 100 });
+    expect(at("Framing inspection passed")?.key).toBe("log:100:Framing inspection passed");
+    expect(at("Close-in inspection failed")).not.toBeNull();
+    expect(at("Panelized walls — online")).not.toBeNull();
+    expect(at("Sold — Lot 3")).not.toBeNull();
+    expect(at("Payment received")).toBeNull();
+    expect(at("Incident: Jay hurt during hanging")).toBeNull();
+    expect(at("Research — Panelized walls")).toBeNull();
+  });
+
+  it("promises due tomorrow notify once per gig per due day, in either language", () => {
+    const state = {
+      projects: [
+        { id: "p1", name: "Porch repair", completed: false, gig: { client: "Mrs. A", promiseDay: 11 } },
+        { id: "p2", name: "Deck", completed: false, gig: { client: "Mr. B", promiseDay: 12 } },
+        { id: "p3", name: "Done job", completed: true, gig: { client: "Ms. C", promiseDay: 11 } },
+        { id: "p4", name: "Contract", completed: false },
+      ],
+    } as never;
+    const en = promiseNotifications(state, 10, "en");
+    expect(en).toHaveLength(1);
+    expect(en[0].key).toBe("promise:p1:11");
+    expect(en[0].title).toBe("Promise due tomorrow");
+    expect(en[0].body).toContain("Mrs. A");
+    const fr = promiseNotifications(state, 10, "fr");
+    expect(fr[0].title).toBe("Promesse due demain");
+    expect(fr[0].key).toBe(en[0].key);
+  });
+
+  it("the gate dedupes, spaces and caps — refused beats stay deliverable", () => {
+    const gate = new NotificationGate(15_000, 3);
+    expect(gate.allow("a", 0)).toBe(true);
+    expect(gate.allow("a", 60_000)).toBe(false); // same beat, once per session
+    expect(gate.allow("b", 5_000)).toBe(false); // too soon after the last ping
+    expect(gate.allow("b", 16_000)).toBe(true); // refused, not forgotten
+    expect(gate.allow("c", 32_000)).toBe(true);
+    expect(gate.allow("d", 48_000)).toBe(false); // hourly ceiling (3)
+    expect(gate.allow("d", 3_700_000)).toBe(true); // the hour rolled over
+    gate.reset();
+    expect(gate.allow("a", 3_800_000)).toBe(true); // new career, fresh dedupe
+  });
+
+  it("settings persist, malformed prefs backfill off, volume is bounded", () => {
+    const s = fresh();
+    expect(s.prefs).toBeUndefined();
+    expect(setSound(s, true).ok).toBe(true);
+    expect(setSoundVolume(s, 75).ok).toBe(true);
+    expect(setHaptics(s, true).ok).toBe(true);
+    expect(setNotifications(s, true).ok).toBe(true);
+    const back = deserialize(serialize(s))!;
+    expect(back.prefs).toEqual({
+      sound: true,
+      soundVolume: 75,
+      haptics: true,
+      notifications: true,
+    });
+    // Old saves: no prefs reads as silent, still, unpinged.
+    expect(deserialize(serialize(fresh()))!.prefs).toBeUndefined();
+    const raw = JSON.parse(serialize(fresh()));
+    raw.prefs = { sound: "yes", soundVolume: 60, haptics: 1, notifications: "on" };
+    const cleaned = deserialize(JSON.stringify(raw))!;
+    expect(cleaned.prefs?.sound).toBeUndefined();
+    expect(cleaned.prefs?.soundVolume).toBeUndefined();
+    expect(cleaned.prefs?.haptics).toBeUndefined();
+    expect(cleaned.prefs?.notifications).toBeUndefined();
+    expect(setSoundVolume(s, 60 as never).ok).toBe(false);
+  });
+
+  it("settings render in both languages with the honest notification limit", () => {
+    const s = fresh();
+    const en = renderGame(s, "record", null);
+    expect(en).toContain("Site sounds");
+    expect(en).toContain("Haptics (vibration)");
+    expect(en).toContain('data-action="pref-sound"');
+    expect(en).toContain('data-action="pref-volume"');
+    expect(en).toContain('data-action="pref-haptics"');
+    expect(en).toContain('data-action="pref-notify"');
+    expect(en).toContain("only while this tab is open");
+    expect(en).toContain("no push service");
+    // Off by default: every On button reads unpressed.
+    expect(en).toContain('data-action="pref-sound" data-value="1" aria-pressed="false"');
+    s.prefs = { language: "fr", sound: true, soundVolume: 75, haptics: true, notifications: true };
+    const fr = renderGame(s, "record", null);
+    expect(fr).toContain("Sons du chantier");
+    expect(fr).toContain("Vibrations");
+    expect(fr).toContain("seulement pendant que cet onglet est ouvert");
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("totalLevels watches the whole crew's skill levels", () => {
+    const s = fresh(7);
+    const before = totalLevels(s);
+    expect(before).toBeGreaterThan(0);
+    const w = s.workers[0];
+    const skill = Object.keys(w.xp)[0] as keyof typeof w.xp;
+    w.xp[skill] = (w.xp[skill] ?? 0) + xpForLevel(30);
+    expect(totalLevels(s)).toBeGreaterThan(before);
+  });
+
+  it("site sounds are presentation only: identical sim either way", () => {
+    const a = fresh(7);
+    const b = fresh(7);
+    setSound(b, true);
+    setSoundVolume(b, 100);
+    setHaptics(b, true);
+    setNotifications(b, true);
     advance(a, 60 * 24 * 30);
     advance(b, 60 * 24 * 30);
     const strip = (x: typeof a) => {

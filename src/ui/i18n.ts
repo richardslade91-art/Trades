@@ -73,6 +73,19 @@ const STRINGS = {
     "settings.off": "Off",
     "settings.note":
       "Language, text size and contrast are presentation only — the career underneath plays identically. Trade terms of art (Red Seal, holdback, rough-in) stay in English with a French gloss in the glossary, the way a bilingual site talks. Towns, people and firms keep their names.",
+    "settings.sound": "Site sounds",
+    "settings.volume": "Volume",
+    "settings.haptics": "Haptics (vibration)",
+    "settings.notifications": "Notifications",
+    "settings.soundNote":
+      "Sound and haptics mark beats the log already writes — hammer on task start, coin on payment, the inspector's knock, a chime on level-up, a low alarm when somebody is hurt, a soft bell at day rollover. Nothing is ever carried by sound alone.",
+    "settings.notifyNote":
+      "Notifications cover inspection results, a promise due tomorrow, research coming online and a house sold — only while this tab is open (hidden is fine). There is no push service behind the game, so a closed tab hears nothing; the return report still tells the whole story. Permission is asked only here, when you switch them on.",
+    "settings.notifyGranted": "Browser permission: granted.",
+    "settings.notifyDenied":
+      "Browser permission: blocked. The browser's site settings can unblock it; until then this switch stays off.",
+    "settings.notifyDefault": "Browser permission: not asked yet — switching on asks.",
+    "settings.notifyUnsupported": "This browser does not offer notifications.",
     "help.gotIt": "Got it",
     "help.note": "Note",
     "help.dismiss": "Dismiss note about",
@@ -161,6 +174,19 @@ const STRINGS = {
     "settings.off": "Désactivé",
     "settings.note":
       "La langue, la taille du texte et le contraste ne touchent que la présentation — la carrière en dessous se joue à l'identique. Les termes du métier (Red Seal, holdback, rough-in) restent en anglais avec une glose française au glossaire, comme on parle sur un chantier bilingue. Les villes, les gens et les firmes gardent leurs noms.",
+    "settings.sound": "Sons du chantier",
+    "settings.volume": "Volume",
+    "settings.haptics": "Vibrations",
+    "settings.notifications": "Notifications",
+    "settings.soundNote":
+      "Le son et les vibrations marquent des moments que le journal écrit déjà — marteau au début d'une tâche, monnaie au paiement, coup de l'inspecteur, carillon au niveau gagné, alarme grave quand quelqu'un se blesse, cloche douce au changement de jour. Rien ne repose jamais sur le son seul.",
+    "settings.notifyNote":
+      "Les notifications couvrent les résultats d'inspection, une promesse due demain, une recherche terminée et une maison vendue — seulement pendant que cet onglet est ouvert (caché, ça va). Aucun service push ne se cache derrière le jeu : un onglet fermé n'entend rien, et le rapport de retour raconte quand même tout. La permission se demande seulement ici, quand vous les activez.",
+    "settings.notifyGranted": "Permission du navigateur : accordée.",
+    "settings.notifyDenied":
+      "Permission du navigateur : bloquée. Les réglages du site dans le navigateur peuvent la débloquer; d'ici là, cet interrupteur reste fermé.",
+    "settings.notifyDefault": "Permission du navigateur : pas encore demandée — l'activation la demandera.",
+    "settings.notifyUnsupported": "Ce navigateur n'offre pas les notifications.",
     "help.gotIt": "Compris",
     "help.note": "Note",
     "help.dismiss": "Fermer la note sur",

@@ -1,14 +1,29 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SupplyLineId, TechId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, TradeComponentId } from "./game/types";
+import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, TradeComponentId } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
-import { formatMoneyLang, langOf } from "./ui/i18n";
+import { formatMoneyLang, langOf, localizeText } from "./ui/i18n";
+import {
+  NotificationGate,
+  cueForLog,
+  notificationForLog,
+  notifyPermission,
+  playCue,
+  playHaptic,
+  promiseNotifications,
+  requestNotifyPermission,
+  showNotification,
+  totalLevels,
+  unlockAudio,
+  type CueId,
+  type SiteNotification,
+} from "./ui/feedback";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -35,6 +50,67 @@ let orderGrade: MaterialGrade = "standard";
  * region for day-rollover announcements. */
 let creationLang: Language = "en";
 let lastAnnouncedDay = 0;
+/* Site Sounds (v1.32): the presentation watcher. It diffs the log,
+ * total skill levels and the day between ticks and fires cues /
+ * notifications for fresh beats. It writes nothing to the state;
+ * baselines reset on load, import, creation and offline catch-up
+ * so history never replays as a barrage. */
+let lastSeenLog: LogEntry | null = null;
+let lastTotalLevels = 0;
+const notifyGate = new NotificationGate();
+const lastCueAt = new Map<CueId, number>();
+
+function fireCue(cue: CueId): void {
+  if (!state) return;
+  const now = Date.now();
+  // One cue per beat kind per breath: a payment cascade pings
+  // once, an incident always gets through.
+  if (cue !== "incident" && now - (lastCueAt.get(cue) ?? 0) < 900) return;
+  lastCueAt.set(cue, now);
+  if (state.prefs?.sound) playCue(cue, (state.prefs.soundVolume ?? 50) / 100);
+  if (state.prefs?.haptics) playHaptic(cue);
+}
+
+function fireNotification(note: SiteNotification): void {
+  if (!state?.prefs?.notifications) return;
+  if (notifyPermission() !== "granted") return;
+  if (!notifyGate.allow(note.key, Date.now())) return;
+  const fr = langOf(state.prefs) === "fr";
+  showNotification(
+    fr ? { ...note, title: localizeText(note.title), body: localizeText(note.body) } : note,
+  );
+}
+
+/** Fresh beats since the last tick: new log entries (newest
+ * first in the log, fired oldest first), level-ups, and promises
+ * falling due tomorrow. */
+function watchBeats(): void {
+  if (!state) return;
+  const fresh: LogEntry[] = [];
+  for (const entry of state.log) {
+    if (entry === lastSeenLog) break;
+    fresh.push(entry);
+  }
+  lastSeenLog = state.log[0] ?? null;
+  for (const entry of fresh.reverse()) {
+    const cue = cueForLog(entry);
+    if (cue) fireCue(cue);
+    const note = notificationForLog(entry);
+    if (note) fireNotification(note);
+  }
+  const levels = totalLevels(state);
+  if (lastTotalLevels && levels > lastTotalLevels) fireCue("levelUp");
+  lastTotalLevels = levels;
+  for (const note of promiseNotifications(state, dayOf(state.time), langOf(state.prefs)))
+    fireNotification(note);
+}
+
+/** Baseline without firing: history is the return report's job. */
+function resetBeatBaseline(): void {
+  lastSeenLog = state?.log[0] ?? null;
+  lastTotalLevels = state ? totalLevels(state) : 0;
+  notifyGate.reset();
+}
 const srLive = document.createElement("div");
 srLive.className = "sr-only";
 srLive.setAttribute("aria-live", "polite");
@@ -114,6 +190,7 @@ function handle(result: ActionResult): void {
   if (!result.ok) showToast(result.reason);
   else if (result.message) showToast(result.message);
   if (state) saveGame(state);
+  watchBeats();
   draw();
 }
 
@@ -127,6 +204,7 @@ function welcomeBack(): void {
   if (summary.minutes >= 120 && summary.report) {
     returnReport = summary.report;
     saveGame(state);
+    resetBeatBaseline();
     return;
   }
   const hours = Math.round(summary.minutes / 60);
@@ -137,6 +215,7 @@ function welcomeBack(): void {
     ).toLocaleString()}${summary.incidents ? `, ${summary.incidents} incident${summary.incidents > 1 ? "s" : ""}` : ""}.`,
   );
   saveGame(state);
+  resetBeatBaseline();
 }
 
 app.addEventListener("submit", (e) => {
@@ -157,6 +236,7 @@ app.addEventListener("submit", (e) => {
   });
   if (creationLang === "fr") state.prefs = { ...(state.prefs ?? {}), language: "fr" };
   saveGame(state);
+  resetBeatBaseline();
   draw();
 });
 
@@ -187,6 +267,9 @@ app.addEventListener("click", (e) => {
     return;
   }
   if (!state) return;
+  // Autoplay policy: the AudioContext is born/resumed here, inside
+  // a real tap — never on load, never from a timer (v1.32).
+  if (state.prefs?.sound) unlockAudio();
   const d = el.dataset;
   switch (d.action) {
     case "tab":
@@ -222,12 +305,18 @@ app.addEventListener("click", (e) => {
     case "lot-grade":
       handle(setLotMaterialGrade(state, String(d.lot ?? ""), (d.grade as MaterialGrade) ?? "standard"));
       break;
-    case "task":
-      handle(assignTask(state, Number(d.w), d.t as TaskId));
+    case "task": {
+      const result = assignTask(state, Number(d.w), d.t as TaskId);
+      if (result.ok) fireCue("taskStart");
+      handle(result);
       break;
-    case "assign":
-      handle(assignProject(state, Number(d.w), d.p ?? ""));
+    }
+    case "assign": {
+      const result = assignProject(state, Number(d.w), d.p ?? "");
+      if (result.ok) fireCue("taskStart");
+      handle(result);
       break;
+    }
     case "hire":
       handle(hire(state, d.role as Role));
       break;
@@ -279,6 +368,7 @@ app.addEventListener("click", (e) => {
         state = imported;
         saveCodeText = "";
         saveGame(state);
+        resetBeatBaseline();
         showToast("Save imported. Welcome to the new device.");
       } else {
         showToast("That code didn't parse — your current save is untouched.");
@@ -378,6 +468,55 @@ app.addEventListener("click", (e) => {
     case "pref-contrast":
       handle(setHighContrast(state, d.value === "1"));
       break;
+    case "pref-sound": {
+      const on = d.value === "1";
+      if (on) unlockAudio();
+      handle(setSound(state, on));
+      if (on) fireCue("taskStart"); // hear what you just switched on
+      break;
+    }
+    case "pref-volume":
+      handle(setSoundVolume(state, Number(d.volume) as SoundVolume));
+      if (state.prefs?.sound) {
+        unlockAudio();
+        lastCueAt.delete("payment");
+        fireCue("payment"); // preview at the new volume
+      }
+      break;
+    case "pref-haptics": {
+      const on = d.value === "1";
+      handle(setHaptics(state, on));
+      if (on) fireCue("dayBell"); // feel the pattern family
+      break;
+    }
+    case "pref-notify": {
+      if (d.value !== "1") {
+        handle(setNotifications(state, false));
+        break;
+      }
+      // Permission is asked only here, from this tap — never on
+      // load. The pref records intent only once granted.
+      void requestNotifyPermission().then((permission) => {
+        if (!state) return;
+        const fr = langOf(state.prefs) === "fr";
+        if (permission === "granted") {
+          handle(setNotifications(state, true));
+        } else {
+          handle(setNotifications(state, false));
+          showToast(
+            fr
+              ? permission === "unsupported"
+                ? "Ce navigateur n'offre pas les notifications."
+                : "Permission refusée — les réglages du site dans le navigateur peuvent la rouvrir."
+              : permission === "unsupported"
+                ? "This browser does not offer notifications."
+                : "Permission denied — the browser's site settings can reopen it.",
+          );
+          draw();
+        }
+      });
+      break;
+    }
     case "ledger-range":
       ledgerRange = Number(d.days ?? 90);
       draw();
@@ -396,9 +535,12 @@ app.addEventListener("click", (e) => {
     case "sub-buy":
       handle(buySubdivision(state));
       break;
-    case "ground-assign":
-      handle(assignGroundwork(state, Number(d.w), String(d.lot ?? "")));
+    case "ground-assign": {
+      const result = assignGroundwork(state, Number(d.w), String(d.lot ?? ""));
+      if (result.ok) fireCue("taskStart");
+      handle(result);
       break;
+    }
     case "house-list":
       handle(listHouse(state, String(d.lot ?? "")));
       break;
@@ -454,6 +596,7 @@ app.addEventListener("click", (e) => {
       break;
     case "mg-strike": {
       if (!state.liveShift) break;
+      fireCue("taskStart"); // the taping knife taps (v1.32)
       mgStrikes.push(mgPos);
       if (mgStrikes.length >= 5) {
         const positions = mgStrikes;
@@ -500,8 +643,10 @@ window.setInterval(() => {
     srLive.textContent = fr
       ? `Jour ${today}. Encaisse ${formatMoneyLang("fr", state.cash, false)}.`
       : `Day ${today}. Cash ${formatMoneyLang("en", state.cash, false)}.`;
+    fireCue("dayBell");
   }
   lastAnnouncedDay = today;
+  watchBeats();
   for (const id of Object.keys(state.delegation?.unlocked ?? {})) {
     if (!unlockedBefore.has(id)) showToast(`Delegation earned — check the Crew tab to set your rules.`);
   }
@@ -519,16 +664,29 @@ window.setInterval(() => {
   if (!app.querySelector("textarea:focus")) draw();
 }, 1000);
 
-window.setInterval(() => state && saveGame(state), 10_000);
+window.setInterval(() => {
+  if (!state) return;
+  saveGame(state);
+  // While the tab sits hidden the game clock pauses, but a promise
+  // due tomorrow is already known — this throttled interval still
+  // gets its ping out (deduped and capped by the gate).
+  if (document.hidden)
+    for (const note of promiseNotifications(state, dayOf(state.time), langOf(state.prefs)))
+      fireNotification(note);
+}, 10_000);
 
 document.addEventListener("visibilitychange", () => {
   if (!state) return;
-  if (document.hidden) saveGame(state);
-  else {
+  if (document.hidden) {
+    saveGame(state);
+    for (const note of promiseNotifications(state, dayOf(state.time), langOf(state.prefs)))
+      fireNotification(note);
+  } else {
     welcomeBack();
     draw();
   }
 });
 
+resetBeatBaseline();
 welcomeBack();
 draw();

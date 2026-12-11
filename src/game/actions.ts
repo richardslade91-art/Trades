@@ -129,7 +129,7 @@ import {
   townName,
   townSpec,
 } from "./supply";
-import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, TechId, TextScale, TradeId, Worker } from "./types";
+import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TradeComponentId, SoundVolume, TechId, TextScale, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -1340,6 +1340,68 @@ export function setHighContrast(state: GameState, on: boolean): ActionResult {
       : on
         ? "High contrast — every status keeps its word and symbol too."
         : "Standard contrast, the house palette.",
+  };
+}
+
+/* ---------- Site Sounds (v1.32): sound, haptics, notifications ----
+ * Presentation only, like the rest of prefs: these write prefs and
+ * nothing else. The cues themselves live in src/ui/feedback.ts;
+ * the engine never hears them. All off by default. */
+export function setSound(state: GameState, on: boolean): ActionResult {
+  state.prefs = { ...(state.prefs ?? {}), sound: on };
+  const fr = state.prefs.language === "fr";
+  return {
+    ok: true,
+    message: fr
+      ? on
+        ? "Sons du chantier activés — marteau, monnaie, coup de l'inspecteur. Chaque son double un mot déjà écrit."
+        : "Silence sur le chantier. Le journal dit toujours tout."
+      : on
+        ? "Site sounds on — hammer, coin, the inspector's knock. Every cue doubles a word already written."
+        : "Quiet on site. The log still says everything.",
+  };
+}
+
+export function setSoundVolume(state: GameState, volume: SoundVolume): ActionResult {
+  if (volume !== 25 && volume !== 50 && volume !== 75 && volume !== 100)
+    return fail(state.prefs?.language === "fr" ? "Volume inconnu." : "Unknown volume.");
+  state.prefs = { ...(state.prefs ?? {}), soundVolume: volume };
+  return {
+    ok: true,
+    message:
+      state.prefs.language === "fr" ? `Volume à ${volume} %.` : `Volume at ${volume}%.`,
+  };
+}
+
+export function setHaptics(state: GameState, on: boolean): ActionResult {
+  state.prefs = { ...(state.prefs ?? {}), haptics: on };
+  const fr = state.prefs.language === "fr";
+  return {
+    ok: true,
+    message: fr
+      ? on
+        ? "Vibrations activées — le téléphone répond aux moments du chantier, là où il le peut."
+        : "Vibrations désactivées."
+      : on
+        ? "Haptics on — the phone answers the site's beats, where it can."
+        : "Haptics off.",
+  };
+}
+
+/** The notifications pref. Browser permission is main.ts's affair,
+ * asked only from the settings toggle; this just records intent. */
+export function setNotifications(state: GameState, on: boolean): ActionResult {
+  state.prefs = { ...(state.prefs ?? {}), notifications: on };
+  const fr = state.prefs.language === "fr";
+  return {
+    ok: true,
+    message: fr
+      ? on
+        ? "Notifications activées — inspections, promesses dues demain, recherche terminée, maison vendue. Seulement pendant que l'onglet est ouvert."
+        : "Notifications désactivées. Rien ne vous dérangera."
+      : on
+        ? "Notifications on — inspections, promises due tomorrow, research done, a house sold. Only while the tab is open."
+        : "Notifications off. Nothing will tap your shoulder.",
   };
 }
 

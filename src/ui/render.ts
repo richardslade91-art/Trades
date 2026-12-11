@@ -216,6 +216,7 @@ import {
 } from "../game/supply";
 import type { CertId, GameState, HelpId, Language, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 import { CARDS_FR, EXPLAINERS_FR, GLOSSARY_FR, economyLabel, formatClockLang, formatMoneyLang, formatNumber, langOf, localizeHtml, seasonLabel, t } from "./i18n";
+import { notifyPermission } from "./feedback";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -1125,6 +1126,22 @@ function trajectoryCard(state: GameState, ui: RenderUiState): string {
 function settingsCard(state: GameState): string {
   const scale = state.prefs?.textScale ?? 100;
   const hc = state.prefs?.highContrast === true;
+  // Site Sounds (v1.32): all off by default. Permission is read,
+  // never requested, here — asking happens only in the toggle's
+  // click handler in main.ts.
+  const sound = state.prefs?.sound === true;
+  const volume = state.prefs?.soundVolume ?? 50;
+  const haptics = state.prefs?.haptics === true;
+  const notifications = state.prefs?.notifications === true;
+  const permission = notifyPermission();
+  const permissionNote =
+    permission === "granted"
+      ? t(lang, "settings.notifyGranted")
+      : permission === "denied"
+        ? t(lang, "settings.notifyDenied")
+        : permission === "unsupported"
+          ? t(lang, "settings.notifyUnsupported")
+          : t(lang, "settings.notifyDefault");
   const btn = (action: string, data: string, pressed: boolean, label: string): string =>
     `<button class="task${pressed ? " on" : ""}" data-action="${action}" ${data} aria-pressed="${pressed}">${pressed ? "✓ " : ""}${label}</button>`;
   return keep(`
@@ -1142,6 +1159,23 @@ function settingsCard(state: GameState): string {
         ${btn("pref-contrast", 'data-value="0"', !hc, t(lang, "settings.off"))}
       </span></div>
       <p class="muted small">${t(lang, "settings.note")}</p>
+      <div class="line"><span>${t(lang, "settings.sound")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.sound")}">
+        ${btn("pref-sound", 'data-value="1"', sound, t(lang, "settings.on"))}
+        ${btn("pref-sound", 'data-value="0"', !sound, t(lang, "settings.off"))}
+      </span></div>
+      <div class="line"><span>${t(lang, "settings.volume")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.volume")}">
+        ${([25, 50, 75, 100] as const).map((n) => btn("pref-volume", `data-volume="${n}"`, volume === n, `${n}${lang === "fr" ? " %" : "%"}`)).join("")}
+      </span></div>
+      <div class="line"><span>${t(lang, "settings.haptics")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.haptics")}">
+        ${btn("pref-haptics", 'data-value="1"', haptics, t(lang, "settings.on"))}
+        ${btn("pref-haptics", 'data-value="0"', !haptics, t(lang, "settings.off"))}
+      </span></div>
+      <p class="muted small">${t(lang, "settings.soundNote")}</p>
+      <div class="line"><span>${t(lang, "settings.notifications")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.notifications")}">
+        ${btn("pref-notify", 'data-value="1"', notifications, t(lang, "settings.on"))}
+        ${btn("pref-notify", 'data-value="0"', !notifications, t(lang, "settings.off"))}
+      </span></div>
+      <p class="muted small">${t(lang, "settings.notifyNote")} ${permissionNote}</p>
     </section>`);
 }
 

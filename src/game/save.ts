@@ -341,6 +341,20 @@ export function deserialize(json: string): GameState | null {
           p.textScale = undefined;
         if (p.highContrast !== undefined && typeof p.highContrast !== "boolean")
           p.highContrast = undefined;
+        // v1.32 Site Sounds: absent = sound/haptics/notifications
+        // off, volume 50. Same rule — malformed drops to default.
+        if (p.sound !== undefined && typeof p.sound !== "boolean") p.sound = undefined;
+        if (
+          p.soundVolume !== undefined &&
+          p.soundVolume !== 25 &&
+          p.soundVolume !== 50 &&
+          p.soundVolume !== 75 &&
+          p.soundVolume !== 100
+        )
+          p.soundVolume = undefined;
+        if (p.haptics !== undefined && typeof p.haptics !== "boolean") p.haptics = undefined;
+        if (p.notifications !== undefined && typeof p.notifications !== "boolean")
+          p.notifications = undefined;
       }
     }
     // v1.17 Delegation: absent = nothing earned, everything off.

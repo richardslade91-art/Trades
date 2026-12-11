@@ -1256,6 +1256,8 @@ export type HelpId =
  * contrast — every pre-v1.31 save opens exactly as it always did. */
 export type Language = "en" | "fr";
 export type TextScale = 100 | 115 | 130;
+/** Cue volume percent (v1.32). Absent means 50. */
+export type SoundVolume = 25 | 50 | 75 | 100;
 
 export interface PrefsState {
   /** UI language. Absent means English (en-CA). */
@@ -1264,6 +1266,17 @@ export interface PrefsState {
   textScale?: TextScale;
   /** High-contrast palette. Absent/false = the house palette. */
   highContrast?: boolean;
+  /* --- Site Sounds (v1.32). All absent/false = silent, still,
+   * unpinged: every pre-v1.32 save opens exactly as it always
+   * did, and no sim value reads any of these. --- */
+  /** Synthesized sound cues. Absent/false = off. */
+  sound?: boolean;
+  /** Cue volume percent. Absent means 50. */
+  soundVolume?: SoundVolume;
+  /** Vibration patterns on cue beats. Absent/false = off. */
+  haptics?: boolean;
+  /** System notifications while the tab is open. Absent/false = off. */
+  notifications?: boolean;
 }
 
 export interface BooksState {
