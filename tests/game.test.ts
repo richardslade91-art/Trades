@@ -21,6 +21,8 @@ import { dayOf, daysToMinutes } from "../src/game/clock";
 import { pinPlan, unpinPlan, setCalendarBinding, startResearch } from "../src/game/actions";
 import { CHALLENGES, TECH_TREE, dailyMagnate, energyScoreOf, hasTech, isMagnate, magnateTerms, researchBlocker, techBidBonus, techDeficiencyMult, techFramingMult, techLumberMult, techSaleMult, techSurveyMult } from "../src/game/magnate";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
+import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
+import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
 
@@ -6888,5 +6890,123 @@ describe("v1.27 The Magnate — tech tree & challenges", () => {
     expect(open).toContain('data-action="research"');
     expect(open).toContain("Magnate");
     expect(TECH_TREE).toHaveLength(8);
+  });
+});
+
+describe("v1.28 The Ledger — statistics, compacting, contextual help", () => {
+  it("records a day-end snapshot at rollover, once per day", () => {
+    const s = fresh();
+    advance(s, 60 * 24 * 3);
+    const snaps = s.books?.snapshots ?? [];
+    expect(snaps.length).toBeGreaterThanOrEqual(2);
+    expect(snaps.map((x) => x.day)).toEqual([...snaps.map((x) => x.day)].sort((a, b) => a - b));
+    expect(new Set(snaps.map((x) => x.day)).size).toBe(snaps.length);
+    const last = snaps[snaps.length - 1];
+    expect(last.population).toBeGreaterThan(0);
+    expect(last.reputation).toBe(s.reputation);
+    // Idempotent: re-recording the same or an older day is a no-op.
+    const n = snaps.length;
+    recordSnapshot(s, last.day);
+    recordSnapshot(s, last.day - 1);
+    expect(s.books!.snapshots).toHaveLength(n);
+  });
+
+  it("ring is bounded at the cap, oldest dropped", () => {
+    const s = fresh();
+    for (let d = 1; d <= SNAPSHOT_CAP + 50; d++) recordSnapshot(s, d);
+    expect(s.books!.snapshots).toHaveLength(SNAPSHOT_CAP);
+    expect(s.books!.snapshots[0].day).toBe(51);
+    expect(s.books!.snapshots[SNAPSHOT_CAP - 1].day).toBe(SNAPSHOT_CAP + 50);
+  });
+
+  it("billed-per-day is the difference of the lifetime counter", () => {
+    const series = metricSeries(
+      [
+        { day: 1, cash: 0, billed: 1000, reputation: 1, population: 900, legacy: 0 },
+        { day: 2, cash: 0, billed: 3500, reputation: 1, population: 900, legacy: 0 },
+        { day: 3, cash: 0, billed: 3500, reputation: 2, population: 905, legacy: 1 },
+      ],
+      "billedPerDay",
+    );
+    expect(series.map((x) => x.value)).toEqual([0, 2500, 0]);
+  });
+
+  it("compacting is opt-in and leaves small numbers whole", () => {
+    expect(compactNumber(12_400, false)).toBe("12,400");
+    expect(compactNumber(9_999, true)).toBe("9,999");
+    expect(compactNumber(12_400, true)).toBe("12.4K");
+    expect(compactNumber(1_000_000, true)).toBe("1M");
+    expect(compactNumber(2_540_000, true)).toBe("2.5M");
+    expect(compactNumber(3_200_000_000, true)).toBe("3.2B");
+    expect(formatMoney(-45_000, true)).toBe("-$45K");
+    expect(formatMoney(45_000, false)).toBe("$45,000");
+    const s = fresh();
+    s.cash = 123_456;
+    expect(renderGame(s, "site", null)).toContain("$123,456");
+    expect(setCompactNumbers(s, true).ok).toBe(true);
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("$123K");
+    expect(html).toContain('title="$123,456"');
+  });
+
+  it("explainers show once, dismiss for good, and persist", () => {
+    const s = fresh();
+    expect(EXPLAINERS).toHaveLength(9);
+    expect(renderGame(s, "site", null)).toContain("The operating line");
+    expect(dismissExplainer(s, "credit").ok).toBe(true);
+    expect(helpSeen(s, "credit")).toBe(true);
+    expect(renderGame(s, "site", null)).not.toContain("The operating line");
+    const round = deserialize(serialize(s))!;
+    expect(helpSeen(round, "credit")).toBe(true);
+    expect(dismissExplainer(s, "nope" as never).ok).toBe(false);
+    dismissHelp(s, "strain");
+    expect(renderGame(s, "site", null)).not.toContain("promises crowding each other raise strain");
+  });
+
+  it("Record shows trajectory, range/metric controls, and the glossary", () => {
+    const s = fresh();
+    const empty = renderGame(s, "record", null);
+    expect(empty).toContain("Trajectory");
+    expect(empty).toContain("recording begins");
+    expect(empty).toContain("Glossary");
+    expect(empty).toContain("Holdback");
+    expect(GLOSSARY.length).toBeGreaterThanOrEqual(15);
+    for (let d = 1; d <= 40; d++) {
+      s.cash = 1000 * d;
+      recordSnapshot(s, d);
+    }
+    const html = renderGame(s, "record", null, { ledgerRange: 30, ledgerMetric: "cash" });
+    expect(html).toContain("ledger-chart");
+    expect(html).toContain("Peak");
+    expect(html).toContain('data-action="ledger-range"');
+    expect(html).toContain('data-action="ledger-metric"');
+    expect(html).toContain('data-action="compact-toggle"');
+    expect(html).toContain("aria-label=\"Cash from day 11 to day 40");
+  });
+
+  it("old saves backfill empty; malformed books drop or filter", () => {
+    const old = JSON.parse(serialize(fresh())) as Record<string, unknown>;
+    delete old.books;
+    const loaded = deserialize(JSON.stringify(old))!;
+    expect(loaded.books).toBeUndefined();
+    advance(loaded, 60 * 24 * 2);
+    expect((loaded.books?.snapshots.length ?? 0)).toBeGreaterThanOrEqual(1);
+    const corrupt = JSON.parse(serialize(fresh())) as { books: unknown };
+    corrupt.books = { snapshots: "nope", sinceDay: 1 };
+    expect(deserialize(JSON.stringify(corrupt))!.books).toBeUndefined();
+    const mixed = JSON.parse(serialize(fresh())) as { books: unknown };
+    mixed.books = {
+      sinceDay: 3,
+      compactNumbers: "yes",
+      seenHelp: { credit: 5, bogus: 2, strain: "x" },
+      snapshots: [
+        { day: 3, cash: 100, billed: 0, reputation: 1, population: 900, legacy: 0 },
+        { day: "x", cash: 1, billed: 0, reputation: 1, population: 1, legacy: 0 },
+      ],
+    };
+    const cleaned = deserialize(JSON.stringify(mixed))!;
+    expect(cleaned.books?.snapshots).toHaveLength(1);
+    expect(cleaned.books?.compactNumbers).toBeUndefined();
+    expect(cleaned.books?.seenHelp).toEqual({ credit: 5 });
   });
 });

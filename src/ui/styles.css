@@ -432,3 +432,19 @@ legend { margin-bottom: 8px; font-weight: 600; }
 .return-report { border-left: 3px solid #8e6cc8; }
 .report-headlines { margin: 4px 0 8px; }
 .report-headlines p { margin: 4px 0; font-weight: 600; }
+
+/* The Ledger (v1.28): trajectory chart + first-encounter notes.
+   No animation on the chart; the global reduced-motion rule above
+   already stills transitions and the toast. */
+.ledger-chart { width: 100%; height: auto; display: block; margin: 8px 0; }
+.ledger-area { fill: rgba(255, 138, 31, 0.18); }
+.ledger-line { stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ledger-dot { fill: var(--accent); }
+.help-note {
+  border-left: 3px solid var(--blue);
+  background: var(--panel);
+  border-radius: 0 8px 8px 0;
+  padding: 8px 10px;
+  margin: 10px 0 2px;
+}
+.help-note p { margin: 4px 0 0; }

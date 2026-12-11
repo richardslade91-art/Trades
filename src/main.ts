@@ -1,12 +1,13 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, GameState, GroundTaskId, Margin, OfflineAssignment, OfflineProjectKind, ReturnReport, Role, TechId, SideWorkFocus, SubPhase, TaskId, TradeComponentId } from "./game/types";
+import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, GameState, GroundTaskId, HelpId, Margin, OfflineAssignment, OfflineProjectKind, ReturnReport, Role, TechId, SideWorkFocus, SubPhase, TaskId, TradeComponentId } from "./game/types";
+import type { LedgerMetric } from "./game/ledger";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -23,6 +24,9 @@ const openTrainingWorkerIds = new Set<number>();
 /* The return report (v1.15): a dismissible card for meaningful
  * absences, held in view state until read. */
 let returnReport: ReturnReport | null = null;
+/* Ledger graph view (v1.28): range + metric, view state only. */
+let ledgerRange = 90;
+let ledgerMetric: LedgerMetric = "cash";
 
 /* Live Shift mini-game (v1.2): the marker's current position and the
  * strikes collected toward a round live here (view state only — the
@@ -64,7 +68,7 @@ function draw(): void {
     active instanceof HTMLTextAreaElement && active.id === "saveCode"
       ? { start: active.selectionStart, end: active.selectionEnd }
       : null;
-  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds, returnReport });
+  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds, returnReport, ledgerRange, ledgerMetric });
   if (saveSelection) {
     const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
     if (box) {
@@ -297,6 +301,20 @@ app.addEventListener("click", (e) => {
       break;
     case "trade-target":
       handle(setComponentTarget(state, d.id as TradeComponentId));
+      break;
+    case "help-dismiss":
+      handle(dismissExplainer(state, d.id as HelpId));
+      break;
+    case "compact-toggle":
+      handle(setCompactNumbers(state, d.value === "1"));
+      break;
+    case "ledger-range":
+      ledgerRange = Number(d.days ?? 90);
+      draw();
+      break;
+    case "ledger-metric":
+      ledgerMetric = (d.id as LedgerMetric) ?? "cash";
+      draw();
       break;
     case "dismiss-report":
       returnReport = null;

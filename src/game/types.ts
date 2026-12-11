@@ -1079,6 +1079,44 @@ export type TechId =
   | "radiantHeating"
   | "renewables";
 
+/* ---------- The Ledger (v1.28): statistics, compacting, help ----
+ * Presentation + tracking only. Nothing here feeds the sim: the
+ * snapshot ring is read by the Record graph, the compact flag by
+ * number formatting, the seen record by first-encounter notes. */
+
+/** One day-end reading of the career, taken at the day rollover. */
+export interface DaySnapshot {
+  day: number;
+  cash: number;
+  /** Lifetime billed at day end; income per day is the difference. */
+  billed: number;
+  reputation: number;
+  population: number;
+  legacy: number;
+}
+
+export type HelpId =
+  | "credit"
+  | "holdback"
+  | "supervision"
+  | "strain"
+  | "wordOfMouth"
+  | "breakPolicy"
+  | "offline"
+  | "funding"
+  | "townStage";
+
+export interface BooksState {
+  /** Daily snapshots, oldest first, ring-capped (see ledger.ts). */
+  snapshots: DaySnapshot[];
+  /** Game day recording began — old saves start honestly at load. */
+  sinceDay: number;
+  /** K/M/B number compacting. Absent/false = full numbers, as always. */
+  compactNumbers?: boolean;
+  /** First-encounter explainer id → game day dismissed. */
+  seenHelp?: Partial<Record<HelpId, number>>;
+}
+
 export interface MagnateState {
   /** Game day the magnate stage was recognized. Absent = not yet:
    * the stage is also derived live from its terms, so a veteran
@@ -1441,6 +1479,10 @@ export interface GameState {
    * challenges banked: old saves play exactly as v1.26 until the
    * stage is earned. --- */
   magnate?: MagnateState;
+  /* --- The Ledger (v1.28). Absent = nothing recorded yet; the
+   * ring starts at the next day rollover and no sim value reads
+   * it, so old saves play exactly as v1.27. --- */
+  books?: BooksState;
   /* --- Groundwork (v1.18). Absent = no subdivision bought; the
    * game plays exactly as v1.17 until the player opts in. --- */
   subdivision?: Subdivision;

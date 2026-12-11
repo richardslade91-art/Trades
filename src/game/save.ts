@@ -9,6 +9,9 @@ import { ATTRIBUTE_IDS, deriveAttributes } from "./attributes";
 import { GROUND_ORDER, GROUND_TASK_OF, TRADE_IDS, deriveTrade, lotRequired } from "./groundwork";
 import { ensureDaily, ensureFounders, founderById } from "./founders";
 import { stageGateOpen } from "./founding";
+import { EXPLAINERS, SNAPSHOT_CAP } from "./ledger";
+
+const HELP_IDS = EXPLAINERS.map((e) => e.id);
 import type { GameState, ReturnReport } from "./types";
 
 const KEY = "trades-idle-save-v1";
@@ -294,6 +297,37 @@ export function deserialize(json: string): GameState | null {
     }
     if (parsed.achievements !== undefined && (typeof parsed.achievements !== "object" || parsed.achievements === null))
       parsed.achievements = undefined;
+    // v1.28 The Ledger: absent = nothing recorded yet; recording
+    // starts at the next day rollover, honestly dated. Malformed
+    // books drop wholesale; individual snapshots that don't parse
+    // are filtered, and the ring is re-capped on load.
+    if (parsed.books !== undefined) {
+      const b = parsed.books;
+      const ok =
+        b !== null && typeof b === "object" && Array.isArray(b.snapshots) &&
+        typeof b.sinceDay === "number" && Number.isFinite(b.sinceDay);
+      if (!ok) parsed.books = undefined;
+      else {
+        b.snapshots = b.snapshots
+          .filter(
+            (s) =>
+              s !== null && typeof s === "object" &&
+              [s.day, s.cash, s.billed, s.reputation, s.population, s.legacy].every(
+                (v) => typeof v === "number" && Number.isFinite(v),
+              ),
+          )
+          .slice(-SNAPSHOT_CAP);
+        if (b.compactNumbers !== undefined && typeof b.compactNumbers !== "boolean")
+          b.compactNumbers = undefined;
+        if (b.seenHelp !== undefined) {
+          if (b.seenHelp === null || typeof b.seenHelp !== "object") b.seenHelp = undefined;
+          else
+            for (const id of Object.keys(b.seenHelp))
+              if (!HELP_IDS.includes(id as never) || typeof b.seenHelp[id as never] !== "number")
+                delete b.seenHelp[id as never];
+        }
+      }
+    }
     // v1.17 Delegation: absent = nothing earned, everything off.
     // Malformed policy state is dropped wholesale, never trusted —
     // a corrupt rule must never spend the player's money.

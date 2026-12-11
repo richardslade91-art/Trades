@@ -104,7 +104,8 @@ import {
   planWarnings,
   remainingPhaseTasks,
 } from "./calendar";
-import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TechId, TradeId, Worker } from "./types";
+import { EXPLAINERS, booksOf, dismissHelp } from "./ledger";
+import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TechId, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -1022,6 +1023,20 @@ export { assignmentOf };
  * pace rest buys); flexible lets character show; push trades breaks
  * for raw minutes at a fatigue and loyalty bill — a grievance under
  * a union. Changeable anytime; the crew notices either way. */
+/** The Ledger (v1.28): K/M/B number compacting, opt-in. Display
+ * only — no sim value reads it. */
+export function setCompactNumbers(state: GameState, on: boolean): ActionResult {
+  booksOf(state).compactNumbers = on;
+  return { ok: true, message: on ? "Numbers compacted — $12.4K reads big. Full figures ride in tooltips." : "Full numbers everywhere, as always." };
+}
+
+/** Dismiss a first-encounter explainer for good (v1.28). */
+export function dismissExplainer(state: GameState, id: HelpId): ActionResult {
+  if (!EXPLAINERS.some((e) => e.id === id)) return fail("Unknown note.");
+  dismissHelp(state, id);
+  return { ok: true };
+}
+
 export function setBreakPolicy(state: GameState, policy: BreakPolicy): ActionResult {
   if (policy !== "strict" && policy !== "flexible" && policy !== "push")
     return fail("Unknown break policy.");

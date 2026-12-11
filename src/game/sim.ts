@@ -139,6 +139,7 @@ import {
   founderById,
 } from "./founders";
 import { dailySales, lotCarryPerDay } from "./sales";
+import { recordSnapshot } from "./ledger";
 import {
   STAGE_UP_LEGACY,
   foundingStageOf,
@@ -392,6 +393,11 @@ function stepWorld(
     if (state.lastOverheadDay !== today) {
       const rolledDay = state.lastOverheadDay !== undefined;
       state.lastOverheadDay = today;
+      // The Ledger (v1.28): yesterday's day-end reading, taken
+      // before today's charges land. Tracking only — reads cash,
+      // billed, reputation, population, legacy; touches no RNG
+      // and no sim input, so play is exactly v1.27.
+      if (rolledDay) recordSnapshot(state, today - 1);
       if (tierIndexOf(state) >= 1) state.cash -= OFFICE_OVERHEAD_PER_DAY;
       if (state.cash < -creditLimitFor(state.reputation)) runBankruptcy(state);
       checkScenario(state);

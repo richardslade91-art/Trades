@@ -2662,3 +2662,36 @@ with panelized+robotic (1.10 × 1.05 exactly), lumber per sq ft
 even over 200 days, so the full tree is priced against a
 treasury, not against income — deliberate for an endgame stage,
 worth a playtest eye.
+
+## v1.28 The Ledger (statistics, number compacting, contextual help)
+
+Presentation + tracking only — no balance change by construction.
+Design calls: **snapshot ring 400 days** (a little over a game
+year), recorded at the day rollover for the day just ended
+(cash, lifetime billed, reputation, active-town population,
+legacy), idempotent per day so offline catch-up fills day by
+day; billed-per-day is the difference of the lifetime counter,
+first recorded day reads 0 rather than inventing history. Old
+saves start recording at the first rollover after load, dated
+honestly ("recording since day N"). **Compacting default off**
+(existing look preserved), opt-in on the Record tab; below
+10,000 numbers always stay whole, full figures in tooltips.
+**Nine first-encounter explainers** (credit, holdback,
+supervision, strain, word of mouth, break policy, offline
+assignment, funding split, town stage) inline where each system
+first appears, seen-state saved, never modal; 20-term glossary
+in the codex. Accessibility: aria labels/pressed on new
+controls, chart role="img" with a spoken summary, existing
+focus-visible and prefers-reduced-motion rules cover the new
+surfaces (chart has no animation to still).
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Established firm (rep 8, $40k), autopilot: smallest tender bid
+fair, stock kept ahead, phase-sequenced crew. With the new
+`books` field stripped, v1.28 serialized state is
+**byte-identical to v1.27 pristine on every seed** — median
+cash −$8,633, completions 3, rep 10, bankruptcies 1 (harsh
+harness, identical both engines; the point is zero drift).
+200 snapshots recorded per run. **Save size:** fresh save
+8,337 B; full 400-day ring 40,268 B — ring delta 31,931 B
+(~80 B/day), bounded by the cap.

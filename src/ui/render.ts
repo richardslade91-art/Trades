@@ -179,7 +179,8 @@ import {
   stageIndex,
   townStageOf,
 } from "../game/founding";
-import type { CertId, GameState, Lot, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
+import { GLOSSARY, LEDGER_METRICS, compactNumber, compactOn, explainerById, formatMoney, helpSeen, metricSeries, type LedgerMetric } from "../game/ledger";
+import type { CertId, GameState, HelpId, Lot, LiveObjective, Margin, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -193,15 +194,35 @@ export interface RenderUiState {
   openTrainingWorkerIds?: Iterable<number>;
   /** The return report card (v1.15), until dismissed. */
   returnReport?: ReturnReport | null;
+  /** Ledger graph view (v1.28): range in days (0 = all) + metric. */
+  ledgerRange?: number;
+  ledgerMetric?: LedgerMetric;
 }
 
 export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const money = (n: number): string => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
+/* Number compacting (v1.28): one render-scoped flag, set from the
+ * save at the top of renderGame. Off = the exact old rendering. */
+let compact = false;
+const money = (n: number): string => formatMoney(n, compact);
+const num = (n: number): string => compactNumber(n, compact);
+/** Full figure for tooltips when compacting hides it. */
+const fullMoney = (n: number): string => formatMoney(n, false);
 const pct = (n: number): string => `${Math.round(Math.min(1, Math.max(0, n)) * 100)}%`;
 const bar = (fraction: number, colour = "var(--accent)", height = 6): string =>
   `<div class="bar" style="height:${height}px"><div style="width:${pct(fraction)};background:${colour}"></div></div>`;
+
+/** First-encounter explainer (v1.28): an inline note where a later
+ * system first appears, dismissed for good, never modal. */
+function helpNote(state: GameState, id: HelpId): string {
+  if (helpSeen(state, id)) return "";
+  const e = explainerById(id);
+  return `<aside class="help-note" aria-label="Note: ${esc(e.title)}">
+      <div class="line"><strong>${esc(e.title)}</strong><button class="small" data-action="help-dismiss" data-id="${id}" aria-label="Dismiss note about ${esc(e.title)}">Got it</button></div>
+      <p class="small">${esc(e.body)}</p>
+    </aside>`;
+}
 
 /** Scope at a glance (v1.12): only phases the engine actually runs.
  * Excavation follows the same rule projectFromTender applies —
@@ -429,6 +450,7 @@ export function renderCreation(): string {
 }
 
 export function renderGame(state: GameState, tab: Tab, toast: string | null, ui: RenderUiState = {}): string {
+  compact = compactOn(state);
   const tabs: [Tab, string][] = [
     ["site", "Site"],
     ["city", "City"],
@@ -446,7 +468,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
         ${LOGO}
         <div class="brand-text">
           <span class="eyebrow">${esc(state.companyName)}</span>
-          <h1 class="pixel cash${state.cash < 0 ? " danger" : ""}">${money(state.cash)}</h1>
+          <h1 class="pixel cash${state.cash < 0 ? " danger" : ""}" title="${fullMoney(state.cash)}">${money(state.cash)}</h1>
         </div>
       </div>
       <div class="chips-row">
@@ -478,7 +500,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
       </div>
     </section>
     ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
-    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode) : tab === "life" ? lifePage(state) : events(state)}`;
+    ${tab === "site" ? site(state) : tab === "city" ? cityPage(state) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
   return `
   <div class="screen">
     ${header}
@@ -557,6 +579,7 @@ function site(state: GameState): string {
           : ""
       }
       <p class="muted small">Interest 0.15%/day on what you use. Your limit grows with reputation.</p>
+      ${helpNote(state, "credit")}
     </section>`;
   const receivables = state.receivables.length
     ? `<section class="card"><h2>Money owed to you</h2>${state.receivables
@@ -969,9 +992,63 @@ function lifePage(state: GameState): string {
   return porchCard + paycheque + truckCard + bodyCard + homeCard + schoolCard + corCard;
 }
 
-function recordPage(state: GameState, saveCode = ""): string {
+/** Trajectory (v1.28): the career as a line, not a count. Inline
+ * SVG area chart over the day-end snapshot ring; metric and range
+ * are view state, current vs peak annotated, phone-legible. */
+function trajectoryCard(state: GameState, ui: RenderUiState): string {
+  const books = state.books;
+  const snaps = books?.snapshots ?? [];
+  const range = ui.ledgerRange ?? 90;
+  const metric = ui.ledgerMetric ?? "cash";
+  const def = LEDGER_METRICS.find((m) => m.id === metric) ?? LEDGER_METRICS[0];
+  const fmtVal = (v: number): string => (def.money ? money(v) : num(v));
+  const windowed = range > 0 ? snaps.slice(-range) : snaps;
+  const series = metricSeries(windowed, metric);
+  const rangeBtn = (days: number, label: string): string =>
+    `<button class="task${range === days ? " on" : ""}" data-action="ledger-range" data-days="${days}" aria-pressed="${range === days}">${label}</button>`;
+  const metricBtn = (id: LedgerMetric, label: string): string =>
+    `<button class="task${metric === id ? " on" : ""}" data-action="ledger-metric" data-id="${id}" aria-pressed="${metric === id}">${label}</button>`;
+  let chart: string;
+  if (series.length < 2) {
+    chart = `<p class="muted small">${snaps.length
+      ? `One day-end reading so far (day ${snaps[0].day}). The line draws itself from tomorrow's rollover.`
+      : `No readings yet — recording begins at tonight's day rollover${books ? ` (since day ${books.sinceDay})` : ""}. Old careers start honestly from here; nothing is back-invented.`}</p>`;
+  } else {
+    const W = 320, H = 96, PAD = 6;
+    const values = series.map((pt) => pt.value);
+    const peak = Math.max(...values);
+    const trough = Math.min(...values);
+    const span = peak - trough || 1;
+    const x = (i: number): number => PAD + (i / (series.length - 1)) * (W - PAD * 2);
+    const y = (v: number): number => H - PAD - ((v - trough) / span) * (H - PAD * 2);
+    const line = series.map((pt, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(pt.value).toFixed(1)}`).join(" ");
+    const area = `${line} L${x(series.length - 1).toFixed(1)},${H - PAD} L${x(0).toFixed(1)},${H - PAD} Z`;
+    const current = values[values.length - 1];
+    const peakDay = series[values.indexOf(peak)].day;
+    chart = `
+      <svg class="ledger-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(def.label)} from day ${series[0].day} to day ${series[series.length - 1].day}: now ${esc(fmtVal(current))}, peak ${esc(fmtVal(peak))} on day ${peakDay}">
+        <path d="${area}" class="ledger-area"></path>
+        <path d="${line}" class="ledger-line" fill="none"></path>
+        <circle cx="${x(series.length - 1).toFixed(1)}" cy="${y(current).toFixed(1)}" r="3" class="ledger-dot"></circle>
+      </svg>
+      <div class="line"><span>Now · day ${series[series.length - 1].day}</span><span class="pixel" title="${def.money ? fullMoney(current) : Math.round(current).toLocaleString()}">${fmtVal(current)}</span></div>
+      <div class="line"><span>Peak · day ${peakDay}</span><span class="pixel" title="${def.money ? fullMoney(peak) : Math.round(peak).toLocaleString()}">${fmtVal(peak)}</span></div>
+      <p class="muted small">Day-end readings${books ? `, recording since day ${books.sinceDay}` : ""} · ${snaps.length} day${snaps.length === 1 ? "" : "s"} in the ring${range > 0 && snaps.length > range ? `, showing the last ${range}` : ""}.</p>`;
+  }
+  return `
+    <section class="card">
+      <h2>Trajectory</h2>
+      <div class="tasks" role="group" aria-label="Trajectory metric">${LEDGER_METRICS.map((m) => metricBtn(m.id, m.label)).join("")}</div>
+      <div class="tasks" role="group" aria-label="Trajectory range">${rangeBtn(30, "30 days")}${rangeBtn(90, "90 days")}${rangeBtn(0, "All")}</div>
+      ${chart}
+      <div class="line"><span>Compact numbers (K/M/B)</span><button class="small" data-action="compact-toggle" data-value="${compact ? "0" : "1"}" aria-pressed="${compact}">${compact ? "On — full numbers" : "Off — compact them"}</button></div>
+      <p class="muted small">Compacting only changes how big numbers read — $12.4K instead of $12,400 — never what they are. Full figures stay in tooltips.</p>
+    </section>`;
+}
+
+function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): string {
   const t = state.totals ?? { framed: 0, hung: 0, taped: 0, billed: 0, incidents: 0 };
-  const fmt = (n: number): string => Math.round(n).toLocaleString();
+  const fmt = (n: number): string => num(n);
   const incidentFree =
     state.lastIncidentTime > 0 ? dayOf(state.time) - dayOf(state.lastIncidentTime) : dayOf(state.time) - 1;
   const counters = `
@@ -1149,13 +1226,15 @@ function recordPage(state: GameState, saveCode = ""): string {
       ${towns
         .map(
           (c) =>
-            `<div class="line"><span>${esc(c.name)}</span><span class="muted small">pop. ${Math.round(c.population).toLocaleString()} · ${c.buildings.length} buildings${(c.amenities ?? []).length ? ` · ${(c.amenities ?? []).length} community projects` : ""}</span></div>`,
+            `<div class="line"><span>${esc(c.name)}</span><span class="muted small">pop. ${num(c.population)} · ${c.buildings.length} buildings${(c.amenities ?? []).length ? ` · ${(c.amenities ?? []).length} community projects` : ""}</span></div>`,
         )
         .join("")}
       ${allMegaProjects(state).map((proj) => `<div class="line"><span>${esc(proj.name)}</span><span class="muted small">${proj.completedDay !== undefined ? `opened day ${proj.completedDay}` : `rising in absence · ${projectTotalPct(proj)}%`}</span></div>`).join("")}
       <div class="line"><span>People in the ledger</span><span>${PERSON_INFO.length}</span></div>
       <div class="line"><span>Founding fathers</span><span class="muted small">${FOUNDERS.map((f) => esc(f.name)).join(" · ")}${dailyOf(state).torchPassedDay !== undefined ? ` · torch passed day ${dailyOf(state).torchPassedDay}` : ""} · ${dailyOf(state).completed} daily contracts done</span></div>
       <div class="line"><span>Community projects funded</span><span>${(state.legacyProjects ?? []).length}</span></div>
+      <h3>Glossary — the trade's own words</h3>
+      ${GLOSSARY.map((g) => `<p class="small"><strong>${esc(g.term)}</strong> — ${esc(g.def)}</p>`).join("")}
     </section>`;
   // Save card near the top (v1.12): switching devices should not
   // require scrolling past the whole career ledger.
@@ -1188,7 +1267,7 @@ function recordPage(state: GameState, saveCode = ""): string {
         return `<div class="line"><span class="${done ? "" : "muted"}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.blurb)}</span></span><span class="${done ? "chip" : "muted small"}">${done ? `Day ${state.magnate?.challenges?.[def.id]} · legacy +${def.legacy}` : `${cur} / ${def.target} ${esc(def.unit)} · legacy +${def.legacy}`}</span></div>`;
       }).join("")}
     </section>`;
-  return counters + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
+  return counters + trajectoryCard(state, ui) + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**
@@ -1243,7 +1322,7 @@ function stageCard(state: GameState): string {
   ).join("");
   return `
     <section class="card">
-      <div class="line"><h2>${esc(city.name)} — ${esc(def.name)}</h2><span class="chip">pop. ${Math.round(city.population).toLocaleString()}</span></div>
+      <div class="line"><h2>${esc(city.name)} — ${esc(def.name)}</h2><span class="chip">pop. ${num(city.population)}</span></div>
       <div class="chips">${ladder}</div>
       <p class="muted small">${esc(def.blurb)}</p>
       ${
@@ -1276,7 +1355,7 @@ function cityPage(state: GameState): string {
   const needs = `
     <section class="card">
       <h2>What ${esc(city.name)} needs</h2>
-      <div class="line"><span>Population</span><span class="pixel">${Math.round(city.population).toLocaleString()}</span></div>
+      <div class="line"><span>Population</span><span class="pixel" title="${Math.round(city.population).toLocaleString()}">${num(city.population)}</span></div>
       <div class="progress"><span>Housing</span>${bar(city.housing / 100, "var(--green)")}<span>${Math.round(city.housing)}%</span></div>
       <div class="progress"><span>Jobs</span>${bar(city.jobs / 100, "var(--blue)")}<span>${Math.round(city.jobs)}%</span></div>
       <div class="progress"><span>Power</span>${bar(city.power / 100, "var(--yellow)")}<span>${Math.round(city.power)}%</span></div>
@@ -1287,6 +1366,7 @@ function cityPage(state: GameState): string {
           : ""
       }
       <p class="muted small">Needs steer the plan room: a town short on housing tenders houses; short on jobs, it tenders workplaces. Power and water wear down a little daily, and dip when a big building opens.</p>
+      ${helpNote(state, "townStage")}
     </section>`;
 
   const COLS = 6;
@@ -1421,7 +1501,7 @@ function cityPage(state: GameState): string {
           ? recent
               .map(
                 (b) =>
-                  `<div class="line"><span>${esc(b.name)}</span><span class="muted small">${esc(b.kind)} · ${b.sqFt.toLocaleString()} sq ft · day ${b.day}</span></div>`,
+                  `<div class="line"><span>${esc(b.name)}</span><span class="muted small">${esc(b.kind)} · ${num(b.sqFt)} sq ft · day ${b.day}</span></div>`,
               )
               .join("")
           : `<p class="muted small">Nothing built yet. The first building you finish will stand here.</p>`
@@ -1576,7 +1656,7 @@ function subdivisionPanel(state: GameState): string {
       return `
       <article class="card">
         <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lot.sale?.occupiedDay !== undefined ? `Lived in — the ${lot.sale.family ?? "new"} family` : lot.sale?.closedDay !== undefined ? "Closed — moving in" : lot.sale?.soldDay !== undefined ? "Sold — awaiting closing" : lot.sale?.offer ? "Offer on the table" : lot.sale ? "Listed" : lotStageLabel(lot, state.time))}</span></div>
-        <p class="muted small">${lot.footprintSqFt.toLocaleString()} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}</p>
+        <p class="muted small">${num(lot.footprintSqFt)} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}</p>
         ${checklist}
         ${leadNote}
         ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>${lot.sub ? `<p class="muted small">Subbed: ${esc(lot.sub.firm)} on ${esc(GROUND_TASK_INFO[lot.sub.task].label.toLowerCase())} — ${money(lot.sub.price)} fixed, ${money(lot.sub.paid)} drawn.</p>` : ""}` : saleBlock(state, lot)}
@@ -1785,6 +1865,7 @@ function dispatchCard(state: GameState): string {
     ${rows || `<p class="muted">Nothing held. ${gigSlotCap(state)} slots, one calendar — pick promises you can keep.</p>`}
     <div class="week-strip">${cells}</div>
     ${collision || strain.level > 0 ? `<p class="warn-text">Double-booked: promises collide this week. Strain dulls the eye — fatigue climbs faster, inspections and grades suffer. Buffer is not laziness.</p>` : ""}
+    ${helpNote(state, "strain")}${helpNote(state, "wordOfMouth")}
   </section>`;
 }
 
@@ -1853,7 +1934,7 @@ function projectCard(state: GameState, p: Project): string {
   return `
     <section class="card site">
       <div class="line"><h2>${esc(p.name)}</h2><span class="pixel accent">${pct(projectCompletion(p))}</span></div>
-      <p class="muted small">${p.totalSqFt.toLocaleString()} sq ft · ${money(p.contractValue)} · ${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} for the ${esc(p.gig.client.toLowerCase())}` : p.kind} · ${esc(p.quirk.label)}</p>
+      <p class="muted small">${num(p.totalSqFt)} sq ft · ${money(p.contractValue)} · ${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} for the ${esc(p.gig.client.toLowerCase())}` : p.kind} · ${esc(p.quirk.label)}</p>
       ${p.gig ? `<p class="${(p.gig.penaltyStage ?? 0) > 0 ? "warn-text" : "muted"} small">${promiseText(state, p)} · ${gigPhaseState(state, p)}</p>` : ""}
       ${assigned.length ? `<div class="chips">${assigned.map((w) => `<span class="chip">${esc(w.name)}</span>`).join("")}</div>` : ""}
       ${
@@ -2150,6 +2231,7 @@ function breakPolicyCard(state: GameState): string {
       <div class="line"><h2>Breaks</h2><span class="chip">${policy === "strict" ? "Strict" : policy === "push" ? "Push" : "Flexible"}</span></div>
       <p class="muted small">The shift runs 07:00–15:00 with beats at 09:30, lunch at noon, and 14:00. Breaks are paid. A paced crew buys the hour back in pace; pushing trades breaks for raw minutes and pays in fatigue and loyalty${union ? " — and under a union agreement, push is a grievance" : ""}. Character shows either way: the bull-headed hand skips, the old-school hand takes his full lunch, the safety-minded hand insists.</p>
       <div class="tasks">${btn("strict", "Strict — every break kept")}${btn("flexible", "Flexible — rhythm, character shows")}${btn("push", "Push — short lunch, no coffee")}</div>
+      ${helpNote(state, "breakPolicy")}
     </section>`;
 }
 
@@ -2228,6 +2310,7 @@ function sideWorkCard(state: GameState): string {
       ${choiceButtons}
       ${projectBlocks}
       ${componentBlock}
+      ${helpNote(state, "offline")}
     </section>`;
 }
 
@@ -2404,6 +2487,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
           : `${r.capacity - r.supervised} spot${r.capacity - r.supervised === 1 ? "" : "s"} left.`
       }</p>
       ${r.apprentices > r.apprenticeLimit ? `<p class="warn small">Too many apprentices for your journeypersons (${r.apprentices}/${r.apprenticeLimit}).</p>` : ""}
+      ${helpNote(state, "supervision")}
     </section>`;
   };
   const supervision =
@@ -2662,6 +2746,7 @@ function dailyCard(state: GameState): string {
       <div class="line"><span>Streak</span><span class="pixel">${streak} day${streak === 1 ? "" : "s"}${daily.bestStreak > streak ? ` · best ${daily.bestStreak}` : ""}</span></div>
       <div class="line"><span>Contracts completed</span><span class="pixel">${daily.completed}</span></div>
       <div class="line"><span>Funded so far</span><span class="muted small">founders ${money(daily.founderFunded)} · you ${money(daily.playerFunded)}</span></div>
+      ${helpNote(state, "funding")}
     </section>`;
   if (running?.daily) {
     const founder = founderById(running.daily.founderId);
@@ -2669,7 +2754,7 @@ function dailyCard(state: GameState): string {
     <article class="card">
       <div class="line"><h2>${esc(running.name)}</h2><span class="chip">founders' contract · running</span></div>
       ${scopeChips(running)}
-      <p class="muted small">Drafted by ${esc(founder.name)} · ${running.totalSqFt.toLocaleString()} sq ft · ${money(running.daily.value)} of town work, funded ${Math.round(running.daily.founderShare * 100)}% by the founders / ${Math.round((1 - running.daily.founderShare) * 100)}% by you. ${Math.round(projectCompletion(running) * 100)}% done — finish by tonight or it lapses and your ${money(running.daily.playerPaid)} share comes back in full.</p>
+      <p class="muted small">Drafted by ${esc(founder.name)} · ${num(running.totalSqFt)} sq ft · ${money(running.daily.value)} of town work, funded ${Math.round(running.daily.founderShare * 100)}% by the founders / ${Math.round((1 - running.daily.founderShare) * 100)}% by you. ${Math.round(projectCompletion(running) * 100)}% done — finish by tonight or it lapses and your ${money(running.daily.playerPaid)} share comes back in full.</p>
     </article>`;
   }
   if (!contract) {
@@ -2689,7 +2774,7 @@ function dailyCard(state: GameState): string {
       <div class="chips scope-chips" aria-label="Scope: ${contract.scope.map((ph) => GIG_PHASE_LABELS[ph]).join(", ")}"><span class="scope-label">Scope</span>${contract.scope.map((ph) => `<span class="chip scope-chip">${GIG_PHASE_LABELS[ph]}</span>`).join("")}</div>
       <p class="small">${esc(contract.blurb)}</p>
       <p class="muted small">Drafted by ${esc(founder.name)} — ${esc(founder.flavour)}</p>
-      <p class="muted small">${contract.totalSqFt.toLocaleString()} sq ft · ${money(contract.value)} of town work · material supplied by the town. Funded <strong>${Math.round(contract.founderShare * 100)}% by the founders (${money(founderPays)} on completion)</strong> / ${Math.round((1 - contract.founderShare) * 100)}% by you (${money(playerPaid)} escrowed now, refunded if the day lapses). Feeds the town's ${contract.meter}.</p>
+      <p class="muted small">${num(contract.totalSqFt)} sq ft · ${money(contract.value)} of town work · material supplied by the town. Funded <strong>${Math.round(contract.founderShare * 100)}% by the founders (${money(founderPays)} on completion)</strong> / ${Math.round((1 - contract.founderShare) * 100)}% by you (${money(playerPaid)} escrowed now, refunded if the day lapses). Feeds the town's ${contract.meter}.</p>
       ${bar(contract.founderShare, "var(--green)")}
       <p class="muted small">From ${esc(loc.label)}: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min drive · $${q.gas} gas. Done by tonight or it quietly expires — a daily invites, never punishes.</p>
       <div class="row wrap">
@@ -2725,7 +2810,7 @@ function gigBoard(state: GameState): string {
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${g ? `${GIG_ARCHETYPE_LABELS[g.archetype]} · ${g.urgency}${premium}` : "gig"}</span></div>
         ${scopeChips(t)}
-        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · ${money(g?.pay ?? t.estimatedCost * 1.15)} cash on completion · ${g ? `the ${esc(g.client.toLowerCase())}` : "homeowner"} supplies the material — no yard stock drawn</p>
+        <p class="muted small">${num(t.totalSqFt)} sq ft · ${money(g?.pay ?? t.estimatedCost * 1.15)} cash on completion · ${g ? `the ${esc(g.client.toLowerCase())}` : "homeowner"} supplies the material — no yard stock drawn</p>
         <p class="small">Promise: done by end of day ${dueDay} if accepted today (${g?.promiseDays ?? 4} day${(g?.promiseDays ?? 4) === 1 ? "" : "s"}). Slip a day and pay docks 10%; three days, 25% and word travels; six days, the client walks and pays nothing.</p>
         ${q ? `<p class="muted small">From ${esc(loc.label)}: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min drive · $${q.gas} gas.${nearest ? ` Nearest crew hop: ${esc(nearest.w.name)}, ${nearest.q.minutes} min · $${nearest.q.gas} gas.` : ""}</p>` : ""}
         <button data-action="gig" data-id="${t.id}" ${full ? "disabled" : ""}>${full ? `Holding ${cap} gigs — finish a promise first` : owner ? "Accept service job" : "Accept gig"}</button>
@@ -2809,7 +2894,7 @@ function bids(state: GameState): string {
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
         <div class="chips"><span class="chip">${esc(t.gcName ?? "Independent GC")}${t.gcId ? ` · Lv ${gcRepOf(state, t.gcId)}` : ""}</span>${isBiddableTender(state, t) ? `<span class="chip">Within reach</span>` : `<span class="chip warn">Out of reach for now</span>`}${t.requiresCor ? (state.corCertified ? `<span class="chip">COR ✓</span>` : `<span class="chip warn">Requires COR</span>`) : ""}</div>
         ${scopeChips(t)}
-        <p class="muted small">${t.totalSqFt.toLocaleString()} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
+        <p class="muted small">${num(t.totalSqFt)} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}
         ${plotBlock(t)}
         <div class="row wrap">
@@ -2842,7 +2927,7 @@ function bids(state: GameState): string {
             return `
       <article class="card">
         <div class="line"><h3>${esc(d.name)}</h3><span class="chip">${d.town === "portsable" ? "Port Sable" : "New Halston"}</span></div>
-        <p class="muted small">${esc(d.kind)} · ${d.buildSqFt.toLocaleString()} buildable sq ft · land ${money(d.landCost)} (cash only)</p>
+        <p class="muted small">${esc(d.kind)} · ${num(d.buildSqFt)} buildable sq ft · land ${money(d.landCost)} (cash only)</p>
         <div class="row"><button data-action="dev-buy" data-id="${d.id}" ${state.cash < d.landCost ? "disabled" : ""}>Buy the land — ${money(d.landCost)}</button></div>
       </article>`;
           if (d.stage === "bidding")
@@ -2884,6 +2969,7 @@ function bids(state: GameState): string {
           ? `<p class="muted small">Contract capacity ${actCount}/${cap} — win bids only up to your limit (service gigs are their own lane). ${
               atCapacity ? "Finish a project, grow reputation, or hire a project manager to take on more." : "Tighter bids win more often but leave less margin for surprises."
             } Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule.</p>
+      ${helpNote(state, "holdback")}
       <button data-action="refresh">Check the plan room for new tenders ($150)</button>`
           : `<p class="muted small">No plan room yet — the GCs come when the settlement is a Town (population 420). Until then the founders' daily contracts and ${stageGateOpen(state, "village") ? "the service board below" : "the work already posted"} carry the firm. Settlers follow the work; raise the town and the tenders follow.</p>`
       }
