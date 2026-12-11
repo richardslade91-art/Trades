@@ -132,6 +132,7 @@ export function remainingPhaseTasks(p: Project): TaskId[] {
       if (p.ceilingShare > 0) tasks.push("hangCeilings");
     }
     if (scope.includes("tape") && p.taped < total - 0.001) tasks.push("tape");
+    if (scope.includes("hvac") && (p.hvacDone ?? 0) < total - 0.001) tasks.push("hvacCall");
     return tasks;
   }
   if (p.requiresDig && (p.dug ?? 0) < total - 0.001) tasks.push("excavate");

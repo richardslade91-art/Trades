@@ -1,8 +1,8 @@
 import { CERTS, FIRST_NAMES, GCS, RESIDENTIAL_PAYMENT_DAYS, ROLE_INFO, SCENARIO_BACKGROUNDS, SITE_NAMES, SITE_QUIRKS, backgroundById, certById, gcById, scenarioById, seasonOfDay, traitById, type TraitDef } from "./content";
 import { createRng, type Rng } from "./rng";
-import { blankXp, xpForLevel } from "./skills";
+import { blankXp, skillLevel, xpForLevel } from "./skills";
 import { deriveAttributes, playerBodyAvg } from "./attributes";
-import { deriveTrade, developerTerms } from "./groundwork";
+import { deriveTrade, developerTerms, tradeOf } from "./groundwork";
 import { stageGateOpen } from "./founding";
 import { dayOf } from "./clock";
 import type { BackgroundId, FoundingId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
@@ -529,6 +529,10 @@ export function makeWorker(
   xp.cabinetry = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 3));
   xp.appliances = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 4));
   xp.finishing = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 2));
+  // Roof & Air (v1.26): shingles and sheet metal. Everyone has
+  // carried a bundle; specialists arrive with more (hire).
+  xp.roofing = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 8));
+  xp.hvac = xpForLevel(role === "labourer" ? 1 : Math.max(1, lvl - 9));
   const w: Worker = {
     id,
     name,
@@ -1036,6 +1040,22 @@ export const GIG_ARCHETYPES: Record<GigArchetype, GigArchetypeDef> = {
     perSqFt: 1.75,
     labels: ["Basement board hang", "Suite partition hang", "Shop partition board-up", "Garage board hang"],
   },
+  // Roof & Air (v1.26): the furnace no-heat call — owner service
+  // board only (a licence-and-van job, not a prologue gig),
+  // winter-weighted in the draw below. Emergency by nature: a
+  // cold house does not wait until Thursday. Scope units are
+  // diagnose/repair/charge/test work, priced by the callout.
+  hvac: {
+    label: "HVAC call",
+    scope: ["hvac"],
+    urgency: "emergency",
+    sqFt: [150, 300],
+    ceilingShare: [0, 0],
+    promiseDays: 1,
+    callout: 240,
+    perSqFt: 1.0,
+    labels: ["Furnace no-heat call", "Furnace short-cycling", "AC no-cool call", "Rooftop unit no-heat", "Heat pump icing up"],
+  },
   reno: {
     label: "Reno",
     scope: ["insulation", "hang", "tape"],
@@ -1054,6 +1074,7 @@ export const GIG_ARCHETYPE_LABELS: Record<GigArchetype, string> = {
   service: "Service call",
   board: "Board job",
   reno: "Reno",
+  hvac: "HVAC call",
 };
 
 export const GIG_PHASE_LABELS: Record<GigPhase, string> = {
@@ -1061,6 +1082,7 @@ export const GIG_PHASE_LABELS: Record<GigPhase, string> = {
   insulation: "Insulation",
   hang: "Drywall hang",
   tape: "Drywall tape",
+  hvac: "HVAC repair",
 };
 
 /** The phases a gig touches. Legacy (pre-v1.13) gigs and owner
@@ -1070,6 +1092,18 @@ export const gigScopeOf = (x: { gig?: GigInfo }): GigPhase[] =>
 
 /** Cash on completion before any lateness dock. */
 export const gigPayOf = (t: Tender): number => t.gig?.pay ?? Math.round(t.estimatedCost * 1.15);
+
+/** HVAC lead gate (v1.26): a furnace call is licensed mechanical
+ * work. The firm can take it only with an HVAC journeyperson/
+ * foreman on staff, or an owner whose own HVAC skill is seasoned
+ * (level 13+, past the kin-seeded start) — specialists stay specialists, and the board's
+ * winter money belongs to firms that invested in the trade. */
+export const hasHvacLead = (s: GameState): boolean =>
+  s.workers.some(
+    (w) =>
+      (tradeOf(w, s) === "hvac" && (w.role === "journeyperson" || w.role === "foreman")) ||
+      (w.isPlayer && skillLevel(w, "hvac") >= 13),
+  );
 
 /** Homeowner word of mouth, 0..100. Absent reads as a neutral 50. */
 export const wordOfMouthOf = (s: GameState): number =>
@@ -1308,7 +1342,12 @@ export function generateGigs(
 ): Tender[] {
   const owner = careerStageOf(state) === "owner";
   const wom = wordOfMouthOf(state);
-  const pool = (Object.keys(GIG_ARCHETYPES) as GigArchetype[]).filter((a) => !exclude.includes(a));
+  // HVAC calls post to the owner service board only (v1.26): a
+  // furnace call wants a van, a licence and a name — the prologue
+  // board keeps its four days of work, untouched.
+  const pool = (Object.keys(GIG_ARCHETYPES) as GigArchetype[]).filter(
+    (a) => !exclude.includes(a) && (owner || a !== "hvac"),
+  );
   // Shuffle the archetype deck so the board's mix turns over.
   for (let i = pool.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
@@ -1318,12 +1357,17 @@ export function generateGigs(
   // draws repairs and renos — the richer scopes; a thin name gets
   // patch-and-tape lowball work. Weighted draw, duplicates avoided
   // while the deck allows.
+  // Winter-weighted furnace work (v1.26): when it is −20° the
+  // phones ring; in spring the calls thin to a trickle. Summer
+  // no-cool work keeps a modest weight.
+  const season = seasonOfDay(dayOf(state.time));
+  const hvacWeight = season === "Winter" ? 3 : season === "Fall" ? 0.5 : season === "Summer" ? 0.5 : 0;
   const weights: Record<GigArchetype, number> =
     wom >= 60
-      ? { repair: 4, service: 2, board: 3, reno: 4 }
+      ? { repair: 4, service: 2, board: 3, reno: 4, hvac: hvacWeight }
       : wom < 30
-        ? { repair: 1, service: 5, board: 4, reno: 1 }
-        : { repair: 2, service: 3, board: 3, reno: 2 };
+        ? { repair: 1, service: 5, board: 4, reno: 1, hvac: hvacWeight * 0.5 }
+        : { repair: 2, service: 3, board: 3, reno: 2, hvac: hvacWeight };
   const drawn: GigArchetype[] = [];
   const pickArchetype = (i: number): GigArchetype => {
     if (!owner) return pool.length ? pool[i % pool.length] : "board";
@@ -1347,7 +1391,7 @@ export function generateGigs(
     const scopeScale = owner ? 1 + Math.min(state.reputation, 20) * 0.02 : 1;
     const sqft = Math.round((rng.int(def.sqFt[0] / 50, def.sqFt[1] / 50) * 50 * scopeScale) / 50) * 50;
     const label = rng.pick(def.labels);
-    const shop = label.startsWith("Shop");
+    const shop = label.startsWith("Shop") || label.startsWith("Rooftop");
     // Pay jitter is word-of-mouth weather in owner stage: a good name
     // is quoted generously and steadily; a thin name gets lowballed.
     let pay: number;
@@ -1366,7 +1410,7 @@ export function generateGigs(
       // Rush/emergency postings: likelier when the street trusts you
       // with its bad days. Premium pay, one day tighter, terms on
       // the card before you accept.
-      if (archetype !== "repair" && rng.chance(0.08 + (wom / 100) * 0.22)) {
+      if (archetype !== "repair" && archetype !== "hvac" && rng.chance(0.08 + (wom / 100) * 0.22)) {
         urgency = archetype === "service" ? "emergency" : "rush";
         rushPremium = urgency === "emergency" ? 0.4 : 0.25;
         pay *= 1 + rushPremium;

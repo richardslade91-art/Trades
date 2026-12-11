@@ -36,6 +36,8 @@ export const SKILLS: { id: SkillId; label: string; group: SkillGroup }[] = [
   { id: "cabinetry", label: "Cabinetry", group: "Field" },
   { id: "appliances", label: "Appliances", group: "Field" },
   { id: "finishing", label: "Finishing carpentry", group: "Field" },
+  { id: "roofing", label: "Roofing", group: "Field" },
+  { id: "hvac", label: "HVAC / sheet metal", group: "Field" },
   { id: "safety", label: "Safety", group: "Oversight" },
   { id: "qualityControl", label: "Quality control", group: "Oversight" },
   { id: "supervision", label: "Supervision", group: "Oversight" },
@@ -328,7 +330,7 @@ export const CERTS: CertDef[] = [
     cost: 650,
     hours: 24,
     realWorld:
-      "Energy advisors model a building's heat loss and air leakage. On site, the ticket means insulation and air-barrier work done to a measured standard — and done faster, because the details are understood. Holders insulate 25% faster.",
+      "Energy advisors model a building's heat loss and air leakage. On site, the ticket means insulation and air-barrier work done to a measured standard — and done faster, because the details are understood. Holders insulate 25% faster, and their mechanical rough-ins and furnace sets verify cleaner — heat loss is a system, not a cavity.",
   },
   {
     id: "firestopping",
@@ -385,6 +387,10 @@ export const TASKS: TaskDef[] = [
     roles: ["labourer", "apprentice", "journeyperson", "foreman"],
     risk: 0.8,
   },
+  // HVAC service call (v1.26): furnace no-heat / AC no-cool work on
+  // the service board. Scope units, not sq ft — diagnose, repair,
+  // charge, test. Client supplies parts, as at every archetype.
+  { id: "hvacCall", label: "HVAC service call", skill: "hvac", baseRate: 45, roles: ["apprentice", "journeyperson", "foreman"], risk: 0.9 },
   // Groundwork (v1.18): assigned from the City tab's subdivision
   // panel, never from the crew task row — eligibility is trade+stage
   // (see groundwork.ts), so these defs carry rate/skill/risk only.
@@ -402,13 +408,20 @@ export const TASKS: TaskDef[] = [
   // inspection. Existing trades keep sq-ft units and near their
   // contract rates; the back-end trades work in smaller units.
   { id: "frameLot", label: "Frame house", skill: "framing", baseRate: 120, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 1.2 },
+  // Roof & Air (v1.26): the roof goes on right after framing —
+  // sheathing, underlay, shingles, flashing — before rough-ins
+  // fill the walls. Work at height: risk prices the fall, and
+  // Working at Heights cards matter (see groundwork/sim).
+  { id: "roofLot", label: "Roof house", skill: "roofing", baseRate: 65, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 2.2 },
   { id: "roughPipeLot", label: "Rough-in plumbing", skill: "plumbing", baseRate: 18, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
+  { id: "roughHvacLot", label: "Rough-in HVAC duct", skill: "hvac", baseRate: 16, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
   { id: "roughWireLot", label: "Rough-in electrical", skill: "electrical", baseRate: 18, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
   { id: "insulateLot", label: "Insulate house", skill: "insulation", baseRate: 120, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.8 },
   { id: "boardLot", label: "Hang & tape house", skill: "boardHanging", baseRate: 95, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.9 },
   { id: "paintLot", label: "Paint house", skill: "painting", baseRate: 85, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.6 },
   { id: "cabinetLot", label: "Install cabinets", skill: "cabinetry", baseRate: 14, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.7 },
   { id: "applianceLot", label: "Hook up appliances", skill: "appliances", baseRate: 10, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.7 },
+  { id: "hvacSetLot", label: "Set furnace & AC", skill: "hvac", baseRate: 9, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.8 },
   { id: "finishLot", label: "Finishing carpentry", skill: "finishing", baseRate: 20, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.7 },
   { id: "finalLot", label: "Final inspection", skill: "qualityControl", baseRate: 12, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.4 },
   { id: "deficiencyLot", label: "Close deficiencies", skill: "finishing", baseRate: 16, roles: ["labourer", "apprentice", "journeyperson", "foreman"], risk: 0.6 },

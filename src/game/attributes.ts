@@ -150,6 +150,7 @@ export const TASK_DEMANDS: Record<TaskId, DemandProfile> = {
   hangCeilings: { weights: { strength: 0.55, stamina: 0.45 }, intensity: 1.15 },
   tape: { weights: { dexterity: 0.5, focus: 0.5 }, intensity: 0.8 },
   fixFaults: { weights: { dexterity: 0.4, focus: 0.3, strength: 0.3 }, intensity: 0.9 },
+  hvacCall: { weights: { dexterity: 0.45, focus: 0.4, strength: 0.15 }, intensity: 0.85 },
   practice: { weights: { dexterity: 0.5, stamina: 0.5 }, intensity: 0.4 },
   // Groundwork (v1.18): surveying is eye-and-instrument work;
   // clearing and digging are strength and stamina in the dirt.
@@ -169,6 +170,13 @@ export const TASK_DEMANDS: Record<TaskId, DemandProfile> = {
   // rough-ins are hands and eye in the stud bays, painting is
   // dexterity that doesn't stop, finishing is focus at the mitre.
   frameLot: { weights: { strength: 0.5, dexterity: 0.5 }, intensity: 1 },
+  // Roof & Air (v1.26): bundles up a ladder and shingles laid true
+  // at pitch — strength and stamina with balance; duct is sheet
+  // metal placed by eye; the set is a furnace muscled into place
+  // and then charged with care.
+  roofLot: { weights: { strength: 0.45, stamina: 0.35, dexterity: 0.2 }, intensity: 1.15 },
+  roughHvacLot: { weights: { dexterity: 0.5, strength: 0.3, focus: 0.2 }, intensity: 0.95 },
+  hvacSetLot: { weights: { strength: 0.4, dexterity: 0.35, focus: 0.25 }, intensity: 0.9 },
   roughPipeLot: { weights: { dexterity: 0.5, strength: 0.5 }, intensity: 1 },
   roughWireLot: { weights: { dexterity: 0.55, focus: 0.45 }, intensity: 0.85 },
   insulateLot: { weights: { dexterity: 0.5, stamina: 0.5 }, intensity: 0.85 },
@@ -217,6 +225,10 @@ export function skillDemand(skill: SkillId): DemandProfile {
       return TASK_DEMANDS.applianceLot;
     case "finishing":
       return TASK_DEMANDS.finishLot;
+    case "roofing":
+      return TASK_DEMANDS.roofLot;
+    case "hvac":
+      return TASK_DEMANDS.roughHvacLot;
     case "safety":
       return { weights: { focus: 0.6, stamina: 0.4 }, intensity: 0.6 };
     default:

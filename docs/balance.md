@@ -2560,3 +2560,59 @@ double-booked 402 kept / 208 slipped. Tuning note: the first
 bot pass stacked a pin per day per phase (slipped counts in the
 thousands); one-pin-per-phase move semantics and the two-hand
 bonus cap are the fixes that shipped.
+
+## v1.26 Roof & Air (HVAC trade + roofing phase)
+
+Trades-matrix gap-fill. Design calls: **roofing immediately after
+framing** (roof closes the house before walls fill with mechanicals;
+weather exposure and v1.20 winter storm billing now end at
+**roof-on/dried-in**, not insulation); roofing is its **own trade**
+(framers may assist — sheathing is carpentry at pitch — but a roofer
+journeyperson leads; apprentice loads shingles/tear-off, lead owns
+layout/flashing); **Working at Heights** missing/expired = ×2.2
+incident risk on the roof, assignment warns but never blocks;
+precipitation (`weatherUntil`) stalls roofing entirely, wages run;
+winter pace ×0.7; failed roof inspection 35% becomes a **leak**
+($400 + $0.40/sq ft damage billed to cash and lot invested, 20%
+rework, logged). **HVAC rough-in between plumbing and electrical**
+(deepest pipe sets geometry, biggest duct claims chases, wire flexes
+last); **furnace/AC set after appliances**, before finishing.
+Apprentice hangs duct/runs lines, journeyperson layout/charge/test;
+inspection before cover as everywhere. **Energy Advisor** gains
+mechanical relevance: +0.04 verify on both HVAC lot tasks, ×1.10
+rate on HVAC work. Service board: **furnace no-heat archetype**
+(owner board only, never the prologue; emergency, 1-day promise,
+150–300 units, $240 callout + $1.00/unit before the owner 0.7×;
+season weights winter 3 / fall 0.5 / summer 0.5 / spring 0) —
+**gated to firms with an HVAC journeyperson/foreman or owner HVAC
+≥13**. Commercial flavour: clinic rooftop-unit changeout, arena
+mechanical mezzanine. **Grandfathering**: a lot missing the new
+tasks whose later work is already done/passed (or complete/sold)
+gets them marked passed with an honest build-log line; a house not
+yet past the slot owes the task in order (framed house owes its
+roof). Skills seed from kin at quarter XP on old saves; new workers
+seed roofing lvl−8 / HVAC lvl−9. Hire rolls add roofer 4% / HVAC
+hand 3%.
+
+Tuning: roofing required 1.15× footprint, rough HVAC footprint/7,
+set 36 units; materials $1.50/$3.20/$75 per unit; equipment
+$60/$45/$35 per day; WIP values $4,200/$3,400/$3,800; sub labour
+$3.20/$11/$110 per unit; **HOUSE_BASE_PER_SQFT 27→30**.
+
+**Bot (same harness both engines, seeds 1–8).** Established-firm
+autopilot (cash seeded $40k, rep 8, two service gigs held, smallest
+tender bid fair, no subdivision), 200 days. Medians v1.25 → v1.26:
+cash $20,789 → $20,616; min cash $15,521 → $16,685; completions
+109 → 112; service income $67,377 → $68,700 (+2.0%); walk-offs
+2 → 2; incidents 5 → 4; bankruptcies 0 → 0. Near-identical, as
+designed: the furnace archetype posts but an unqualified firm
+cannot accept it (first bot pass without the licence gate lifted
+service income ~14% on throughput — same-day calls never park on
+inspection — which is why the gate shipped). Winter 90-day run:
+unqualified service income $30,456 → $30,605; with an HVAC lead
+seeded, $33,121 (+8.6% vs pristine) — an earned seasonal premium,
+bounded. House scenario (player solo, stock kept ahead, 8 seeds):
+days to complete median 28 → 32; invested $18,126 → $23,818
+(+$5,692 for roof + duct + furnace set); asking $33,250 → $37,000;
+margin after land share $14,258 → $12,739, positive on every seed
+(min ~$8,000). Sale price still clears costs with room.

@@ -47,6 +47,11 @@ export function deserialize(json: string): GameState | null {
       if (w.xp.cabinetry === undefined) w.xp.cabinetry = Math.floor((w.xp.framing ?? 0) / 2);
       if (w.xp.appliances === undefined) w.xp.appliances = Math.floor((w.xp.insulation ?? 0) / 2);
       if (w.xp.finishing === undefined) w.xp.finishing = Math.floor((w.xp.taping ?? 0) / 2);
+      // Roof & Air skills (v1.26) seed from kin: roofing from
+      // framing's work at pitch, HVAC from electrical's careful
+      // hands in the stud bays.
+      if (w.xp.roofing === undefined) w.xp.roofing = Math.floor((w.xp.framing ?? 0) / 4);
+      if (w.xp.hvac === undefined) w.xp.hvac = Math.floor((w.xp.electrical ?? 0) / 4);
       for (const s of SKILLS) {
         if (w.xp[s.id] === undefined) w.xp[s.id] = xpForLevel(1);
       }
@@ -328,6 +333,39 @@ export function deserialize(json: string): GameState | null {
     if (parsed.subdivision) {
       for (const lot of parsed.subdivision.lots) {
         const required = lotRequired(lot.footprintSqFt ?? 1200, lot.plot);
+        // Roof & Air grandfathering (v1.26): a house already past
+        // an insertion point does not suddenly owe a roof. If any
+        // later task has work logged or verified — or the house
+        // is complete/sold — the new task arrives done and passed,
+        // logged honestly as pre-record work. A house merely
+        // framed owes its roof next, in order, as it should.
+        const laterStarted = (fromIdx: number): boolean =>
+          GROUND_ORDER.slice(fromIdx + 1).some(
+            (t) => (typeof lot.done[t] === "number" && lot.done[t] > 0) || lot.check?.[t] === "passed",
+          );
+        for (const task of ["roofing", "roughHvac", "hvacSet"] as const) {
+          if (typeof lot.required[task] !== "number") {
+            lot.required[task] = required[task];
+            const past =
+              lot.completeDay !== undefined || lot.sale !== undefined ||
+              laterStarted(GROUND_ORDER.indexOf(task));
+            if (past) {
+              lot.done[task] = required[task];
+              lot.check = { ...(lot.check ?? {}), [task]: "passed" as const };
+              lot.log.push({
+                task,
+                day: dayOf(parsed.time),
+                workers: [],
+                result:
+                  task === "roofing"
+                    ? "Roof already on before Roof & Air records began — grandfathered, dried in."
+                    : task === "roughHvac"
+                      ? "Ductwork already in before Roof & Air records began — grandfathered."
+                      : "Furnace already set before Roof & Air records began — grandfathered.",
+              });
+            }
+          }
+        }
         for (const task of GROUND_ORDER) {
           if (typeof lot.required[task] !== "number") lot.required[task] = required[task];
           if (typeof lot.done[task] !== "number") lot.done[task] = 0;

@@ -28,10 +28,12 @@ import type { GameState, GroundTaskId, Lot } from "./types";
  */
 
 /** Base asking rate per footprint sq ft. At the average 1,200 sq ft
- * footprint that is ~$32k against ~$25–29k all-in cost — a real margin
- * for a 15–20 day build with capital asleep, before closing costs
- * and carrying. Bot-tuned (docs/balance.md v1.21). */
-export const HOUSE_BASE_PER_SQFT = 27;
+ * footprint that is ~$36k against ~$29–33k all-in cost — a real margin
+ * for a 17–22 day build with capital asleep, before closing costs
+ * and carrying. Bot-tuned (docs/balance.md v1.21; v1.26 Roof & Air
+ * added the roof and mechanicals to both sides of the ledger —
+ * a house with a roof and a furnace is worth more than a shell). */
+export const HOUSE_BASE_PER_SQFT = 30;
 /** Complete-but-unsold carrying: taxes, insurance, utilities,
  * the lawn somebody has to cut. Capital asleep with a roof on it
  * bills like it. Sold-awaiting-closing carries at half (the
@@ -230,9 +232,9 @@ export function dailySales(state: GameState, today: number): void {
  * Priced above crew wages — you are buying back your crew's days. */
 export const BUILD_NEED_SUB_RATE: Record<GroundTaskId, number> = {
   survey: 6, clear: 8, excavate: 3, plumbing: 9, electrical: 8,
-  forming: 6, pouring: 7, backfill: 5, framing: 2.2,
-  roughPlumbing: 10, roughElectrical: 10, insulation: 1.6,
-  drywall: 2.4, painting: 1.5, cabinetry: 22, appliances: 90,
+  forming: 6, pouring: 7, backfill: 5, framing: 2.2, roofing: 3.2,
+  roughPlumbing: 10, roughHvac: 11, roughElectrical: 10, insulation: 1.6,
+  drywall: 2.4, painting: 1.5, cabinetry: 22, appliances: 90, hvacSet: 110,
   finishing: 6, finalInspection: 8, deficiencies: 12,
 };
 

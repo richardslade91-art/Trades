@@ -237,6 +237,8 @@ const TRADE_IDENTITIES: { skill: SkillId; identity: string; tasks: TaskId[] }[] 
   { skill: "taping", identity: "Taper", tasks: ["tape"] },
   { skill: "insulation", identity: "Insulator", tasks: ["insulate"] },
   { skill: "logistics", identity: "Material handler", tasks: ["stockFloors", "excavate"] },
+  { skill: "roofing", identity: "Roofer", tasks: ["roofLot"] },
+  { skill: "hvac", identity: "HVAC hand", tasks: ["hvacCall", "roughHvacLot", "hvacSetLot"] },
 ];
 
 /** Specialist identity (v1.12): a clear strongest trade leads the
@@ -1465,7 +1467,7 @@ function subdivisionPanel(state: GameState): string {
     return `
     <section class="card">
       <h2>Build from the ground up</h2>
-      <p class="muted small">A small subdivision — ${SUBDIVISION_LOTS} raw lots built from the ground up: surveyed, cleared, dug, serviced, poured, framed, roughed in, insulated, boarded, painted and finished, in that order, every task logged on the house. A house is not sellable and not livable until every task is complete and in order; this is where that road starts.</p>
+      <p class="muted small">A small subdivision — ${SUBDIVISION_LOTS} raw lots built from the ground up: surveyed, cleared, dug, serviced, poured, framed, roofed, roughed in (plumbing, duct, wire), insulated, boarded, painted and finished, in that order, every task logged on the house. A house is not sellable and not livable until every task is complete and in order; this is where that road starts.</p>
       <p class="muted small">Unlocks at Small contractor (reputation ${SUBDIVISION_MIN_REP}) · land ${money(SUBDIVISION_LAND_COST)} cash · carrying ${money(LOT_CARRY_PER_DAY)}/lot/day once owned.</p>
       <div class="row"><button data-action="sub-buy" ${ready && state.cash >= SUBDIVISION_LAND_COST ? "" : "disabled"}>Buy the subdivision — ${money(SUBDIVISION_LAND_COST)}</button></div>
       ${!owner ? `<p class="warn small">Register the business first — land is an owner's decision.</p>` : !ready ? `<p class="warn small">Reputation ${state.reputation} of ${SUBDIVISION_MIN_REP} — keep finishing work.</p>` : state.cash < SUBDIVISION_LAND_COST ? `<p class="warn small">Land is cash only — you have ${money(state.cash)} in the bank.</p>` : ""}
@@ -1510,8 +1512,8 @@ function subdivisionPanel(state: GameState): string {
       const leadTrade: Partial<Record<string, string>> = {
         survey: "surveyor", excavate: "operator", plumbing: "plumber",
         electrical: "electrician", forming: "concrete hand or framer", pouring: "concrete hand",
-        framing: "framer", roughPlumbing: "plumber", roughElectrical: "electrician",
-        cabinetry: "cabinetmaker or framer", appliances: "plumber or electrician",
+        framing: "framer", roofing: "roofer", roughPlumbing: "plumber", roughHvac: "HVAC hand", roughElectrical: "electrician",
+        cabinetry: "cabinetmaker or framer", appliances: "plumber or electrician", hvacSet: "HVAC hand",
         finalInspection: "foreman",
       };
       const leadNote =
@@ -1523,7 +1525,11 @@ function subdivisionPanel(state: GameState): string {
               ? `<p class="warn small">Framing draws lumber bundles from the yard — only ${Math.floor((state.lumberYard ?? 0) + (state.lumberFloor ?? 0))} on hand. Order ahead or the frame stalls.</p>`
               : next === "drywall" && state.boardsYard + state.boardsFloor < 20
                 ? `<p class="warn small">Drywall draws boards from the yard — only ${Math.floor(state.boardsYard + state.boardsFloor)} on hand. Order ahead or the boarding stalls.</p>`
-                : next === "deficiencies" && lot.deficiencies?.length
+                : next === "roofing" && state.weatherUntil !== undefined && state.time < state.weatherUntil
+                  ? `<p class="warn small">Precipitation on site — nobody shingles in the rain. The roof crew tarps and waits; wages run, the weather decides.</p>`
+                  : next === "roofing" && crew.some((w) => !certValid(w, "workingAtHeights", state.time))
+                    ? `<p class="warn small">Someone on this roof has no current Working at Heights card — incident risk more than doubles until it's renewed.</p>`
+                    : next === "deficiencies" && lot.deficiencies?.length
                   ? `<p class="warn small">Open deficiencies: ${esc(lot.deficiencies.join("; "))}.</p>`
                   : "";
       return `
@@ -1828,6 +1834,7 @@ function projectCard(state: GameState, p: Project): string {
       ${!p.gig || gigScopeOf(p).includes("hang") ? `<div class="progress"><span>Walls hung</span>${bar(p.hungWalls / wallsScope)}<span>${pct(p.hungWalls / wallsScope)}</span></div>
       <div class="progress"><span>Ceilings hung</span>${bar(p.hungCeilings / ceilScope)}<span>${pct(p.hungCeilings / ceilScope)}</span></div>` : ""}
       ${!p.gig || gigScopeOf(p).includes("tape") ? `<div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>` : ""}
+      ${p.gig && gigScopeOf(p).includes("hvac") ? `<div class="progress"><span>HVAC repair</span>${bar((p.hvacDone ?? 0) / p.totalSqFt, "var(--accent)")}<span>${pct((p.hvacDone ?? 0) / p.totalSqFt)}</span></div>` : ""}
       ${subSection(state, p)}
       ${hints(state, p)}
     </section>`;
@@ -2288,7 +2295,7 @@ function delegationCard(state: GameState): string {
         </div>`;
       } else if (def.id === "serviceDispatch") {
         const c = d.serviceDispatch;
-        const arch = (["repair", "service", "board", "reno"] as const)
+        const arch = (["repair", "service", "board", "reno", "hvac"] as const)
           .map((a) =>
             ruleBtn(def.id, `archetype:${a}`, c.archetypes.includes(a) ? "0" : "1", a, c.archetypes.includes(a)),
           )

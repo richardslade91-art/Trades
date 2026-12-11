@@ -12,6 +12,7 @@ import {
   gigBoardOf,
   gigPayOf,
   gigScopeOf,
+  hasHvacLead,
   gigSlotCap,
   heldGigs,
   isBiddableTender,
@@ -114,7 +115,7 @@ export function defaultDelegation(): DelegationState {
     foremanBoard: { enabled: false },
     serviceDispatch: {
       enabled: false,
-      archetypes: ["repair", "service", "board", "reno"],
+      archetypes: ["repair", "service", "board", "reno", "hvac"],
       minPayPerHour: 60,
       allowRush: false,
       minPromiseDays: 2,
@@ -492,6 +493,7 @@ function runServiceDispatch(state: GameState): void {
     .filter((t) => cfg.allowRush || t.gig!.urgency === "standard")
     .filter((t) => t.gig!.promiseDays >= cfg.minPromiseDays)
     .filter((t) => gigPayPerHour(t) >= cfg.minPayPerHour)
+    .filter((t) => t.gig!.archetype !== "hvac" || hasHvacLead(state))
     .sort((a, b) => gigPayPerHour(b) - gigPayPerHour(a));
   const pick = candidates[0];
   if (!pick) return;

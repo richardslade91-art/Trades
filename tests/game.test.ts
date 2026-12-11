@@ -15,7 +15,7 @@ import { catchUpOffline, deserialize, exportSave, importSave, serialize } from "
 import { assignmentOf, ensureOfflineProject, focusOf, mallTotalPct, setAssignment, shiftHoursBetween } from "../src/game/offline";
 import { buildableComponent, componentLocal, dailyTrade, ensureMegaProjects, projectTotalPct, selfSufficiency, tradeActive, tradeFigures } from "../src/game/industry";
 import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
-import { developerTerms, lotStageLabel, nextGroundTask } from "../src/game/groundwork";
+import { GROUND_ORDER, developerTerms, groundBlocker, lotStageLabel, nextGroundTask, tradeStageLabel } from "../src/game/groundwork";
 import { askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../src/game/sales";
 import { dayOf, daysToMinutes } from "../src/game/clock";
 import { pinPlan, unpinPlan, setCalendarBinding } from "../src/game/actions";
@@ -5332,8 +5332,8 @@ describe("v1.20 Climb the House — framing to final inspection", () => {
   };
   const ORDER = [
     "survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill",
-    "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
-    "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
+    "framing", "roofing", "roughPlumbing", "roughHvac", "roughElectrical", "insulation", "drywall",
+    "painting", "cabinetry", "appliances", "hvacSet", "finishing", "finalInspection", "deficiencies",
   ] as const;
   const advanceLotTo = (lot: NonNullable<ReturnType<typeof fresh>["subdivision"]>["lots"][number], upto: string) => {
     lot.check = { ...(lot.check ?? {}) };
@@ -5512,7 +5512,7 @@ describe("v1.20 Climb the House — framing to final inspection", () => {
       const s = withSubdivision(seed);
       s.time = 300 * 1440 + 7 * 60; // winter
       const lot = s.subdivision!.lots[0];
-      advanceLotTo(lot, "roughPlumbing"); // framed, not insulated: open
+      advanceLotTo(lot, "roofing"); // framed, roof not on: open to the sky (v1.26)
       const investedBefore = lot.invested;
       for (let day = 0; day < 40 && !stormed; day++) {
         advance(s, 1440);
@@ -5542,8 +5542,8 @@ describe("v1.20 Climb the House — framing to final inspection", () => {
       .filter((e) => !e.fault && !e.result.includes("Deficiency list"))
       .map((e) => e.task);
     expect(passed).toEqual([
-      "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
-      "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
+      "framing", "roofing", "roughPlumbing", "roughHvac", "roughElectrical", "insulation", "drywall",
+      "painting", "cabinetry", "appliances", "hvacSet", "finishing", "finalInspection", "deficiencies",
     ]);
   });
 
@@ -5592,8 +5592,8 @@ describe("v1.21 Sellable & Livable — sale, occupancy, build needs, founding", 
   };
   const ORDER = [
     "survey", "clear", "excavate", "plumbing", "electrical", "forming", "pouring", "backfill",
-    "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
-    "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
+    "framing", "roofing", "roughPlumbing", "roughHvac", "roughElectrical", "insulation", "drywall",
+    "painting", "cabinetry", "appliances", "hvacSet", "finishing", "finalInspection", "deficiencies",
   ] as const;
   const completeLot = (s: ReturnType<typeof fresh>, idx = 0) => {
     const lot = s.subdivision!.lots[idx];
@@ -6555,5 +6555,202 @@ describe("v1.25 the calendar — binding phase scheduling", () => {
     delete old.calendar;
     expect(deserialize(JSON.stringify(old))!.calendar).toBeUndefined();
     expect(planWarnings(s, s.calendar!.pins[0])).toBeDefined();
+  });
+});
+
+describe("v1.26 Roof & Air — HVAC trade + roofing phase", () => {
+  const withSubdivision = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 5;
+    s.cash = 200000;
+    s.time = 7 * 60;
+    expect(buySubdivision(s).ok).toBe(true);
+    return s;
+  };
+  const passThrough = (lot: NonNullable<ReturnType<typeof fresh>["subdivision"]>["lots"][number], upto: string) => {
+    lot.check = { ...(lot.check ?? {}) };
+    for (const t of GROUND_ORDER) {
+      if (t === upto) break;
+      lot.done[t] = lot.required[t];
+      lot.check[t] = "passed";
+    }
+    lot.plot.investigated = true;
+  };
+
+  it("order slots: roof after framing, duct between pipe and wire, set after appliances", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    passThrough(lot, "roofing");
+    expect(nextGroundTask(lot)).toBe("roofing");
+    passThrough(lot, "roughHvac");
+    expect(nextGroundTask(lot)).toBe("roughHvac");
+    passThrough(lot, "hvacSet");
+    expect(nextGroundTask(lot)).toBe("hvacSet");
+    const order = GROUND_ORDER as readonly string[];
+    expect(order.indexOf("roofing")).toBe(order.indexOf("framing") + 1);
+    expect(order.indexOf("roughHvac")).toBe(order.indexOf("roughPlumbing") + 1);
+    expect(order.indexOf("roughElectrical")).toBe(order.indexOf("roughHvac") + 1);
+    expect(order.indexOf("hvacSet")).toBe(order.indexOf("appliances") + 1);
+    const html = renderGame(s, "city", null);
+    expect(html).toContain("Roofing — sheathing, underlay, shingles, flashing");
+    expect(html).toContain("Rough-in HVAC — duct, lines, vents");
+    expect(html).toContain("Furnace &amp; AC — set, charge, commission");
+  });
+
+  it("grandfathering: a house past the insertion point owes no roof; a framed house does", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    passThrough(lot, "insulation"); // rough-ins done pre-v1.26 style
+    const raw = JSON.parse(serialize(s));
+    for (const l of raw.subdivision.lots) {
+      delete l.required.roofing; delete l.done.roofing;
+      delete l.required.roughHvac; delete l.done.roughHvac;
+      delete l.required.hvacSet; delete l.done.hvacSet;
+      if (l.check) { delete l.check.roofing; delete l.check.roughHvac; delete l.check.hvacSet; }
+    }
+    // Lot 2 is merely framed: it owes its roof next.
+    const lot2 = raw.subdivision.lots[1];
+    lot2.done = { ...lot2.done };
+    for (const t of GROUND_ORDER) {
+      if (t === "roofing") break;
+      lot2.done[t] = lot2.required[t] ?? 100;
+    }
+    lot2.check = { survey: "passed", clear: "passed", excavate: "passed", plumbing: "passed", electrical: "passed", forming: "passed", pouring: "passed", backfill: "passed", framing: "passed" };
+    for (const t of ["roughPlumbing", "roughElectrical", "insulation", "drywall"]) lot2.done[t] = 0;
+    const loaded = deserialize(JSON.stringify(raw))!;
+    const l0 = loaded.subdivision!.lots[0];
+    expect(l0.check?.roofing).toBe("passed");
+    expect(l0.check?.roughHvac).toBe("passed");
+    expect(l0.log.some((e) => e.result.includes("grandfathered"))).toBe(true);
+    expect(nextGroundTask(l0)).toBe("insulation");
+    const l1 = loaded.subdivision!.lots[1];
+    expect(l1.check?.roofing).toBeUndefined();
+    expect(nextGroundTask(l1)).toBe("roofing");
+    // Skills seed from kin on old saves.
+    const raw2 = JSON.parse(serialize(fresh()));
+    for (const w of raw2.workers) { delete w.xp.roofing; delete w.xp.hvac; }
+    const loaded2 = deserialize(JSON.stringify(raw2))!;
+    for (const w of loaded2.workers) {
+      expect(w.xp.roofing).toBeGreaterThanOrEqual(0);
+      expect(w.xp.hvac).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("roofing is roofers' work: framer assists, plumber refused, lead gates, heights card warned", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    passThrough(lot, "roofing");
+    const apprentice = makeWorker(901, "Apprentice Roofer", "apprentice", "oldSchool", { time: s.time });
+    apprentice.trade = "roofing";
+    const lead = makeWorker(902, "Lead Roofer", "journeyperson", "oldSchool", { time: s.time });
+    lead.trade = "roofing";
+    const framer = makeWorker(903, "Framer", "journeyperson", "oldSchool", { time: s.time });
+    framer.trade = "framing";
+    const plumber = makeWorker(904, "Plumber", "journeyperson", "oldSchool", { time: s.time });
+    plumber.trade = "plumbing";
+    s.workers.push(apprentice, lead, framer, plumber);
+    expect(tradeStageLabel(lead)).toBe("Journeyperson Roofer");
+    expect(groundBlocker(framer, "roofing")).toBeNull();
+    expect(assignGroundwork(s, plumber.id, lot.id).ok).toBe(false);
+    // Apprentice alone: no lead, no shingles.
+    expect(assignGroundwork(s, apprentice.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.roofing).toBe(0);
+    // Lead arrives without a heights card: warned, then progress.
+    delete lead.certs.workingAtHeights;
+    const warned = assignGroundwork(s, lead.id, lot.id);
+    expect(warned.ok).toBe(true);
+    if (warned.ok) expect(warned.message).toContain("Working at Heights");
+    advance(s, 4 * 60);
+    expect(lot.done.roofing).toBeGreaterThan(0);
+    // Rain window: precipitation stalls the roof cold.
+    const before = lot.done.roofing;
+    s.weatherUntil = s.time + 24 * 60;
+    advance(s, 4 * 60);
+    expect(lot.done.roofing).toBe(before);
+  });
+
+  it("a failed roof inspection can leak — and it bills", () => {
+    let leaked = false;
+    for (let seed = 1; seed < 120 && !leaked; seed++) {
+      const s = withSubdivision(seed);
+      const lot = s.subdivision!.lots[0];
+      passThrough(lot, "roofing");
+      lot.done.roofing = lot.required.roofing - 5;
+      const player = s.workers.find((w) => w.isPlayer)!;
+      assignGroundwork(s, player.id, lot.id);
+      for (let h = 0; h < 8 && lot.check?.roofing !== "passed" && !lot.log.some((e) => e.fault && e.result.includes("leak")); h++)
+        advance(s, 60);
+      if (lot.log.some((e) => e.fault && e.result.includes("leak"))) {
+        leaked = true;
+        expect(lot.check?.roofing).toBe("fault");
+        expect(nextGroundTask(lot)).toBe("roofing");
+      }
+    }
+    expect(leaked).toBe(true);
+  });
+
+  it("HVAC gates: apprentice hangs duct under a lead; electrician refused; set is HVAC work", () => {
+    const s = withSubdivision();
+    const lot = s.subdivision!.lots[0];
+    passThrough(lot, "roughHvac");
+    const apprentice = makeWorker(911, "Apprentice HVAC", "apprentice", "detailOriented", { time: s.time });
+    apprentice.trade = "hvac";
+    const lead = makeWorker(912, "Lead HVAC", "journeyperson", "detailOriented", { time: s.time });
+    lead.trade = "hvac";
+    const electrician = makeWorker(913, "Electrician", "journeyperson", "detailOriented", { time: s.time });
+    electrician.trade = "electrical";
+    s.workers.push(apprentice, lead, electrician);
+    expect(tradeStageLabel(lead)).toBe("Journeyperson HVAC hand");
+    expect(assignGroundwork(s, electrician.id, lot.id).ok).toBe(false);
+    expect(assignGroundwork(s, apprentice.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.roughHvac).toBe(0); // no lead, no duct sign-off
+    expect(assignGroundwork(s, lead.id, lot.id).ok).toBe(true);
+    advance(s, 4 * 60);
+    expect(lot.done.roughHvac).toBeGreaterThan(0);
+    expect(groundBlocker(electrician, "hvacSet")).not.toBeNull();
+    expect(groundBlocker(lead, "hvacSet")).toBeNull();
+  });
+
+  it("furnace no-heat archetype: winter-weighted owner board, never the prologue, worked and paid", () => {
+    const s = fresh(3);
+    s.time = 300 * 1440 + 7 * 60; // winter
+    let hvacCards = 0;
+    for (let i = 0; i < 40; i++) {
+      const board = generateGigs(s, createRng(1000 + i), 6);
+      hvacCards += board.filter((t) => t.gig?.archetype === "hvac").length;
+    }
+    expect(hvacCards).toBeGreaterThan(10);
+    const card = generateGigs(s, createRng(7), 6).find((t) => t.gig?.archetype === "hvac")
+      ?? (() => { for (let i = 0; i < 50; i++) { const c = generateGigs(s, createRng(500 + i), 6).find((t) => t.gig?.archetype === "hvac"); if (c) return c; } })();
+    expect(card).toBeDefined();
+    expect(card!.gig!.scope).toEqual(["hvac"]);
+    expect(card!.gig!.urgency).toBe("emergency");
+    expect(card!.gig!.promiseDays).toBe(1);
+    // Prologue board never posts it.
+    const careerState = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 3, careerStart: true });
+    careerState.time = 300 * 1440 + 7 * 60;
+    for (let i = 0; i < 20; i++) {
+      const board = generateGigs(careerState, createRng(2000 + i), 3);
+      expect(board.some((t) => t.gig?.archetype === "hvac")).toBe(false);
+    }
+    // Accept and work the call to completion.
+    s.serviceBoard = [card!];
+    s.cash = 50000;
+    // Licence gate: no HVAC lead, no furnace call.
+    const refused = acceptGig(s, card!.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain("HVAC journeyperson");
+    s.workers.find((w) => w.isPlayer)!.xp.hvac = xpForLevel(13);
+    expect(acceptGig(s, card!.id).ok).toBe(true);
+    const p = activeProjects(s).find((x) => x.gig?.archetype === "hvac")!;
+    expect(gigNextTask(p)).toBe("hvacCall");
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(travelWorkerToGig(s, player.id, p.id).ok).toBe(true);
+    expect(assignTask(s, player.id, "hvacCall").ok).toBe(true);
+    for (let day = 0; day < 5 && !p.completed; day++) advance(s, 1440);
+    expect(p.completed).toBe(true);
+    expect(s.juggleStats?.serviceIncome ?? 0).toBeGreaterThan(0);
   });
 });

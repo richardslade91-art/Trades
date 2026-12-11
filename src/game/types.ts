@@ -22,7 +22,9 @@ export type SkillId =
   | "painting"
   | "cabinetry"
   | "appliances"
-  | "finishing";
+  | "finishing"
+  | "roofing"
+  | "hvac";
 
 export type SkillGroup = "Procurement" | "Field" | "Oversight" | "Business";
 
@@ -91,6 +93,8 @@ export type TradeId =
   | "concrete"
   | "painting"
   | "cabinetry"
+  | "roofing"
+  | "hvac"
   | "general";
 
 /** The body under the skills (v1.16). Four attributes, no hard cap:
@@ -125,6 +129,7 @@ export type TaskId =
   | "hangCeilings"
   | "tape"
   | "fixFaults"
+  | "hvacCall"
   | "practice"
   | "surveyLot"
   | "clearLot"
@@ -135,13 +140,16 @@ export type TaskId =
   | "pourLot"
   | "backfillLot"
   | "frameLot"
+  | "roofLot"
   | "roughPipeLot"
+  | "roughHvacLot"
   | "roughWireLot"
   | "insulateLot"
   | "boardLot"
   | "paintLot"
   | "cabinetLot"
   | "applianceLot"
+  | "hvacSetLot"
   | "finishLot"
   | "finalLot"
   | "deficiencyLot";
@@ -161,13 +169,16 @@ export type GroundTaskId =
   | "pouring"
   | "backfill"
   | "framing"
+  | "roofing"
   | "roughPlumbing"
+  | "roughHvac"
   | "roughElectrical"
   | "insulation"
   | "drywall"
   | "painting"
   | "cabinetry"
   | "appliances"
+  | "hvacSet"
   | "finishing"
   | "finalInspection"
   | "deficiencies";
@@ -351,10 +362,10 @@ export interface SubContract {
 
 /** Partial-scope phases a freelance gig can touch (v1.13). These are
  * the built phases only; unbuilt pipeline trades are not advertised. */
-export type GigPhase = "framing" | "insulation" | "hang" | "tape";
+export type GigPhase = "framing" | "insulation" | "hang" | "tape" | "hvac";
 
 /** The four Slice 1 gig archetypes: different days of work, not sizes. */
-export type GigArchetype = "repair" | "service" | "reno" | "board";
+export type GigArchetype = "repair" | "service" | "reno" | "board" | "hvac";
 
 /**
  * A freelance gig's contract terms (v1.13, The Juggle Slice 1).
@@ -480,6 +491,9 @@ export interface Project {
   hungWalls: number;
   hungCeilings: number;
   taped: number;
+  /** HVAC service-call progress in scope units (v1.26). Absent on
+   * every project that is not a furnace/AC call — reads as 0. */
+  hvacDone?: number;
   /** The plot this project is built on. Absent on pre-v1.0 saves. */
   plot?: Plot;
   /** True for mid/big commercial new-builds (4,500+ sq ft): the site

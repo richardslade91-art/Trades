@@ -51,6 +51,8 @@ export const TRADE_LABELS: Record<TradeId, string> = {
   concrete: "Concrete hand",
   painting: "Painter",
   cabinetry: "Cabinetmaker",
+  roofing: "Roofer",
+  hvac: "HVAC hand",
   general: "General hand",
 };
 
@@ -91,6 +93,8 @@ export function deriveTrade(w: Worker): TradeId {
     { trade: "concrete", level: Math.max(skillLevel(w, "forming"), skillLevel(w, "pouring")) },
     { trade: "painting", level: skillLevel(w, "painting") },
     { trade: "cabinetry", level: skillLevel(w, "cabinetry") },
+    { trade: "roofing", level: skillLevel(w, "roofing") },
+    { trade: "hvac", level: skillLevel(w, "hvac") },
   ];
   ranked.sort((a, b) => b.level - a.level);
   // A foreman whose eye outranks their hands is a general hand.
@@ -112,7 +116,7 @@ export function tradeOf(w: Worker, state?: GameState): TradeId {
 
 export const TRADE_IDS: TradeId[] = [
   "undecided", "framing", "insulation", "drywall", "plumbing",
-  "electrical", "excavation", "surveying", "concrete", "painting", "cabinetry", "general",
+  "electrical", "excavation", "surveying", "concrete", "painting", "cabinetry", "roofing", "hvac", "general",
 ];
 
 /* ---------- The subdivision ---------- */
@@ -144,13 +148,16 @@ export const GROUND_EQUIPMENT_PER_DAY: Record<GroundTaskId, number> = {
   // Climb (v1.20): scaffold and lift, blower, sprayer — modest
   // rents; the house itself is the material bill.
   framing: 80,
+  roofing: 60,
   roughPlumbing: 40,
+  roughHvac: 45,
   roughElectrical: 30,
   insulation: 50,
   drywall: 40,
   painting: 30,
   cabinetry: 20,
   appliances: 20,
+  hvacSet: 35,
   finishing: 20,
   finalInspection: 0,
   deficiencies: 0,
@@ -176,13 +183,16 @@ export const GROUND_MATERIAL_PER_UNIT: Record<GroundTaskId, number> = {
   // are per-lot consumables — pipe and wire in the walls, batts,
   // paint, cabinets, appliances, trim.
   framing: 0,
+  roofing: 1.5,
   roughPlumbing: 3.5,
+  roughHvac: 3.2,
   roughElectrical: 3,
   insulation: 1.2,
   drywall: 0,
   painting: 0.55,
   cabinetry: 18,
   appliances: 55,
+  hvacSet: 75,
   finishing: 4,
   finalInspection: 0,
   deficiencies: 2,
@@ -204,8 +214,14 @@ export const GROUND_ORDER: GroundTaskId[] = [
   // Climb the house (v1.20, Slice 3): frame, rough-ins inspected
   // before anything covers them, insulate, board, paint, cabinets,
   // appliances, finishing, final inspection, deficiencies closed.
-  "framing", "roughPlumbing", "roughElectrical", "insulation", "drywall",
-  "painting", "cabinetry", "appliances", "finishing", "finalInspection", "deficiencies",
+  // Roof & Air (v1.26): the roof closes the house right after
+  // framing — before rough-ins fill the walls, weather gets a
+  // say. Rough-in order among the mechanicals: plumbing deepest
+  // (stack and drains set the geometry), HVAC duct next (the
+  // biggest runs claim the chases), electrical last (wire flexes
+  // around both). The furnace/AC set lands with the appliances.
+  "framing", "roofing", "roughPlumbing", "roughHvac", "roughElectrical", "insulation", "drywall",
+  "painting", "cabinetry", "appliances", "hvacSet", "finishing", "finalInspection", "deficiencies",
 ];
 
 /** The worker-task each groundwork step rides on. */
@@ -219,13 +235,16 @@ export const GROUND_TASK_OF: Record<GroundTaskId, TaskId> = {
   pouring: "pourLot",
   backfill: "backfillLot",
   framing: "frameLot",
+  roofing: "roofLot",
   roughPlumbing: "roughPipeLot",
+  roughHvac: "roughHvacLot",
   roughElectrical: "roughWireLot",
   insulation: "insulateLot",
   drywall: "boardLot",
   painting: "paintLot",
   cabinetry: "cabinetLot",
   appliances: "applianceLot",
+  hvacSet: "hvacSetLot",
   finishing: "finishLot",
   finalInspection: "finalLot",
   deficiencies: "deficiencyLot",
@@ -244,13 +263,16 @@ export const GROUND_TASK_INFO: Record<
   pouring: { label: "Pouring", skill: "pouring", verb: "Pour", checkLabel: "Foundation check" },
   backfill: { label: "Backfill & grade", skill: "excavation", verb: "Backfill", checkLabel: "Grade check" },
   framing: { label: "Framing", skill: "framing", verb: "Frame", checkLabel: "Framing inspection" },
+  roofing: { label: "Roofing", skill: "roofing", verb: "Roof", checkLabel: "Roof inspection" },
   roughPlumbing: { label: "Rough-in plumbing", skill: "plumbing", verb: "Rough in pipe", checkLabel: "Rough-in plumbing inspection" },
+  roughHvac: { label: "Rough-in HVAC", skill: "hvac", verb: "Hang duct", checkLabel: "Mechanical rough-in inspection" },
   roughElectrical: { label: "Rough-in electrical", skill: "electrical", verb: "Rough in wire", checkLabel: "Rough-in electrical inspection" },
   insulation: { label: "Insulation", skill: "insulation", verb: "Insulate", checkLabel: "Close-in inspection" },
   drywall: { label: "Drywall — hang & tape", skill: "boardHanging", verb: "Board", checkLabel: "Drywall check" },
   painting: { label: "Painting", skill: "painting", verb: "Paint", checkLabel: "Paint check" },
   cabinetry: { label: "Cabinetry", skill: "cabinetry", verb: "Install cabinets", checkLabel: "Cabinet check" },
   appliances: { label: "Appliances", skill: "appliances", verb: "Hook up appliances", checkLabel: "Appliance commissioning check" },
+  hvacSet: { label: "Furnace & AC set", skill: "hvac", verb: "Set the furnace", checkLabel: "Mechanical commissioning check" },
   finishing: { label: "Finishing", skill: "finishing", verb: "Finish", checkLabel: "Finishing walk" },
   finalInspection: { label: "Final inspection", skill: "qualityControl", verb: "Walk the final", checkLabel: "Final inspection" },
   deficiencies: { label: "Deficiency closure", skill: "finishing", verb: "Close deficiencies", checkLabel: "Deficiency sign-off" },
@@ -275,13 +297,16 @@ export function lotRequired(footprintSqFt: number, plot: Plot): Record<GroundTas
     // deficiencies placeholder is re-sized at final inspection by
     // the list the inspector actually writes.
     framing: Math.round(footprintSqFt * 2),
+    roofing: Math.round(footprintSqFt * 1.15),
     roughPlumbing: Math.round(footprintSqFt / 6),
+    roughHvac: Math.round(footprintSqFt / 7),
     roughElectrical: Math.round(footprintSqFt / 8),
     insulation: Math.round(footprintSqFt * 1.8),
     drywall: Math.round(footprintSqFt * 2.2),
     painting: Math.round(footprintSqFt * 2),
     cabinetry: Math.round(footprintSqFt / 8),
     appliances: 48,
+    hvacSet: 36,
     finishing: Math.round(footprintSqFt / 4),
     finalInspection: 40,
     deficiencies: Math.round(footprintSqFt / 20),
@@ -301,13 +326,16 @@ export const BUILD_ORDER: { id: string; label: string; slice: number }[] = [
   { id: "pouring", label: "Pouring — foundation & cure", slice: 2 },
   { id: "backfill", label: "Backfill & grade", slice: 2 },
   { id: "framing", label: "Framing", slice: 3 },
+  { id: "roofing", label: "Roofing — sheathing, underlay, shingles, flashing", slice: 3 },
   { id: "roughPlumbing", label: "Rough-in plumbing — stack, vents, supply & drain", slice: 3 },
+  { id: "roughHvac", label: "Rough-in HVAC — duct, lines, vents", slice: 3 },
   { id: "roughElectrical", label: "Rough-in electrical — panel, circuits, boxes", slice: 3 },
   { id: "insulation", label: "Insulation", slice: 3 },
   { id: "drywall", label: "Drywall — hang & tape", slice: 3 },
   { id: "painting", label: "Painting", slice: 3 },
   { id: "cabinetry", label: "Cabinetry", slice: 3 },
   { id: "appliances", label: "Appliances — hookup & test", slice: 3 },
+  { id: "hvacSet", label: "Furnace & AC — set, charge, commission", slice: 3 },
   { id: "finishing", label: "Finishing — trim, doors, hardware", slice: 3 },
   { id: "finalInspection", label: "Final inspection", slice: 3 },
   { id: "deficiencies", label: "Deficiencies closed", slice: 3 },
@@ -344,14 +372,17 @@ export const lotStageLabel = (lot: Lot, time = 0): string => {
     pouring: ["Formed", "Pouring"],
     backfill: ["Poured", "Backfilling"],
     framing: ["Foundation in — ready to frame", "Framing"],
-    roughPlumbing: ["Framed", "Roughing in plumbing"],
-    roughElectrical: ["Plumbing roughed in", "Roughing in electrical"],
+    roofing: ["Framed — open to the sky", "Roofing"],
+    roughPlumbing: ["Roof on — dried in", "Roughing in plumbing"],
+    roughHvac: ["Plumbing roughed in", "Hanging duct"],
+    roughElectrical: ["Duct in", "Roughing in electrical"],
     insulation: ["Rough-ins in", "Insulating"],
     drywall: ["Insulated", "Boarding & taping"],
     painting: ["Boarded", "Painting"],
     cabinetry: ["Painted", "Installing cabinets"],
     appliances: ["Cabinets in", "Hooking up appliances"],
-    finishing: ["Appliances in", "Finishing"],
+    hvacSet: ["Appliances in", "Setting the furnace"],
+    finishing: ["Mechanicals commissioned", "Finishing"],
     finalInspection: ["Finished", "Final inspection"],
     deficiencies: ["Final inspection done", "Closing deficiencies"],
   };
@@ -367,8 +398,8 @@ export function lotWipValue(state: GameState, lot: Lot): number {
   const taskValue: Record<GroundTaskId, number> = {
     survey: 400, clear: 900, excavate: 2400, plumbing: 2600, electrical: 1800,
     forming: 2200, pouring: 3400, backfill: 1100,
-    framing: 6500, roughPlumbing: 3200, roughElectrical: 2800, insulation: 2400,
-    drywall: 5200, painting: 2600, cabinetry: 3800, appliances: 3400,
+    framing: 6500, roofing: 4200, roughPlumbing: 3200, roughHvac: 3400, roughElectrical: 2800, insulation: 2400,
+    drywall: 5200, painting: 2600, cabinetry: 3800, appliances: 3400, hvacSet: 3800,
     finishing: 3000, finalInspection: 800, deficiencies: 600,
   };
   let v = landShare + lot.invested;
@@ -402,13 +433,19 @@ const TASK_TRADES: Record<GroundTaskId, TradeId[] | "any"> = {
   // drywallers welcome; the final walk and deficiency closure
   // are anyone's eyes and hands under a lead.
   framing: ["framing", "general", "undecided"],
+  // Roofing is its own trade (v1.26 design call): framers may
+  // assist — sheathing is carpentry at pitch — but the lead is a
+  // roofer, and shingle layout/flashing is roofer's judgement.
+  roofing: ["roofing", "framing", "undecided"],
   roughPlumbing: ["plumbing", "undecided"],
+  roughHvac: ["hvac", "undecided"],
   roughElectrical: ["electrical", "undecided"],
   insulation: ["insulation", "general", "undecided"],
   drywall: ["drywall", "general", "undecided"],
   painting: ["painting", "general", "undecided"],
   cabinetry: ["cabinetry", "framing", "undecided"],
   appliances: ["plumbing", "electrical", "general", "undecided"],
+  hvacSet: ["hvac", "undecided"],
   finishing: ["framing", "cabinetry", "drywall", "general", "undecided"],
   finalInspection: "any",
   deficiencies: "any",
@@ -422,13 +459,16 @@ const TASK_OWNERS: Partial<Record<GroundTaskId, string>> = {
   forming: "forming is concrete and framing work",
   pouring: "the pour is concrete work",
   framing: "framing is framers' work",
+  roofing: "roofing is roofers' work (framers may assist)",
   roughPlumbing: "rough-in plumbing is plumbers' work",
+  roughHvac: "ductwork is HVAC hands' work",
   roughElectrical: "rough-in electrical is electricians' work",
   insulation: "insulating is insulators' work",
   drywall: "board and tape is drywallers' work",
   painting: "painting is painters' work",
   cabinetry: "cabinetry is cabinetmakers' and framers' work",
   appliances: "appliance hookups are plumbers' and electricians' work",
+  hvacSet: "the furnace set is HVAC hands' work",
   finishing: "finishing is carpentry work",
 };
 
@@ -461,10 +501,13 @@ const TASK_LEADS: Partial<Record<GroundTaskId, TradeId[]>> = {
   // drywall, painting, finishing and deficiency closure need no
   // lead — their inspections are the gate.
   framing: ["framing"],
+  roofing: ["roofing"],
   roughPlumbing: ["plumbing"],
+  roughHvac: ["hvac"],
   roughElectrical: ["electrical"],
   cabinetry: ["cabinetry", "framing"],
   appliances: ["plumbing", "electrical"],
+  hvacSet: ["hvac"],
   finalInspection: ["general"],
 };
 
@@ -521,6 +564,9 @@ export function groundFit(w: Worker, task: GroundTaskId): { rate: number; fatigu
     (task === "pouring" && trade === "concrete") ||
     ((task === "clear" || task === "backfill") && (trade === "excavation" || trade === "general")) ||
     (task === "framing" && trade === "framing") ||
+    (task === "roofing" && trade === "roofing") ||
+    (task === "roughHvac" && trade === "hvac") ||
+    (task === "hvacSet" && trade === "hvac") ||
     (task === "roughPlumbing" && trade === "plumbing") ||
     (task === "roughElectrical" && trade === "electrical") ||
     (task === "insulation" && trade === "insulation") ||

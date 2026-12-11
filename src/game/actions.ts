@@ -31,6 +31,7 @@ import {
   gigBoardOf,
   gigSlotCap,
   grantCert,
+  hasHvacLead,
   heldGigs,
   isGigProject,
   gigPayOf,
@@ -123,6 +124,10 @@ export function taskBlocker(state: GameState, workerId: number, taskId: TaskId):
   // Service sites have no yard to stock from and no hole to dig
   // (v1.14): the client supplies material, the scope is the scope.
   const assigned = workerProject(state, w);
+  // HVAC calls are their own scope (v1.26): no furnace work on a
+  // board job, and the call itself is the whole job.
+  if (taskId === "hvacCall" && !(assigned?.gig?.scope.includes("hvac")))
+    return "No HVAC call on this job — furnace work posts to the service board";
   if (assigned && isGigProject(assigned) && (taskId === "stockFloors" || taskId === "excavate"))
     return "No yard work on a service site — the client supplies material";
   return null;
@@ -232,10 +237,10 @@ export function hire(state: GameState, role: Role): ActionResult {
   if (role !== "labourer" && role !== "pm") {
     const roll = (w.id * 2654435761 + name.length * 40503) % 100;
     const arrived: TradeId =
-      roll < 26 ? "drywall" : roll < 44 ? "framing" : roll < 54 ? "insulation" :
-      roll < 63 ? "plumbing" : roll < 72 ? "electrical" : roll < 77 ? "excavation" :
-      roll < 80 ? "surveying" : roll < 85 ? "concrete" : roll < 91 ? "painting" :
-      roll < 96 ? "cabinetry" : "general";
+      roll < 22 ? "drywall" : roll < 38 ? "framing" : roll < 48 ? "insulation" :
+      roll < 57 ? "plumbing" : roll < 66 ? "electrical" : roll < 71 ? "excavation" :
+      roll < 74 ? "surveying" : roll < 79 ? "concrete" : roll < 84 ? "painting" :
+      roll < 88 ? "cabinetry" : roll < 92 ? "roofing" : roll < 95 ? "hvac" : "general";
     w.trade = arrived;
     // Their trade's skill arrives with them where the skill exists.
     const lvl = ROLE_INFO[role].baseLevel;
@@ -250,6 +255,8 @@ export function hire(state: GameState, role: Role): ActionResult {
       w.xp.pouring = Math.max(w.xp.pouring, xpForLevel(Math.max(1, lvl - 1)));
     }
     if (arrived === "painting") w.xp.painting = Math.max(w.xp.painting, xpForLevel(lvl));
+    if (arrived === "roofing") w.xp.roofing = Math.max(w.xp.roofing, xpForLevel(lvl));
+    if (arrived === "hvac") w.xp.hvac = Math.max(w.xp.hvac, xpForLevel(lvl));
     if (arrived === "cabinetry") {
       w.xp.cabinetry = Math.max(w.xp.cabinetry, xpForLevel(lvl));
       w.xp.finishing = Math.max(w.xp.finishing, xpForLevel(Math.max(1, lvl - 1)));
@@ -1066,7 +1073,7 @@ export function setPolicyRule(state: GameState, id: PolicyId, rule: string, valu
     else if (rule === "strainCap") c.strainCap = num >= 1 ? 1 : 0;
     else if (rule.startsWith("archetype:")) {
       const arch = rule.slice("archetype:".length) as GigArchetype;
-      if (!["repair", "service", "board", "reno"].includes(arch)) return fail("Unknown archetype.");
+      if (!["repair", "service", "board", "reno", "hvac"].includes(arch)) return fail("Unknown archetype.");
       c.archetypes = value === "1"
         ? [...new Set([...c.archetypes, arch])]
         : c.archetypes.filter((a) => a !== arch);
@@ -1258,6 +1265,8 @@ export function acceptGig(state: GameState, tenderId: number): ActionResult {
   const board = gigBoardOf(state);
   const t = board.find((x) => x.id === tenderId);
   if (!t) return fail("That gig is gone.");
+  if (t.gig?.archetype === "hvac" && !hasHvacLead(state))
+    return fail("A furnace call is licensed mechanical work — you need an HVAC journeyperson on staff (or your own HVAC skill at level 13) before the street trusts you with no-heat calls.");
   // A pre-v1.13 board card has no terms: it accepts as legacy
   // full-scope work at a deterministic place in town.
   const gig: GigInfo = t.gig ?? {
@@ -2397,9 +2406,16 @@ export function assignGroundwork(state: GameState, workerId: number, lotId: stri
   w.lotId = lotId;
   w.task = GROUND_TASK_OF[task];
   notePlanWork(state, w);
+  // Working at Heights (v1.26): roofing on an expired or missing
+  // card is allowed and warned — the risk is priced in the sim,
+  // and the warning is printed before anyone climbs.
+  const heightWarn =
+    task === "roofing" && !certValid(w, "workingAtHeights", state.time)
+      ? ` Warning: ${w.name} has no current Working at Heights card — roofing risk more than doubles.`
+      : "";
   return {
     ok: true,
-    message: `${w.name} (${tradeStageLabel(w)}) → Lot ${lot.number}: ${GROUND_TASK_INFO[task].label.toLowerCase()}.`,
+    message: `${w.name} (${tradeStageLabel(w)}) → Lot ${lot.number}: ${GROUND_TASK_INFO[task].label.toLowerCase()}.${heightWarn}`,
   };
 }
 
