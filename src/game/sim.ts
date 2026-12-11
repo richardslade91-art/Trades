@@ -149,6 +149,7 @@ import {
 } from "./heirlooms";
 import { recordSnapshot } from "./ledger";
 import { dailyStory } from "./story";
+import { dailyAegis, isFractured, salvagePriceMult } from "./aegis";
 import { dailyScenario } from "./scenarios";
 import { dailySupply, supplyPriceMult, supplyShortageMult } from "./supply";
 import {
@@ -317,6 +318,9 @@ export const boardPrice = (state: GameState): number => {
   // v1.22: a local board plant takes the freight out of the price.
   if (state.industry?.components?.boardPlant?.local) price *= 0.95;
   price *= supplyPriceMult(state, "boards");
+  // Act II (v1.40): the salvage economy — scarcity pressure,
+  // eased by salvage on hand. Exactly 1 before the Fracturing.
+  price *= salvagePriceMult(state);
   return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
@@ -328,6 +332,7 @@ export const lumberPrice = (state: GameState): number => {
   // v1.22: a local lumber mill takes the freight out of the price.
   if (state.industry?.components?.lumberMill?.local) price *= 0.95;
   price *= supplyPriceMult(state, "lumber");
+  price *= salvagePriceMult(state);
   return Math.round(price * gordDiscount(state) * 100) / 100;
 };
 
@@ -550,6 +555,17 @@ function stepWorld(
         for (const ev of dailyStory(state, today))
           addLog(state, { kind: "info", title: ev.title, body: ev.body });
       }
+      // The Aegis Arc, Phase A (v1.40): the offer, the bastions,
+      // the gathering Rifts. Pre-trigger this writes nothing and
+      // draws no RNG — Act I plays v1.39 exactly. Offline is the
+      // fairness switch: nobody dies while the player is away.
+      if (rolledDay) {
+        for (const ev of dailyAegis(state, today, rng, offline)) {
+          if (ev.legacy) state.legacyScore = legacyOf(state) + ev.legacy;
+          if (ev.history) addHistory(state, { kind: "milestone", text: ev.history });
+          addLog(state, { kind: ev.kind, title: ev.title, body: ev.body });
+        }
+      }
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.
       // Prologue board behaviour is Slice 1 exactly. Only
@@ -597,9 +613,12 @@ function stepWorld(
   state.orders = state.orders.filter((o) => o.arrivesAt > state.time);
 
   // The supplier restocks slowly. The premium shelf (v1.29)
-  // restocks slower still, once it exists.
-  state.supplier.stock = Math.min(2000, state.supplier.stock + 30 * hours);
-  state.supplier.lumberStock = Math.min(300, (state.supplier.lumberStock ?? 300) + 30 * hours);
+  // restocks slower still, once it exists. In Act II the yard
+  // is a salvage exchange: stock is finite per cycle and the
+  // restock runs at half pace (v1.40).
+  const restock = isFractured(state) ? 15 : 30;
+  state.supplier.stock = Math.min(2000, state.supplier.stock + restock * hours);
+  state.supplier.lumberStock = Math.min(300, (state.supplier.lumberStock ?? 300) + restock * hours);
   if (state.supplier.premiumStock) {
     state.supplier.premiumStock.boards = Math.min(
       PREMIUM_STOCK_CAP.boards,

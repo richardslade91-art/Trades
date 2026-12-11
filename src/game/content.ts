@@ -837,6 +837,33 @@ export const CARDS: CardDef[] = [
     realWorld: "Tradespeople keep tools for decades; a journeyperson's kit is capital, identity and inheritance at once.",
     hint: "Earn an heirloom",
   },
+  {
+    id: "damagedStructure",
+    theme: "site",
+    terms: [],
+    title: "Reading a damaged building",
+    body: "After a breach, the building tells you what happened if you read it in order: load path first — what is still carrying what — then connections, then finishes. Cracks that step through mortar joints are movement; cracks through units are force. A wall out of plumb is a decision someone else made for you. Never enter a compromised structure to save material: shore from outside, or let it go.",
+    realWorld: "Post-disaster assessment (ATC-20 placarding) sorts buildings green, yellow, red — inspected, restricted, unsafe — and the red tag means nobody enters, whatever is inside.",
+    hint: "Survive the Fracturing",
+  },
+  {
+    id: "disasterBasics",
+    theme: "people",
+    terms: [],
+    title: "The first seventy-two hours",
+    body: "Disaster response runs on triage of attention: life safety, then shelter, then water and heat, then everything else. The muster list matters more than the tool list — know who is where before you need to know. Rotate people before they break; exhaustion makes its own casualties. And say the names of the hurt and the dead out loud: a crew that grieves together keeps working together.",
+    realWorld: "Emergency management plans for 72 hours of self-sufficiency; Canadian municipalities and the Red Cross teach exactly that window — water, heat, medication, and a list of who checks on whom.",
+    hint: "Meet a Rift breach, however it ends",
+  },
+  {
+    id: "bastionBuilding",
+    theme: "town",
+    terms: [],
+    title: "Building is the defence",
+    body: "A bastion is not a wall; it is everything standing inside it. The arena you funded is where people shelter. Occupied houses are hearths that hold a street. A stocked yard is preparation you can touch. Defense Rating is the built world read as a fortification — which means every honest building you raised in the calm was a military decision you didn't know you were making.",
+    realWorld: "Resilience research says the same of real towns: social infrastructure — halls, arenas, libraries — is what communities actually shelter in, and it is built in peacetime or not at all.",
+    hint: "Repel an intrusion",
+  },
 ];
 
 export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);

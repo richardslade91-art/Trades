@@ -64,6 +64,8 @@ import {
 } from "./state";
 import { activeSub, addLog, applyLivePromptOutcome, boardPrice, dugOf, framedOf, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, maybeUnlock, projectCompletion, projectHung, setPrimaryTrait } from "./sim";
 import { roundGrade, roundScore } from "./minigame";
+import { AEGIS_DEFER_DAYS, fracture } from "./aegis";
+import type { MusterChoice } from "./types";
 import { TRAITS } from "./content";
 import {
   assignmentOf,
@@ -799,6 +801,45 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
       };
     }
     return { ok: true, message: "Not yet. The tools stay out of the box a while longer." };
+  }
+  if (choice.id === "aegisTurn") {
+    // The Turn (v1.40): permanent, opt-in, deferrable forever.
+    // Handled before any rng is drawn — the Fracturing is
+    // authored, not rolled.
+    const today = dayOf(state.time);
+    if (optionId === "defer") {
+      state.aegis = { ...(state.aegis ?? {}), deferUntilDay: today + AEGIS_DEFER_DAYS };
+      addLog(state, {
+        kind: "info",
+        title: "Not yet",
+        body: "Bev nods like she expected it. \"The calm's worth keeping,\" she says. \"I'll ask again when the sky does.\" Nothing changes. The work goes on as it always has.",
+      });
+      return { ok: true, message: "Not yet. The calm holds, and the question will return in 30 days." };
+    }
+    for (const ev of fracture(state, today)) {
+      if (ev.legacy) state.legacyScore = legacyOf(state) + ev.legacy;
+      if (ev.history) addHistory(state, { kind: "milestone", text: ev.history });
+      addLog(state, { kind: ev.kind, title: ev.title, body: ev.body });
+    }
+    return {
+      ok: true,
+      message: "The sky breaks. The towns are bastions now, and everything you built is the defence.",
+    };
+  }
+  if (choice.id === "aegisMuster") {
+    const f = state.aegis?.forecast;
+    if (f && (optionId === "hold" || optionId === "evacuate" || optionId === "overload")) {
+      f.muster = optionId as MusterChoice;
+      const line =
+        optionId === "hold"
+          ? "Everyone stands. Bev reads the list twice."
+          : optionId === "evacuate"
+            ? "Nobody stands. The outer works are given up before they're taken."
+            : "The pylons will burn bright. Gord crosses himself, then checks the salvage ledger.";
+      addLog(state, { kind: "warn", title: "The muster is set", body: line });
+      return { ok: true, message: line };
+    }
+    return fail("No breach is gathering.");
   }
   const rng = createRng(state.rngState || state.seed);
   const finish = (message: string): ActionResult => {
@@ -2624,6 +2665,12 @@ export function retireCompany(state: GameState): void {
         fresh.heirlooms[id as HeirloomId] = { ...record, workerId: null };
     }
     if (Object.keys(fresh.heirlooms).length === 0) fresh.heirlooms = undefined;
+  }
+  // The Aegis (v1.40): retirement is the only road back to the
+  // calm, and the next career starts in Act I — but the memorial
+  // carries. Names are not prestige currency; they are record.
+  if (state.aegis?.memorial?.length) {
+    fresh.aegis = { memorial: state.aegis.memorial.map((m) => ({ ...m })) };
   }
   for (const key of Object.keys(state)) delete (state as unknown as Record<string, unknown>)[key];
   Object.assign(state, fresh);

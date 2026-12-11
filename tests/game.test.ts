@@ -53,6 +53,7 @@ import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { scenarioProgress } from "../src/game/scenarios";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { CARD_THEMES, cardCollected, codexShelves, collectedCardIds } from "../src/game/codex";
+import { defenseRating, isFractured, salvagePriceMult } from "../src/game/aegis";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
@@ -8901,12 +8902,12 @@ describe("v1.37 The Town in Three Dimensions (isometric city)", () => {
 });
 
 describe("the codex complete (v1.38): learning corpus", () => {
-  it("thirty cards on four shelves, every term cross-linked to the glossary", () => {
-    expect(CARDS).toHaveLength(30);
-    expect(new Set(CARDS.map((c) => c.id)).size).toBe(30);
+  it("thirty-three cards on four shelves (30 + 3 Act II, v1.40), every term cross-linked to the glossary", () => {
+    expect(CARDS).toHaveLength(33);
+    expect(new Set(CARDS.map((c) => c.id)).size).toBe(33);
     const shelves = codexShelves(fresh());
     expect(shelves.map((s) => s.theme)).toEqual(["site", "business", "town", "people"]);
-    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(30);
+    expect(shelves.reduce((n, s) => n + s.total, 0)).toBe(33);
     expect(shelves.every((s) => s.total >= 4)).toBe(true);
     const glossaryTerms = new Set(GLOSSARY.map((g) => g.term));
     for (const c of CARDS) for (const term of c.terms ?? []) expect(glossaryTerms.has(term)).toBe(true);
@@ -8976,7 +8977,7 @@ describe("the codex complete (v1.38): learning corpus", () => {
     s.unlockedCards = ["holdback"];
     const html = renderGame(s, "cards", null);
     for (const label of ["Site craft", "Business", "Town", "People"]) expect(html).toContain(label);
-    expect(html).toContain("1/30");
+    expect(html).toContain("1/33");
     expect(html).toContain('href="#glossary-holdback"');
     const record = renderGame(s, "record", null);
     expect(record).toContain('id="glossary-holdback"');
@@ -9066,5 +9067,206 @@ describe("town plates (v1.39): the painted towns", () => {
       return serialize({ ...s, lastSavedReal: 0 });
     };
     expect(run(true)).toBe(run(false));
+  });
+});
+
+describe("the turn (v1.40): Aegis Phase A", () => {
+  const eligible = (seed = 7) => {
+    const s = fresh(seed);
+    s.reputation = 20;
+    s.legacyScore = 60;
+    s.cash = 80000;
+    s.developments = [{
+      id: 1, name: "First Flip", town: "halston", landCost: 20000,
+      buildSqFt: 4000, kind: "residential", stage: "sold", progress: 4000,
+      daysElapsed: 60, salePrice: 90000, profit: 20000,
+    }];
+    return s;
+  };
+  const crewUp = (s: ReturnType<typeof fresh>, n = 5) => {
+    const traits = ["safetyMinded", "bullHeaded", "detailOriented", "oldSchool", "passionate"] as const;
+    for (let i = 0; i < n; i++)
+      s.workers.push(makeWorker(100 + i, `Hand${i}`, "journeyperson", traits[i % traits.length]));
+    return s;
+  };
+  const turn = (s: ReturnType<typeof fresh>) => {
+    advance(s, 60 * 24 * 2);
+    expect(s.pendingChoice?.id).toBe("aegisTurn");
+    const r = resolveChoice(s, "aegisTurn", "face");
+    expect(r.ok).toBe(true);
+    expect(isFractured(s)).toBe(true);
+    return s;
+  };
+
+  it("the offer waits for all three terms, and deferral is free and patient", () => {
+    const s = eligible();
+    s.legacyScore = 59;
+    advance(s, 60 * 24 * 3);
+    expect(s.pendingChoice?.id).not.toBe("aegisTurn");
+    expect(s.aegis).toBeUndefined();
+    s.legacyScore = 60;
+    advance(s, 60 * 24 * 2);
+    expect(s.pendingChoice?.id).toBe("aegisTurn");
+    expect(s.pendingChoice?.body).toContain("permanently");
+    const r = resolveChoice(s, "aegisTurn", "defer");
+    expect(r.ok).toBe(true);
+    expect(isFractured(s)).toBe(false);
+    advance(s, 60 * 24 * 10);
+    expect(s.pendingChoice?.id).not.toBe("aegisTurn");
+    // Other decisions may queue meanwhile; clear them as a
+    // player would, then the offer returns on its cadence.
+    for (let d = 0; d < 40 && s.pendingChoice?.id !== "aegisTurn"; d++) {
+      if (s.pendingChoice) s.pendingChoice = null;
+      advance(s, 60 * 24);
+    }
+    expect(s.pendingChoice?.id).toBe("aegisTurn");
+  });
+
+  it("the Fracturing transforms and persists: crew, cash, legacy, heirlooms, ledgers", () => {
+    const s = crewUp(eligible());
+    s.boardsYard = 1000;
+    s.heirlooms = { bevTrowel: { earnedDay: 40, workerId: 100, condition: 90 } } as never;
+    const cashBefore = s.cash;
+    const legacyBefore = s.legacyScore ?? 0;
+    const crewBefore = s.workers.length;
+    turn(s);
+    expect(s.workers.length).toBe(crewBefore);
+    expect(s.workers.every((w) => w.resonant)).toBe(true);
+    expect(s.workers[0].resonant).toBe("warden"); // safetyMinded player
+    expect(s.cash).toBeGreaterThan(cashBefore - 20000);
+    expect(s.legacyScore).toBeGreaterThanOrEqual(legacyBefore + 5);
+    expect((s.heirlooms as Record<string, { workerId?: number }> | undefined)?.bevTrowel?.workerId).toBe(100);
+    expect(s.aegis?.integrity?.halston).toBeGreaterThan(50);
+    expect(s.boardsYard).toBeLessThan(1000);
+    expect(s.history?.some((h) => h.text.includes("Fracturing"))).toBe(true);
+    // Councils post reconstruction work, scarcity-priced.
+    const tenders = generateTenders(s, createRng(99), 6);
+    expect(tenders.every((t) => t.gcName.includes("Council"))).toBe(true);
+    expect(salvagePriceMult(s)).toBeGreaterThan(1);
+    expect(defenseRating(s, "halston")).toBeGreaterThan(40);
+  });
+
+  it("intrusions forecast, ask the muster, and resolve with bounded stakes", () => {
+    const s = crewUp(eligible(11));
+    turn(s);
+    // Fast-forward to the first forecast.
+    for (let d = 0; d < 30 && !s.aegis?.forecast; d++) advance(s, 60 * 24);
+    expect(s.aegis?.forecast).toBeTruthy();
+    const f = s.aegis!.forecast!;
+    expect(f.breachDay - dayOf(s.time)).toBeLessThanOrEqual(4);
+    // Muster question arrives inside the warning window.
+    for (let d = 0; d < 6 && s.pendingChoice?.id !== "aegisMuster" && s.aegis?.forecast; d++)
+      advance(s, 60 * 24);
+    if (s.pendingChoice?.id === "aegisMuster") {
+      const r = resolveChoice(s, "aegisMuster", "evacuate");
+      expect(r.ok).toBe(true);
+    }
+    for (let d = 0; d < 8 && s.aegis?.forecast; d++) advance(s, 60 * 24);
+    expect(s.aegis?.history?.length).toBeGreaterThanOrEqual(1);
+    const rec = s.aegis!.history![0];
+    expect(["repelled", "breach", "evacuated"]).toContain(rec.outcome);
+    // Evacuation: nobody dies, ever.
+    if (rec.outcome === "evacuated") expect(rec.deaths).toEqual([]);
+  });
+
+  it("deaths are possible in a breach — never the player, never the four principals", () => {
+    let sawDeath = false;
+    for (let seed = 1; seed <= 40 && !sawDeath; seed++) {
+      const s = crewUp(eligible(seed), 6);
+      // A worker who happens to share a principal's name.
+      s.workers.push(makeWorker(200, "Bev", "journeyperson", "bullHeaded"));
+      turn(s);
+      // Force a hopeless breach, held online.
+      s.aegis!.forecast = {
+        town: "halston", tier: 3, strength: 400,
+        breachDay: dayOf(s.time) + 1, muster: "hold", musterAsked: true,
+      };
+      const before = s.workers.length;
+      advance(s, 60 * 24 * 3);
+      const rec = s.aegis?.history?.at(-1);
+      if (rec?.deaths.length) {
+        sawDeath = true;
+        expect(rec.deaths).not.toContain("Bev");
+        expect(s.workers.some((w) => w.isPlayer)).toBe(true);
+        expect(s.workers.length).toBe(before - rec.deaths.length);
+        expect(s.aegis?.memorial?.length).toBe(rec.deaths.length);
+        const record = renderGame(s, "record", null);
+        expect(record).toContain("The memorial");
+        expect(record).toContain(rec.deaths[0]);
+      }
+    }
+    expect(sawDeath).toBe(true);
+  });
+
+  it("offline fairness: nobody dies or is hurt while the player is away", () => {
+    const s = crewUp(eligible(3), 6);
+    turn(s);
+    s.aegis!.forecast = {
+      town: "halston", tier: 4, strength: 500,
+      breachDay: dayOf(s.time) + 1, muster: "hold", musterAsked: true,
+    };
+    const before = s.workers.length;
+    advance(s, 60 * 24 * 3, { offline: true });
+    const rec = s.aegis?.history?.at(-1);
+    expect(rec).toBeTruthy();
+    expect(rec!.deaths).toEqual([]);
+    expect(rec!.injured).toEqual([]);
+    expect(s.workers.length).toBe(before);
+  });
+
+  it("Act II renders: palette, bastion panel, key art, Resonant crew, French whole", () => {
+    const s = crewUp(eligible(5));
+    const act1 = renderGame(s, "city", null);
+    expect(act1).not.toContain("act2");
+    expect(act1).not.toContain("The bastion");
+    turn(s);
+    const city = renderGame(s, "city", null);
+    expect(city).toContain("act2");
+    expect(city).toContain("The bastion");
+    expect(city).toContain("Defense Rating");
+    expect(city).toContain(esc(t("en", "aegis.keyart.alt")));
+    const crewHtml = renderGame(s, "crew", null);
+    expect(crewHtml).toContain("Warden");
+    s.prefs = { language: "fr" };
+    const fr = renderGame(s, "city", null);
+    expect(fr).toContain("Le bastion");
+    expect(fr).toContain("Cote de défense");
+    expect(missingFrKeys()).toEqual([]);
+    expect(Object.keys(CARDS_FR)).toHaveLength(CARDS.length);
+    // Act II cards collect from career facts.
+    expect(cardCollected(s, "damagedStructure")).toBe(true);
+  });
+
+  it("save backfill: absent is Act I, malformed drops safely, memorial survives", () => {
+    const s = crewUp(eligible(9));
+    turn(s);
+    s.aegis!.memorial = [{ name: "Hand0", day: 50, town: "New Halston", note: "Stood the wall." }];
+    const round = deserialize(serialize(s));
+    expect(round?.aegis?.fracturedDay).toBe(s.aegis?.fracturedDay);
+    expect(round?.aegis?.memorial?.length).toBe(1);
+    expect(round?.workers[0].resonant).toBe("warden");
+    const bad = JSON.parse(serialize(s));
+    bad.aegis.fracturedDay = "soon";
+    bad.workers[0].resonant = "sparkles";
+    const healed = deserialize(JSON.stringify(bad));
+    expect(healed?.aegis?.fracturedDay).toBeUndefined();
+    expect(healed?.aegis?.memorial?.length).toBe(1);
+    expect(healed?.workers[0].resonant).toBeUndefined();
+    const plain = deserialize(serialize(fresh(2)));
+    expect(plain?.aegis).toBeUndefined();
+  });
+
+  it("pre-trigger play is untouched: no offer, no state, no drift", () => {
+    const run = () => {
+      const s = fresh(17);
+      s.reputation = 8;
+      s.cash = 40000;
+      for (let d = 0; d < 60; d++) advance(s, 60 * 24);
+      return s;
+    };
+    const a = run();
+    expect(a.aegis).toBeUndefined();
+    expect(a.pendingChoice?.id).not.toBe("aegisTurn");
+    expect(serialize({ ...a, lastSavedReal: 0 })).toBe(serialize({ ...run(), lastSavedReal: 0 }));
   });
 });

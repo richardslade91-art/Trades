@@ -27,7 +27,8 @@ import {
   traitById,
   truckTierDef,
 } from "../game/content";
-import { HEADERS, KEYART_ACT1, PORTRAITS, TOWN_PLATES } from "./art";
+import { HEADERS, KEYART_ACT1, KEYART_ACT2, PORTRAITS, TOWN_PLATES } from "./art";
+import { defenseRating, integrityOf, isFractured, resonantOf } from "../game/aegis";
 import { dayOf } from "../game/clock";
 import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
 import {
@@ -535,7 +536,7 @@ export function renderCreation(language: Language = "en"): string {
 export function renderGame(state: GameState, tab: Tab, toast: string | null, ui: RenderUiState = {}): string {
   compact = compactOn(state);
   lang = langOf(state.prefs);
-  const screenClass = `screen${state.prefs?.highContrast ? " hc" : ""}${state.prefs?.textScale === 115 ? " ts115" : state.prefs?.textScale === 130 ? " ts130" : ""}`;
+  const screenClass = `screen${state.prefs?.highContrast ? " hc" : ""}${state.prefs?.textScale === 115 ? " ts115" : state.prefs?.textScale === 130 ? " ts130" : ""}${isFractured(state) ? " act2" : ""}`;
   const tabs: [Tab, string][] = [
     ["site", t(lang, "tab.site")],
     ["city", t(lang, "tab.city")],
@@ -1432,7 +1433,17 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
           ? `<span class="chip">Company call</span>`
           : "";
   const entries = [...(state.history ?? [])].reverse();
-  const ledger = `
+  // The memorial (v1.40): names the town does not forget. Shows
+  // whenever names exist — including a fresh Act I career that
+  // inherited them across retirement.
+  const memorial = state.aegis?.memorial?.length
+    ? keep(`
+    <section class="card memorial">
+      <h2>${lang === "fr" ? "Le mémorial" : "The memorial"}</h2>
+      ${state.aegis.memorial.map((m) => `<div class="line"><span><strong>${esc(m.name)}</strong><br/><span class="muted small">${esc(m.note)}</span></span><span class="muted small">${lang === "fr" ? "Jour" : "Day"} ${m.day}</span></div>`).join("")}
+    </section>`)
+    : "";
+  const ledger = memorial + `
     <section class="card">
       <h2>The ledger</h2>
       ${
@@ -1623,6 +1634,28 @@ function stageCard(state: GameState): string {
     </section>`;
 }
 
+/** The bastion panel (v1.40, Act II): defense, integrity, the
+ * gathering Rift, and the intrusions already weathered. Renders
+ * nothing in Act I — a save that never turns sees none of it. */
+function bastionPanel(state: GameState): string {
+  if (!isFractured(state)) return "";
+  const town = townOf(state);
+  const aegis = state.aegis!;
+  const f = aegis.forecast;
+  const today = dayOf(state.time);
+  const history = (aegis.history ?? []).slice(-5).reverse();
+  return keep(`
+    <section class="card bastion">
+      <div class="line"><h2>${t(lang, "aegis.bastion")} — ${esc(activeCity(state).name)}</h2><span class="chip">${t(lang, "aegis.defense")} <span class="pixel">${defenseRating(state, town)}</span></span></div>
+      <div class="progress"><span>${t(lang, "aegis.integrity")}</span>${bar(integrityOf(state, town) / 100, "var(--accent)")}<span>${Math.round(integrityOf(state, town))}%</span></div>
+      <div class="progress"><span>${t(lang, "aegis.saturation")}</span>${bar((aegis.saturation ?? 0) / 100, "var(--blue)")}<span>${Math.round(aegis.saturation ?? 0)}%</span></div>
+      <div class="progress"><span>${t(lang, "aegis.pressure")}</span>${bar((aegis.pressure ?? 0) / 100, "var(--red)")}<span>${Math.round(aegis.pressure ?? 0)}%</span></div>
+      <div class="line"><span>${t(lang, "aegis.salvage")}</span><span class="pixel">${num(aegis.salvage ?? 0)}</span></div>
+      ${f ? `<p class="warn">⚠ ${t(lang, "aegis.forecast")} — ${lang === "fr" ? "palier" : "tier"} ${f.tier}, ${t(lang, "aegis.strength")} ${f.strength}, ${t(lang, "aegis.breachIn")} ${Math.max(0, f.breachDay - today)} ${t(lang, "aegis.days")} (${esc(f.town === "portsable" ? "Port Sable" : "New Halston")}).</p>` : `<p class="muted small">${t(lang, "aegis.quiet")}</p>`}
+      ${history.length ? `<h3>${t(lang, "aegis.history")}</h3>${history.map((r) => `<div class="line"><span>${lang === "fr" ? "Jour" : "Day"} ${r.day} · ${lang === "fr" ? "palier" : "tier"} ${r.tier} · ${esc(r.outcome)}</span><span class="muted small">${r.defense} / ${r.strength}${r.deaths.length ? ` · ✕ ${r.deaths.map(esc).join(", ")}` : ""}</span></div>`).join("")}` : ""}
+    </section>`);
+}
+
 function cityPage(state: GameState, ui: RenderUiState = {}): string {
   const city = activeCity(state);
   const town = townOf(state);
@@ -1630,7 +1663,15 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
   // framed above the isometric town and switching with the base
   // town. Presentation only — alt and caption ride the string
   // table, and keep() shields the data URI from the phrase table.
-  const plate = keep(`
+  // Act II (v1.40): the plate gives way to the key art — the
+  // same town under a broken sky. Act I never sees it.
+  const plate = isFractured(state)
+    ? keep(`
+    <figure class="town-plate act2-plate">
+      <img src="${KEYART_ACT2}" alt="${esc(t(lang, "aegis.keyart.alt"))}" width="1152" height="384" loading="lazy" decoding="async" />
+      <figcaption>${esc(t(lang, "aegis.keyart.caption"))}</figcaption>
+    </figure>`)
+    : keep(`
     <figure class="town-plate">
       <img src="${TOWN_PLATES[town]}" alt="${esc(t(lang, `town.plate.${town}.alt` as never))}" width="1152" height="384" loading="lazy" decoding="async" />
       <figcaption>${esc(t(lang, `town.plate.${town}.caption` as never))}</figcaption>
@@ -1716,7 +1757,7 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + stageCard(state) + needs + plate + map + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
+  return townButtons + stageCard(state) + needs + plate + bastionPanel(state) + map + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
 }
 
 
@@ -2986,7 +3027,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
             ${bar(w.fatigue / 100, w.fatigue > 70 ? "var(--red)" : "var(--muted)", 4)}
           </div>
         </div>
-        <div class="chips">${traitChips(state, w)}<span class="chip">${certificationRank(w, state.time)}</span>${status}</div>
+        <div class="chips">${traitChips(state, w)}${resonantOf(w) ? `<span class="chip resonant">◆ ${keep(esc(lang === "fr" ? resonantOf(w)!.labelFr : resonantOf(w)!.label))}</span>` : ""}<span class="chip">${certificationRank(w, state.time)}</span>${status}</div>
         ${attributeSheet(state, w)}
         <div class="chips">${certs}</div>
         ${toolRow}

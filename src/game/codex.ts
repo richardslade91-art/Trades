@@ -79,6 +79,10 @@ const ENCOUNTERED: Record<string, (s: GameState) => boolean> = {
     (s.city?.population ?? 0) >= 1600 ||
     (s.portCity?.population ?? 0) >= 1600,
   techCard: (s) => s.magnate?.research != null || Object.keys(s.magnate?.tech ?? {}).length >= 1,
+  // Act II (v1.40): the learning mandate survives the apocalypse.
+  damagedStructure: (s) => s.aegis?.fracturedDay !== undefined,
+  disasterBasics: (s) => (s.aegis?.history?.length ?? 0) >= 1,
+  bastionBuilding: (s) => (s.aegis?.repelled ?? 0) >= 1,
 };
 
 /** Every card the career has collected: sim-event record ∪ derived. */

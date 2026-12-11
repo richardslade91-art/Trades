@@ -4,6 +4,7 @@ import { blankXp, skillLevel, xpForLevel } from "./skills";
 import { deriveAttributes, playerBodyAvg } from "./attributes";
 import { deriveTrade, developerTerms, tradeOf } from "./groundwork";
 import { stageGateOpen } from "./founding";
+import { RECON_COMMERCIAL_LABELS, RECON_RESIDENTIAL_LABELS, councilName, isFractured } from "./aegis";
 import { dayOf } from "./clock";
 import type { BackgroundId, FoundingId, CertId, City, Development, Difficulty, Economy, EconomyPhase, GameState, GcId, GigArchetype, GigInfo, GigPhase, HistoryEntry, LedgerEntry, Margin, PersonalFinances, PersonState, Plot, Project, Role, Tender, TraitId, TraitStage, Truck, Worker } from "./types";
 
@@ -744,9 +745,14 @@ function generateBiddableTender(state: GameState, rng: Rng): Tender {
   const commercial = state.reputation >= 3 && rng.chance(0.4);
   const kind: Tender["kind"] = commercial ? "commercial" : "residential";
   const sqft = commercial ? rng.int(30, 55) * 100 : rng.int(9, 24) * 100;
-  const label = commercial
-    ? rng.pick(town === "portsable" ? PORT_LABELS : MID_COMMERCIAL_LABELS)
-    : rng.pick(RESIDENTIAL_LABELS);
+  // Act II (v1.40): the Councils post reconstruction work,
+  // scarcity-priced. Act I pools untouched.
+  const fractured = isFractured(state);
+  const label = fractured
+    ? rng.pick(commercial ? RECON_COMMERCIAL_LABELS : RECON_RESIDENTIAL_LABELS)
+    : commercial
+      ? rng.pick(town === "portsable" ? PORT_LABELS : MID_COMMERCIAL_LABELS)
+      : rng.pick(RESIDENTIAL_LABELS);
   const plot = generatePlot(rng, kind);
   return {
     id: state.nextId++,
@@ -754,12 +760,12 @@ function generateBiddableTender(state: GameState, rng: Rng): Tender {
     kind,
     totalSqFt: sqft,
     ceilingShare: round2(0.25 + rng.next() * 0.2),
-    estimatedCost: Math.round(estimateCost(sqft) * plotCostFactor(plot)),
+    estimatedCost: Math.round(estimateCost(sqft) * plotCostFactor(plot) * (fractured ? 1.1 : 1)),
     quirk: rng.pick(SITE_QUIRKS),
     plot,
     town,
     gcId: gc.id,
-    gcName: gc.name,
+    gcName: fractured ? councilName(gc.id, gc.name) : gc.name,
     rivalPressure: round2(rng.next() * 0.1),
   };
 }
@@ -824,6 +830,13 @@ function generateTenderCards(state: GameState, rng: Rng, count: number): Tender[
       sqft = rng.int(45, 95) * 100;
       label = midLabel();
     }
+    // Act II (v1.40): the same pipeline, re-read — Councils post
+    // reconstruction and fortification work, scarcity-priced.
+    // The extra draw happens only after the Fracturing, so Act I
+    // streams are untouched.
+    const fractured = isFractured(state);
+    if (fractured)
+      label = rng.pick(kind === "commercial" ? RECON_COMMERCIAL_LABELS : RECON_RESIDENTIAL_LABELS);
     // Every tender sits on a plot of ground, and the estimate prices
     // that ground in (see plotCostFactor) — investigated or not.
     const plot = generatePlot(rng, kind);
@@ -840,12 +853,12 @@ function generateTenderCards(state: GameState, rng: Rng, count: number): Tender[
       kind,
       totalSqFt: sqft,
       ceilingShare: kind === "residential" ? round2(0.25 + rng.next() * 0.2) : round2(0.25 + rng.next() * 0.15),
-      estimatedCost: Math.round(estimateCost(sqft) * plotCostFactor(plot)),
+      estimatedCost: Math.round(estimateCost(sqft) * plotCostFactor(plot) * (fractured ? 1.1 : 1)),
       quirk: rng.pick(SITE_QUIRKS),
       plot,
       town,
       gcId: gc.id,
-      gcName: gc.name,
+      gcName: fractured ? councilName(gc.id, gc.name) : gc.name,
       rivalPressure: pressure,
       // The COR-gated GCs (v1.4) only put their biggest work out
       // to certified firms.

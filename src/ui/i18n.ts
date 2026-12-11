@@ -112,6 +112,22 @@ const STRINGS = {
     "town.plate.portsable.alt":
       "Watercolour of Port Sable at dusk: the harbour wharf and crane, brick storefronts with lit windows, the cold-storage silo, a framed building under scaffold, gold maples and the white truck.",
     "town.plate.portsable.caption": "Port Sable — wharf, brick storefronts, work under scaffold.",
+    "aegis.bastion": "The bastion",
+    "aegis.defense": "Defense Rating",
+    "aegis.integrity": "Bastion integrity",
+    "aegis.saturation": "Resonance saturation",
+    "aegis.pressure": "Rift pressure",
+    "aegis.salvage": "Salvage on hand",
+    "aegis.forecast": "A Rift is gathering",
+    "aegis.breachIn": "breach in",
+    "aegis.days": "days",
+    "aegis.strength": "strength about",
+    "aegis.quiet": "No Rift is gathering. The sky is only wrong, not yet open.",
+    "aegis.history": "Intrusions weathered",
+    "aegis.memorial": "The memorial",
+    "aegis.keyart.alt":
+      "Watercolour of the town under a broken sky: indigo storm and Rift-violet lightning over a scaffolded, sandbagged framed house, the white truck, the water tower beyond.",
+    "aegis.keyart.caption": "Act II — the same town, altered. Building is the defence.",
     "help.gotIt": "Got it",
     "help.note": "Note",
     "help.dismiss": "Dismiss note about",
@@ -244,6 +260,22 @@ const STRINGS = {
     "town.plate.portsable.alt":
       "Aquarelle de Port Sable au crépuscule : le quai et la grue du port, des devantures de brique aux fenêtres allumées, le silo d'entreposage frigorifique, un bâtiment en charpente sous échafaudage, des érables dorés et le camion blanc.",
     "town.plate.portsable.caption": "Port Sable — quai, devantures de brique, chantier sous échafaudage.",
+    "aegis.bastion": "Le bastion",
+    "aegis.defense": "Cote de défense",
+    "aegis.integrity": "Intégrité du bastion",
+    "aegis.saturation": "Saturation de résonance",
+    "aegis.pressure": "Pression de la Faille",
+    "aegis.salvage": "Récupération en stock",
+    "aegis.forecast": "Une Faille se rassemble",
+    "aegis.breachIn": "brèche dans",
+    "aegis.days": "jours",
+    "aegis.strength": "force d'environ",
+    "aegis.quiet": "Aucune Faille ne se rassemble. Le ciel est seulement faux, pas encore ouvert.",
+    "aegis.history": "Intrusions traversées",
+    "aegis.memorial": "Le mémorial",
+    "aegis.keyart.alt":
+      "Aquarelle de la ville sous un ciel brisé : tempête indigo et éclairs violet-Faille sur une maison en charpente échafaudée et ensachée, le camion blanc, le château d'eau au loin.",
+    "aegis.keyart.caption": "Acte II — la même ville, altérée. Bâtir, c'est défendre.",
     "help.gotIt": "Compris",
     "help.note": "Note",
     "help.dismiss": "Fermer la note sur",
@@ -1351,6 +1383,24 @@ export const CARDS_FR: Record<string, CardFr> = {
     realWorld: "Les gens de métier gardent leurs outils des décennies; le coffre d'un compagnon est capital, identité et héritage à la fois.",
     hint: "Gagner un héritage",
   },
+  damagedStructure: {
+    title: "Lire un bâtiment endommagé",
+    body: "Après une brèche, le bâtiment raconte ce qui s'est passé si on le lit dans l'ordre : le chemin de charge d'abord — ce qui porte encore quoi — puis les connexions, puis les finitions. Les fissures qui descendent en escalier dans les joints de mortier, c'est du mouvement; à travers les unités, c'est de la force. Un mur hors d'aplomb est une décision que quelqu'un d'autre a prise pour vous. N'entrez jamais dans une structure compromise pour sauver du matériel : étayez de l'extérieur, ou laissez-la aller.",
+    realWorld: "L'évaluation post-catastrophe (affichage ATC-20) classe les bâtiments vert, jaune, rouge — inspecté, restreint, dangereux — et l'affiche rouge veut dire que personne n'entre, quoi qu'il y ait dedans.",
+    hint: "Traverser la Fracturation",
+  },
+  disasterBasics: {
+    title: "Les premières soixante-douze heures",
+    body: "La réponse aux catastrophes roule au triage de l'attention : la vie d'abord, puis l'abri, puis l'eau et la chaleur, puis tout le reste. La liste de présence compte plus que la liste d'outils — sachez qui est où avant d'avoir besoin de le savoir. Faites tourner les gens avant qu'ils cassent; l'épuisement fait ses propres victimes. Et dites les noms des blessés et des morts à voix haute : une équipe qui pleure ensemble continue de travailler ensemble.",
+    realWorld: "La gestion des urgences planifie 72 heures d'autonomie; les municipalités canadiennes et la Croix-Rouge enseignent exactement cette fenêtre — eau, chaleur, médicaments, et une liste de qui veille sur qui.",
+    hint: "Rencontrer une brèche de Faille, peu importe comment elle finit",
+  },
+  bastionBuilding: {
+    title: "Bâtir, c'est défendre",
+    body: "Un bastion n'est pas un mur; c'est tout ce qui se tient dedans. L'aréna que vous avez financé est là où les gens s'abritent. Les maisons occupées sont des foyers qui tiennent une rue. Une cour bien stockée est une préparation qu'on peut toucher. La cote de défense est le monde bâti lu comme une fortification — ce qui veut dire que chaque bâtiment honnête levé dans le calme était une décision militaire que vous ne saviez pas prendre.",
+    realWorld: "La recherche en résilience dit la même chose des vraies villes : l'infrastructure sociale — salles, arénas, bibliothèques — est là où les communautés s'abritent vraiment, et elle se bâtit en temps de paix ou pas du tout.",
+    hint: "Repousser une intrusion",
+  },
 };
 
 /** Fragments the smoke render caught still speaking English. */
@@ -1717,6 +1767,39 @@ export function localizeHtml(html: string): string {
     })
     .join("");
 }
+
+/** Act II (v1.40): the turn, the muster, the bastion's log
+ * lines. Proper nouns — Bev, Brent, Dana, Gord, the towns —
+ * stay themselves; the sentences around them translate. */
+Object.assign(PHRASES, {
+  "Something's wrong with the sky": "Quelque chose ne va pas dans le ciel",
+  "Face it — whatever is coming, we build against it":
+    "Y faire face — quoi qu'il vienne, on bâtit contre",
+  "Not yet — the calm is worth keeping a while longer":
+    "Pas encore — le calme vaut la peine d'être gardé un peu plus longtemps",
+  "Hold the wall — everyone stands": "Tenir le mur — tout le monde se tient",
+  "Evacuate the outer works — nobody stands":
+    "Évacuer les ouvrages extérieurs — personne ne se tient",
+  "Overload the pylons — burn bright, pay in integrity":
+    "Surcharger les pylônes — brûler fort, payer en intégrité",
+  "The sky breaks": "Le ciel se brise",
+  "What the first day cost": "Ce que le premier jour a coûté",
+  "The same people, re-read": "Les mêmes gens, relus",
+  "A Rift is gathering": "Une Faille se rassemble",
+  "The muster question": "La question du rassemblement",
+  "The muster is set": "Le rassemblement est décidé",
+  "Breach repelled at": "Brèche repoussée à",
+  "Breach at": "Brèche à",
+  "were given up": "ont été abandonnés",
+  "Defense Rating": "Cote de défense",
+  "Resonant": "Résonant",
+  "salvage": "récupération",
+  "Salvage": "Récupération",
+  "bastion": "bastion",
+  "Bastion": "Bastion",
+  "integrity": "intégrité",
+  "Integrity": "Intégrité",
+});
 
 /** Coverage accounting for the report and the tests. */
 export const PHRASE_COUNT = Object.keys(PHRASES).length;

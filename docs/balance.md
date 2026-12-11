@@ -3209,3 +3209,29 @@ per-seed SHA-256 matched exactly (8/8). The harness is
 harsh (median cash −$12,335, reputation 6–9, one to two
 bankruptcies per seed in both engines); zero drift is
 the point.
+
+## v1.40 — The Turn (Aegis Phase A)
+
+Isolation: established firm (rep 8 / $40,000, stock ahead),
+8 seeds × 200 days, same decisions both engines (right-sized
+tender at tight margin, two stockers, phase-sequenced crew).
+Serialized state (books/prefs/wall-clock stripped)
+**byte-identical to v1.39 pristine, 8/8 seeds**; `aegis`
+absent in every run — a career below the terms sees nothing.
+
+Act II: eligible firm (rep 20 / legacy 60 / development sold,
+$120,000, 9 crew, delegation earned and on) faces the turn
+and holds the wall, 8 seeds × 200 days. Intrusions: median 7
+per career (58 total), **repelled 34, breached 24**;
+**3 deaths in 58 intrusions** (median 0 per career, max 1),
+12 injuries. Integrity median 88–100 by day 200, Defense
+Rating median 81 (up to 106 as the town grows), salvage
+~800–1,000 on hand, legacy 78–89, reputation 23–31,
+2–5 contracts completed. The bot is a weak operator in both
+acts (median cash −$19.4k Act II vs −$15.3k for the same firm
+deferring forever, crew attrition to unpaid wages in both);
+the Act II differential is ≈ −$4k over 200 days — scarcity
+prices and repair bills — while reconstruction income,
+rep and legacy keep moving. Strength tuned once from bot
+data (74+tier×10 → 62+tier×9) so a prepared bastion repels
+early tiers more often than not.

@@ -392,6 +392,72 @@ export function deserialize(json: string): GameState | null {
         }
       }
     }
+    // v1.40 Aegis Phase A: absent = Act I whole. Malformed
+    // fields drop one by one; a fracturedDay that doesn't read
+    // as a day drops the whole record back to Act I rather than
+    // half-turning a career. The memorial is kept even without
+    // a Fracturing — retirement carries the names forward.
+    if (parsed.aegis !== undefined) {
+      const ag = parsed.aegis;
+      if (ag === null || typeof ag !== "object") parsed.aegis = undefined;
+      else {
+        const finite = (v: unknown): v is number =>
+          typeof v === "number" && Number.isFinite(v);
+        if (ag.fracturedDay !== undefined && (!finite(ag.fracturedDay) || ag.fracturedDay < 1)) {
+          parsed.aegis = ag.memorial?.length ? { memorial: ag.memorial } : undefined;
+        } else {
+          for (const k of ["offeredDay", "deferUntilDay", "saturation", "pressure", "salvage", "nextRiftDay", "repelled", "breaches"] as const) {
+            if (ag[k] !== undefined && !finite(ag[k])) ag[k] = undefined;
+          }
+          if (ag.integrity !== undefined) {
+            if (ag.integrity === null || typeof ag.integrity !== "object") ag.integrity = undefined;
+            else
+              for (const town of Object.keys(ag.integrity)) {
+                const v = (ag.integrity as Record<string, unknown>)[town];
+                if ((town !== "halston" && town !== "portsable") || !finite(v))
+                  delete (ag.integrity as Record<string, unknown>)[town];
+                else (ag.integrity as Record<string, number>)[town] = Math.max(0, Math.min(100, v));
+              }
+          }
+          if (ag.forecast !== undefined && ag.forecast !== null) {
+            const f = ag.forecast;
+            const ok =
+              typeof f === "object" &&
+              (f.town === "halston" || f.town === "portsable") &&
+              finite(f.tier) && finite(f.strength) && finite(f.breachDay) &&
+              (f.muster === undefined || ["hold", "evacuate", "overload"].includes(f.muster));
+            if (!ok) ag.forecast = null;
+          }
+          if (ag.history !== undefined) {
+            if (!Array.isArray(ag.history)) ag.history = undefined;
+            else
+              ag.history = ag.history
+                .filter(
+                  (r) =>
+                    r && typeof r === "object" && finite(r.day) &&
+                    (r.town === "halston" || r.town === "portsable") &&
+                    ["repelled", "breach", "evacuated"].includes(r.outcome) &&
+                    Array.isArray(r.injured) && Array.isArray(r.deaths),
+                )
+                .slice(-30);
+          }
+          if (ag.memorial !== undefined) {
+            if (!Array.isArray(ag.memorial)) ag.memorial = undefined;
+            else
+              ag.memorial = ag.memorial.filter(
+                (m) => m && typeof m === "object" && typeof m.name === "string" && finite(m.day),
+              );
+          }
+        }
+      }
+    }
+    for (const w of parsed.workers) {
+      if (
+        w.resonant !== undefined &&
+        !["warden", "quartermaster", "technoWeaver", "emberheart", "bulwark", "tactician", "geomancer", "anchor"].includes(w.resonant)
+      )
+        w.resonant = undefined;
+    }
     // v1.36 Hard Winters: absent season offset = the standard
     // spring start; a malformed offset drops to spring rather
     // than guessing a season. Scenario state validates against

@@ -526,6 +526,31 @@ legend { margin-bottom: 8px; font-weight: 600; }
 /* High contrast: near-black ground, white text, stronger lines
    and status colours. Status never rides on colour alone —
    warn/bad chips and strain carry ⚠/✕/✓ symbols in the markup. */
+/* Act II (v1.40): indigo, ash, ember, Rift violet (Art Bible).
+   The same rooms, lit by a broken sky. High contrast below
+   still wins when both apply — access outranks atmosphere. */
+.screen.act2 {
+  --bg: #0d0f1c;
+  --ground: #141627;
+  --panel: #1d1f36;
+  --line: #3a3d63;
+  --text: #ece9f5;
+  --muted: #a9a8c4;
+  --accent: #b478ff;
+  --blue: #6d7fd6;
+  --green: #7fd8a6;
+  --yellow: #ffb340;
+  --red: #ff7b6b;
+  --hivis: #ffb340;
+  --steel: #9aa3c7;
+  --sky-1: #171233;
+  --sky-2: #2b1a5e;
+}
+.screen.act2 .card.bastion { border-color: var(--accent); }
+.screen.act2 .chip.resonant { color: var(--accent); border-color: var(--accent); }
+.screen.act2 .card.memorial { border-color: var(--steel); }
+.screen.act2 .town-plate.act2-plate { border-color: var(--accent); }
+
 .screen.hc {
   --bg: #000000;
   --ground: #05070a;

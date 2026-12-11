@@ -323,6 +323,12 @@ export interface Worker {
   trainingCert?: CertId;
   /** Game minute when the worker is back from injury, if injured. */
   injuredUntil?: number;
+  /** Resonant specialization id (v1.40, Aegis Phase A): the set
+   * trait re-read under pressure — Warden, Bulwark, Anchor and
+   * kin. Names only in Phase A; mechanics land in Phase C.
+   * Absent until the Fracturing, and forever on a career that
+   * never turns. */
+  resonant?: string;
   /** Game minute when the worker is back from facing personal charges
    * after a Ministry investigation (v1.1). Treated like a training
    * absence: the worker is off the crew until it passes. */
@@ -1367,6 +1373,91 @@ export interface MagnateState {
   challenges?: Record<string, number>;
 }
 
+/* ---------- The Aegis Arc, Phase A: The Turn (v1.40) ---------- */
+
+/** How the crew meets a breach. Hold: everyone stands, full
+ * defense, real risk. Evacuate: nobody stands, no deaths,
+ * heavier structural damage. Overload: the pylons burn bright —
+ * defense up, integrity pays, risk up. */
+export type MusterChoice = "hold" | "evacuate" | "overload";
+
+/** A Rift gathering over a bastion: visible days ahead, resolved
+ * automatically at the breach — preparation is the strategy. */
+export interface IntrusionForecast {
+  town: "halston" | "portsable";
+  /** Rift tier, 1 and climbing with Act II's age. */
+  tier: number;
+  /** Strength the Defense Rating is measured against. */
+  strength: number;
+  breachDay: number;
+  /** The muster stance chosen, once the player answers. Absent =
+   * unanswered; at the breach an unanswered muster defaults to
+   * evacuate offline, hold online (see aegis.ts fairness rule). */
+  muster?: MusterChoice;
+  /** The muster question has been put (never asked twice). */
+  musterAsked?: boolean;
+}
+
+/** One resolved intrusion, kept for the bastion panel. */
+export interface IntrusionRecord {
+  day: number;
+  town: "halston" | "portsable";
+  tier: number;
+  outcome: "repelled" | "breach" | "evacuated";
+  defense: number;
+  strength: number;
+  /** Bastion integrity points lost. */
+  damage: number;
+  /** Salvage recovered, in units. */
+  salvage: number;
+  injured: string[];
+  deaths: string[];
+  /** Resolved while the player was away — reduced stakes. */
+  offline?: boolean;
+}
+
+/** A name the town does not forget. Deaths are serious, named,
+ * and permanent; the memorial rides across retirement. */
+export interface MemorialEntry {
+  name: string;
+  day: number;
+  town: string;
+  note: string;
+}
+
+/**
+ * Act II state. Absent = Act I exactly: no offer machinery, no
+ * bastions, no intrusions, byte-identical play. The offer fields
+ * appear only once the trigger terms are met and the question is
+ * put; `fracturedDay` is the point of no return (Richard's
+ * ruling, 2026-12-11: permanent per career).
+ */
+export interface AegisState {
+  /** Game day the sky broke. Absent = still Act I. */
+  fracturedDay?: number;
+  /** Game day the turn was last offered. */
+  offeredDay?: number;
+  /** Deferral floor: the offer does not return before this day
+   * (30-day cadence, never nagging, deferrable forever). */
+  deferUntilDay?: number;
+  /** Bastion integrity per town, 0–100. */
+  integrity?: Partial<Record<"halston" | "portsable", number>>;
+  /** Resonance saturation, 0–100: how strange the air has become. */
+  saturation?: number;
+  /** Rift pressure, 0–100: how hard the dark is pushing. */
+  pressure?: number;
+  /** Salvage stock, in units: eases salvage-economy prices. */
+  salvage?: number;
+  /** The gathering Rift, if one is counting down. */
+  forecast?: IntrusionForecast | null;
+  /** Game day the next Rift begins to gather. */
+  nextRiftDay?: number;
+  history?: IntrusionRecord[];
+  memorial?: MemorialEntry[];
+  repelled?: number;
+  breaches?: number;
+}
+
 /* ---------- Developing & legacy (v1.5) ---------- */
 
 /** One bid on your own development, seen from the owner's side of
@@ -1745,6 +1836,10 @@ export interface GameState {
    * challenges banked: old saves play exactly as v1.26 until the
    * stage is earned. --- */
   magnate?: MagnateState;
+  /* --- The Aegis Arc, Phase A (v1.40). Absent = Act I, whole
+   * and untouched: the offer only writes here once its terms
+   * are met, and a save that never turns sees none of it. --- */
+  aegis?: AegisState;
   /* --- Heirlooms (v1.34). Absent = none earned yet: old saves
    * play exactly as v1.33, and earning is retroactive on the
    * next day roll, so a veteran's milestones are honoured. --- */
