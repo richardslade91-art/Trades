@@ -118,6 +118,18 @@ import {
 } from "./groundwork";
 import { dailyTrade } from "./industry";
 import {
+  dailyMagnate,
+  techBoardMult,
+  techCommercialFramingMult,
+  techDeficiencyMult,
+  techFramingMult,
+  techHvacMult,
+  techLumberMult,
+  techRoughInMult,
+  techSurveyMult,
+  techUndergroundMult,
+} from "./magnate";
+import {
   STREAK_GIFT_BOARDS,
   STREAK_MILESTONE_EVERY,
   checkTorch,
@@ -449,6 +461,16 @@ function stepWorld(
       // The Calendar (v1.25): yesterday's unhonoured pins slip to
       // today with the reason named. No pins, no-op.
       if (rolledDay) dailyPlan(state, today);
+      // The Magnate (v1.27): recognition, research landings and
+      // challenge banking on the day roll. Deterministic; a
+      // pre-magnate career returns nothing and plays v1.26.
+      if (rolledDay) {
+        for (const ev of dailyMagnate(state, today)) {
+          if (ev.legacy > 0) state.legacyScore = legacyOf(state) + ev.legacy;
+          if (ev.history) addHistory(state, { kind: "milestone", text: ev.history });
+          addLog(state, { kind: "info", title: ev.title, body: ev.body });
+        }
+      }
       // The street posts overnight (v1.14): the owner service board
       // tops back up to what reputation and word of mouth earn.
       // Prologue board behaviour is Slice 1 exactly. Only
@@ -874,13 +896,21 @@ function stepWorld(
       // invisible to residential work.
       const layoutLvl = skillLevel(w, "layout");
       const lumberLimit = p.solo ? Infinity : (state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE;
+      // Panelized walls / mass timber / robotic layout (v1.27):
+      // shop-built panels and projected layout points. All read 1
+      // before the magnate stage.
+      const techFrame =
+        techFramingMult(state) *
+        (p.kind === "commercial" ? techCommercialFramingMult(state) : 1);
       did = Math.max(
         0,
-        Math.min(rate * (1 + layoutLvl * 0.01) * hours, p.totalSqFt - framedOf(p), lumberLimit, dugOf(p) - framedOf(p)),
+        Math.min(rate * techFrame * (1 + layoutLvl * 0.01) * hours, p.totalSqFt - framedOf(p), lumberLimit, dugOf(p) - framedOf(p)),
       );
       p.framed = framedOf(p) + did;
       if (!p.solo) {
-        const wasteMult = 1 - Math.min(0.3, layoutLvl * 0.01);
+        const wasteMult =
+          (1 - Math.min(0.3, layoutLvl * 0.01)) *
+          techLumberMult(state, p.kind === "commercial");
         state.lumberFloor = (state.lumberFloor ?? 0) - (did / SQFT_PER_LUMBER_BUNDLE) * wasteMult;
       }
       summary.sqftFramed += did;
@@ -903,7 +933,7 @@ function stepWorld(
       const cap = Math.min(scope, framedOf(p) * share, inspectedFramedOf(p) * share, insulatedOf(p) * share);
       const done = isCeiling ? p.hungCeilings : p.hungWalls;
       const boardsLimit = p.solo ? Infinity : (state.boardsFloor * SQFT_PER_BOARD) / WASTE_FACTOR;
-      did = Math.max(0, Math.min(rate * hours, cap - done, boardsLimit));
+      did = Math.max(0, Math.min(rate * techBoardMult(state) * hours, cap - done, boardsLimit));
       if (!p.solo) state.boardsFloor -= (did / SQFT_PER_BOARD) * WASTE_FACTOR;
       if (isCeiling) p.hungCeilings += did;
       else p.hungWalls += did;
@@ -924,7 +954,7 @@ function stepWorld(
       // gig has this work in it; anywhere else the tools stay down.
       if (p.gig && gigScopeOf(p).includes("hvac")) {
         const advisorMult = certValid(w, "energyAdvisor", state.time) ? 1.1 : 1;
-        did = Math.max(0, Math.min(rate * advisorMult * hours, p.totalSqFt - (p.hvacDone ?? 0)));
+        did = Math.max(0, Math.min(rate * advisorMult * techHvacMult(state) * hours, p.totalSqFt - (p.hvacDone ?? 0)));
         p.hvacDone = (p.hvacDone ?? 0) + did;
       }
     } else if (w.task === "fixFaults") {
@@ -1189,9 +1219,19 @@ function processGroundwork(
       // in advisor hands, as insulation already did.
       const advisorMult =
         (task === "roughHvac" || task === "hvacSet") && certValid(w, "energyAdvisor", state.time) ? 1.1 : 1;
+      // Tech tree (v1.27): each method lifts its own work and
+      // nothing else. All read 1 before the magnate stage.
+      const techMult =
+        task === "survey" ? techSurveyMult(state) :
+        task === "framing" ? techFramingMult(state) :
+        task === "drywall" ? techBoardMult(state) :
+        task === "roughPlumbing" || task === "roughElectrical" ? techRoughInMult(state) :
+        task === "plumbing" || task === "electrical" ? techUndergroundMult(state) :
+        task === "roughHvac" || task === "hvacSet" ? techHvacMult(state) :
+        1;
       const rate =
         taskDef.baseRate * breakPaceMult(breakPolicy) * (1 + level * 0.02) * mods.rateMult *
-        fit.rate * fatigueMult * soilMult * seasonMult * advisorMult * prestigeMult(state);
+        fit.rate * fatigueMult * soilMult * seasonMult * advisorMult * prestigeMult(state) * techMult;
       const remaining = Math.max(0, lot.required[task] - lot.done[task]);
       // Framing eats lumber bundles and drywall eats boards from
       // yard stock (v1.20) — the existing stockpile, not a second
@@ -1205,7 +1245,7 @@ function processGroundwork(
             : Infinity;
       const did = Math.min(rate * hours, remaining, stockLimit);
       if (did > 0 && task === "framing") {
-        let bundles = did / SQFT_PER_LUMBER_BUNDLE;
+        let bundles = (did / SQFT_PER_LUMBER_BUNDLE) * techLumberMult(state);
         lot.invested += bundles * 50; // yard stock at base price (v1.21 accounting)
         const fromFloor = Math.min(state.lumberFloor ?? 0, bundles);
         state.lumberFloor = (state.lumberFloor ?? 0) - fromFloor;
@@ -1445,7 +1485,7 @@ function verifyGroundTask(
       const qcLevel = lead ? skillLevel(lead, "qualityControl") : 1;
       const count = Math.max(
         0,
-        Math.min(10, Math.round(5 - qcLevel * 0.3 + faultCount * 0.5 + rng.int(-2, 2))),
+        Math.min(10, Math.round((5 - qcLevel * 0.3 + faultCount * 0.5 + rng.int(-2, 2)) * techDeficiencyMult(state))),
       );
       const pool = [...DEFICIENCY_POOL];
       lot.deficiencies = [];
@@ -3469,7 +3509,9 @@ function checkBilling(state: GameState, p: Project, rng: Rng): void {
     const baseDeficiencyChance = Math.min(0.3, Math.max(0.03, 0.3 - 0.02 * qcLevel));
     // A project where documentation was skipped (v1.1 shortcut choice)
     // gets found out at walk-through time twice as often.
-    let deficiencyChance = p.shortcut ? Math.min(0.6, baseDeficiencyChance * 2) : baseDeficiencyChance;
+    let deficiencyChance =
+      (p.shortcut ? Math.min(0.6, baseDeficiencyChance * 2) : baseDeficiencyChance) *
+      techDeficiencyMult(state);
     // A quality toolbox talk (v1.2 Live Shift) halves this job's
     // deficiency chance — once. The flag is consumed here.
     if (p.liveQuality) {

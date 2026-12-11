@@ -3,7 +3,8 @@ import { dayOf } from "./clock";
 import { GROUND_TASK_INFO, GROUND_TASK_OF, LOT_CARRY_PER_DAY, nextGroundTask, subdivisionNeeds, subdivisionRecordOf } from "./groundwork";
 import { createRng } from "./rng";
 import { skillLevel } from "./skills";
-import { addHistory, cityOf, economyOf, legacyOf, portCityOf, wordOfMouthOf } from "./state";
+import { addHistory, certValid, cityOf, economyOf, legacyOf, portCityOf, wordOfMouthOf } from "./state";
+import { hasTech, techSaleMult } from "./magnate";
 import type { GameState, GroundTaskId, Lot } from "./types";
 
 /**
@@ -93,8 +94,17 @@ export function askingPriceFor(state: GameState, lot: Lot): number {
   const economyMult = phase === "boom" ? 1.08 : phase === "growth" ? 1.04 : phase === "slowdown" ? 0.93 : 1;
   const season = seasonOfDay(dayOf(state.time));
   const seasonMult = season === "Spring" ? 1.03 : season === "Summer" ? 1.02 : season === "Winter" ? 0.96 : 1;
+  // Radiant heat and a posted energy score (v1.27) price into the
+  // listing; an Energy Advisor on staff makes the score credible
+  // enough to pay a point more. Reads 1 before the magnate stage.
+  const advisorSynergy =
+    hasTech(state, "renewables") &&
+    state.workers.some((w) => certValid(w, "energyAdvisor", state.time))
+      ? 1.01
+      : 1;
   const raw =
-    lot.footprintSqFt * HOUSE_BASE_PER_SQFT * finishMult * qualityMult * housingMult * economyMult * seasonMult;
+    lot.footprintSqFt * HOUSE_BASE_PER_SQFT * finishMult * qualityMult * housingMult * economyMult * seasonMult *
+    techSaleMult(state) * advisorSynergy;
   return Math.round(raw / 250) * 250;
 }
 

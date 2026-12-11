@@ -18,7 +18,8 @@ import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
 import { GROUND_ORDER, developerTerms, groundBlocker, lotStageLabel, nextGroundTask, tradeStageLabel } from "../src/game/groundwork";
 import { askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../src/game/sales";
 import { dayOf, daysToMinutes } from "../src/game/clock";
-import { pinPlan, unpinPlan, setCalendarBinding } from "../src/game/actions";
+import { pinPlan, unpinPlan, setCalendarBinding, startResearch } from "../src/game/actions";
+import { CHALLENGES, TECH_TREE, dailyMagnate, energyScoreOf, hasTech, isMagnate, magnateTerms, researchBlocker, techBidBonus, techDeficiencyMult, techFramingMult, techLumberMult, techSaleMult, techSurveyMult } from "../src/game/magnate";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 
 const fresh = (seed = 42) => newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed });
@@ -6752,5 +6753,140 @@ describe("v1.26 Roof & Air — HVAC trade + roofing phase", () => {
     for (let day = 0; day < 5 && !p.completed; day++) advance(s, 1440);
     expect(p.completed).toBe(true);
     expect(s.juggleStats?.serviceIncome ?? 0).toBeGreaterThan(0);
+  });
+});
+
+describe("v1.27 The Magnate — tech tree & challenges", () => {
+  const magnateState = (seed = 42) => {
+    const s = fresh(seed);
+    s.reputation = 20;
+    s.legacyScore = 40;
+    s.subdivisionRecord = { housesSold: 8, housesOccupied: 8, qualitySum: 720, profit: 50000 };
+    s.cash = 600000;
+    return s;
+  };
+
+  it("gates the stage on rep, legacy and town standing — earned, never picked", () => {
+    const s = fresh();
+    expect(isMagnate(s)).toBe(false);
+    expect(magnateTerms(s).some((t) => !t.met)).toBe(true);
+    expect(startResearch(s, "droneSurvey").ok).toBe(false);
+    const m = magnateState();
+    expect(isMagnate(m)).toBe(true);
+    // City stage substitutes for families housed.
+    const city = fresh();
+    city.reputation = 20;
+    city.legacyScore = 40;
+    city.city = {
+      name: "New Halston", population: 1700, housing: 60, jobs: 60, power: 60, water: 60,
+      buildings: Array.from({ length: 14 }, (_, i) => ({ name: `B${i}`, kind: "commercial" as const, sqFt: 5000, day: 1 })),
+    };
+    expect(isMagnate(city)).toBe(true);
+    // Recognition latches with legacy on the day roll.
+    const events = dailyMagnate(m, 100);
+    expect(m.magnate?.sinceDay).toBe(100);
+    expect(events.some((e) => e.title === "The magnate stage" && e.legacy === 10)).toBe(true);
+    expect(dailyMagnate(m, 101).some((e) => e.title === "The magnate stage")).toBe(false);
+  });
+
+  it("research is cash up front, one at a time, prerequisites in order", () => {
+    const s = magnateState();
+    expect(researchBlocker(s, "massTimber")).toContain("Panelized walls");
+    const cashBefore = s.cash;
+    expect(startResearch(s, "panelizedWalls").ok).toBe(true);
+    expect(s.cash).toBe(cashBefore - 45000);
+    expect(startResearch(s, "droneSurvey").ok).toBe(false); // office busy
+    const doneDay = s.magnate!.research!.doneDay;
+    expect(doneDay - s.magnate!.research!.startedDay).toBe(21);
+    dailyMagnate(s, doneDay - 1);
+    expect(hasTech(s, "panelizedWalls")).toBe(false);
+    const events = dailyMagnate(s, doneDay);
+    expect(hasTech(s, "panelizedWalls")).toBe(true);
+    expect(s.magnate?.research).toBeNull();
+    expect(events.some((e) => e.title.includes("Panelized walls"))).toBe(true);
+    expect(startResearch(s, "panelizedWalls").ok).toBe(false); // already online
+    expect(startResearch(s, "massTimber").ok).toBe(true); // prereq met
+    const broke = magnateState();
+    broke.cash = 1000;
+    expect(researchBlocker(broke, "droneSurvey")).toContain("no credit");
+  });
+
+  it("effects are bounded, legible, and read 1 before the stage", () => {
+    const plain = fresh();
+    expect(techFramingMult(plain)).toBe(1);
+    expect(techSurveyMult(plain)).toBe(1);
+    expect(techSaleMult(plain)).toBe(1);
+    expect(techDeficiencyMult(plain)).toBe(1);
+    expect(techBidBonus(plain)).toBe(0);
+    expect(dailyMagnate(plain, 50)).toEqual([]);
+    const s = magnateState();
+    s.magnate = { sinceDay: 1, tech: { panelizedWalls: 2, roboticLayout: 3, digitalModels: 4, radiantHeating: 5, renewables: 6, droneSurvey: 7 } };
+    expect(techFramingMult(s)).toBeCloseTo(1.155);
+    expect(techLumberMult(s)).toBeCloseTo(0.9);
+    expect(techSurveyMult(s)).toBeCloseTo(1.25);
+    expect(techDeficiencyMult(s)).toBeCloseTo(0.56);
+    expect(techBidBonus(s)).toBeCloseTo(0.02);
+    expect(techSaleMult(s)).toBeCloseTo(1.025 * 1.035);
+    expect(energyScoreOf(s)).toBeGreaterThan(55);
+    // Bid chance and asking price move by exactly the posted terms.
+    const tender = s.tenders[0];
+    const withTech = bidWinChance(s, tender, "fair");
+    s.magnate.tech = {};
+    expect(withTech - bidWinChance(s, tender, "fair")).toBeCloseTo(0.02);
+  });
+
+  it("challenges track progress and bank legacy only once magnate", () => {
+    const s = magnateState();
+    const street = CHALLENGES.find((c) => c.id === "buildAStreet")!;
+    expect(street.progress(s)).toBe(8);
+    const legacyBefore = s.legacyScore ?? 0;
+    const events = dailyMagnate(s, 200);
+    expect(s.magnate?.challenges?.buildAStreet).toBe(200);
+    expect(events.some((e) => e.title.includes("Build a street") && e.legacy === 15)).toBe(true);
+    // Banked once, never twice.
+    expect(dailyMagnate(s, 201).some((e) => e.title.includes("Build a street"))).toBe(false);
+    expect(legacyBefore).toBe(40); // dailyMagnate reports; sim applies
+    // Pre-magnate progress banks nothing.
+    const early = fresh();
+    early.subdivisionRecord = { housesSold: 8, housesOccupied: 8, qualitySum: 720, profit: 1 };
+    expect(dailyMagnate(early, 200)).toEqual([]);
+    expect(early.magnate).toBeUndefined();
+  });
+
+  it("research lands through the ordinary day roll in advance()", () => {
+    const s = magnateState(7);
+    expect(startResearch(s, "droneSurvey").ok).toBe(true);
+    const doneDay = s.magnate!.research!.doneDay;
+    for (let d = 0; d < 14 && !hasTech(s, "droneSurvey"); d++) advance(s, 1440);
+    expect(hasTech(s, "droneSurvey")).toBe(true);
+    expect(s.magnate?.tech?.droneSurvey).toBe(doneDay);
+    expect(s.magnate?.sinceDay).toBeDefined();
+  });
+
+  it("old saves backfill locked; malformed magnate state drops wholesale", () => {
+    const s = magnateState();
+    s.magnate = { sinceDay: 90, tech: { droneSurvey: 95 }, challenges: { buildAStreet: 96 } };
+    const round = deserialize(serialize(s))!;
+    expect(round.magnate?.tech?.droneSurvey).toBe(95);
+    const old = JSON.parse(serialize(fresh())) as Record<string, unknown>;
+    delete old.magnate;
+    const loaded = deserialize(JSON.stringify(old))!;
+    expect(loaded.magnate).toBeUndefined();
+    expect(isMagnate(loaded)).toBe(false);
+    const corrupt = JSON.parse(serialize(s)) as { magnate: unknown };
+    corrupt.magnate = { tech: { freeLunch: 1 }, research: { id: "nope", startedDay: 1, doneDay: 2 } };
+    expect(deserialize(JSON.stringify(corrupt))!.magnate).toBeUndefined();
+  });
+
+  it("the Record tab shows terms, tree and challenges", () => {
+    const locked = renderGame(fresh(), "record", null);
+    expect(locked).toContain("The Magnate");
+    expect(locked).toContain("Panelized walls");
+    expect(locked).toContain("Build a street");
+    expect(locked).toContain("Headline reputation");
+    const open = renderGame(magnateState(), "record", null);
+    expect(open).toContain('data-action="research"');
+    expect(open).toContain("Magnate");
+    expect(TECH_TREE).toHaveLength(8);
   });
 });

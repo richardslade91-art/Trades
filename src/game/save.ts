@@ -261,6 +261,37 @@ export function deserialize(json: string): GameState | null {
       parsed.breakPolicy !== "push"
     )
       parsed.breakPolicy = undefined;
+    // v1.27 The Magnate: absent = locked everything. Malformed
+    // research/tech/challenge records drop wholesale, never
+    // trusted — a corrupt save must not grant free research.
+    if (parsed.magnate !== undefined) {
+      const m = parsed.magnate;
+      const techIds = [
+        "droneSurvey", "panelizedWalls", "massTimber", "roboticLayout",
+        "digitalModels", "prefabPods", "radiantHeating", "renewables",
+      ];
+      const numRec = (rec: unknown): boolean =>
+        rec === undefined ||
+        (!!rec &&
+          typeof rec === "object" &&
+          Object.values(rec as Record<string, unknown>).every(
+            (v) => typeof v === "number" && Number.isFinite(v) && v >= 0,
+          ));
+      const ok =
+        m !== null &&
+        typeof m === "object" &&
+        (m.sinceDay === undefined || (typeof m.sinceDay === "number" && m.sinceDay >= 0)) &&
+        (m.research === undefined ||
+          m.research === null ||
+          (techIds.includes(m.research.id) &&
+            typeof m.research.startedDay === "number" &&
+            typeof m.research.doneDay === "number" &&
+            m.research.doneDay >= m.research.startedDay)) &&
+        numRec(m.tech) &&
+        numRec(m.challenges) &&
+        Object.keys(m.tech ?? {}).every((id) => techIds.includes(id));
+      if (!ok) parsed.magnate = undefined;
+    }
     if (parsed.achievements !== undefined && (typeof parsed.achievements !== "object" || parsed.achievements === null))
       parsed.achievements = undefined;
     // v1.17 Delegation: absent = nothing earned, everything off.

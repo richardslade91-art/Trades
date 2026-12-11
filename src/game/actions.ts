@@ -77,6 +77,7 @@ import { PROJECT_DEFS, activeMegaProject, buildableComponent, componentDef, proj
 import { delegationOf, policyDef, policyUnlocked } from "./policies";
 import { dailyOf, ensureDaily, founderById } from "./founders";
 import { stageGateOpen, townStageOf } from "./founding";
+import { magnateOf, researchBlocker, techBidBonus, techDef } from "./magnate";
 import { DEPOSIT_RATE, askingPriceFor, buildNeeds, logQuality } from "./sales";
 import {
   GROUND_ORDER,
@@ -103,7 +104,7 @@ import {
   planWarnings,
   remainingPhaseTasks,
 } from "./calendar";
-import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TradeId, Worker } from "./types";
+import type { BreakPolicy, CertId, GameState, GigArchetype, GigInfo, GroundTaskId, Lifestyle, LiveObjective, Lot, Margin, OfflineAssignment, OfflineProjectKind, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, TaskId, Tender, ToolTier, TradeComponentId, TechId, TradeId, Worker } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -375,6 +376,9 @@ export function bidWinChance(state: GameState, tender: Tender, margin: Margin): 
   // endorsement pulls envelopes up the pile on all work, gated
   // or not.
   if (player && certValid(player, "redSeal", state.time)) c += 0.03;
+  // Digital models (v1.27): quantities read off the coordinated
+  // model — the number bid is the building priced.
+  c += techBidBonus(state);
   return Math.max(0.05, Math.min(0.95, c));
 }
 
@@ -2428,3 +2432,26 @@ export function unassignGroundwork(state: GameState, workerId: number): ActionRe
   return { ok: true, message: `${w.name} off the lot.` };
 }
 
+
+/**
+ * Start a tech-tree research project (v1.27, The Magnate). Cash up
+ * front, office days on the clock, one at a time — research is
+ * bought with money and time, never with luck.
+ */
+export function startResearch(state: GameState, id: TechId): ActionResult {
+  const blocker = researchBlocker(state, id);
+  if (blocker) return fail(blocker);
+  const def = techDef(id);
+  const today = dayOf(state.time);
+  state.cash -= def.cost;
+  magnateOf(state).research = { id, startedDay: today, doneDay: today + def.days };
+  addLog(state, {
+    kind: "info",
+    title: `Research — ${def.name}`,
+    body: `The office takes on ${def.name}: $${def.cost.toLocaleString()} committed, ${def.days} days of drawings, trials and supplier visits. Online day ${today + def.days}. ${def.lesson}`,
+  });
+  return {
+    ok: true,
+    message: `${def.name} research started — $${def.cost.toLocaleString()}, online day ${today + def.days}.`,
+  };
+}

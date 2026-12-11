@@ -1,12 +1,12 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, startResearch, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, GameState, GroundTaskId, Margin, OfflineAssignment, OfflineProjectKind, ReturnReport, Role, SideWorkFocus, SubPhase, TaskId, TradeComponentId } from "./game/types";
+import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, GameState, GroundTaskId, Margin, OfflineAssignment, OfflineProjectKind, ReturnReport, Role, TechId, SideWorkFocus, SubPhase, TaskId, TradeComponentId } from "./game/types";
 
 const app = document.getElementById("app")!;
 // ?speed=60 runs the clock 60 times faster, handy while testing balance.
@@ -343,6 +343,9 @@ app.addEventListener("click", (e) => {
       break;
     case "legacy":
       handle(fundLegacy(state, d.id ?? ""));
+      break;
+    case "research":
+      handle(startResearch(state, d.id as TechId));
       break;
     case "retire-ask":
       handle(requestRetire(state));

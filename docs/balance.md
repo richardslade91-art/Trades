@@ -2616,3 +2616,49 @@ days to complete median 28 → 32; invested $18,126 → $23,818
 (+$5,692 for roof + duct + furnace set); asking $33,250 → $37,000;
 margin after land share $14,258 → $12,739, positive on every seed
 (min ~$8,000). Sale price still clears costs with room.
+
+## v1.27 The Magnate (tech tree & challenges)
+
+Roadmap "Beyond 1.5" magnate stage. Design calls: **thresholds
+rep 20 + legacy 40 + City-stage town OR eight families housed**
+(the equivalent standing lets a grandfathered career arrive
+without re-founding); recognition latches on the day roll
+(+10 legacy, title "Magnate"), derived live so a qualifying
+veteran reads as magnate on first open. **Research is cash up
+front + office days, one project at a time, prerequisites in
+order** — drone survey $18k/10d, robotic layout $40k/18d,
+panelized walls $45k/21d, radiant heating $50k/21d, prefab pods
+$55k/24d, digital models $75k/30d (after robotic), mass timber
+$90k/35d (after panelized), renewables $110k/40d (after radiant);
+full tree $483k and 199 sequential days — a treasury-scale,
+era-length commitment, nodes individually affordable. Effects
+bounded: framing +10% (panelized) +5% (robotic), commercial
+framing +12% (mass timber), lumber −10%/−8%, board +5%,
+deficiency pressure ×0.8/×0.7, bid win +2 points, rough-in
++12%, underground +6%, HVAC +8%, survey +25%, asking +2.5%
+(radiant) +3.5% (renewables) +1% Energy Advisor synergy, posted
+energy score. **Eight challenges** (street 8 families, hundred
+families, localize all, zero-deficiency house, town to City,
+360 incident-free days, 8 ticketed hands, net-zero street),
+legacy 15–40 each, banked only once magnate. Legacy shop stays
+tabled per Richard — no prestige shop built.
+
+**Bot (same harness both engines, seeds 1–8, 200 days).**
+Autopilot: smallest tender bid fair, stock kept ahead,
+phase-sequenced crew. (A) Isolation, established firm rep 8 /
+$40k: **identical on every seed and metric** — median cash
+$22,811, completions 9, rep 18, legacy 9, bankruptcies 0,
+incidents 1. (B) Magnate firm (rep 20, legacy 40, 8 families,
+$600k) with no research: cash/completions identical to pristine
+(median $591,556 / 10), legacy 50 → 75 on recognition + street
+challenge. (C) Same firm researching the whole tree in order:
+all 8 nodes online inside 200 days, $483,000 spent, median cash
+$124,479, completions median 10 (unchanged — research lands
+through the run, effects bounded, no runaway), legacy 121,
+2 challenges banked. Micro-checks: framing throughput +15.5%
+with panelized+robotic (1.10 × 1.05 exactly), lumber per sq ft
+−10%, asking price +6.2% with radiant+renewables
+(1.025 × 1.035). Honest note: the harness firm roughly breaks
+even over 200 days, so the full tree is priced against a
+treasury, not against income — deliberate for an endgame stage,
+worth a playtest eye.

@@ -119,6 +119,17 @@ import {
 import { isBiddableTender } from "../game/state";
 import { POLICY_DEFS, delegationOf, policyUnlocked } from "../game/policies";
 import {
+  CHALLENGES,
+  TECH_TREE,
+  challengeDone,
+  energyScoreOf,
+  hasTech,
+  isMagnate,
+  magnateTerms,
+  researchBlocker,
+  techDef,
+} from "../game/magnate";
+import {
   PLAN_HORIZON_DAYS,
   bindingEarned,
   pinBufferDays,
@@ -1036,8 +1047,9 @@ function recordPage(state: GameState, saveCode = ""): string {
   // title it earns, and — once the mark is deep enough — the
   // option to bank it and start again.
   const legacyScore = legacyOf(state);
-  const legacyTitle =
-    legacyScore < 10
+  const legacyTitle = isMagnate(state)
+    ? "Magnate"
+    : legacyScore < 10
       ? "Working contractor"
       : legacyScore < 30
         ? "Known name"
@@ -1147,7 +1159,36 @@ function recordPage(state: GameState, saveCode = ""): string {
     </section>`;
   // Save card near the top (v1.12): switching devices should not
   // require scrolling past the whole career ledger.
-  return counters + saveCard + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
+  // The Magnate (v1.27): tech tree + challenges on the Record tab,
+  // beside legacy — the long horizon lives where the career is
+  // read. Locked nodes show their terms; research is cash and
+  // office days, one project at a time.
+  const mag = isMagnate(state);
+  const activeResearch = state.magnate?.research;
+  const magnateSection = `
+    <section class="card">
+      <h2>The Magnate</h2>
+      ${mag
+        ? `<p class="muted small">Magnate${state.magnate?.sinceDay !== undefined ? ` since day ${state.magnate.sinceDay}` : ""}. Past bidding for a place — deciding how building itself is done. House energy score ${energyScoreOf(state)}/100.</p>`
+        : `<p class="muted small">Beyond GC and developer sits the magnate stage: research into how building itself is done, and challenges measured in streets and families. Earned, never picked:</p>
+           ${magnateTerms(state).map((t) => `<div class="line"><span>${esc(t.label)}</span><span class="${t.met ? "chip" : "muted small"}">${Math.min(t.current, t.target)} / ${t.target}${t.met ? " ✓" : ""}</span></div>`).join("")}`}
+      <h3>Tech tree</h3>
+      ${TECH_TREE.map((def) => {
+        if (hasTech(state, def.id))
+          return `<div class="line"><span><strong>${esc(def.name)}</strong> <span class="muted small">${esc(def.branch)} · ${esc(def.effect)}</span></span><span class="chip">Day ${state.magnate?.tech?.[def.id]}</span></div>`;
+        if (activeResearch?.id === def.id)
+          return `<div class="line"><span><strong>${esc(def.name)}</strong> <span class="muted small">${esc(def.effect)}</span></span><span class="chip warn">Researching · online day ${activeResearch.doneDay}</span></div>`;
+        const blocker = researchBlocker(state, def.id);
+        return `<div class="line"><span class="${blocker ? "muted" : ""}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.branch)}${def.prereq ? ` · after ${esc(techDef(def.prereq).name)}` : ""} · ${esc(def.effect)}</span><br><span class="muted small">${esc(def.lesson)}</span>${blocker ? `<br><span class="muted small">${esc(blocker)}</span>` : ""}</span><span>${blocker ? `<span class="muted small">${money(def.cost)} · ${def.days}d</span>` : `<button data-action="research" data-id="${def.id}">Research · ${money(def.cost)} · ${def.days}d</button>`}</span></div>`;
+      }).join("")}
+      <h3>Magnate challenges</h3>
+      ${CHALLENGES.map((def) => {
+        const done = challengeDone(state, def.id);
+        const cur = Math.min(def.progress(state), def.target);
+        return `<div class="line"><span class="${done ? "" : "muted"}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.blurb)}</span></span><span class="${done ? "chip" : "muted small"}">${done ? `Day ${state.magnate?.challenges?.[def.id]} · legacy +${def.legacy}` : `${cur} / ${def.target} ${esc(def.unit)} · legacy +${def.legacy}`}</span></div>`;
+      }).join("")}
+    </section>`;
+  return counters + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**

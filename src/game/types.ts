@@ -1067,6 +1067,32 @@ export interface CalendarState {
   stats?: { kept: number; slipped: number; buffered: number };
 }
 
+/* ---------- The Magnate (v1.27) ---------- */
+
+export type TechId =
+  | "droneSurvey"
+  | "panelizedWalls"
+  | "massTimber"
+  | "roboticLayout"
+  | "digitalModels"
+  | "prefabPods"
+  | "radiantHeating"
+  | "renewables";
+
+export interface MagnateState {
+  /** Game day the magnate stage was recognized. Absent = not yet:
+   * the stage is also derived live from its terms, so a veteran
+   * save that already qualifies reads as magnate on first open and
+   * the recognition moment latches on the next day roll. */
+  sinceDay?: number;
+  /** Research in progress: one project at a time, office-paced. */
+  research?: { id: TechId; startedDay: number; doneDay: number } | null;
+  /** Completed tech, id → game day it came online. */
+  tech?: Partial<Record<TechId, number>>;
+  /** Completed magnate challenges, id → game day. */
+  challenges?: Record<string, number>;
+}
+
 /* ---------- Developing & legacy (v1.5) ---------- */
 
 /** One bid on your own development, seen from the owner's side of
@@ -1411,6 +1437,10 @@ export interface GameState {
   /* --- The Calendar (v1.25). Absent = no pins, advisory nothing:
    * old saves play identically until the player plans a phase. --- */
   calendar?: CalendarState;
+  /* --- The Magnate (v1.27). Absent = not a magnate, no tech, no
+   * challenges banked: old saves play exactly as v1.26 until the
+   * stage is earned. --- */
+  magnate?: MagnateState;
   /* --- Groundwork (v1.18). Absent = no subdivision bought; the
    * game plays exactly as v1.17 until the player opts in. --- */
   subdivision?: Subdivision;
