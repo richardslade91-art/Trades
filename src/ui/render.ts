@@ -217,6 +217,7 @@ import {
 import type { CertId, GameState, HelpId, Language, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
 import { CARDS_FR, EXPLAINERS_FR, GLOSSARY_FR, economyLabel, formatClockLang, formatMoneyLang, formatNumber, langOf, localizeHtml, seasonLabel, t } from "./i18n";
 import { notifyPermission } from "./feedback";
+import { APP_VERSION, type InstallState } from "./pwa";
 
 export type Tab = "site" | "city" | "crew" | "skills" | "bids" | "events" | "cards" | "record" | "life";
 
@@ -235,6 +236,11 @@ export interface RenderUiState {
   ledgerMetric?: LedgerMetric;
   /** Material grade selected on the Site tab (v1.29). */
   orderGrade?: MaterialGrade;
+  /** In the Pocket (v1.33): install offer state, platform route
+   * for manual instructions, and offline-cache readiness. */
+  install?: InstallState;
+  installIos?: boolean;
+  offlineReady?: boolean;
 }
 
 export const esc = (s: string): string =>
@@ -1123,7 +1129,7 @@ function trajectoryCard(state: GameState, ui: RenderUiState): string {
  * Record tab beside the other presentation toggles. Every control
  * is a real button with aria-pressed; status never rides on
  * colour alone anywhere these settings apply. */
-function settingsCard(state: GameState): string {
+function settingsCard(state: GameState, ui: RenderUiState = {}): string {
   const scale = state.prefs?.textScale ?? 100;
   const hc = state.prefs?.highContrast === true;
   // Site Sounds (v1.32): all off by default. Permission is read,
@@ -1176,6 +1182,19 @@ function settingsCard(state: GameState): string {
         ${btn("pref-notify", 'data-value="0"', !notifications, t(lang, "settings.off"))}
       </span></div>
       <p class="muted small">${t(lang, "settings.notifyNote")} ${permissionNote}</p>
+      <div class="line"><span>${t(lang, "settings.install")}</span><span class="tasks">${
+        (ui.install ?? "manual") === "installed"
+          ? `<span>${t(lang, "settings.installInstalled")}</span>`
+          : ui.install === "button"
+            ? `<button class="task" data-action="pwa-install">${t(lang, "settings.installButton")}</button>`
+            : ""
+      }</span></div>
+      <p class="muted small">${t(lang, "settings.installNote")}${
+        (ui.install ?? "manual") === "manual"
+          ? ` ${t(lang, ui.installIos ? "settings.installManualIos" : "settings.installManualAndroid")}`
+          : ""
+      }</p>
+      <p class="muted small">Trades Idle v${APP_VERSION} · ${t(lang, ui.offlineReady ? "settings.offlineReady" : "settings.offlinePending")}</p>
     </section>`);
 }
 
@@ -1407,7 +1426,7 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
         return `<div class="line"><span class="${done ? "" : "muted"}"><strong>${esc(def.name)}</strong> <span class="small">${esc(def.blurb)}</span></span><span class="${done ? "chip" : "muted small"}">${done ? `Day ${state.magnate?.challenges?.[def.id]} · legacy +${def.legacy}` : `${cur} / ${def.target} ${esc(def.unit)} · legacy +${def.legacy}`}</span></div>`;
       }).join("")}
     </section>`;
-  return settingsCard(state) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
+  return settingsCard(state, ui) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
 }
 
 /**

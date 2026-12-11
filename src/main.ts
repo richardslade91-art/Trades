@@ -8,7 +8,14 @@ import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./ga
 import { renderCreation, renderGame, type Tab } from "./ui/render";
 import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, TradeComponentId } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
-import { formatMoneyLang, langOf, localizeText } from "./ui/i18n";
+import { formatMoneyLang, langOf, localizeText, t } from "./ui/i18n";
+import {
+  installState,
+  isIos,
+  isStandalone,
+  registerServiceWorker,
+  type InstallPromptEvent,
+} from "./ui/pwa";
 import {
   NotificationGate,
   cueForLog,
@@ -57,6 +64,11 @@ let lastAnnouncedDay = 0;
  * so history never replays as a barrage. */
 let lastSeenLog: LogEntry | null = null;
 let lastTotalLevels = 0;
+/* In the Pocket (v1.33): the captured install prompt (fired only
+ * from the settings button, never unprompted), offline-cache
+ * readiness, and a one-time update toast. View state only. */
+let deferredInstall: InstallPromptEvent | null = null;
+let offlineReady = false;
 const notifyGate = new NotificationGate();
 const lastCueAt = new Map<CueId, number>();
 
@@ -167,7 +179,17 @@ function draw(forceCreation = false): void {
     active instanceof HTMLElement && active.dataset?.action
       ? `${active.dataset.action}|${JSON.stringify(active.dataset)}`
       : null;
-  app.innerHTML = renderGame(state, tab, toast, { saveCode: saveCodeText, openTrainingWorkerIds, returnReport, ledgerRange, ledgerMetric, orderGrade });
+  app.innerHTML = renderGame(state, tab, toast, {
+    saveCode: saveCodeText,
+    openTrainingWorkerIds,
+    returnReport,
+    ledgerRange,
+    ledgerMetric,
+    orderGrade,
+    install: installState({ hasPrompt: !!deferredInstall, standalone: isStandalone() }),
+    installIos: isIos(navigator.userAgent, navigator.maxTouchPoints),
+    offlineReady,
+  });
   if (focusKey && !saveSelection) {
     const match = [...app.querySelectorAll<HTMLElement>("[data-action]")].find(
       (el) => `${el.dataset.action}|${JSON.stringify(el.dataset)}` === focusKey,
@@ -517,6 +539,27 @@ app.addEventListener("click", (e) => {
       });
       break;
     }
+    case "pwa-install": {
+      // The browser's own install sheet, from this tap only.
+      const promptEvent = deferredInstall;
+      deferredInstall = null;
+      if (!promptEvent) {
+        draw();
+        break;
+      }
+      const lang = langOf(state.prefs);
+      void promptEvent
+        .prompt()
+        .then(() => promptEvent.userChoice)
+        .then((choice) => {
+          showToast(
+            t(lang, choice.outcome === "accepted" ? "settings.installAccepted" : "settings.installDismissed"),
+          );
+          draw();
+        })
+        .catch(() => draw());
+      break;
+    }
     case "ledger-range":
       ledgerRange = Number(d.days ?? 90);
       draw();
@@ -685,6 +728,34 @@ document.addEventListener("visibilitychange", () => {
     welcomeBack();
     draw();
   }
+});
+
+/* In the Pocket (v1.33): capture the install offer instead of
+ * letting the browser nag; the settings card holds the button.
+ * Registration is guarded and silent where service workers
+ * cannot run; an update toasts once, never force-reloads — the
+ * save in localStorage carries over either way. */
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstall = e as InstallPromptEvent;
+  draw();
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstall = null;
+  showToast(t(state ? langOf(state.prefs) : creationLang, "settings.installAccepted"));
+  draw();
+});
+registerServiceWorker({
+  onReady: () => {
+    if (!offlineReady) {
+      offlineReady = true;
+      draw();
+    }
+  },
+  onUpdate: () => {
+    showToast(t(state ? langOf(state.prefs) : creationLang, "settings.updateReady"));
+    draw();
+  },
 });
 
 resetBeatBaseline();

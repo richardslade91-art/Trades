@@ -86,6 +86,21 @@ const STRINGS = {
       "Browser permission: blocked. The browser's site settings can unblock it; until then this switch stays off.",
     "settings.notifyDefault": "Browser permission: not asked yet — switching on asks.",
     "settings.notifyUnsupported": "This browser does not offer notifications.",
+    "settings.install": "In the pocket — install & offline",
+    "settings.installButton": "Install Trades Idle",
+    "settings.installInstalled": "✓ Installed — playing from your home screen.",
+    "settings.installNote":
+      "Installed, the game opens full-screen from your home screen and plays offline — the whole site is cached on this device. Your career save already lives here in browser storage, so clearing site data erases it: export a save code from this tab as your backup. There is still no cloud save, and installing adds no push service.",
+    "settings.installManualAndroid":
+      "This browser has not offered an install prompt yet. On Android Chrome: menu ⋮ → “Install app” (or “Add to Home screen”).",
+    "settings.installManualIos":
+      "On iPhone or iPad Safari: Share → “Add to Home Screen”. The game then opens full-screen and plays offline.",
+    "settings.offlineReady": "Offline cache ready.",
+    "settings.offlinePending": "Offline cache fills after the first load on a connection.",
+    "settings.installAccepted": "Installed — find Trades Idle on your home screen.",
+    "settings.installDismissed": "No problem — the install button stays here in settings.",
+    "settings.updateReady":
+      "A new version just landed on site — close and reopen (or refresh) to play it. Your save carries over.",
     "help.gotIt": "Got it",
     "help.note": "Note",
     "help.dismiss": "Dismiss note about",
@@ -187,6 +202,21 @@ const STRINGS = {
       "Permission du navigateur : bloquée. Les réglages du site dans le navigateur peuvent la débloquer; d'ici là, cet interrupteur reste fermé.",
     "settings.notifyDefault": "Permission du navigateur : pas encore demandée — l'activation la demandera.",
     "settings.notifyUnsupported": "Ce navigateur n'offre pas les notifications.",
+    "settings.install": "Dans la poche — installation et hors ligne",
+    "settings.installButton": "Installer Trades Idle",
+    "settings.installInstalled": "✓ Installé — vous jouez depuis l'écran d'accueil.",
+    "settings.installNote":
+      "Installé, le jeu s'ouvre plein écran depuis l'écran d'accueil et se joue hors ligne — tout le site est en cache sur cet appareil. Votre sauvegarde vit déjà ici, dans le stockage du navigateur : effacer les données du site l'efface aussi. Exportez un code de sauvegarde depuis cet onglet comme copie de secours. Il n'y a toujours pas de sauvegarde infonuagique, et l'installation n'ajoute aucun service push.",
+    "settings.installManualAndroid":
+      "Ce navigateur n'a pas encore offert d'invite d'installation. Sur Chrome Android : menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil »).",
+    "settings.installManualIos":
+      "Sur Safari iPhone ou iPad : Partager → « Sur l'écran d'accueil ». Le jeu s'ouvre alors plein écran et se joue hors ligne.",
+    "settings.offlineReady": "Cache hors ligne prêt.",
+    "settings.offlinePending": "Le cache hors ligne se remplit après le premier chargement avec connexion.",
+    "settings.installAccepted": "Installé — retrouvez Trades Idle sur votre écran d'accueil.",
+    "settings.installDismissed": "Pas de problème — le bouton d'installation reste ici, dans les réglages.",
+    "settings.updateReady":
+      "Une nouvelle version vient d'arriver sur le chantier — fermez et rouvrez (ou actualisez) pour y jouer. Votre sauvegarde suit.",
     "help.gotIt": "Compris",
     "help.note": "Note",
     "help.dismiss": "Fermer la note sur",

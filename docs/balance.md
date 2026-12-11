@@ -2900,3 +2900,46 @@ nothing, and the settings copy says so plainly. Promise pings
 still land while the tab is hidden (the throttled save interval
 checks); other beats occur on the visible clock or land in the
 return report.
+
+## v1.33 In the Pocket (installable PWA + offline cache)
+
+Presentation only: no sim value reads the manifest, the service
+worker, the install prompt or the cache. The PWA files are
+authored as text (src/ui/pwa.ts strings, base64 PNG icons in
+src/ui/pwaIcons.ts) because the push channel is text-only; a
+Vite plugin emits manifest.webmanifest, sw.js, icon.svg and
+icon-192/512/maskable-512.png into dist/ at build time. The
+base64 icons are imported only by vite.config.ts, so they never
+enter the JS bundle (bundle +~1.8 kB for the registration and
+settings wiring; dist gains ~42 kB of PWA files, of which the
+precached shell is ~40 kB and the full offline cache — shell,
+hashed bundle, fonts — is ~1.95 MB).
+
+**Isolation (same harness both engines, seeds 1–8, 200 days).**
+Owner-start firm seeded to rep 8 / $40k, smallest biddable
+tender bid at fair margin daily, gigs accepted as slots allow,
+stock kept ahead, phase-sequenced crew assigned daily:
+serialized state (books/prefs/wall-clock stripped) **byte-
+identical to v1.32 pristine on every seed** (per-seed SHA-256
+of the serialized career matched exactly) — median cash
+−$3,037, reputation 5–8, bankruptcies 1–2. Harsh harness, zero
+drift: the point is that installing, caching and playing
+offline change nothing underneath. A unit test also proves the
+install settings render in every state without mutating the
+career.
+
+**Update discipline.** The cache name carries the package
+version (injected by a Vite define, so it cannot go stale);
+install precaches the shell best-effort and skips waiting,
+activate deletes older trades-idle caches and claims clients,
+navigations are network-first with a cached-shell fallback, the
+hashed bundle is stale-while-revalidate, fonts cache-first. A
+new build therefore lands on the next load at the latest and
+toasts once (bilingual) — never a force-reload, never a
+stranded old build. Registration is guarded to secure contexts
+(https/localhost) and silent on failure, so the dev server,
+file:// and older browsers play the plain tab game. Honest
+limits in the settings copy: the save lives in browser storage
+(clearing site data erases it; export codes are the backup),
+still no cloud save, still no push — a closed app hears
+nothing and the return report tells the story.

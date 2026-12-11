@@ -1,4 +1,16 @@
 import { describe, expect, it } from "vitest";
+import {
+  APP_VERSION,
+  ICON_SVG,
+  PRECACHE_URLS,
+  cacheName,
+  installState,
+  isIos,
+  isStandalone,
+  manifestJson,
+  serviceWorkerSource,
+} from "../src/ui/pwa";
+import { ICON_PNG_BASE64 } from "../src/ui/pwaIcons";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
 import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard } from "../src/game/state";
 import { CARDS, CERTS, COURSES, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
@@ -7921,6 +7933,144 @@ describe("site sounds (v1.32): sound, haptics, notifications", () => {
       const c = { ...x, prefs: undefined, lastSavedReal: 0 };
       return serialize(c as never);
     };
+    expect(strip(b)).toBe(strip(a));
+  });
+});
+
+describe("in the pocket (v1.33): installable PWA + offline cache", () => {
+  it("manifest is valid, standalone and relative-safe for /Trades/", () => {
+    const manifest = JSON.parse(manifestJson());
+    expect(manifest.name).toBe("Trades Idle");
+    expect(manifest.short_name).toBe("Trades Idle");
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.lang).toBe("en-CA");
+    expect(manifest.theme_color).toBe("#14181d");
+    expect(manifest.background_color).toBe("#14181d");
+    // Relative id/start/scope: installs from any folder.
+    for (const field of ["id", "start_url", "scope"]) {
+      expect(manifest[field]).toBe("./");
+    }
+    const icons = manifest.icons as { src: string; sizes: string; purpose: string }[];
+    expect(icons.map((i) => i.src)).toEqual([
+      "icon-192.png",
+      "icon-512.png",
+      "icon-maskable-512.png",
+      "icon.svg",
+    ]);
+    for (const icon of icons) expect(icon.src.startsWith("/")).toBe(false);
+    expect(icons.find((i) => i.src === "icon-192.png")?.sizes).toBe("192x192");
+    expect(icons.find((i) => i.src === "icon-512.png")?.sizes).toBe("512x512");
+    expect(icons.find((i) => i.purpose === "maskable")?.sizes).toBe("512x512");
+  });
+
+  it("cache name is tied to the package version, so it can never go stale", () => {
+    // APP_VERSION is injected from package.json by the Vite
+    // define (vite.config.ts); here we prove it arrived and the
+    // cache name is built from it.
+    expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(APP_VERSION).not.toBe("0.0.0");
+    expect(cacheName(APP_VERSION)).toBe(`trades-idle-v${APP_VERSION}`);
+    expect(cacheName("9.9.9")).toBe("trades-idle-v9.9.9");
+    expect(serviceWorkerSource("9.9.9")).toContain('const CACHE = "trades-idle-v9.9.9"');
+  });
+
+  it("service worker precaches the shell and never strands an old build", () => {
+    const sw = serviceWorkerSource();
+    expect(sw).toContain(`const CACHE = "trades-idle-v${APP_VERSION}"`);
+    for (const url of PRECACHE_URLS) expect(sw).toContain(JSON.stringify(url));
+    // Relative shell only — nothing absolute, nothing cross-origin.
+    for (const url of PRECACHE_URLS) {
+      expect(url.startsWith("./")).toBe(true);
+      expect(url).not.toContain("http");
+    }
+    expect(sw).toContain('addEventListener("install"');
+    expect(sw).toContain('addEventListener("activate"');
+    expect(sw).toContain('addEventListener("fetch"');
+    expect(sw).toContain("skipWaiting");
+    expect(sw).toContain("clients.claim");
+    // Old caches are deleted on activate.
+    expect(sw).toContain('key.startsWith("trades-idle-") && key !== CACHE');
+    expect(sw).toContain("caches.delete(key)");
+    // Navigations fall back to the cached shell offline.
+    expect(sw).toContain('request.mode === "navigate"');
+    expect(sw).toContain('.match("./index.html")');
+    // Only GET, only http(s).
+    expect(sw).toContain('request.method !== "GET"');
+  });
+
+  it("icons are real PNGs at the sizes the manifest promises", () => {
+    const dims = (name: string): [number, number] => {
+      const raw = atob(ICON_PNG_BASE64[name]);
+      const byte = (i: number): number => raw.charCodeAt(i);
+      // PNG magic, then IHDR width/height big-endian at 16/20.
+      expect([byte(0), byte(1), byte(2), byte(3)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      const be32 = (i: number): number =>
+        byte(i) * 2 ** 24 + byte(i + 1) * 2 ** 16 + byte(i + 2) * 2 ** 8 + byte(i + 3);
+      return [be32(16), be32(20)];
+    };
+    expect(dims("icon-192.png")).toEqual([192, 192]);
+    expect(dims("icon-512.png")).toEqual([512, 512]);
+    expect(dims("icon-maskable-512.png")).toEqual([512, 512]);
+    expect(ICON_SVG).toContain("<svg");
+    expect(ICON_SVG).toContain("#ff8a1f");
+  });
+
+  it("install state: installed wins, prompt offers a button, else manual", () => {
+    expect(installState({ hasPrompt: true, standalone: true })).toBe("installed");
+    expect(installState({ hasPrompt: false, standalone: true })).toBe("installed");
+    expect(installState({ hasPrompt: true, standalone: false })).toBe("button");
+    expect(installState({ hasPrompt: false, standalone: false })).toBe("manual");
+    expect(isIos("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(true);
+    expect(isIos("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe(true);
+    expect(isIos("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
+    expect(isIos("Mozilla/5.0 (Linux; Android 14; Pixel 9)")).toBe(false);
+    // No window in the test runner: guarded, reads as a plain tab.
+    expect(isStandalone()).toBe(false);
+  });
+
+  it("settings offer install honestly, in both languages", () => {
+    const s = fresh();
+    const manual = renderGame(s, "record", null);
+    expect(manual).toContain("In the pocket — install & offline");
+    expect(manual).toContain("Install app");
+    expect(manual).toContain("no cloud save");
+    expect(manual).toContain(`Trades Idle v${APP_VERSION}`);
+    expect(manual).not.toContain('data-action="pwa-install"');
+    const button = renderGame(s, "record", null, { install: "button", offlineReady: true });
+    expect(button).toContain('data-action="pwa-install"');
+    expect(button).toContain("Install Trades Idle");
+    expect(button).toContain("Offline cache ready.");
+    const installed = renderGame(s, "record", null, { install: "installed" });
+    expect(installed).toContain("playing from your home screen");
+    expect(installed).not.toContain('data-action="pwa-install"');
+    const ios = renderGame(s, "record", null, { install: "manual", installIos: true });
+    expect(ios).toContain("Add to Home Screen");
+    s.prefs = { language: "fr" };
+    const fr = renderGame(s, "record", null, { install: "button" });
+    expect(fr).toContain("Dans la poche — installation et hors ligne");
+    expect(fr).toContain("Installer Trades Idle");
+    expect(fr).toContain("sauvegarde infonuagique");
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("install rendering is presentation only: state untouched", () => {
+    const s = fresh(7);
+    advance(s, 60 * 24 * 30);
+    // One warm render first: the record page has always ensured
+    // its ledger section on render (pre-v1.33 behaviour). The
+    // install states themselves must change nothing further.
+    renderGame(s, "record", null);
+    const before = serialize(s);
+    for (const install of ["button", "installed", "manual"] as const) {
+      renderGame(s, "record", null, { install, installIos: true, offlineReady: true });
+    }
+    expect(serialize(s)).toBe(before);
+    // And the sim itself: same seed, same month, identical career.
+    const a = fresh(11);
+    const b = fresh(11);
+    advance(a, 60 * 24 * 30);
+    advance(b, 60 * 24 * 30);
+    const strip = (x: typeof a) => serialize({ ...x, lastSavedReal: 0 } as never);
     expect(strip(b)).toBe(strip(a));
   });
 });
