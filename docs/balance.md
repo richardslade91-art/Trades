@@ -3450,3 +3450,5 @@ bankruptcy count are identical in both arms in this stress
 scenario — interest and wages still cross the floor on their
 own; the floor stops bastion charges from compounding an
 absence, it does not make a thin-cash bastion safe.
+
+**Consult note (2026-12-11, Gemini Slice 3):** first-week audit verdict — no hard cash soft-lock in Bev's prologue (solo gigs pay full cash on completion, no holdback/materials/payroll pre-registration). Discrepancy flagged: `frameWalls` baseRate is 135 in code vs 120 in the v0.5 section above — 135 is the current tuned value; the v0.5 figure is historical.
