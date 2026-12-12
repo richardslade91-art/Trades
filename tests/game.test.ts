@@ -3853,9 +3853,11 @@ describe("v1.12 gameplay ease (UX only)", () => {
     // v1.44 adaptation: Materials lives on the Yard & Orders face;
     // project cards on Active Work. The yard-to-floor teaching
     // still rides with Materials.
+    // v1.45 adaptation: the project stands as a folded job row —
+    // its name leads the summary, not an <h2>.
     const s = fresh();
     const p = projectsOf(s)[0];
-    expect(renderGame(s, "site", null)).toContain(`<h2>${p.name}</h2>`);
+    expect(renderGame(s, "site", null)).toContain(`<strong>${p.name.split(",")[0]}</strong>`);
     expect(renderGame(s, "site", null)).not.toContain("<h2>Materials</h2>");
     setSiteView(s, "yard");
     const html = renderGame(s, "site", null);
@@ -3907,7 +3909,9 @@ describe("v1.12 gameplay ease (UX only)", () => {
     expect(acceptSub(s, p.id, 0).ok).toBe(true);
     const firm = p.subs![0].firm;
     const html = renderGame(s, "crew", null);
-    expect(html).toMatch(/data-t="frameWalls" disabled title="Subbed out — [^"]+ holds this phase">Frame walls \(subbed\)/);
+    // v1.45 adaptation: tasks are picker options now — same
+    // closure, same reason in words.
+    expect(html).toMatch(/<option value="frameWalls"[^>]*disabled[^>]*title="Subbed out — [^"]+ holds this phase">Frame walls \(subbed\)<\/option>/);
     expect(html).toContain(firm);
   });
 
@@ -3935,8 +3939,11 @@ describe("v1.12 gameplay ease (UX only)", () => {
     worker.xp.framing = xpForLevel(10);
     const html = renderGame(s, "crew", null);
     expect(html).toContain('<span class="specialist">Framer · Framing Lv 10</span>');
-    expect(html).toContain(`class="task specialty" data-action="task" data-w="${worker.id}" data-t="frameWalls"`);
-    expect(html).toContain(`class="task off-trade" data-action="task" data-w="${worker.id}" data-t="tape"`);
+    // v1.45 adaptation: specialty/off-trade ride the task
+    // picker's options, specialty also named in words.
+    expect(html).toContain(`<select data-action="task" data-value-field="t" data-w="${worker.id}"`);
+    expect(html).toContain(`<option value="frameWalls" class="specialty">Frame walls · specialty</option>`);
+    expect(html).toContain(`<option value="tape" class="off-trade">Tape</option>`);
   });
 });
 describe("v1.13 site to site (the juggle, slice 1)", () => {
@@ -10045,5 +10052,134 @@ describe("v1.44 UX De-clutter — ticker, sub-views, drawers, prose notes", () =
     expect(renderGame(s, "crew", null)).toContain("Corps et cartes");
     expect(missingFrKeys()).toEqual([]);
     expect(Object.keys(EXPLAINERS_FR)).toHaveLength(EXPLAINERS.length);
+  });
+});
+
+/* ---------- v1.45 Drop-Downs & Task Organization ---------- */
+describe("v1.45 drop-downs & task organization — folded rows, native pickers", () => {
+  const withGig = () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    const gig = {
+      ...p,
+      id: "p-gig",
+      name: "Porch repair, Elm Street",
+      town: "halston",
+      gig: {
+        archetype: "repair" as const,
+        scope: ["tape" as const],
+        client: "Mrs. Abernathy",
+        clientKind: "homeowner" as const,
+        urgency: "standard" as const,
+        materials: "client" as const,
+        x: 2,
+        y: 1,
+        pay: 900,
+        promiseDays: 3,
+        promiseDay: dayOf(s.time) + 3,
+      },
+    };
+    s.projects = [p, gig];
+    return { s, p, gig };
+  };
+
+  it("active jobs fold to compact rows grouped contracts/service; current job opens by default", () => {
+    const { s, p, gig } = withGig();
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("Contracts");
+    expect(html).toContain("Service gigs");
+    expect(html).toContain(`data-job-row="p:${gig.id}"`);
+    expect(html).toContain("Porch repair");
+    expect(html).toContain("promise in 3d");
+    // Default: the player's current job stands open, the gig folds.
+    expect(html).toContain(`<details class="card job-row" data-job-row="p:${p.id}" open>`);
+    expect(html).toContain(`<details class="card job-row" data-job-row="p:${gig.id}">`);
+    // Explicit view state is honoured verbatim — including empty,
+    // which is what survives the 1s redraw once a row is tapped.
+    const explicit = renderGame(s, "site", null, { openJobIds: [`p:${gig.id}`] });
+    expect(explicit).toContain(`data-job-row="p:${gig.id}" open>`);
+    expect(explicit).toContain(`data-job-row="p:${p.id}">`);
+    const none = renderGame(s, "site", null, { openJobIds: [] });
+    expect(none).not.toContain('data-job-row="p:' + p.id + '" open>');
+    expect(none).not.toContain('data-job-row="p:' + gig.id + '" open>');
+  });
+
+  it("work spanning both towns groups by town instead", () => {
+    const { s, gig } = withGig();
+    gig.town = "portsable";
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("New Halston");
+    expect(html).toContain("Port Sable");
+    expect(html).not.toContain(">Service gigs<");
+  });
+
+  it("subdivision lots fold to rows with grade and crew pickers inside", () => {
+    const s = fresh();
+    s.reputation = 5;
+    s.cash = 40000;
+    expect(buySubdivision(s).ok).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    const city = renderGame(s, "city", null);
+    expect(city).toContain(`data-job-row="lot:${lot.id}"`);
+    expect(city).toContain("Lot 1");
+    expect(city).toContain('data-action="lot-grade"');
+    expect(city).toContain('data-action="ground-assign"');
+    expect(city).toContain("Add crew…");
+    const open = renderGame(s, "city", null, { openJobIds: [`lot:${lot.id}`] });
+    expect(open).toContain(`data-job-row="lot:${lot.id}" open>`);
+  });
+
+  it("one-of-many button rows stand as native pickers carrying the old actions", () => {
+    const { s } = withGig();
+    const crewHtml = renderGame(s, "crew", null);
+    expect(crewHtml).toContain('<select data-action="task" data-value-field="t"');
+    expect(crewHtml).toContain('<select data-action="assign" data-value-field="p"');
+    expect(crewHtml).not.toContain('data-action="task" data-w=');
+    setSiteView(s, "yard");
+    expect(renderGame(s, "site", null)).toContain(
+      '<select data-action="order-grade" data-value-field="grade"',
+    );
+    setSiteView(s, "books");
+    const books = renderGame(s, "site", null);
+    expect(books).toContain('<select data-action="plan-pin" data-value-field="offset"');
+    expect(books).toContain("Pin to day…");
+    setCrewView(s, "policies");
+    expect(renderGame(s, "crew", null)).toContain(
+      '<select data-action="break-policy" data-value-field="id"',
+    );
+    s.reputation = 2;
+    advance(s, 15);
+    setPolicyEnabled(s, "standingOrders", true);
+    const delegation = renderGame(s, "crew", null);
+    expect(delegation).toContain('<select data-action="policy-rule" data-value-field="value"');
+    expect(delegation).toContain("Board floor");
+    setCrewView(s, "away");
+    const away = renderGame(s, "crew", null);
+    expect(away).toContain('<select data-action="side-focus" data-value-field="id"');
+    expect(away).toContain('<select data-action="offline-assign" data-value-field="id"');
+    const record = renderGame(s, "record", null);
+    expect(record).toContain('<select data-action="ledger-metric" data-value-field="id"');
+    expect(record).toContain('<select data-action="ledger-range" data-value-field="days"');
+    expect(record).toContain('<select data-action="pref-text" data-value-field="scale"');
+    expect(record).toContain('<select data-action="pref-volume" data-value-field="volume"');
+    // Binary choices keep their buttons.
+    expect(record).toContain('data-action="pref-contrast"');
+    s.heirlooms = { bevTrowel: { earnedDay: 40, workerId: null, condition: 100 } };
+    expect(renderGame(s, "record", null)).toContain(
+      '<select data-action="heirloom-equip" data-value-field="w"',
+    );
+  });
+
+  it("picker values render selected and French chrome is complete", () => {
+    const s = fresh();
+    const worker = s.workers[1];
+    worker.task = "tape";
+    const html = renderGame(s, "crew", null);
+    expect(html).toContain('<option value="tape" selected');
+    s.prefs = { language: "fr" };
+    const fr = renderGame(s, "crew", null);
+    expect(fr).toContain("Tâche —");
+    expect(renderGame(s, "site", null)).toContain("Contrats");
+    expect(missingFrKeys()).toEqual([]);
   });
 });

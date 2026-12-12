@@ -3355,3 +3355,22 @@ same harness against v1.43 pristine, rendering Site/City/Crew/
 Life/Bids every 10 days in both arms — serialized state
 (books/prefs/clock stripped) **byte-identical 8/8**, per-seed
 SHA-256 matched exactly.
+
+## v1.45 — Drop-Downs & Task Organization
+
+Presentation only: folded job/lot rows on Site and City
+(expansion in view state, current job/lot open by default),
+and native `<select>` pickers replacing one-of-many button
+rows (worker task/project assignment, lot crew, grades,
+calendar pin day, break policy, away plan, delegation rule
+values, ledger metric/range, text size, volume, heirloom
+give-to). Binary toggles and consequential purchases keep
+buttons. No sim code paths changed; no save fields added —
+picker and row state live outside GameState, and an open
+picker pauses only the visible redraw, never the clock.
+
+Isolation: established firm (rep 8, $40k), 8 seeds × 200 days,
+same harness against v1.44 pristine, rendering
+Site/City/Crew/Life/Bids/Record every 10 days in both arms —
+serialized state (books/prefs/clock stripped)
+**byte-identical 8/8**, per-seed SHA-256 matched exactly.

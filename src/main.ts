@@ -46,6 +46,11 @@ let saveCodeText = "";
 const openTrainingWorkerIds = new Set<number>();
 /* Body & cards drawers (v1.44): same view-state treatment. */
 const openDrawerWorkerIds = new Set<number>();
+/* Folded job/lot rows (v1.45): null = untouched, render opens
+ * the player's current job/lot by default. The first row tap
+ * seeds the explicit set from the DOM as it stands, so rows
+ * stay exactly as the player left them across redraws. */
+let openJobIds: Set<string> | null = null;
 /* The return report (v1.15): a dismissible card for meaningful
  * absences, held in view state until read. */
 let returnReport: ReturnReport | null = null;
@@ -188,6 +193,7 @@ function draw(forceCreation = false): void {
     saveCode: saveCodeText,
     openTrainingWorkerIds,
     openDrawerWorkerIds,
+    openJobIds: openJobIds ?? undefined,
     returnReport,
     ledgerRange,
     ledgerMetric,
@@ -286,26 +292,36 @@ app.addEventListener(
       return;
     }
     const drawerId = el.dataset?.drawerWorker;
-    if (!drawerId) return;
-    if ((el as HTMLDetailsElement).open) openDrawerWorkerIds.add(Number(drawerId));
-    else openDrawerWorkerIds.delete(Number(drawerId));
+    if (drawerId) {
+      if ((el as HTMLDetailsElement).open) openDrawerWorkerIds.add(Number(drawerId));
+      else openDrawerWorkerIds.delete(Number(drawerId));
+      return;
+    }
+    const jobRow = el.dataset?.jobRow;
+    if (!jobRow) return;
+    if (openJobIds === null) {
+      // First tap: adopt the rows as they stand (the toggle has
+      // already landed in the DOM), then track explicitly.
+      openJobIds = new Set(
+        [...app.querySelectorAll<HTMLDetailsElement>("details[data-job-row][open]")].map(
+          (row) => row.dataset.jobRow!,
+        ),
+      );
+    } else if ((el as HTMLDetailsElement).open) openJobIds.add(jobRow);
+    else openJobIds.delete(jobRow);
   },
   true,
 );
 
-app.addEventListener("click", (e) => {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
-  if (!el || (el as HTMLButtonElement).disabled) return;
-  if (el.dataset.action === "creation-lang" && !state) {
-    creationLang = el.dataset.lang === "fr" ? "fr" : "en";
-    draw(true);
-    return;
-  }
+/* One action dispatch for buttons and drop-down pickers
+ * (v1.45): a picker change fills the dataset field the button
+ * it replaced carried (data-value-field names it) and runs the
+ * identical case. Empty picker value = placeholder, no action. */
+function runAction(d: Record<string, string | undefined>): void {
   if (!state) return;
   // Autoplay policy: the AudioContext is born/resumed here, inside
   // a real tap — never on load, never from a timer (v1.32).
   if (state.prefs?.sound) unlockAudio();
-  const d = el.dataset;
   switch (d.action) {
     case "tab":
       tab = d.tab as Tab;
@@ -721,6 +737,27 @@ app.addEventListener("click", (e) => {
       break;
     }
   }
+}
+
+app.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
+  if (!el || (el as HTMLButtonElement).disabled) return;
+  // A picker handles its own taps; its change event dispatches.
+  if (el instanceof HTMLSelectElement) return;
+  if (el.dataset.action === "creation-lang" && !state) {
+    creationLang = el.dataset.lang === "fr" ? "fr" : "en";
+    draw(true);
+    return;
+  }
+  runAction({ ...el.dataset });
+});
+
+app.addEventListener("change", (e) => {
+  const el = e.target as HTMLElement;
+  if (!(el instanceof HTMLSelectElement) || !el.dataset.action) return;
+  const field = el.dataset.valueField;
+  if (!field || el.value === "") return;
+  runAction({ ...el.dataset, [field]: el.value });
 });
 
 /* Arrow keys walk the tab bar (v1.31 keyboard access); Home/End
@@ -747,6 +784,13 @@ app.addEventListener("keydown", (e) => {
   e.preventDefault();
   buttons[j].focus();
   buttons[j].click();
+});
+
+/* A picker closing (v1.45) releases the paused redraw: refresh
+ * once, after the change dispatch has had its turn. */
+app.addEventListener("focusout", (e) => {
+  if (e.target instanceof HTMLSelectElement)
+    window.setTimeout(() => draw(), 0);
 });
 
 // The clock: one real second is one game minute (times ?speed).
@@ -780,8 +824,10 @@ window.setInterval(() => {
     saveGame(state);
   }
   // Training disclosures now re-render open from view state, so only
-  // a save code being edited pauses the visible redraw.
-  if (!app.querySelector("textarea:focus")) draw();
+  // a save code being edited — or an open drop-down picker
+  // (v1.45), whose native wheel a redraw would slam shut —
+  // pauses the visible redraw. The clock never pauses.
+  if (!app.querySelector("textarea:focus, select:focus")) draw();
 }, 1000);
 
 window.setInterval(() => {

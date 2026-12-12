@@ -265,6 +265,13 @@ export interface RenderUiState {
   openTrainingWorkerIds?: Iterable<number>;
   /** Worker ids whose Body & cards drawer is open (v1.44). */
   openDrawerWorkerIds?: Iterable<number>;
+  /** Job/lot row keys ("p:<id>" / "lot:<id>") expanded on Site
+   * and City (v1.45). Undefined = untouched: the player's
+   * current job (and lot) stands open, the rest fold to one
+   * compact row each. Once the player taps a row, main.ts holds
+   * the explicit set — including empty — so the 1s redraw never
+   * reopens or refolds a row under their thumb. */
+  openJobIds?: Iterable<string>;
   /** The return report card (v1.15), until dismissed. */
   returnReport?: ReturnReport | null;
   /** Ledger graph view (v1.28): range in days (0 = all) + metric. */
@@ -343,6 +350,62 @@ function subNav(
         `<button class="task${id === current ? " on" : ""}" data-action="${action}" data-id="${id}" aria-pressed="${id === current}">${id === current ? "✓ " : ""}${esc(text)}</button>`,
     )
     .join("")}</nav>`;
+}
+
+/** Drop-down picker (v1.45): a native <select> — the phone's own
+ * picker wheel — for one-of-many choices that used to stand as
+ * button rows. The chosen value rides back through main.ts's
+ * change listener into the same action the buttons fired:
+ * `valueField` names the dataset field the value fills (the
+ * button's old data-t / data-grade / data-id …), and `data`
+ * carries the rest of the button's dataset verbatim. An empty
+ * value is a placeholder prompt, never an action. Presentation
+ * only: no sim value reads a picker. */
+export interface PickerOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  /** Why this option is closed, named in words (title + suffix
+   * is the caller's job; this rides as the tooltip). */
+  title?: string;
+  className?: string;
+}
+
+function dropDown(opts: {
+  action: string;
+  valueField: string;
+  label: string;
+  /** Visible label beside the picker; omit when the card already
+   * names the choice (the aria-label still carries it). */
+  showLabel?: boolean;
+  value: string;
+  options: PickerOption[];
+  data?: Record<string, string>;
+  disabled?: boolean;
+}): string {
+  const data = Object.entries(opts.data ?? {})
+    .map(([k, v]) => ` data-${k}="${esc(v)}"`)
+    .join("");
+  const options = opts.options
+    .map(
+      (o) =>
+        `<option value="${esc(o.value)}"${o.value === opts.value ? " selected" : ""}${o.disabled ? " disabled" : ""}${o.className ? ` class="${esc(o.className)}"` : ""}${o.title ? ` title="${esc(o.title)}"` : ""}>${esc(o.label)}</option>`,
+    )
+    .join("");
+  return `<label class="picker">${opts.showLabel ? `<span class="picker-label">${esc(opts.label)}</span>` : ""}<select data-action="${opts.action}" data-value-field="${opts.valueField}"${data} aria-label="${esc(opts.label)}"${opts.disabled ? " disabled" : ""}>${options}</select></label>`;
+}
+
+/** Which job/lot rows stand open (v1.45): the explicit set once
+ * the player has tapped a row, else the sensible default — the
+ * job the player is standing on, and their lot. */
+function openJobs(state: GameState, ui: RenderUiState): Set<string> {
+  if (ui.openJobIds !== undefined) return new Set(ui.openJobIds);
+  const player = state.workers.find((w) => w.isPlayer);
+  const open = new Set<string>();
+  const current = player ? workerProject(state, player) : null;
+  if (current) open.add(`p:${current.id}`);
+  if (player?.lotId) open.add(`lot:${player.lotId}`);
+  return open;
 }
 
 /** Active Task Ticker (v1.44): one line under the HUD — the
@@ -458,6 +521,52 @@ function specialistOf(w: Worker): { label: string; tasks: TaskId[] } {
     label: `General hand · strongest: ${skillLabel} Lv ${best.level}`,
     tasks: [],
   };
+}
+
+/** Worker task picker (v1.45): the task button row, folded into
+ * one native drop-down. Same options the buttons offered, same
+ * closures: a task the worker can't do at all stays off the
+ * list, a locked or subbed task stands disabled with its reason
+ * in words, specialty is named (never colour alone). The
+ * worker's current task always appears, even if it has since
+ * closed — the picker must never silently reassign anyone. */
+function taskPicker(state: GameState, w: Worker, project: Project | null): string {
+  const available = isAvailable(w, state.time);
+  const specialist = specialistOf(w);
+  const options: PickerOption[] = [];
+  for (const task of TASKS) {
+    if (["surveyLot", "clearLot", "digLot"].includes(task.id)) continue;
+    const blocked = taskBlocker(state, w.id, task.id);
+    if (blocked && blocked.includes("can't") && w.task !== task.id) continue;
+    const subBlocked = subTaskBlocker(project, task.id);
+    const reason = subBlocked ?? blocked;
+    const specialty = specialist.tasks.includes(task.id);
+    const offTrade =
+      !specialty &&
+      specialist.tasks.length > 0 &&
+      task.id !== "idle" &&
+      task.id !== "practice" &&
+      task.id !== "stockFloors";
+    options.push({
+      value: task.id,
+      label: `${task.label}${specialty ? ` · ${t(lang, "picker.specialty")}` : ""}${subBlocked ? " (subbed)" : blocked ? " (locked)" : ""}`,
+      disabled: !!reason,
+      title: reason ?? undefined,
+      className: specialty ? "specialty" : offTrade ? "off-trade" : undefined,
+    });
+  }
+  if (!options.some((o) => o.value === w.task))
+    options.unshift({ value: w.task, label: taskById(w.task).label });
+  return dropDown({
+    action: "task",
+    valueField: "t",
+    label: `${t(lang, "picker.task")} — ${w.name}`,
+    showLabel: true,
+    value: w.task,
+    options,
+    data: { w: String(w.id) },
+    disabled: !available,
+  });
 }
 
 /* ---------- Original construction-themed SVG artwork ---------- */
@@ -698,7 +807,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
 }
 
 function site(state: GameState, ui: RenderUiState = {}): string {
-  if (careerStageOf(state) === "labourer") return prologueSite(state);
+  if (careerStageOf(state) === "labourer") return prologueSite(state, ui);
   const act = activeProjects(state);
   const onOrderBoards = state.orders.filter((o) => o.kind !== "lumber").reduce((s, o) => s + o.boards, 0);
   const onOrderLumber = state.orders.filter((o) => o.kind === "lumber").reduce((s, o) => s + o.boards, 0);
@@ -710,10 +819,17 @@ function site(state: GameState, ui: RenderUiState = {}): string {
   const lPrice = lumberPrice(state) * gradePriceMult(grade, "lumber");
   const lRushPrice = lPrice * 1.25;
   const premium = state.supplier.premiumStock;
-  const gradeButtons = GRADE_IDS.map(
-    (g) =>
-      `<button class="task${g === grade ? " on" : ""}" data-action="order-grade" data-grade="${g}" aria-pressed="${g === grade}">${GRADES[g].label} · board $${(boardPrice(state) * gradePriceMult(g, "boards")).toFixed(2)} · lumber $${(lumberPrice(state) * gradePriceMult(g, "lumber")).toFixed(2)}</button>`,
-  ).join("");
+  const gradePicker = dropDown({
+    action: "order-grade",
+    valueField: "grade",
+    label: t(lang, "picker.grade"),
+    showLabel: true,
+    value: grade,
+    options: GRADE_IDS.map((g) => ({
+      value: g,
+      label: `${GRADES[g].label} · board $${(boardPrice(state) * gradePriceMult(g, "boards")).toFixed(2)} · lumber $${(lumberPrice(state) * gradePriceMult(g, "lumber")).toFixed(2)}`,
+    })),
+  });
   const mixLine = state.gradePiles
     ? `<p class="muted small">Yard mix — board: ${pileMixLabel(state.gradePiles.boards.yard)} · lumber: ${pileMixLabel(state.gradePiles.lumber.yard)}. Floor mix — board: ${pileMixLabel(state.gradePiles.boards.floor)} · lumber: ${pileMixLabel(state.gradePiles.lumber.floor)}.</p>`
     : "";
@@ -721,7 +837,7 @@ function site(state: GameState, ui: RenderUiState = {}): string {
   const materials = `
     <section class="card">
       <h2>Materials</h2>
-      <div class="tasks" role="group" aria-label="Material grade">${gradeButtons}</div>
+      ${gradePicker}
       <p class="muted small">${esc(GRADES[grade].blurb)}${grade === "premium" ? ` Premium shelf at the yard: ${premium ? `${Math.floor(premium.boards)} boards · ${Math.floor(premium.lumber)} bundles` : "full"} — restocks slowly.` : ""}</p>
       ${mixLine}
       <div class="stats">
@@ -790,7 +906,7 @@ function site(state: GameState, ui: RenderUiState = {}): string {
   const choice = choiceCard(state);
   const story = storyCard(state);
   const live = liveShiftCard(state);
-  const cards = act.map((p) => projectCard(state, p)).join("");
+  const cards = jobRows(state, act, ui);
   // UX De-clutter (v1.44): three faces instead of one long stack.
   // Choices and story beats ride every face — a pending decision
   // must never hide behind a sub-view. Fleet also stands on City;
@@ -906,17 +1022,10 @@ function liveView(state: GameState): string {
         return `
       <div class="line"><span><strong>${esc(w.name)}</strong> <span class="muted small">Project manager</span></span><span class="muted small">coordinating (+5%)</span></div>`;
       const available = isAvailable(w, state.time);
-      const tasks = TASKS.filter((t) => !["surveyLot", "clearLot", "digLot"].includes(t.id)).map((t) => {
-        const blocked = taskBlocker(state, w.id, t.id);
-        if (blocked && blocked.includes("can't")) return "";
-        const subBlocked = subTaskBlocker(p, t.id);
-        const reason = subBlocked ?? blocked;
-        return `<button class="task ${w.task === t.id ? "on" : ""}${subBlocked ? " blocked" : ""}" data-action="task" data-w="${w.id}" data-t="${t.id}" ${reason || !available ? `disabled title="${esc(reason ?? "Unavailable")}"` : ""}>${t.label}${subBlocked ? " (subbed)" : ""}</button>`;
-      }).join("");
       return `
       <div>
         <div class="line"><strong>${esc(w.name)}</strong><span class="muted small">${ROLE_INFO[w.role].label} · fatigue ${Math.round(w.fatigue)}${available ? "" : " · away"}</span></div>
-        <div class="tasks">${tasks}</div>
+        ${taskPicker(state, w, p)}
       </div>`;
     })
     .join("");
@@ -1015,7 +1124,7 @@ function storyCard(state: GameState): string {
 
 /** The labourer prologue's home page: progress toward registration,
  * then whichever door is next — interview, sponsors, or the registry. */
-function prologueSite(state: GameState): string {
+function prologueSite(state: GameState, ui: RenderUiState = {}): string {
   const rec = state.gigRecord ?? { gigs: 0, quality: 0, speed: 0, safety: 0, waste: 0 };
   const hours = state.apprenticeHours ?? 0;
   const avg = (sum: number): number => (rec.gigs ? Math.round(sum / rec.gigs) : 0);
@@ -1087,7 +1196,7 @@ function prologueSite(state: GameState): string {
     </section>`;
   }
   const act = activeProjects(state);
-  const gigCards = act.map((p) => projectCard(state, p)).join("");
+  const gigCards = jobRows(state, act, ui);
   const noGig = act.length ? "" : `<p class="muted">No gig on the go. The Bids tab is your gig board.</p>`;
   return bev + status + dispatchCard(state) + plannerCard(state) + next + gigCards + noGig;
 }
@@ -1244,10 +1353,26 @@ function trajectoryCard(state: GameState, ui: RenderUiState): string {
   const fmtVal = (v: number): string => (def.money ? money(v) : num(v));
   const windowed = range > 0 ? snaps.slice(-range) : snaps;
   const series = metricSeries(windowed, metric);
-  const rangeBtn = (days: number, label: string): string =>
-    `<button class="task${range === days ? " on" : ""}" data-action="ledger-range" data-days="${days}" aria-pressed="${range === days}">${label}</button>`;
-  const metricBtn = (id: LedgerMetric, label: string): string =>
-    `<button class="task${metric === id ? " on" : ""}" data-action="ledger-metric" data-id="${id}" aria-pressed="${metric === id}">${label}</button>`;
+  const metricPicker = dropDown({
+    action: "ledger-metric",
+    valueField: "id",
+    label: t(lang, "picker.metric"),
+    showLabel: true,
+    value: metric,
+    options: LEDGER_METRICS.map((m) => ({ value: m.id, label: m.label })),
+  });
+  const rangePicker = dropDown({
+    action: "ledger-range",
+    valueField: "days",
+    label: t(lang, "picker.range"),
+    showLabel: true,
+    value: String(range),
+    options: [
+      { value: "30", label: "30 days" },
+      { value: "90", label: "90 days" },
+      { value: "0", label: "All" },
+    ],
+  });
   let chart: string;
   if (series.length < 2) {
     chart = `<p class="muted small">${snaps.length
@@ -1278,8 +1403,7 @@ function trajectoryCard(state: GameState, ui: RenderUiState): string {
   return `
     <section class="card">
       <h2>Trajectory</h2>
-      <div class="tasks" role="group" aria-label="Trajectory metric">${LEDGER_METRICS.map((m) => metricBtn(m.id, m.label)).join("")}</div>
-      <div class="tasks" role="group" aria-label="Trajectory range">${rangeBtn(30, "30 days")}${rangeBtn(90, "90 days")}${rangeBtn(0, "All")}</div>
+      <div class="picker-row">${metricPicker}${rangePicker}</div>
       ${chart}
       <div class="line"><span>Compact numbers (K/M/B)</span><button class="small" data-action="compact-toggle" data-value="${compact ? "0" : "1"}" aria-pressed="${compact}">${compact ? "On — full numbers" : "Off — compact them"}</button></div>
       <p class="muted small">Compacting only changes how big numbers read — $12.4K instead of $12,400 — never what they are. Full figures stay in tooltips.</p>
@@ -1318,9 +1442,16 @@ function settingsCard(state: GameState, ui: RenderUiState = {}): string {
         ${btn("pref-lang", 'data-lang="en"', lang === "en", t(lang, "settings.english"))}
         ${btn("pref-lang", 'data-lang="fr"', lang === "fr", t(lang, "settings.french"))}
       </span></div>
-      <div class="line"><span>${t(lang, "settings.textSize")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.textSize")}">
-        ${([100, 115, 130] as const).map((n) => btn("pref-text", `data-scale="${n}"`, scale === n, `${n}${lang === "fr" ? " %" : "%"}`)).join("")}
-      </span></div>
+      <div class="line"><span>${t(lang, "settings.textSize")}</span>${dropDown({
+        action: "pref-text",
+        valueField: "scale",
+        label: t(lang, "settings.textSize"),
+        value: String(scale),
+        options: ([100, 115, 130] as const).map((n) => ({
+          value: String(n),
+          label: `${n}${lang === "fr" ? " %" : "%"}`,
+        })),
+      })}</div>
       <div class="line"><span>${t(lang, "settings.contrast")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.contrast")}">
         ${btn("pref-contrast", 'data-value="1"', hc, t(lang, "settings.on"))}
         ${btn("pref-contrast", 'data-value="0"', !hc, t(lang, "settings.off"))}
@@ -1330,9 +1461,16 @@ function settingsCard(state: GameState, ui: RenderUiState = {}): string {
         ${btn("pref-sound", 'data-value="1"', sound, t(lang, "settings.on"))}
         ${btn("pref-sound", 'data-value="0"', !sound, t(lang, "settings.off"))}
       </span></div>
-      <div class="line"><span>${t(lang, "settings.volume")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.volume")}">
-        ${([25, 50, 75, 100] as const).map((n) => btn("pref-volume", `data-volume="${n}"`, volume === n, `${n}${lang === "fr" ? " %" : "%"}`)).join("")}
-      </span></div>
+      <div class="line"><span>${t(lang, "settings.volume")}</span>${dropDown({
+        action: "pref-volume",
+        valueField: "volume",
+        label: t(lang, "settings.volume"),
+        value: String(volume),
+        options: ([25, 50, 75, 100] as const).map((n) => ({
+          value: String(n),
+          label: `${n}${lang === "fr" ? " %" : "%"}`,
+        })),
+      })}</div>
       <div class="line"><span>${t(lang, "settings.haptics")}</span><span class="tasks" role="group" aria-label="${t(lang, "settings.haptics")}">
         ${btn("pref-haptics", 'data-value="1"', haptics, t(lang, "settings.on"))}
         ${btn("pref-haptics", 'data-value="0"', !haptics, t(lang, "settings.off"))}
@@ -1661,15 +1799,21 @@ function recordPage(state: GameState, saveCode = "", ui: RenderUiState = {}): st
           return `<div class="line"><span class="muted">${keep(esc(name))} <span class="small">${keep(esc(lang === "fr" ? def.termsFr : def.terms))}</span></span><span class="muted small">not yet</span></div>`;
         const carrier = state.workers.find((w) => w.id === record.workerId);
         const condition = Math.round(record.condition ?? 100);
-        const giveButtons = state.workers
-          .filter((w) => w.role !== "pm" && w.id !== record.workerId)
-          .map(
-            (w) =>
-              `<button class="small" data-action="heirloom-equip" data-id="${def.id}" data-w="${w.id}">Give to ${esc(w.name)}</button>`,
-          )
-          .join("");
+        const givePicker = dropDown({
+          action: "heirloom-equip",
+          valueField: "w",
+          label: `${lang === "fr" ? "Donner à…" : "Give to…"} ${name}`,
+          value: "",
+          data: { id: def.id },
+          options: [
+            { value: "", label: lang === "fr" ? "Donner à…" : "Give to…" },
+            ...state.workers
+              .filter((w) => w.role !== "pm" && w.id !== record.workerId)
+              .map((w) => ({ value: String(w.id), label: w.name })),
+          ],
+        });
         return `<div class="line"><span><strong>${keep(esc(name))}</strong> <span class="muted small">${keep(esc(lang === "fr" ? def.provenanceFr : def.provenance))}</span><br><span class="small">${keep(esc(lang === "fr" ? def.effectFr : def.effect))}</span><br><span class="muted small">Earned day ${record.earnedDay} · condition ${condition}% · ${carrier ? `carried by ${esc(carrier.name)}` : "in the display case"}</span></span><span class="chip">Day ${record.earnedDay}</span></div>
-        <div class="row wrap">${giveButtons}${carrier ? `<button class="small" data-action="heirloom-equip" data-id="${def.id}" data-w="">Return to case</button>` : ""}${condition < 100 ? `<button class="small" data-action="heirloom-maintain" data-id="${def.id}">Sharpen &amp; oil · ${money(HEIRLOOM_MAINTAIN_COST)}</button>` : ""}</div>`;
+        <div class="row wrap">${givePicker}${carrier ? `<button class="small" data-action="heirloom-equip" data-id="${def.id}" data-w="">Return to case</button>` : ""}${condition < 100 ? `<button class="small" data-action="heirloom-maintain" data-id="${def.id}">Sharpen &amp; oil · ${money(HEIRLOOM_MAINTAIN_COST)}</button>` : ""}</div>`;
       }).join("")}
     </section>`;
   return settingsCard(state, ui) + scenarioCard(state, true) + counters + trajectoryCard(state, ui) + saveCard + magnateSection + heirloomSection + achievementsSection + codexSection + peopleSection + learnedSection + legacySection + retireCard + rivalBlock + standing + ledger;
@@ -1965,7 +2109,7 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
   // v1.44: in Act II+ the bastion/anchor panel sits directly
   // under the isometric map it defends (bastionPanel renders
   // empty in Act I, so the order is free there).
-  return townButtons + stageCard(state) + needs + plate + map + bastionPanel(state) + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
+  return townButtons + stageCard(state) + needs + plate + map + bastionPanel(state) + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state, ui) + fleetPanel(state) + giveBack;
 }
 
 
@@ -2023,7 +2167,7 @@ function buildNeedsLane(state: GameState): string {
     </section>`;
 }
 
-function subdivisionPanel(state: GameState): string {
+function subdivisionPanel(state: GameState, ui: RenderUiState = {}): string {
   const sub = state.subdivision;
   if (!sub) {
     const owner = careerStageOf(state) === "owner";
@@ -2038,6 +2182,7 @@ function subdivisionPanel(state: GameState): string {
     </section>`;
   }
   const soldThrough = sub.lots.every((l) => l.sale?.occupiedDay !== undefined);
+  const open = openJobs(state, ui);
   const nextLandCost = nextSubdivisionLandCost(state, SUBDIVISION_LAND_COST);
   const lots = sub.lots
     .map((lot) => {
@@ -2070,15 +2215,33 @@ function subdivisionPanel(state: GameState): string {
         : `<p class="muted small">Build log is blank. The first entry is the survey.</p>`;
       const assignButtons = next
         ? state.workers
-            .filter((w) => w.role !== "pm")
-            .map((w) => {
-              const here = w.lotId === lot.id;
-              const blocker = groundBlocker(w, next);
-              return here
-                ? `<button class="task on" data-action="ground-unassign" data-w="${w.id}">${esc(w.name)} · on lot ✕</button>`
-                : `<button class="task" data-action="ground-assign" data-w="${w.id}" data-lot="${lot.id}" ${blocker ? `disabled title="${esc(blocker)}"` : ""}>${esc(w.name)} · ${esc(tradeStageLabel(w))}</button>`;
-            })
-            .join("")
+            .filter((w) => w.role !== "pm" && w.lotId === lot.id)
+            .map(
+              (w) =>
+                `<button class="task on" data-action="ground-unassign" data-w="${w.id}">${esc(w.name)} · on lot ✕</button>`,
+            )
+            .join("") +
+          dropDown({
+            action: "ground-assign",
+            valueField: "w",
+            label: `${t(lang, "picker.addCrew")} Lot ${lot.number}`,
+            value: "",
+            data: { lot: lot.id },
+            options: [
+              { value: "", label: t(lang, "picker.addCrew") },
+              ...state.workers
+                .filter((w) => w.role !== "pm" && w.lotId !== lot.id)
+                .map((w) => {
+                  const blocker = groundBlocker(w, next);
+                  return {
+                    value: String(w.id),
+                    label: `${w.name} · ${tradeStageLabel(w)}${blocker ? " (locked)" : ""}`,
+                    disabled: !!blocker,
+                    title: blocker ?? undefined,
+                  };
+                }),
+            ],
+          })
         : "";
       const leadTrade: Partial<Record<string, string>> = {
         survey: "surveyor", excavate: "operator", plumbing: "plumber",
@@ -2103,11 +2266,20 @@ function subdivisionPanel(state: GameState): string {
                     : next === "deficiencies" && lot.deficiencies?.length
                   ? `<p class="warn small">Open deficiencies: ${esc(lot.deficiencies.join("; "))}.</p>`
                   : "";
+      const stageLabel = lot.sale?.soldDay !== undefined ? "Sold — awaiting closing" : lot.sale?.offer ? "Offer on the table" : lot.sale ? "Listed" : lotStageLabel(lot, state.time);
       return `
-      <article class="card">
-        <div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${esc(lot.sale?.occupiedDay !== undefined ? `Lived in — the ${lot.sale.family ?? "new"} family` : lot.sale?.closedDay !== undefined ? "Closed — moving in" : lot.sale?.soldDay !== undefined ? "Sold — awaiting closing" : lot.sale?.offer ? "Offer on the table" : lot.sale ? "Listed" : lotStageLabel(lot, state.time))}</span></div>
+      <details class="card job-row" data-job-row="lot:${esc(lot.id)}"${open.has(`lot:${lot.id}`) ? " open" : ""}>
+        <summary><span class="job-row-main"><strong>Lot ${lot.number}</strong><span class="muted small">${esc(stageLabel)}${next ? ` · next: ${esc(GROUND_TASK_INFO[next].label)}` : ""}${crew.length ? ` · crew: ${crew.map((w) => esc(w.name)).join(", ")}` : ""}</span></span><span class="chip">${esc(stageLabel)}</span></summary>
         <p class="muted small">${num(lot.footprintSqFt)} sq ft footprint · ${lot.plot.investigated ? `${lot.plot.soil} soil · bedrock ${lot.plot.bedrock} · water ${lot.plot.water} · ${lot.plot.trees} trees` : "ground unknown until surveyed"} · work in progress ${money(lotWipValue(state, lot))}${lot.gradeUse ? ` · material grade so far: ${gradeAvgLabel(gradeAvgOf(lot.gradeUse))}` : ""}</p>
-        ${next ? `<div class="tasks" role="group" aria-label="Lot ${lot.number} consumable grade">${GRADE_IDS.map((g) => `<button class="task${(lot.materialGrade ?? "standard") === g ? " on" : ""}" data-action="lot-grade" data-lot="${lot.id}" data-grade="${g}" aria-pressed="${(lot.materialGrade ?? "standard") === g}">${GRADES[g].label} consumables</button>`).join("")}</div>
+        ${next ? `${dropDown({
+          action: "lot-grade",
+          valueField: "grade",
+          label: `${t(lang, "picker.lotGrade")} — Lot ${lot.number}`,
+          showLabel: true,
+          value: lot.materialGrade ?? "standard",
+          data: { lot: lot.id },
+          options: GRADE_IDS.map((g) => ({ value: g, label: `${GRADES[g].label} consumables` })),
+        })}
         ${(() => {
           const kind = EQUIPMENT_FOR_TASK[next];
           if (!kind) return "";
@@ -2122,7 +2294,7 @@ function subdivisionPanel(state: GameState): string {
         ${packageBlock(state, lot, lot.footprintSqFt, lot, null)}
         ${next ? `<p class="muted small">Assign crew to ${esc(GROUND_TASK_INFO[next].label.toLowerCase())}:</p><div class="tasks">${assignButtons}</div>${lot.sub ? `<p class="muted small">Subbed: ${esc(lot.sub.firm)} on ${esc(GROUND_TASK_INFO[lot.sub.task].label.toLowerCase())} — ${money(lot.sub.price)} fixed, ${money(lot.sub.paid)} drawn.</p>` : ""}` : saleBlock(state, lot)}
         <details><summary>Build log</summary>${logLines}</details>
-      </article>`;
+      </details>`;
     })
     .join("");
   return `
@@ -2522,15 +2694,24 @@ function plannerCard(state: GameState): string {
   const rows = plannablePhases(state)
     .map((r) => {
       const task = r.kind === "lot" ? r.groundTask! : r.task!;
-      const buttons = [0, 1, 3, 7]
-        .map(
-          (offset) =>
-            `<button data-action="plan-pin" data-kind="${r.kind}" data-id="${esc(r.id)}" data-task="${task}" data-offset="${offset}">+${offset}d</button>`,
-        )
-        .join(" ");
+      const today = dayOf(state.time);
+      const picker = dropDown({
+        action: "plan-pin",
+        valueField: "offset",
+        label: `${t(lang, "picker.pinDay")} ${r.label}`,
+        value: "",
+        data: { kind: r.kind, id: r.id, task },
+        options: [
+          { value: "", label: t(lang, "picker.pinDay") },
+          ...[0, 1, 3, 7].map((offset) => ({
+            value: String(offset),
+            label: `${offset === 0 ? t(lang, "picker.today") : `+${offset}d`} · day ${today + offset}`,
+          })),
+        ],
+      });
       return `<div class="dispatch-row">
         <div class="dispatch-main"><strong>${esc(r.label)}</strong><span class="muted">${esc(r.sub)}</span></div>
-        <div class="dispatch-hop"><span class="muted small">Pin to day</span><span>${buttons}</span></div>
+        <div class="dispatch-hop">${picker}</div>
       </div>`;
     })
     .join("");
@@ -2563,14 +2744,79 @@ function plannerCard(state: GameState): string {
   </section>`;
 }
 
-function projectCard(state: GameState, p: Project): string {
+/** The phase a job stands in, in one short phrase for its
+ * folded row (v1.45). Gigs already speak this language
+ * (gigPhaseState); contracts read it off the same progress the
+ * card bars show. */
+function projectPhaseLabel(state: GameState, p: Project): string {
+  if (p.completed) return "Complete";
+  if (p.stopWorkUntil > state.time) return "Stop-work order";
+  if (p.inspectionFaults?.length) return "Fixing inspection faults";
+  if (p.gig) return gigPhaseState(state, p);
+  if (p.inspectionDueAt !== undefined)
+    return `${p.inspectionKind === "framing" ? "Framing" : "Close-in"} inspection booked`;
+  if (p.requiresDig && dugOf(p) < p.totalSqFt) return "Excavating";
+  if (framedOf(p) < p.totalSqFt) return "Framing";
+  if (insulatedOf(p) < p.totalSqFt) return "Insulating";
+  if (p.hungWalls + p.hungCeilings < p.totalSqFt) return "Hanging board";
+  if (p.taped < p.totalSqFt) return "Taping";
+  return "Finishing";
+}
+
+/** Promise state, short enough for a folded row (v1.45). The
+ * full sentence (promiseText) waits inside the expanded card. */
+function promiseShort(state: GameState, p: Project): string {
+  if (!p.gig?.promiseDay) return "";
+  const stage = p.gig.penaltyStage ?? 0;
+  if (stage === 2) return "⚠ promise missed — 25% docked";
+  if (stage === 1) return "⚠ promise slipped — 10% docked";
+  const days = p.gig.promiseDay - dayOf(state.time);
+  if (days < 0) return "⚠ promise overdue";
+  if (days === 0) return "promise due today";
+  return `promise in ${days}d`;
+}
+
+/** Collapsible job rows (v1.45): every active job/gig stands as
+ * one compact row — name · phase · % · promise — expanding to
+ * the full card on tap. Grouped by town when work spans both,
+ * contracts before service gigs within a town; a single town
+ * needs no heading. Expansion state is view state (openJobs):
+ * the player's current job opens by default, and once tapped,
+ * rows stay as the player left them across the 1s redraw. */
+function jobRows(state: GameState, act: Project[], ui: RenderUiState): string {
+  if (!act.length) return "";
+  const open = openJobs(state, ui);
+  const row = (p: Project): string => {
+    const promise = promiseShort(state, p);
+    return `<details class="card job-row" data-job-row="p:${esc(p.id)}"${open.has(`p:${p.id}`) ? " open" : ""}>
+      <summary><span class="job-row-main"><strong>${esc(p.name.split(",")[0])}</strong><span class="muted small">${esc(projectPhaseLabel(state, p))}${promise ? ` · ${esc(promise)}` : ""}</span></span><span class="pixel accent">${pct(projectCompletion(p))}</span></summary>
+      ${projectCard(state, p, true)}
+    </details>`;
+  };
+  const towns = [...new Set(act.map((p) => p.town ?? "halston"))];
+  const group = (list: Project[]): string =>
+    [...list.filter((p) => !p.gig), ...list.filter((p) => p.gig)].map(row).join("");
+  if (towns.length < 2) {
+    const contracts = act.filter((p) => !p.gig);
+    const gigs = act.filter((p) => p.gig);
+    if (!contracts.length || !gigs.length) return group(act);
+    return `<h3 class="eyebrow">${t(lang, "jobs.contracts")}</h3>${contracts.map(row).join("")}<h3 class="eyebrow">${t(lang, "jobs.service")}</h3>${gigs.map(row).join("")}`;
+  }
+  return towns
+    .map(
+      (town) =>
+        `<h3 class="eyebrow">${esc(townName(town as "halston" | "portsable"))}</h3>${group(act.filter((p) => (p.town ?? "halston") === town))}`,
+    )
+    .join("");
+}
+
+function projectCard(state: GameState, p: Project, bare = false): string {
   const wallsScope = p.totalSqFt * (1 - p.ceilingShare);
   const ceilScope = p.totalSqFt * p.ceilingShare;
   const stopped = p.stopWorkUntil > state.time;
   const assigned = state.workers.filter((w) => workerProject(state, w) === p);
-  return `
-    <section class="card site">
-      <div class="line"><h2>${esc(p.name)}</h2><span class="pixel accent">${pct(projectCompletion(p))}</span></div>
+  const body = `
+      ${bare ? "" : `<div class="line"><h2>${esc(p.name)}</h2><span class="pixel accent">${pct(projectCompletion(p))}</span></div>`}
       <p class="muted small">${num(p.totalSqFt)} sq ft · ${money(p.contractValue)} · ${p.gig ? `${GIG_ARCHETYPE_LABELS[p.gig.archetype]} for the ${esc(p.gig.client.toLowerCase())}` : p.kind} · ${esc(p.quirk.label)}</p>
       ${p.specGrade === "premium" ? `<p class="small"><span class="chip">Premium spec</span> <span class="muted">Board averaging premium pays a ${Math.round(SPEC_BONUS_RATE * 100)}% bonus at completion${p.gradeUse?.board ? ` — board so far averages ${gradeAvgLabel(gradeAvgOf(p.gradeUse.board))}` : ""}.</span></p>` : p.gradeUse?.board || p.gradeUse?.lumber ? `<p class="muted small">Material grade so far — board: ${gradeAvgLabel(gradeAvgOf(p.gradeUse.board))} · lumber: ${gradeAvgLabel(gradeAvgOf(p.gradeUse.lumber))}.</p>` : ""}
       ${p.gig ? `<p class="${(p.gig.penaltyStage ?? 0) > 0 ? "warn-text" : "muted"} small">${promiseText(state, p)} · ${gigPhaseState(state, p)}</p>` : ""}
@@ -2596,8 +2842,11 @@ function projectCard(state: GameState, p: Project): string {
       ${!p.gig || gigScopeOf(p).includes("tape") ? `<div class="progress"><span>Taped</span>${bar(p.taped / p.totalSqFt, "var(--blue)")}<span>${pct(p.taped / p.totalSqFt)}</span></div>` : ""}
       ${p.gig && gigScopeOf(p).includes("hvac") ? `<div class="progress"><span>HVAC repair</span>${bar((p.hvacDone ?? 0) / p.totalSqFt, "var(--accent)")}<span>${pct((p.hvacDone ?? 0) / p.totalSqFt)}</span></div>` : ""}
       ${subSection(state, p)}
-      ${hints(state, p)}
-    </section>`;
+      ${hints(state, p)}`;
+  // Bare: inside a folded job row (v1.45), whose summary already
+  // carries the name and % — the card body stands without its
+  // own section shell or heading.
+  return bare ? body : `<section class="card site">${body}\n    </section>`;
 }
 
 /** The correction sheet (v1.7): while faults are outstanding, the
@@ -2864,13 +3113,23 @@ function attributeSheet(state: GameState, w: Worker): string {
 function breakPolicyCard(state: GameState): string {
   const policy = breakPolicyOf(state);
   const union = labourModelOf(state) === "union";
-  const btn = (id: string, label: string): string =>
-    `<button class="task${policy === id ? " on" : ""}" data-action="break-policy" data-id="${id}">${label}</button>`;
+
   return `
     <section class="card">
       <div class="line"><h2>Breaks</h2><span class="chip">${policy === "strict" ? "Strict" : policy === "push" ? "Push" : "Flexible"}</span></div>
       <p class="muted small">07:00–15:00 · beats 09:30 / noon / 14:00 · breaks paid${union ? " · push is a grievance under this agreement" : ""}</p>
-      <div class="tasks">${btn("strict", "Strict — every break kept")}${btn("flexible", "Flexible — rhythm, character shows")}${btn("push", "Push — short lunch, no coffee")}</div>
+      ${dropDown({
+        action: "break-policy",
+        valueField: "id",
+        label: t(lang, "picker.breaks"),
+        showLabel: true,
+        value: policy,
+        options: [
+          { value: "strict", label: "Strict — every break kept" },
+          { value: "flexible", label: "Flexible — rhythm, character shows" },
+          { value: "push", label: "Push — short lunch, no coffee" },
+        ],
+      })}
       ${helpNote(state, "breakPolicy")}
     </section>`;
 }
@@ -2884,15 +3143,20 @@ function sideWorkCard(state: GameState): string {
   const projectOpen = active !== undefined || component !== undefined;
   const activeKind = state.industry?.active;
   const player = state.workers.find((w) => w.isPlayer);
-  const focusButtons = SIDE_FOCI.map(
-    (f) =>
-      `<button class="task${focus === f.id ? " on" : ""}" data-action="side-focus" data-id="${f.id}">${f.label}${player ? ` · Lv ${skillLevel(player, f.id)}` : ""}</button>`,
-  ).join("");
+  const focusPicker = dropDown({
+    action: "side-focus",
+    valueField: "id",
+    label: t(lang, "picker.focus"),
+    value: focus,
+    options: SIDE_FOCI.map((f) => ({
+      value: f.id,
+      label: `${f.label}${player ? ` · Lv ${skillLevel(player, f.id)}` : ""}`,
+    })),
+  });
   const rows = state.workers
     .map((w) => {
       const where = assignmentOf(state, w);
-      const btn = (id: string, label: string, disabled = false): string =>
-        `<button class="task${where === id ? " on" : ""}" data-action="offline-assign" data-w="${w.id}" data-id="${id}" ${disabled ? "disabled" : ""}>${label}</button>`;
+
       const projectLabel = active
         ? active.name
         : component
@@ -2900,18 +3164,35 @@ function sideWorkCard(state: GameState): string {
           : "the mega-project";
       return `
       <div class="line"><span>${esc(w.name)}${w.isPlayer ? " (you)" : ""}</span><span class="muted small">${where === "home" ? "stays home" : where === "side" ? "hires out" : `on ${esc(projectLabel)}`}</span></div>
-      <div class="tasks">${btn("home", "Home")}${btn("side", "Side work", w.role === "pm")}${projectOpen ? btn("project", active ? PROJECT_DEFS[active.kind].label : component!.name) : ""}</div>`;
+      ${dropDown({
+        action: "offline-assign",
+        valueField: "id",
+        label: `${t(lang, "picker.away")} — ${w.name}`,
+        value: where,
+        data: { w: String(w.id) },
+        options: [
+          { value: "home", label: "Home" },
+          { value: "side", label: "Side work", disabled: w.role === "pm" },
+          ...(projectOpen
+            ? [{ value: "project", label: active ? PROJECT_DEFS[active.kind].label : component!.name }]
+            : []),
+        ],
+      })}`;
     })
     .join("");
   const choiceButtons =
     projects.length > 1
       ? `<h3 class="eyebrow">Offline project — one at a time</h3>
-      <div class="tasks">${projects
-        .map(
-          (proj) =>
-            `<button class="task${activeKind === proj.kind ? " on" : ""}" data-action="mega-active" data-id="${proj.kind}">${esc(proj.name)}${proj.completedDay !== undefined ? " · open" : ` · ${projectTotalPct(proj)}%`}</button>`,
-        )
-        .join("")}</div>`
+      ${dropDown({
+        action: "mega-active",
+        valueField: "id",
+        label: t(lang, "picker.project"),
+        value: activeKind ?? "",
+        options: projects.map((proj) => ({
+          value: proj.kind,
+          label: `${proj.name}${proj.completedDay !== undefined ? " · open" : ` · ${projectTotalPct(proj)}%`}`,
+        })),
+      })}`
       : "";
   const projectBlocks = projects.length
     ? projects
@@ -2931,20 +3212,31 @@ function sideWorkCard(state: GameState): string {
   const componentBlock = relevant.length
     ? `<h3 class="eyebrow">Components — stop importing, start producing</h3>
       <p class="muted small">Pick the next component to localize; once its parent stands, crew assigned to the mega-project build it while you're away. Each one finished closes an import line for good.</p>
-      <div class="tasks">${relevant
-        .map((c) => {
-          const local = componentLocal(state, c.id);
-          const pct = componentPct(state, c.id);
-          return `<button class="task${state.industry?.target === c.id ? " on" : ""}" data-action="trade-target" data-id="${c.id}" ${local ? "disabled" : ""}>${c.name}${local ? " · local ✓" : pct > 0 ? ` · ${Math.round(pct)}%` : ` · imports ${money(c.importPerDay)}/day`}</button>`;
-        })
-        .join("")}</div>`
+      ${dropDown({
+        action: "trade-target",
+        valueField: "id",
+        label: t(lang, "picker.component"),
+        value: state.industry?.target ?? "",
+        options: [
+          ...(state.industry?.target ? [] : [{ value: "", label: t(lang, "picker.component") }]),
+          ...relevant.map((c) => {
+            const local = componentLocal(state, c.id);
+            const pct = componentPct(state, c.id);
+            return {
+              value: c.id,
+              label: `${c.name}${local ? " · local ✓" : pct > 0 ? ` · ${Math.round(pct)}%` : ` · imports ${money(c.importPerDay)}/day`}`,
+              disabled: local,
+            };
+          }),
+        ],
+      })}`
     : "";
   return `
     <section class="card">
       <h2>While you're away</h2>
       <p class="muted small">Shift hours only — nobody moonlights at 3 a.m. Whoever hires out isn't home.</p>
       <h3 class="eyebrow">Your focus trade</h3>
-      <div class="tasks">${focusButtons}</div>
+      ${focusPicker}
       <h3 class="eyebrow">Who goes where</h3>
       ${rows}
       ${choiceButtons}
@@ -3038,11 +3330,32 @@ function delegationCard(state: GameState): string {
   const d = delegationOf(state);
   const ruleBtn = (id: string, rule: string, value: string, label: string, on = false): string =>
     `<button class="task${on ? " on" : ""}" data-action="policy-rule" data-id="${id}" data-rule="${rule}" data-value="${value}">${label}</button>`;
-  const cycle = (id: string, rule: string, values: number[], current: number, label: string): string => {
-    const idx = values.indexOf(current);
-    const next = values[(idx + 1) % values.length] ?? values[0];
-    return ruleBtn(id, rule, String(next), `${label}: ${current.toLocaleString()}`, true);
-  };
+  // One-of-many rules stand as drop-downs (v1.45); binary and
+  // multi-select rules keep their toggle buttons below.
+  const rulePicker = (
+    id: string,
+    rule: string,
+    current: string,
+    label: string,
+    options: PickerOption[],
+  ): string =>
+    dropDown({
+      action: "policy-rule",
+      valueField: "value",
+      label,
+      showLabel: true,
+      value: current,
+      data: { id, rule },
+      options,
+    });
+  const cycle = (id: string, rule: string, values: number[], current: number, label: string): string =>
+    rulePicker(
+      id,
+      rule,
+      String(current),
+      label,
+      values.map((v) => ({ value: String(v), label: v.toLocaleString() })),
+    );
   const sections = POLICY_DEFS.map((def) => {
     const earned = policyUnlocked(state, def.id);
     const cfg = d[def.id];
@@ -3055,7 +3368,7 @@ function delegationCard(state: GameState): string {
           ${cycle(def.id, "boardFloor", [0, 20, 40, 80, 160], c.boardFloor, "Board floor")}
           ${cycle(def.id, "lumberFloor", [0, 3, 6, 12, 24], c.lumberFloor, "Lumber floor")}
           ${ruleBtn(def.id, "rush", c.rush ? "0" : "1", c.rush ? "Rush delivery" : "Standard delivery", c.rush)}
-          ${GRADE_IDS.map((g) => ruleBtn(def.id, "grade", g, `${GRADES[g].label} grade`, (c.grade ?? "standard") === g)).join("")}
+          ${rulePicker(def.id, "grade", c.grade ?? "standard", t(lang, "picker.grade"), GRADE_IDS.map((g) => ({ value: g, label: `${GRADES[g].label} grade` })))}
           ${cycle(def.id, "cashReserve", [-10000, -5000, -2000, 0, 2000, 5000], c.cashReserve, "Cash guard $")}
         </div>`;
       } else if (def.id === "serviceDispatch") {
@@ -3073,12 +3386,20 @@ function delegationCard(state: GameState): string {
         </div>`;
       } else if (def.id === "bidPolicy") {
         const c = d.bidPolicy;
-        const margins = (["tight", "fair", "rich"] as Margin[])
-          .map((m) => ruleBtn(def.id, "margin", m, `Margin: ${m}`, c.margin === m))
-          .join("");
-        const commercial = (["tight", "fair", "rich"] as Margin[])
-          .map((m) => ruleBtn(def.id, "commercialMargin", m, `Commercial: ${m}`, c.commercialMargin === m))
-          .join("");
+        const marginOptions = (["tight", "fair", "rich"] as Margin[]).map((m) => ({
+          value: m,
+          label: m,
+        }));
+        const margins = rulePicker(def.id, "margin", c.margin, "Margin", marginOptions);
+        const commercial = rulePicker(
+          def.id,
+          "commercialMargin",
+          c.commercialMargin ?? "",
+          "Commercial margin",
+          c.commercialMargin
+            ? marginOptions
+            : [{ value: "", label: "Same as margin" }, ...marginOptions],
+        );
         rules = `<div class="tasks">${margins}${commercial}
           ${cycle(def.id, "cashReserve", [-5000, 0, 2000, 5000, 10000], c.cashReserve, "Cash guard $")}
         </div>`;
@@ -3154,7 +3475,6 @@ function crew(
     </section>`;
   const workers = state.workers
     .map((w) => {
-      const available = isAvailable(w, state.time);
       const status =
         w.injuredUntil && w.injuredUntil > state.time
           ? `<span class="chip bad">✕ Injured until ${clock(w.injuredUntil)}</span>`
@@ -3165,23 +3485,6 @@ function crew(
               : "";
       const specialist = specialistOf(w);
       const assignedProject = workerProject(state, w);
-      const tasks = TASKS.filter((t) => !["surveyLot", "clearLot", "digLot"].includes(t.id)).map((t) => {
-        const blocked = taskBlocker(state, w.id, t.id);
-        if (blocked && blocked.includes("can't")) return "";
-        const subBlocked = subTaskBlocker(assignedProject, t.id);
-        const reason = subBlocked ?? blocked;
-        const specialtyClass = specialist.tasks.includes(t.id)
-          ? " specialty"
-          : specialist.tasks.length && t.id !== "idle" && t.id !== "practice" && t.id !== "stockFloors"
-            ? " off-trade"
-            : "";
-        const classes = ["task", w.task === t.id ? "on" : "", specialtyClass.trim(), subBlocked ? "blocked" : ""]
-          .filter(Boolean)
-          .join(" ");
-        return `<button class="${classes}" data-action="task" data-w="${w.id}" data-t="${t.id}" ${
-          reason || !available ? `disabled title="${esc(reason ?? "Unavailable")}"` : ""
-        }>${t.label}${subBlocked ? " (subbed)" : blocked ? " (locked)" : ""}</button>`;
-      }).join("");
       const certs = CERTS.map((c) => certChip(state, w, c.id)).join("");
       const wLoc = workerLocationOf(state, w);
       const wTravel = w.travel ?? (w.isPlayer ? state.travel : null);
@@ -3190,23 +3493,37 @@ function crew(
         w.isPlayer && careerStageOf(state) === "labourer" && act.length > 1
           ? `<p class="muted small">One body, one site — switch gigs by driving from the Site tab dispatch, not from here.</p>`
           : act.length > 1
-          ? `<div class="row wrap">${act
-              .map((p) => {
-                const here = wLoc.projectId === p.id && !wTravel;
-                const current = workerProject(state, w) === p && here;
-                const standing = wLoc.projectId ? projectsOf(state).find((x) => x.id === wLoc.projectId) : undefined;
-                const hop = (isGigProject(p) || (standing !== undefined && isGigProject(standing))) && !here;
-                const q = hop ? travelQuoteFor(state, wLoc, projectLocation(p)) : null;
-                const afford = q ? canPayGas(state, q.gas) : true;
-                const label = `${esc(p.name.split(",")[0])}${q ? ` · ${q.minutes} min · $${q.gas} gas` : ""}`;
-                return `<button data-action="assign" data-w="${w.id}" data-p="${p.id}" ${current || wTravel || !afford ? "disabled" : ""} ${!afford ? `title="Not enough for gas — finish and get paid, or wait."` : ""}>${label}</button>`;
-              })
-              .join("")}</div>`
+          ? dropDown({
+              action: "assign",
+              valueField: "p",
+              label: `${t(lang, "picker.assignTo")} — ${w.name}`,
+              showLabel: true,
+              value: assignedProject?.id ?? "",
+              data: { w: String(w.id) },
+              disabled: !!wTravel,
+              options: [
+                ...(assignedProject ? [] : [{ value: "", label: `${t(lang, "picker.assignTo")}…` }]),
+                ...act.map((p) => {
+                  const here = wLoc.projectId === p.id && !wTravel;
+                  const current = workerProject(state, w) === p && here;
+                  const standing = wLoc.projectId ? projectsOf(state).find((x) => x.id === wLoc.projectId) : undefined;
+                  const hop = (isGigProject(p) || (standing !== undefined && isGigProject(standing))) && !here;
+                  const q = hop ? travelQuoteFor(state, wLoc, projectLocation(p)) : null;
+                  const afford = q ? canPayGas(state, q.gas) : true;
+                  return {
+                    value: p.id,
+                    label: `${p.name.split(",")[0]}${q ? ` · ${q.minutes} min · $${q.gas} gas` : ""}${current ? " · here" : ""}`,
+                    disabled: current || !afford,
+                    title: !afford ? "Not enough for gas — finish and get paid, or wait." : undefined,
+                  };
+                }),
+              ],
+            })
           : "";
       const taskRow =
         w.role === "pm"
           ? `<p class="muted small">Coordinates their project (+5% crew output, counts as a lead).</p>`
-          : `<div class="tasks">${tasks}</div>`;
+          : taskPicker(state, w, assignedProject);
       const trainable = CERTS.filter((c) => c.id !== "awareness" && !(c.id === "tradeCert" && w.role === "labourer"))
         .filter((c) => !certValid(w, c.id, state.time) || (expiresInDays(state, w.certs[c.id]) ?? 999) <= 30)
         .map((c) => {
