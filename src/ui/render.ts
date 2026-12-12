@@ -248,7 +248,7 @@ import {
   townSpecReasons,
 } from "../game/supply";
 import type { CertId, GameState, HelpId, Language, Lot, LiveObjective, Margin, MaterialGrade, Project, ReturnReport, Role, SkillGroup, SkillId, SubPhase, TaskId, Tender, ToolTier, Worker } from "../game/types";
-import { CARDS_FR, EXPLAINERS_FR, GLOSSARY_FR, economyLabel, formatClockLang, formatMoneyLang, formatNumber, langOf, localizeHtml, seasonLabel, t } from "./i18n";
+import { CARDS_FR, EXPLAINERS_FR, GLOSSARY_FR, economyLabel, formatClockLang, formatCompactMoneyLang, formatMoneyLang, formatNumber, langOf, localizeHtml, seasonLabel, t } from "./i18n";
 import { notifyPermission } from "./feedback";
 import { deriveTownScene, renderTownFlat, renderTownSvg } from "./townView";
 import { APP_VERSION, type InstallState } from "./pwa";
@@ -323,6 +323,61 @@ const clock = (time: number): string => formatClockLang(lang, time, dayOf(time))
 const pct = (n: number): string => `${Math.round(Math.min(1, Math.max(0, n)) * 100)}%`;
 const bar = (fraction: number, colour = "var(--accent)", height = 6): string =>
   `<div class="bar" aria-hidden="true" style="height:${height}px"><div style="width:${pct(fraction)};background:${colour}"></div></div>`;
+
+/** Glance layer (v1.50, consult-favourable mockup): status is
+ * glyph + word + colour, never colour alone; icons always ride
+ * with their labels so first-time learners read both. */
+const PHASE_ICONS: [RegExp, string][] = [
+  [/excavat|dig/i, "⛏️"], [/fram/i, "🔨"], [/insulat/i, "🧣"],
+  [/hang|board/i, "🧱"], [/tap/i, "🎨"], [/hvac/i, "🌡️"],
+  [/inspect/i, "🔍"], [/fault|fix/i, "🛠️"], [/complete|finish/i, "✓"],
+  [/stop/i, "⛔"],
+];
+const phaseIcon = (label: string): string =>
+  PHASE_ICONS.find(([re]) => re.test(label))?.[1] ?? "🏗️";
+const phaseSlug = (label: string): string =>
+  label.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "") || "work";
+
+function statusPill(state: GameState, p: Project): string {
+  let glyph = "●", key = "status.working", cls = "ok";
+  if (p.completed) { glyph = "■"; key = "status.complete"; cls = "done"; }
+  else if (p.stopWorkUntil > state.time) { glyph = "■"; key = "status.stopped"; cls = "bad"; }
+  else if (p.inspectionFaults?.length) { glyph = "▲"; key = "status.faults"; cls = "warn"; }
+  else if (p.gig?.promiseDay) {
+    const days = p.gig.promiseDay - dayOf(state.time);
+    if ((p.gig.penaltyStage ?? 0) > 0 || days < 0) { glyph = "▲"; key = "status.overdue"; cls = "bad"; }
+    else if (days === 0) { glyph = "▲"; key = "status.dueToday"; cls = "warn"; }
+    else { glyph = "●"; key = "status.onPromise"; cls = "ok"; }
+  } else if (p.inspectionDueAt !== undefined) { glyph = "▲"; key = "status.inspection"; cls = "warn"; }
+  return `<span class="status-pill ${cls}"><span aria-hidden="true">${glyph}</span> ${t(lang, key as Parameters<typeof t>[1])}</span>`;
+}
+
+/** Stat tiles (v1.50): jobs live / crew on / next cash-in —
+ * icon + label + big number, FR-compact money, wrapping-safe. */
+function statTiles(state: GameState): string {
+  const jobs = activeProjects(state).length;
+  const crewOn = state.workers.filter((w) => w.task !== "idle" || w.travel || workerProject(state, w)).length;
+  const next = [...state.receivables].sort((a, b) => a.dueAt - b.dueAt)[0];
+  const cash = next
+    ? `${formatCompactMoneyLang(lang, next.amount, true)}<small>${t(lang, "cashin.day")} ${Math.floor(next.dueAt / 1440) + 1}</small>`
+    : t(lang, "tiles.none");
+  const tile = (icon: string, value: string, label: string): string =>
+    `<div class="stat-tile"><span class="tile-icon" aria-hidden="true">${icon}</span><span class="tile-value pixel">${value}</span><span class="tile-label">${label}</span></div>`;
+  return `<section class="stat-tiles" aria-label="${t(lang, "glance.label")}">
+    ${tile("🏠", String(jobs), t(lang, "tiles.jobs"))}
+    ${tile("👷", `${crewOn}/${state.workers.length}`, t(lang, "tiles.crew"))}
+    ${tile("💵", cash, t(lang, "tiles.cashIn"))}
+  </section>
+  <div class="big-actions">
+    <button class="primary big-action" data-action="live-start" ${jobs ? "" : "disabled"}>▶ ${t(lang, "action.liveShift")}</button>
+    <button class="big-action outline" data-action="tab" data-tab="bids">＋ ${t(lang, "action.newGig")}</button>
+  </div>`;
+}
+
+/** Town meter as a gauge (v1.50): icon + label, thick bar, %. */
+function gauge(icon: string, label: string, frac: number, colour: string): string {
+  return `<div class="progress gauge"><span><span aria-hidden="true">${icon}</span> ${label}</span>${bar(frac, colour, 12)}<span>${Math.round(Math.min(1, Math.max(0, frac)) * 100)}%</span></div>`;
+}
 
 /** First-encounter explainer (v1.28): an inline note where a later
  * system first appears, dismissed for good, never modal. */
@@ -448,8 +503,8 @@ function taskTicker(state: GameState): string {
           .join("")}</span>`
       : "";
   return `<div class="ticker" aria-label="${t(lang, "ticker.label")}">
-      <span class="ticker-main">${main}${frac !== null ? ` · <span class="pixel">${pct(frac)}</span>` : ""}</span>
-      ${frac !== null ? `<span class="ticker-bar" role="progressbar" aria-valuenow="${Math.round(frac * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(main)}">${bar(frac, "var(--accent)", 6)}</span>` : ""}
+      <span class="ticker-main"><span aria-hidden="true">🔨</span> ${main}${frac !== null ? ` · <span class="pixel">${pct(frac)}</span>` : ""}</span>
+      ${frac !== null ? `<span class="ticker-bar" role="progressbar" aria-valuenow="${Math.round(frac * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(main)}">${bar(frac, "var(--accent)", 10)}</span>` : ""}
       ${switcher}
     </div>`;
 }
@@ -934,9 +989,9 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
         </div>
       </div>
       <div class="chips-row">
-        <span class="hchip"><span class="muted small">${t(lang, "header.reputation")}</span> <span class="pixel accent">${t(lang, "header.level")} ${state.reputation}</span></span>
-        <span class="hchip">${clock(state.time)}</span>
-        <span class="hchip">${seasonLabel(lang, seasonOf(state))}</span>
+        <span class="hchip rep-chip"><span class="muted small">${t(lang, "header.reputation")}</span> <span class="pixel accent">${t(lang, "header.level")} ${state.reputation}</span></span>
+        <span class="hchip meta-chip">🔔 ${clock(state.time)}</span>
+        <span class="hchip meta-chip">${seasonLabel(lang, seasonOf(state))}</span>
         <span class="hchip"><span class="muted small">${t(lang, "header.economy")}</span> <span class="pixel">${economyLabel(lang, economyOf(state).phase)}</span></span>
         <span class="hchip"><span class="muted small">${t(lang, "header.credit")}</span> <span class="pixel">${money(creditAvailable(state))}</span></span>
         <span class="hchip"><span class="muted small">${t(lang, "header.wordOfMouth")}</span> <span class="pixel">${wordOfMouthOf(state)}</span></span>
@@ -966,7 +1021,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
       </div>
     </section>
     ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
-    ${tab === "site" ? site(state, ui) : tab === "city" ? cityPage(state, ui) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds, ui.openDrawerWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
+    ${tab === "site" ? statTiles(state) + site(state, ui) : tab === "city" ? cityPage(state, ui) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds, ui.openDrawerWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
   return localize(`
   <div class="${screenClass}" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
     ${header}
@@ -2213,10 +2268,10 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
     <section class="card">
       <h2>${lang === "fr" ? `Ce dont ${esc(city.name)} a besoin` : `What ${esc(city.name)} needs`}</h2>
       <div class="line"><span>Population</span><span class="pixel" title="${Math.round(city.population).toLocaleString()}">${num(city.population)}</span></div>
-      <div class="progress"><span>Housing</span>${bar(city.housing / 100, "var(--green)")}<span>${Math.round(city.housing)}%</span></div>
-      <div class="progress"><span>Jobs</span>${bar(city.jobs / 100, "var(--blue)")}<span>${Math.round(city.jobs)}%</span></div>
-      <div class="progress"><span>Power</span>${bar(city.power / 100, "var(--yellow)")}<span>${Math.round(city.power)}%</span></div>
-      <div class="progress"><span>Water</span>${bar(city.water / 100, "var(--steel)")}<span>${Math.round(city.water)}%</span></div>
+      ${gauge("🏠", "Housing", city.housing / 100, "var(--green)")}
+      ${gauge("💼", "Jobs", city.jobs / 100, "var(--blue)")}
+      ${gauge("⚡", "Power", city.power / 100, "var(--yellow)")}
+      ${gauge("💧", "Water", city.water / 100, "var(--steel)")}
       ${
         (city.amenities ?? []).length
           ? `<div class="chips">${(city.amenities ?? []).map((a) => `<span class="chip">${esc(a)}</span>`).join("")}</div>`
@@ -2963,8 +3018,10 @@ function jobRows(state: GameState, act: Project[], ui: RenderUiState): string {
   const open = openJobs(state, ui);
   const row = (p: Project): string => {
     const promise = promiseShort(state, p);
-    return `<details class="card job-row" data-job-row="p:${esc(p.id)}"${open.has(`p:${p.id}`) ? " open" : ""}>
-      <summary><span class="job-row-main"><strong>${esc(p.name.split(",")[0])}</strong><span class="muted small">${esc(projectPhaseLabel(state, p))}${promise ? ` · ${esc(promise)}` : ""}</span></span><span class="pixel accent">${pct(projectCompletion(p))}</span></summary>
+    const phase = projectPhaseLabel(state, p);
+    const frac = projectCompletion(p);
+    return `<details class="card job-row phase-${phaseSlug(phase)}" data-job-row="p:${esc(p.id)}"${open.has(`p:${p.id}`) ? " open" : ""}>
+      <summary><span class="job-row-main"><strong>${esc(p.name.split(",")[0])}</strong><span class="muted small"><span aria-hidden="true">${phaseIcon(phase)}</span> ${esc(phase)}${promise ? ` · ${esc(promise)}` : ""}</span></span>${statusPill(state, p)}<span class="pixel accent">${pct(frac)}</span><span class="job-glance">${bar(frac, "var(--accent)", 12)}<span class="job-glance-foot"><span>${pct(frac)}</span><span>${esc(phase)}</span></span></span></summary>
       ${projectCard(state, p, true)}
     </details>`;
   };
@@ -3863,7 +3920,7 @@ function skills(state: GameState): string {
       <div class="medallion">
         <svg viewBox="0 0 96 96" aria-hidden="true">
           <circle cx="48" cy="48" r="44" fill="#1b1f24" stroke="#ff8a1f" stroke-width="4"/>
-          <circle cx="48" cy="48" r="36.5" fill="none" stroke="#8fa3b8" stroke-width="2" stroke-dasharray="3 5"/>
+          <circle cx="48" cy="48" r="36.5" fill="none" stroke="#8fa3b8" stroke-width="2" stroke-dasharray="3 5"/><circle class="medallion-fill" cx="48" cy="48" r="40.5" fill="none" stroke="#ff8a1f" stroke-width="3" stroke-linecap="round" stroke-dasharray="${Math.round(((total % 100) / 100) * 254)} 254" transform="rotate(-90 48 48)"/>
           <path d="m40 66-4.5 15L48 73.6 60.5 81 56 66Z" fill="#3e7cb1"/>
           <text x="48" y="57" text-anchor="middle" font-family="Silkscreen, monospace" font-weight="700" font-size="29" fill="#f2efe8">${total}</text>
           <text x="48" y="71" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="7.5" letter-spacing="1.6" fill="#a9b0ba">TOTAL</text>
@@ -3890,7 +3947,7 @@ function skills(state: GameState): string {
             (s) => `
           <div class="skill ${training === s.id ? "on" : ""}">
             <span>${s.label}${training === s.id ? " · training" : ""}</span>
-            <span class="lvl pixel">${levelFromXp(player.xp[s.id])}</span>
+            <span class="lvl pixel" style="background:conic-gradient(var(--accent) ${Math.round(levelProgress(player.xp[s.id]) * 360)}deg, var(--ground) 0deg)" role="img" aria-label="${s.label} ${levelFromXp(player.xp[s.id])}">${levelFromXp(player.xp[s.id])}</span>
             ${bar(levelProgress(player.xp[s.id]), training === s.id ? "var(--accent)" : "var(--blue)")}
           </div>`,
           )

@@ -209,6 +209,21 @@ const STRINGS = {
     "cashin.day": "day",
     "cashin.payroll": "Crew payroll here",
     "cashin.perDay": "/day",
+    "tiles.jobs": "Jobs live",
+    "tiles.crew": "Crew on",
+    "tiles.cashIn": "Next cash-in",
+    "tiles.none": "—",
+    "status.onPromise": "On promise",
+    "status.inspection": "Inspection booked",
+    "status.dueToday": "Promise due today",
+    "status.overdue": "Promise overdue",
+    "status.stopped": "Stop-work",
+    "status.faults": "Fixing faults",
+    "status.complete": "Complete",
+    "status.working": "Working",
+    "glance.label": "At a glance",
+    "action.liveShift": "Live Shift",
+    "action.newGig": "New gig",
     "report.bastion": "The bastion, while you were away",
     "jobs.service": "Service gigs",
     "creation.tagline":
@@ -485,6 +500,21 @@ const STRINGS = {
     "cashin.day": "jour",
     "cashin.payroll": "Paie de l'équipe ici",
     "cashin.perDay": "/jour",
+    "tiles.jobs": "Chantiers actifs",
+    "tiles.crew": "Équipe au travail",
+    "tiles.cashIn": "Prochain encaissement",
+    "tiles.none": "—",
+    "status.onPromise": "Promesse tenue",
+    "status.inspection": "Inspection prévue",
+    "status.dueToday": "Promesse due aujourd'hui",
+    "status.overdue": "Promesse en retard",
+    "status.stopped": "Arrêt de travail",
+    "status.faults": "Corrections en cours",
+    "status.complete": "Terminé",
+    "status.working": "En cours",
+    "glance.label": "En un coup d'œil",
+    "action.liveShift": "Quart en direct",
+    "action.newGig": "Nouveau travail",
     "report.bastion": "Le bastion, pendant votre absence",
     "jobs.service": "Travaux de service",
     "creation.tagline":
@@ -625,6 +655,27 @@ export function formatMoneyLang(lang: Language, n: number, compact: boolean): st
   const abs = formatNumber(lang, Math.abs(n), compact);
   const sign = n < 0 ? "-" : "";
   return lang === "fr" ? `${sign}${abs} $` : `${sign}$${abs}`;
+}
+
+/** Glance money (v1.50): always compact, signed on request —
+ * en "+$2.1K", fr "+2,1 k$" (comma decimal, space before k$). */
+export function formatCompactMoneyLang(lang: Language, n: number, signed = false): string {
+  const sign = n < 0 ? "-" : signed && n > 0 ? "+" : "";
+  const abs = Math.abs(n);
+  const units: [number, string, string][] = [
+    [1_000_000_000, "B", "G"],
+    [1_000_000, "M", "M"],
+    [1_000, "K", "k"],
+  ];
+  for (const [size, en, fr] of units) {
+    if (abs >= size) {
+      const v = abs / size;
+      let text = v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "");
+      if (lang === "fr") return `${sign}${text.replace(".", ",")} ${fr}$`;
+      return `${sign}$${text}${en}`;
+    }
+  }
+  return lang === "fr" ? `${sign}${Math.round(abs)} $` : `${sign}$${Math.round(abs)}`;
 }
 
 /** Game clock: en "Day 12 · 07:30", fr "Jour 12 · 7 h 30". */

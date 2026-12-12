@@ -3459,3 +3459,11 @@ chrome compression. No sim change; isolation verified byte-identical vs
 v1.48 (see test suite). Note: the three hardcoded-English fragments the
 audit named (creation.softSub/hardSub/weather) were already fixed in-tree
 before this build; a guard test now keeps FR strings fragment-free.
+
+**v1.50 Visual Pass (glance-first):** presentation only — header
+hierarchy, dark ticker, stat tiles, status pills (glyph+word+colour),
+thick job bars, medallion fill, town gauges, phase tints, big
+actions. Consult audit favourable with guardrails (compact
+collapsible secondary rows, icons paired with labels, FR compact
+numbers, reduced-motion gating). No sim file changed vs v1.49, so
+isolation is byte-identical by construction.

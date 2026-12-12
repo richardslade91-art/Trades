@@ -134,6 +134,16 @@ The `CI` workflow runs the tests and a build on every push and pull request.
 
 The engine in `src/game/` has no browser code, so it can be tested and later moved to another front end (a native app or an isometric renderer) unchanged. The UI in `src/ui/` is plain TypeScript and HTML strings, kept simple on purpose.
 
+## v1.50 Visual Pass
+
+Glance-first presentation (Richard's mockup, consult-favourable with
+guardrails): cash as the largest type, dark task ticker with animated
+bar, stat tiles (jobs live / crew on / next cash-in, FR-compact
+"+2,1 k$"), job cards with glyph+word+colour status pills and thick
+progress bars, skill medallions with fill, town meters as gauges,
+phase-tinted rows, 52px primary actions. Icons always paired with
+labels; motion gated by prefers-reduced-motion. Presentation only.
+
 ## Where to go next
 
 Following the design doc's build order:

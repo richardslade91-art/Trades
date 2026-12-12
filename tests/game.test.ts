@@ -82,6 +82,7 @@ import {
   PHRASE_COUNT,
   economyLabel,
   formatClockLang,
+  formatCompactMoneyLang,
   formatMoneyLang,
   formatNumber,
   localizeHtml,
@@ -10104,8 +10105,8 @@ describe("v1.45 drop-downs & task organization — folded rows, native pickers",
     expect(html).toContain("Porch repair");
     expect(html).toContain("promise in 3d");
     // Default: the player's current job stands open, the gig folds.
-    expect(html).toContain(`<details class="card job-row" data-job-row="p:${p.id}" open>`);
-    expect(html).toContain(`<details class="card job-row" data-job-row="p:${gig.id}">`);
+    expect(html).toMatch(new RegExp(`<details class="card job-row phase-[^"]*" data-job-row="p:${p.id}" open>`));
+    expect(html).toMatch(new RegExp(`<details class="card job-row phase-[^"]*" data-job-row="p:${gig.id}">`));
     // Explicit view state is honoured verbatim — including empty,
     // which is what survives the 1s redraw once a row is tapped.
     const explicit = renderGame(s, "site", null, { openJobIds: [`p:${gig.id}`] });
@@ -10403,5 +10404,48 @@ describe("v1.49 French polish (consult Slice 4)", () => {
     expect(t("fr", "tab.skills")).toBe("Métiers");
     expect(t("fr", "tab.bids")).toBe("Offres");
     expect(t("fr", "tab.events")).toBe("Journal");
+  });
+});
+
+describe("v1.50 visual pass (glance-first)", () => {
+  it("stat tiles, big actions, status pill glyph+word, glance bar", () => {
+    const s = fresh();
+    s.receivables = [{ amount: 2100, dueAt: s.time + 3 * 1440, label: "x" }] as never;
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("stat-tiles");
+    expect(html).toContain("Jobs live");
+    expect(html).toContain("Crew on");
+    expect(html).toContain("+$2.1K");
+    expect(html).toContain("big-action");
+    expect(html).toContain("status-pill");
+    expect(html).toMatch(/[●▲■]/);
+    expect(html).toContain("job-glance");
+    expect(html).toContain("rep-chip");
+  });
+
+  it("FR compact money and tiles wrap-safe labels", () => {
+    expect(formatCompactMoneyLang("en", 2100, true)).toBe("+$2.1K");
+    expect(formatCompactMoneyLang("fr", 2100, true)).toBe("+2,1 k$");
+    expect(formatCompactMoneyLang("fr", 1500000, true)).toBe("+1,5 M$");
+    const s = fresh();
+    s.receivables = [{ amount: 2100, dueAt: s.time + 1440, label: "x" }] as never;
+    s.prefs = { ...(s.prefs ?? {}), language: "fr" } as never;
+    const fr = renderGame(s, "site", null);
+    expect(fr).toContain("+2,1 k$");
+    expect(fr).toContain("Chantiers actifs");
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("gauges, medallion fill, reduced-motion CSS present", async () => {
+    const s = fresh();
+    expect(renderGame(s, "city", null)).toContain("gauge");
+    expect(renderGame(s, "skills", null)).toContain("conic-gradient");
+    expect(renderGame(s, "skills", null)).toContain("medallion-fill");
+    // @ts-expect-error node types are not a project dependency
+    const fs = await import("node:fs");
+    const css = fs.readFileSync(new URL("../src/ui/styles.css", import.meta.url), "utf8");
+    expect(css).toContain("prefers-reduced-motion");
+    expect(css).toContain(".stat-tile");
+    expect(css).toContain(".status-pill.ok");
   });
 });
