@@ -808,6 +808,13 @@ export function deserialize(json: string): GameState | null {
       }
     }
     // v1.52 decision queue: malformed entries drop, cap re-applied.
+    // v1.52.1: the paid-live-shift day latch is a plain day number
+    // or it isn't trusted (absent on older saves = never paid).
+    if (
+      parsed.liveShiftPaidDay !== undefined &&
+      (typeof parsed.liveShiftPaidDay !== "number" || !Number.isFinite(parsed.liveShiftPaidDay))
+    )
+      parsed.liveShiftPaidDay = undefined;
     if (parsed.choiceQueue !== undefined) {
       if (!Array.isArray(parsed.choiceQueue)) parsed.choiceQueue = undefined;
       else {

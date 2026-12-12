@@ -2109,6 +2109,10 @@ export interface GameState {
   recoveryInjury?: boolean;
   /** The Live Shift session currently running, if any (v1.2). */
   liveShift?: LiveShift | null;
+  /** Game day a Live Shift last settled with a bonus paid
+   * (v1.52.1): one paid shift per day, so start/end clicking
+   * can't re-pay objectives. Absent on older saves. */
+  liveShiftPaidDay?: number;
   /* --- Trades Life (v1.3): the person inside the career. All
    * optional; the lazy accessors in state.ts backfill old saves. --- */
   /** Personal finances (owner stage). Created by personalOf. */

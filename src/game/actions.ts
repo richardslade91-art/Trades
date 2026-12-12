@@ -43,6 +43,7 @@ import {
   heldGigs,
   isGigProject,
   gigPayOf,
+  gigScopeOf,
   juggleStatsOf,
   labourModelOf,
   ledgerOf,
@@ -186,6 +187,23 @@ export function taskBlocker(state: GameState, workerId: number, taskId: TaskId):
     return "No HVAC call on this job — furnace work posts to the service board";
   if (assigned && isGigProject(assigned) && (taskId === "stockFloors" || taskId === "excavate"))
     return "No yard work on a service site — the client supplies material";
+  // Partial scopes (v1.13, named plainly v1.52.1): a phase the
+  // client didn't buy is already done in the counters, so its
+  // task would stand dead with no progress and no explanation —
+  // Richard's "I can't insulate" on a repair gig. Refuse it with
+  // the reason, in the picker label where a phone can read it.
+  if (assigned?.gig) {
+    const phaseOf: Partial<Record<TaskId, string>> = {
+      frameWalls: "framing",
+      insulate: "insulation",
+      hangWalls: "hang",
+      hangCeilings: "hang",
+      tape: "tape",
+    };
+    const phase = phaseOf[taskId];
+    if (phase && !gigScopeOf(assigned).includes(phase as never))
+      return `${task.label} is not in this job's scope — that phase came done`;
+  }
   return null;
 }
 
@@ -2278,6 +2296,11 @@ export function generateObjectives(_state: GameState, p: Project): LiveObjective
  */
 export function startLiveShift(state: GameState): ActionResult {
   if (state.liveShift) return fail("A Live Shift is already running.");
+  // One paid shift per day (v1.52.1): a shift that settled with a
+  // bonus today can't be re-run for a second payout. A quiet,
+  // unpaid walk-away sets no latch — leaving still loses nothing.
+  if (state.liveShiftPaidDay === dayOf(state.time))
+    return fail("You've already run today's Live Shift — the next one opens tomorrow.");
   const player = state.workers.find((w) => w.isPlayer);
   const p = (player ? workerProject(state, player) : null) ?? activeProjects(state)[0] ?? null;
   if (!p) return fail("No active project — win a contract first.");
@@ -2336,17 +2359,27 @@ export function chooseTalk(state: GameState, talkId: string): ActionResult {
 export function endLiveShift(state: GameState): ActionResult {
   const live = state.liveShift;
   if (!live) return fail("No Live Shift is running.");
+  // Settlement is idempotent (v1.52.1): clear the session and set
+  // the paid-day latch before any money moves, so a repeated call,
+  // a reload, or the 15:00 auto-end racing a manual tap can never
+  // pay the same objective twice.
+  state.liveShift = null;
   const p = projectsOf(state).find((x) => x.id === live.projectId) ?? null;
   // The safety objective is scored now: it held if the project's
-  // incident count never moved from the morning snapshot.
+  // incident count never moved from the morning snapshot — and
+  // only over a real stretch on site. Zero incidents in zero
+  // minutes is not an objective earned; it was a $150 click farm
+  // (Richard's playtest, 2026-12-11: start/end paid every time).
+  const elapsed = state.time - live.startedAt;
   const safe = live.objectives.find((o) => o.kind === "safe");
-  if (safe && p && p.incidents === live.snapshot.incidents) safe.done = true;
+  if (safe && p && elapsed >= 60 && p.incidents === live.snapshot.incidents) safe.done = true;
   const done = live.objectives.filter((o) => o.done);
   // Character signal (v1.6): showing up in person and getting
   // something done is the passionate habit.
   if (done.length >= 1) bumpSignal(state, "passionate", 3);
   const earned: string[] = [];
   if (done.length > 0) {
+    state.liveShiftPaidDay = dayOf(live.startedAt);
     const bonus = done.length * 150;
     state.cash += bonus;
     earned.push(`$${bonus.toLocaleString()} in objective bonuses (${done.length} of ${live.objectives.length})`);
@@ -2361,18 +2394,22 @@ export function endLiveShift(state: GameState): ActionResult {
       earned.push(`a clean sweep — reputation with ${p.gcName ?? "the GC"} +1`);
     }
   }
+  // The XP, like the bonus, is for a shift actually worked: an
+  // objective earned, or an hour on site. Clicking in and out
+  // teaches nothing.
   const player = state.workers.find((w) => w.isPlayer);
-  if (player) {
+  if (player && (done.length > 0 || elapsed >= 60)) {
     const fieldSkills: SkillId[] = ["framing", "boardHanging", "taping"];
     let weakest: SkillId = fieldSkills[0];
     for (const s of fieldSkills) if (skillLevel(player, s) < skillLevel(player, weakest)) weakest = s;
     player.xp[weakest] += 40;
     earned.push(`+40 XP to ${SKILLS.find((s) => s.id === weakest)?.label ?? weakest}`);
   }
-  state.liveShift = null;
   const summary = earned.length
     ? `Shift over. Earned: ${earned.join("; ")}.`
-    : "Shift over. Quiet day — no bonuses, and no penalties either. That's the deal.";
+    : elapsed < 60
+      ? "Shift over. Too short to score — objectives pay for a shift worked, and leaving early still costs nothing."
+      : "Shift over. Quiet day — no bonuses, and no penalties either. That's the deal.";
   addLog(state, { kind: "info", title: "Live Shift over", body: summary });
   return { ok: true, message: summary };
 }

@@ -3520,3 +3520,22 @@ spiral), and strain-days are promise-driven more than plan-driven
 at solo scale. The ordering — Steady nets most, Loaded grosses
 most and bleeds most, Light is calm and identical to manual — is
 the calibration result.
+
+
+**v1.52.1 Playtest Fixes:** Richard's catch (2026-12-11) — Live Shift
+start/end clicking paid the $150 safety objective every time (zero
+incidents over zero minutes scored at settlement) and farmed +40 XP
+per cycle. Fix: safety scores only after 60 game-minutes on site, XP
+requires an objective earned or an hour worked, one paid settlement
+per game day (`liveShiftPaidDay`, optional/absent on old saves; an
+unpaid walk-away sets no latch), settlement clears the session before
+money moves so repeat/reload/15:00-race calls pay once, objective
+progress display caps at target. Second catch, "I can't insulate":
+partial-scope gigs preset out-of-scope phases complete, but the task
+picker still offered them as silent dead assignments. Out-of-scope
+phase tasks now refuse with the reason in the picker label (phones
+have no hover title), and project hints name the insulation gate
+(not in scope / waiting on framing inspection, tear-out risk if
+covered early). No rates changed; two existing tests adapted
+(immediate-settle safety now sets an hour elapsed; subbed-task
+picker regex now expects the reason in the label — intent preserved).

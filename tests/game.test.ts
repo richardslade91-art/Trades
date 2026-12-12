@@ -1892,6 +1892,7 @@ describe("v1.2 the live shift", () => {
   it("endLiveShift pays per objective, scores safety at the end, and clears", () => {
     const s = fresh();
     startLiveShift(s);
+    s.liveShift!.startedAt = s.time - 61; // v1.52.1: safety scores over a real stretch
     s.liveShift!.objectives.find((o) => o.kind === "flow")!.done = true;
     const cash = s.cash;
     expect(endLiveShift(s).ok).toBe(true);
@@ -3920,8 +3921,9 @@ describe("v1.12 gameplay ease (UX only)", () => {
     const firm = p.subs![0].firm;
     const html = renderGame(s, "crew", null);
     // v1.45 adaptation: tasks are picker options now — same
-    // closure, same reason in words.
-    expect(html).toMatch(/<option value="frameWalls"[^>]*disabled[^>]*title="Subbed out — [^"]+ holds this phase">Frame walls \(subbed\)<\/option>/);
+    // closure, same reason in words. v1.52.1: the reason stands in
+    // the label itself, not only the hover title a phone can't see.
+    expect(html).toMatch(/<option value="frameWalls"[^>]*disabled[^>]*title="Subbed out — [^"]+ holds this phase">Frame walls — Subbed out — [^<]+ holds this phase<\/option>/);
     expect(html).toContain(firm);
   });
 
@@ -10651,5 +10653,84 @@ describe("v1.52 auto-scheduling — appetite dial, auto-plan, paused decisions",
     expect(fr).toContain("Régulier");
     expect(fr).toContain("Horloge en pause");
     expect(missingFrKeys()).toEqual([]);
+  });
+});
+
+describe("v1.52.1 playtest fixes — live shift payout, insulation scope", () => {
+  it("clicking start/end within seconds pays nothing and farms no XP", () => {
+    const s = fresh();
+    const cash = s.cash;
+    const xp = Object.values(s.workers[0].xp).reduce((a, b) => a + b, 0);
+    for (let i = 0; i < 5; i++) {
+      expect(startLiveShift(s).ok).toBe(true);
+      expect(endLiveShift(s).ok).toBe(true);
+    }
+    expect(s.cash).toBe(cash);
+    expect(Object.values(s.workers[0].xp).reduce((a, b) => a + b, 0)).toBe(xp);
+  });
+
+  it("a real shift pays the safety objective once; no second paid shift that day", () => {
+    const s = fresh();
+    expect(startLiveShift(s).ok).toBe(true);
+    s.liveShift!.startedAt = s.time - 61; // an hour on site, zero incidents
+    const cash = s.cash;
+    expect(endLiveShift(s).ok).toBe(true);
+    expect(s.cash).toBe(cash + 150);
+    expect(endLiveShift(s).ok).toBe(false); // settlement is idempotent
+    expect(s.cash).toBe(cash + 150);
+    const again = startLiveShift(s);
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.reason).toMatch(/already.*today|tomorrow/i);
+    // The latch survives a save round-trip; tomorrow a new shift opens.
+    const back = deserialize(serialize(s))!;
+    expect(startLiveShift(back).ok).toBe(false);
+    back.time += daysToMinutes(1);
+    expect(startLiveShift(back).ok).toBe(true);
+  });
+
+  it("objective progress display caps at the target", () => {
+    const s = fresh();
+    startLiveShift(s);
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt; // far past the 800 sq ft frame objective
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("800/800 sq ft");
+    expect(html).not.toContain("2,400/800");
+  });
+
+  it("insulate is refused with a reason when insulation is not in the gig scope", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 42, careerStart: true });
+    // A repair gig: framing/hang/tape — insulation preset complete.
+    const tender = s.tenders.find((t) => t.gig && !t.gig.scope.includes("insulation") && t.gig.scope.includes("framing"));
+    expect(tender).toBeDefined();
+    expect(acceptGig(s, tender!.id).ok).toBe(true);
+    const p = activeProjects(s).find((x) => x.gig)!;
+    p.framed = p.totalSqFt;
+    const player = s.workers[0];
+    player.projectId = p.id;
+    player.siteId = p.id;
+    const blocker = taskBlocker(s, player.id, "insulate");
+    expect(blocker).toMatch(/not in this job's scope/i);
+    expect(assignTask(s, player.id, "insulate").ok).toBe(false);
+    // The picker says why in the label, not just a hover title.
+    const html = renderGame(s, "crew", null);
+    expect(html).toContain("not in this job");
+    // And the project card names the next step instead of silence.
+    const site = renderGame(s, "site", null);
+    expect(site).toMatch(/No insulation in this scope/);
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("insulate stays assignable when insulation is in scope, with inspection guidance", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    p.framed = p.totalSqFt;
+    p.insulated = 0;
+    p.inspectedFramed = 0;
+    p.inspectionDueAt = s.time + 180;
+    p.inspectionKind = "framing";
+    expect(taskBlocker(s, s.workers[0].id, "insulate")).toBeNull();
+    const html = renderGame(s, "site", null);
+    expect(html).toMatch(/Insulation waits on the framing inspection/);
   });
 });

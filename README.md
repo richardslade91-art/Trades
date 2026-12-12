@@ -164,6 +164,21 @@ loads instead of sold. Standing orders gain an aggregate floor that
 counts pile + on-order, so automation never double-buys. An empty pile
 bills exactly as v1.50 did.
 
+## v1.52.1 Playtest Fixes
+
+Two catches from Richard's playtest (2026-12-11). Live Shift paid its
+$150 safety objective on every start/end click — zero incidents in
+zero minutes scored, and the +40 XP farmed with it. Now safety scores
+only over an hour on site, XP needs an objective or an hour, one paid
+shift settles per day (a quiet walk-away still costs nothing and sets
+no latch), settlement is idempotent, and objective progress caps at
+its target. And "I can't insulate": on a partial-scope gig the
+insulation phase came done in the counters while the task picker
+still offered Insulate as a dead assignment with no explanation.
+Out-of-scope phase tasks are now refused with the reason in the
+picker label, and the project card names the gate — no insulation in
+this scope, or insulation waiting on the framing inspection.
+
 ## Where to go next
 
 Following the design doc's build order:

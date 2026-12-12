@@ -619,7 +619,7 @@ function taskPicker(state: GameState, w: Worker, project: Project | null): strin
       task.id !== "stockFloors";
     options.push({
       value: task.id,
-      label: `${task.label}${specialty ? ` · ${t(lang, "picker.specialty")}` : ""}${subBlocked ? " (subbed)" : blocked ? " (locked)" : ""}`,
+      label: `${task.label}${specialty ? ` · ${t(lang, "picker.specialty")}` : ""}${reason ? ` — ${reason}` : ""}`,
       disabled: !!reason,
       title: reason ?? undefined,
       className: specialty ? "specialty" : offTrade ? "off-trade" : undefined,
@@ -1258,13 +1258,13 @@ function liveView(state: GameState): string {
   const objProgress = (o: LiveObjective): string => {
     switch (o.kind) {
       case "frame":
-        return `${Math.max(0, Math.round(framedOf(p) - live.snapshot.framed))}/${o.target} sq ft`;
+        return `${Math.min(o.target, Math.max(0, Math.round(framedOf(p) - live.snapshot.framed)))}/${o.target} sq ft`;
       case "tape":
-        return `${Math.max(0, Math.round(p.taped - live.snapshot.taped))}/${o.target} sq ft`;
+        return `${Math.min(o.target, Math.max(0, Math.round(p.taped - live.snapshot.taped)))}/${o.target} sq ft`;
       case "flow":
-        return `peak ${Math.round(live.flowPeak)}/${o.target}`;
+        return `peak ${Math.min(o.target, Math.round(live.flowPeak))}/${o.target}`;
       case "progress":
-        return `${Math.max(0, Math.round((projectCompletion(p) - live.snapshot.completion) * 100))}%/15%`;
+        return `${Math.min(15, Math.max(0, Math.round((projectCompletion(p) - live.snapshot.completion) * 100)))}%/15%`;
       case "safe":
         return p.incidents === live.snapshot.incidents ? "holding" : "broken";
       case "inspect":
@@ -3277,6 +3277,34 @@ function hints(state: GameState, p: Project): string {
     );
   if (crewW.some((w) => w.task === "insulate") && insulatedOf(p) >= framedOf(p) - 1e-9 && framedOf(p) < p.totalSqFt)
     out.push("Insulation waits on framing — it can only cover walls that exist.");
+  // Partial scope, said plainly (v1.52.1): no insulation was sold
+  // on this job, so there is nothing to insulate — hang is next.
+  if (
+    p.gig &&
+    !gigScopeOf(p).includes("insulation") &&
+    gigScopeOf(p).includes("framing") &&
+    framedOf(p) >= p.totalSqFt - 1e-9 &&
+    gigScopeOf(p).includes("hang") &&
+    p.hungWalls + p.hungCeilings < p.totalSqFt - 1e-9
+  )
+    out.push(
+      inspectedFramedOf(p) >= framedOf(p) - 1e-9
+        ? "No insulation in this scope — the cavities came done. Next step: hang board."
+        : "No insulation in this scope — the cavities came done. Board waits on the framing inspection.",
+    );
+  // In scope but un-inspected (v1.52.1): name the gate before the
+  // player goes looking for an Insulate button that "doesn't work".
+  if (
+    gigScopeOf(p).includes("insulation") &&
+    insulatedOf(p) < Math.min(p.totalSqFt, framedOf(p)) - 1e-9 &&
+    inspectedFramedOf(p) < framedOf(p) - 1e-9 &&
+    !crewW.some((w) => w.task === "insulate")
+  )
+    out.push(
+      p.inspectionDueAt !== undefined
+        ? `Insulation waits on the framing inspection (booked for ${clock(p.inspectionDueAt)}). Insulating before sign-off risks tear-out.`
+        : "Insulation waits on the framing inspection. Insulating before sign-off risks tear-out.",
+    );
   const coverer = crewW.find((w) => w.task === "insulate");
   if (coverer && gigScopeOf(p).includes("insulation") && insulatedOf(p) >= inspectedFramedOf(p) && framedOf(p) > inspectedFramedOf(p))
     out.push(

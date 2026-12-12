@@ -2122,6 +2122,25 @@ Object.assign(PHRASES, {
   "Riprap for the creek bank": "Enrochement pour la berge du ruisseau",
 });
 
+/* Playtest fixes (v1.52.1): live-shift payout latch, insulation scope. */
+Object.assign(PHRASES, {
+  "You've already run today's Live Shift — the next one opens tomorrow.":
+    "Vous avez déjà fait le quart en direct d'aujourd'hui — le prochain ouvre demain.",
+  "Too short to score — objectives pay for a shift worked, and leaving early still costs nothing.":
+    "Trop court pour compter — les objectifs paient pour un quart travaillé, et partir tôt ne coûte toujours rien.",
+  "is not in this job's scope — that phase came done":
+    "n'est pas dans la portée de ce travail — cette phase est déjà faite",
+  "No insulation in this scope — the cavities came done. Next step: hang board.":
+    "Aucune isolation dans cette portée — les cavités sont déjà faites. Prochaine étape : poser le panneau.",
+  "No insulation in this scope — the cavities came done. Board waits on the framing inspection.":
+    "Aucune isolation dans cette portée — les cavités sont déjà faites. Le panneau attend l'inspection de la charpente.",
+  "Insulation waits on the framing inspection":
+    "L'isolation attend l'inspection de la charpente",
+  "Insulating before sign-off risks tear-out.":
+    "Isoler avant l'approbation risque un arrachage.",
+  "booked for": "prévue pour",
+});
+
 /* ---------- The localizer ---------- */
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
