@@ -78,6 +78,7 @@ import {
   CHROME_KEYS,
   EXPLAINERS_FR,
   GLOSSARY_FR,
+  PHRASES,
   PHRASE_COUNT,
   economyLabel,
   formatClockLang,
@@ -10376,5 +10377,31 @@ describe("consult findings (v1.48): cash-in pill, upkeep floor, return report", 
     expect(summary.report!.aegis!.deferred).toBeGreaterThan(0);
     const html = renderGame(s, "site", null, { returnReport: summary.report } as never);
     expect(html).toContain("The bastion, while you were away");
+  });
+});
+
+describe("v1.49 French polish (consult Slice 4)", () => {
+  it("FR strings carry no obvious English sentence fragments", () => {
+    const englishFragment =
+      /\b(the|and|while|you|your|with|that|this|from|will|when|earned|before|after|about|their|then|than|only|also|still|just|like|make|take|keep|good|hard way|on the tools|find your feet)\b/i;
+    const offenders = Object.entries(PHRASES)
+      .filter(([, fr]) => englishFragment.test(fr))
+      .map(([en, fr]) => `${en} -> ${fr}`);
+    expect(offenders).toEqual([]);
+    for (const key of ["creation.softSub", "creation.hardSub", "creation.weather"] as const) {
+      expect(englishFragment.test(t("fr", key))).toBe(false);
+    }
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("terminology is consistent and chips are short", () => {
+    expect(PHRASES["Shop class stuck"]).toBe("L'atelier m'est resté");
+    expect(PHRASES["Own fault"]).toBe("Votre faute");
+    expect(PHRASES["Lean"]).toBe("Frugal");
+    expect(PHRASES["Rough-in plumbing"]).toBe("Plomberie brute");
+    expect(PHRASES["Working at Heights"]).toBe("Travail en hauteur");
+    expect(t("fr", "tab.skills")).toBe("Métiers");
+    expect(t("fr", "tab.bids")).toBe("Offres");
+    expect(t("fr", "tab.events")).toBe("Journal");
   });
 });

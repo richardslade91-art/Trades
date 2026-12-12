@@ -279,7 +279,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
 .town-flat {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
+  gap: 3px;
 }
 .town-flat-cell {
   min-height: 52px;
@@ -294,7 +294,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
   overflow: hidden;
 }
 .town-flat-cell small {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--muted);
   max-width: 100%;
   overflow: hidden;
@@ -341,8 +341,9 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
 .tabs button {
   border: 0; border-radius: 0; background: transparent;
   color: var(--muted); font-size: 11px; font-weight: 600;
-  min-height: 62px; padding: 6px 2px;
+  min-height: 62px; padding: 6px 1px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transition: background 0.15s ease, color 0.15s ease;
 }
 .tabs button .tab-icon { display: inline-flex; color: var(--steel); transition: transform 0.15s ease; }
@@ -710,3 +711,13 @@ input[type="checkbox"] { width: 22px; height: 22px; }
 }
 .job-row > summary .pixel, .job-row > summary .chip { flex: 0 0 auto; }
 .job-row[open] { padding-bottom: 12px; }
+
+/* French & density polish (v1.49, consult Slice 4): on short
+ * phones the sticky top + ticker compress so content starts
+ * sooner; tab labels stay one line (shortened FR labels). */
+@media (max-width: 480px) and (max-height: 700px) {
+  .ticker { padding: 4px 12px; font-size: 12px; }
+  .ticker-bar { flex-basis: 64px; }
+  .tabs button { min-height: 56px; padding: 4px 1px; }
+  .tabs button .tab-icon svg { width: 20px; height: 20px; }
+}
