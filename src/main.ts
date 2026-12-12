@@ -5,8 +5,8 @@ import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
-import { DEFAULT_CREATION_CHOICES, renderCreation, renderGame, type CreationChoices, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, HeirloomId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, FortKind, AnchorZoneId, TradeComponentId, SiteView, CrewView } from "./game/types";
+import { DEFAULT_CREATION_CHOICES, creationNewGameOptions, renderCreation, renderGame, type CreationChoices, type Tab } from "./ui/render";
+import type { BreakPolicy, PolicyId, CertId, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, HeirloomId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, FortKind, AnchorZoneId, TradeComponentId, SiteView, CrewView } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
 import { formatMoneyLang, langOf, localizeText, t } from "./ui/i18n";
 import {
@@ -80,10 +80,7 @@ function captureCreation(): void {
   creationChoices = {
     playerName: String(data.get("playerName") ?? ""),
     companyName: String(data.get("companyName") ?? ""),
-    background: String(data.get("background") ?? creationChoices.background),
-    founding: String(data.get("founding") ?? creationChoices.founding),
-    scenario: String(data.get("scenario") ?? creationChoices.scenario),
-    difficulty: String(data.get("difficulty") ?? creationChoices.difficulty),
+    place: String(data.get("place") ?? creationChoices.place),
   };
 }
 let lastAnnouncedDay = 0;
@@ -278,17 +275,15 @@ app.addEventListener("submit", (e) => {
   if (form.id !== "create") return;
   e.preventDefault();
   const data = new FormData(form);
-  const mode = String(data.get("scenario") ?? "career");
-  state = newGame({
-    playerName: String(data.get("playerName") ?? "").trim(),
-    companyName: String(data.get("companyName") ?? "").trim(),
-    background: String(data.get("background") ?? "shop") as BackgroundId,
-    founding: String(data.get("founding") ?? "basement") as "basement" | "frame",
-    scenarioId: mode === "career" || mode === "quick" || mode === "founding" ? undefined : mode,
-    careerStart: mode === "career" || mode === "founding",
-    foundingStart: mode === "founding",
-    difficulty: String(data.get("difficulty") ?? "journeyperson") as Difficulty,
-  });
+  // Start Where (v1.47): the chosen place melds to the same
+  // newGame inputs the old separate picks produced.
+  state = newGame(
+    creationNewGameOptions({
+      playerName: String(data.get("playerName") ?? ""),
+      companyName: String(data.get("companyName") ?? ""),
+      place: String(data.get("place") ?? "halston"),
+    }),
+  );
   if (creationLang === "fr") state.prefs = { ...(state.prefs ?? {}), language: "fr" };
   saveGame(state);
   resetBeatBaseline();

@@ -11,7 +11,6 @@ import {
   LIVE_TALKS,
   PERSON_INFO,
   RESIDENTIAL_PAYMENT_DAYS,
-  HARD_SCENARIOS,
   ROLE_INFO,
   SCENARIOS,
   SKILLS,
@@ -112,6 +111,7 @@ import {
   wordOfMouthOf,
   workerLocationOf,
   workerProject,
+  type NewGameOptions,
 } from "../game/state";
 import { boardPrice, dugOf, framedOf, gigNextTask, inspectedFramedOf, inspectedHungOf, insulatedOf, lumberPrice, projectCompletion, subBlocksTask } from "../game/sim";
 import { roundGrade } from "../game/minigame";
@@ -643,55 +643,108 @@ const TAB_ICONS: Record<Tab, string> = {
 // v0.4 SVG banner in this slot — see src/ui/art.ts (Art Bible key art)
 // and the Art Bible. The .hero frame styling is unchanged.
 
-/** Creation wizard (v1.46): the starting screen as three steps —
- * Who (name, background, starting path), Where (town, first
- * dibs, starting market), Confirm (summary + Start). All three
- * steps live in one form; the inactive steps are hidden, so the
- * submitted fields — and therefore the new-game state for
- * identical choices — are exactly what the old single-scroll
- * screen produced. No new creation choices: the town is shown,
- * not picked (Port Sable is earned later), and traits and
+/** Start Where (v1.47): creation melded into places. Richard,
+ * 2026-12-11: "Too many options... The play mode is now
+ * determined by where you choose to start." The wizard's old
+ * separate picks — path, background, first dibs, market,
+ * scenario — collapse into WHERE cards: each start place
+ * bundles its play mode, background lean, first-dibs lean and
+ * market character, printed plainly on the card. Three places
+ * stand up front; the eight scenario starts fold under "More
+ * places" as places/seasons with their terms. No new sim
+ * choices: every place maps to existing newGame inputs, and
+ * identical inputs produce identical state. Traits and
  * certifications stay earned in play. */
 export interface CreationChoices {
   playerName: string;
   companyName: string;
+  /** Start place id (see START_PLACES). */
+  place: string;
+}
+
+export interface StartPlace {
+  id: string;
+  /** Mode underneath: "career" | "founding" | "quick" | scenario id. */
+  scenario: string;
   background: string;
   founding: string;
-  scenario: string;
   difficulty: string;
+  /** The three places shown without unfolding. */
+  main?: boolean;
 }
+
+export const START_PLACES: StartPlace[] = [
+  // The default: exactly the old tap-through start (career,
+  // family background, basement lean, fair market).
+  { id: "halston", scenario: "career", background: "family", founding: "basement", difficulty: "journeyperson", main: true },
+  { id: "field", scenario: "founding", background: "shop", founding: "frame", difficulty: "journeyperson", main: true },
+  { id: "shop", scenario: "quick", background: "second", founding: "frame", difficulty: "journeyperson", main: true },
+  // Scenario places: background melded to each scenario's own
+  // default (SCENARIO_BACKGROUNDS), market character part of
+  // the place — soft for the slow-season grind, hard where
+  // the terms already say so.
+  { id: "winterGrind", scenario: "winterGrind", background: "money", founding: "basement", difficulty: "apprentice" },
+  { id: "comeback", scenario: "comeback", background: "second", founding: "basement", difficulty: "redseal" },
+  { id: "unionShop", scenario: "unionShop", background: "family", founding: "frame", difficulty: "journeyperson" },
+  { id: "deepWinterCareer", scenario: "deepWinterCareer", background: "money", founding: "basement", difficulty: "redseal" },
+  { id: "deepWinterFounding", scenario: "deepWinterFounding", background: "shop", founding: "frame", difficulty: "redseal" },
+  { id: "inTheHole", scenario: "inTheHole", background: "second", founding: "frame", difficulty: "journeyperson" },
+  { id: "oneTruckTown", scenario: "oneTruckTown", background: "shop", founding: "basement", difficulty: "journeyperson" },
+  { id: "secondGeneration", scenario: "secondGeneration", background: "family", founding: "basement", difficulty: "journeyperson" },
+];
+
+export const startPlaceById = (id: string): StartPlace =>
+  START_PLACES.find((p) => p.id === id) ?? START_PLACES[0];
 
 export const DEFAULT_CREATION_CHOICES: CreationChoices = {
   playerName: "",
   companyName: "",
-  background: BACKGROUNDS[0].id,
-  founding: "basement",
-  scenario: "career",
-  difficulty: "journeyperson",
+  place: "halston",
 };
 
+/** The newGame inputs a place melds to — the whole mapping,
+ * in one place, so identical places start identical careers. */
+export function creationNewGameOptions(choices: CreationChoices): NewGameOptions {
+  const place = startPlaceById(choices.place);
+  return {
+    playerName: choices.playerName.trim(),
+    companyName: choices.companyName.trim(),
+    background: place.background as NewGameOptions["background"],
+    founding: place.founding as NewGameOptions["founding"],
+    scenarioId:
+      place.scenario === "career" || place.scenario === "quick" || place.scenario === "founding"
+        ? undefined
+        : place.scenario,
+    careerStart: place.scenario === "career" || place.scenario === "founding",
+    foundingStart: place.scenario === "founding",
+    difficulty: place.difficulty as NewGameOptions["difficulty"],
+  };
+}
+
 /** The opening position the Confirm step prints. Mirrors
- * newGame's arithmetic: career/founding $400, owner $6,000,
- * scenarios their printed startCash/startRep, the money
- * background's +$300 on top, and a scenario-forced market. */
+ * newGame's arithmetic for the chosen place: career/founding
+ * $400, owner $6,000, scenarios their printed startCash/
+ * startRep, the money background's +$300 on top, and a
+ * scenario-forced market. */
 export function creationStartSummary(choices: CreationChoices): {
   cash: number;
   reputation: number;
   difficulty: string;
 } {
-  const scenario = SCENARIOS.find((s) => s.id === choices.scenario);
+  const place = startPlaceById(choices.place);
+  const scenario = SCENARIOS.find((s) => s.id === place.scenario);
   const career =
-    choices.scenario === "career" ||
-    choices.scenario === "founding" ||
+    place.scenario === "career" ||
+    place.scenario === "founding" ||
     scenario?.base === "career" ||
     scenario?.base === "founding";
   const cash =
     (scenario ? scenario.startCash : career ? 400 : 6000) +
-    (choices.background === "money" ? 300 : 0);
+    (place.background === "money" ? 300 : 0);
   return {
     cash,
     reputation: scenario ? scenario.startRep : 0,
-    difficulty: scenario?.difficulty ?? choices.difficulty,
+    difficulty: scenario?.difficulty ?? place.difficulty,
   };
 }
 
@@ -703,84 +756,78 @@ export function renderCreation(
 ): string {
   lang = language;
   const current = Math.min(3, Math.max(1, Math.round(step) || 1));
-  const checked = (name: keyof CreationChoices, value: string): string =>
-    choices[name] === value ? " checked" : "";
-  // One pick seeds the character (v1.6): the background. Traits are
-  // no longer chosen from a menu — the primary sets from how you
-  // play, and the secondary develops later still.
-  const backgrounds = BACKGROUNDS.map(
-    (b) => `
-    <label class="trait">
-      <input type="radio" name="background" value="${b.id}"${checked("background", b.id)} />
-      <span><strong>${b.label}</strong><small>${b.blurb} · ${b.bonusLabel}</small></span>
-    </label>`,
-  ).join("");
-  const modes = `
-    <label class="trait">
-      <input type="radio" name="scenario" value="career"${checked("scenario", "career")} />
-      <span><strong>${t(lang, "creation.career")}</strong><small>${t(lang, "creation.careerSub")}</small></span>
-    </label>
-    <label class="trait">
-      <input type="radio" name="scenario" value="founding"${checked("scenario", "founding")} />
-      <span><strong>${t(lang, "creation.foundingMode")}</strong><small>${t(lang, "creation.foundingModeSub")}</small></span>
-    </label>
-    <label class="trait">
-      <input type="radio" name="scenario" value="quick"${checked("scenario", "quick")} />
-      <span><strong>${t(lang, "creation.quick")}</strong><small>${t(lang, "creation.quickSub")}</small></span>
-    </label>${SCENARIOS.filter((s) => !s.hard).map(
-      (s) => `
-    <label class="trait">
-      <input type="radio" name="scenario" value="${s.id}"${checked("scenario", s.id)} />
-      <span><strong>${s.name}</strong><small>${s.desc}</small></span>
-    </label>`,
-    ).join("")}`;
-
-  // Hard Winters (v1.36): scenario starts beside the existing
-  // modes, same radio group so exactly one start is chosen.
-  // Terms are printed in full before choosing — starting
-  // conditions, never starting certifications or traits.
-  const hardModes = HARD_SCENARIOS.map(
-    (s) => `
-    <label class="trait">
-      <input type="radio" name="scenario" value="${s.id}"${checked("scenario", s.id)} />
-      <span><strong>${keep(esc(lang === "fr" ? (s.nameFr ?? s.name) : s.name))}</strong><small>${keep(esc(lang === "fr" ? (s.descFr ?? s.desc) : s.desc))}</small><small>${keep(esc(lang === "fr" ? (s.termsFr ?? s.terms ?? "") : (s.terms ?? "")))}</small><small>${t(lang, "creation.hardWintersGoal")}: ${keep(esc(lang === "fr" ? (s.goalLabelFr ?? s.goalLabel) : s.goalLabel))} · +${s.legacyReward ?? 0} ${t(lang, "creation.hardWintersLegacy")}</small></span>
-    </label>`,
-  ).join("");
-
-  const foundingPath =
-    choices.scenario === "founding" ||
-    SCENARIOS.find((s) => s.id === choices.scenario)?.base === "founding";
-  const summary = creationStartSummary(choices);
-  const backgroundDef =
-    BACKGROUNDS.find((b) => b.id === choices.background) ?? BACKGROUNDS[0];
-  const scenarioDef = SCENARIOS.find((s) => s.id === choices.scenario);
-  const pathLabel = scenarioDef
-    ? keep(esc(lang === "fr" ? (scenarioDef.nameFr ?? scenarioDef.name) : scenarioDef.name))
-    : choices.scenario === "founding"
-      ? t(lang, "creation.foundingMode")
-      : choices.scenario === "quick"
-        ? t(lang, "creation.quick")
-        : t(lang, "creation.career");
-  const marketLabel =
-    summary.difficulty === "apprentice"
+  const chosen = startPlaceById(choices.place);
+  const marketLabel = (difficulty: string): string =>
+    difficulty === "apprentice"
       ? t(lang, "creation.soft")
-      : summary.difficulty === "redseal"
+      : difficulty === "redseal"
         ? t(lang, "creation.hard")
         : t(lang, "creation.fair");
+  const modeLabel = (place: StartPlace): string => {
+    const def = SCENARIOS.find((s) => s.id === place.scenario);
+    if (def?.base === "founding" || place.scenario === "founding")
+      return t(lang, "creation.modeFounding");
+    if (def?.base === "career" || place.scenario === "career")
+      return t(lang, "creation.modeCareer");
+    return t(lang, "creation.modeOwner");
+  };
+  // One card per place: name, what life there is, and the
+  // melded terms in plain words — mode, starting cash, market,
+  // and the background lean the place carries.
+  // Scenario terms predate Start Where and mention a market
+  // selector; the place carries the market now. Reword at
+  // display only — the logged terms in state stay untouched,
+  // so identical inputs still produce identical careers.
+  const displayTerms = (text: string): string =>
+    text
+      .replace("whatever the selector below says", "that is part of the place")
+      .replace("peu importe le sélecteur ci-dessous", "c'est une partie de l'endroit");
+  const placeCard = (place: StartPlace): string => {
+    const def = SCENARIOS.find((s) => s.id === place.scenario);
+    const summary = creationStartSummary({ ...choices, place: place.id });
+    const backgroundDef =
+      BACKGROUNDS.find((b) => b.id === place.background) ?? BACKGROUNDS[0];
+    const name = def
+      ? keep(esc(lang === "fr" ? (def.nameFr ?? def.name) : def.name))
+      : t(lang, `creation.place.${place.id}` as Parameters<typeof t>[1]);
+    const sub = def
+      ? keep(esc(lang === "fr" ? (def.descFr ?? def.desc) : def.desc))
+      : t(lang, `creation.place.${place.id}Sub` as Parameters<typeof t>[1]);
+    const terms = def?.terms
+      ? `<small>${keep(esc(displayTerms(lang === "fr" ? (def.termsFr ?? def.terms) : def.terms)))}</small>`
+      : "";
+    const goal =
+      def?.hard
+        ? `<small>${t(lang, "creation.hardWintersGoal")}: ${keep(esc(lang === "fr" ? (def.goalLabelFr ?? def.goalLabel) : def.goalLabel))} · +${def.legacyReward ?? 0} ${t(lang, "creation.hardWintersLegacy")}</small>`
+        : def
+          ? `<small>${t(lang, "creation.hardWintersGoal")}: ${keep(esc(def.goalLabel))}</small>`
+          : "";
+    return `
+    <label class="trait">
+      <input type="radio" name="place" value="${place.id}"${chosen.id === place.id ? " checked" : ""} />
+      <span><strong>${name}</strong><small>${sub}</small>${terms}${goal}<small>${modeLabel(place)} · ${money(summary.cash)} · ${marketLabel(summary.difficulty)} · ${backgroundDef.label} — ${backgroundDef.bonusLabel}</small></span>
+    </label>`;
+  };
+  const mainPlaces = START_PLACES.filter((p) => p.main).map(placeCard).join("");
+  const morePlaces = START_PLACES.filter((p) => !p.main).map(placeCard).join("");
+  // Fold stays open when the chosen place lives inside it, so
+  // Back never hides the pick.
+  const moreOpen = chosen.main ? "" : " open";
+
+  const summary = creationStartSummary(choices);
+  const chosenDef = SCENARIOS.find((s) => s.id === chosen.scenario);
+  const chosenName = chosenDef
+    ? keep(esc(lang === "fr" ? (chosenDef.nameFr ?? chosenDef.name) : chosenDef.name))
+    : t(lang, `creation.place.${chosen.id}` as Parameters<typeof t>[1]);
   const summaryRows: [string, string][] = [
     [t(lang, "creation.summaryName"), keep(esc(choices.playerName.trim() || "You"))],
     [
       t(lang, "creation.summaryCompany"),
       keep(esc(choices.companyName.trim() || "Your Drywall Co.")),
     ],
-    [t(lang, "creation.summaryBackground"), backgroundDef.label],
-    [t(lang, "creation.summaryPath"), pathLabel],
-    [
-      t(lang, "creation.summaryFirstDibs"),
-      choices.founding === "frame" ? t(lang, "creation.frame") : t(lang, "creation.basement"),
-    ],
-    [t(lang, "creation.summaryTown"), t(lang, "creation.townName")],
-    [t(lang, "creation.summaryMarket"), marketLabel],
+    [t(lang, "creation.summaryPlace"), chosenName],
+    [t(lang, "creation.summaryPath"), modeLabel(chosen)],
+    [t(lang, "creation.summaryMarket"), marketLabel(summary.difficulty)],
     [t(lang, "creation.summaryCash"), money(summary.cash)],
     [t(lang, "creation.summaryRep"), String(summary.reputation)],
   ];
@@ -822,45 +869,19 @@ export function renderCreation(
         `
       <label class="field"><span>${t(lang, "creation.yourName")}</span><input name="playerName" maxlength="24" value="${keep(esc(choices.playerName))}" placeholder="${t(lang, "creation.yourName")}" autocomplete="name" /></label>
       <label class="field"><span>${t(lang, "creation.companyName")}</span><input name="companyName" maxlength="32" value="${keep(esc(choices.companyName))}" placeholder="Northline Drywall" autocomplete="organization" /></label>
-      <fieldset><legend>${t(lang, "creation.background")}</legend>${backgrounds}</fieldset>
-      <p class="muted small">${t(lang, "creation.onlyPick")}</p>
-      <fieldset><legend>${t(lang, "creation.playMode")}</legend>${modes}</fieldset>
-      <fieldset><legend>${t(lang, "creation.hardWinters")}</legend>
-        <p class="muted small">${t(lang, "creation.hardWintersSub")}</p>${hardModes}
-      </fieldset>
+      <p class="muted small">${t(lang, "creation.whoSub")}</p>
       ${nav(null, 2)}`,
       )}
       ${section(
         2,
         `
-      <div class="card">
-        <h3>${t(lang, "creation.town")} — ${t(lang, "creation.townName")}</h3>
-        <p class="muted small">${foundingPath ? t(lang, "creation.townFoundingSub") : t(lang, "creation.townSub")}</p>
-      </div>
-      <fieldset><legend>${t(lang, "creation.founding")}</legend>
-        <label class="trait">
-          <input type="radio" name="founding" value="basement"${checked("founding", "basement")} />
-          <span><strong>${t(lang, "creation.basement")}</strong><small>${t(lang, "creation.basementSub")}</small></span>
-        </label>
-        <label class="trait">
-          <input type="radio" name="founding" value="frame"${checked("founding", "frame")} />
-          <span><strong>${t(lang, "creation.frame")}</strong><small>${t(lang, "creation.frameSub")}</small></span>
-        </label>
-      </fieldset>
-      <fieldset><legend>${t(lang, "creation.market")}</legend>
-        <label class="trait">
-          <input type="radio" name="difficulty" value="apprentice"${checked("difficulty", "apprentice")} />
-          <span><strong>${t(lang, "creation.soft")}</strong><small>${t(lang, "creation.softSub")}</small></span>
-        </label>
-        <label class="trait">
-          <input type="radio" name="difficulty" value="journeyperson"${checked("difficulty", "journeyperson")} />
-          <span><strong>${t(lang, "creation.fair")}</strong><small>${t(lang, "creation.fairSub")}</small></span>
-        </label>
-        <label class="trait">
-          <input type="radio" name="difficulty" value="redseal"${checked("difficulty", "redseal")} />
-          <span><strong>${t(lang, "creation.hard")}</strong><small>${t(lang, "creation.hardSub")}</small></span>
-        </label>
-      </fieldset>
+      <p class="muted small">${t(lang, "creation.whereSub")}</p>
+      <fieldset><legend>${t(lang, "creation.whereLegend")}</legend>${mainPlaces}</fieldset>
+      <details class="more-places"${moreOpen}>
+        <summary>${t(lang, "creation.morePlaces")}</summary>
+        <p class="muted small">${t(lang, "creation.morePlacesSub")}</p>
+        ${morePlaces}
+      </details>
       <p class="muted small">${t(lang, "creation.weather")}</p>
       ${nav(1, 3)}`,
       )}
@@ -871,7 +892,7 @@ export function renderCreation(
       <dl class="card wizard-summary">
         ${summaryRows.map(([k, v]) => `<div class="line"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}
       </dl>
-      ${scenarioDef?.terms ? `<p class="muted small">${keep(esc(lang === "fr" ? (scenarioDef.termsFr ?? scenarioDef.terms) : scenarioDef.terms))}</p>` : ""}
+      ${chosenDef?.terms ? `<p class="muted small">${keep(esc(displayTerms(lang === "fr" ? (chosenDef.termsFr ?? chosenDef.terms) : chosenDef.terms)))}</p>` : ""}
       <div class="row wizard-nav">
         <button type="button" data-action="creation-step" data-step="2">← ${t(lang, "creation.back")}</button>
         <button class="primary" type="submit">${t(lang, "creation.start")}</button>
@@ -935,7 +956,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
   const banner =
     tab === "city"
       ? { title: esc(activeCity(state).name), sub: t(lang, "banner.city.sub") }
-      : { title: t(lang, `banner.${tab}.title` as never), sub: t(lang, `banner.${tab}.sub` as never) };
+      : { title: t(lang, `banner.${tab}.title` as Parameters<typeof t>[1]), sub: t(lang, `banner.${tab}.sub` as Parameters<typeof t>[1]) };
   const body = `
     <section class="banner">
       <img class="tab-header" src="${HEADERS[tab]}" alt="" />
@@ -2176,8 +2197,8 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
     </figure>`)
     : keep(`
     <figure class="town-plate">
-      <img src="${TOWN_PLATES[town]}" alt="${esc(t(lang, `town.plate.${town}.alt` as never))}" width="1152" height="384" loading="lazy" decoding="async" />
-      <figcaption>${esc(t(lang, `town.plate.${town}.caption` as never))}</figcaption>
+      <img src="${TOWN_PLATES[town]}" alt="${esc(t(lang, `town.plate.${town}.alt` as Parameters<typeof t>[1]))}" width="1152" height="384" loading="lazy" decoding="async" />
+      <figcaption>${esc(t(lang, `town.plate.${town}.caption` as Parameters<typeof t>[1]))}</figcaption>
     </figure>`);
   const townButtons = `
     <section class="card">

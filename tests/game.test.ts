@@ -14,7 +14,7 @@ import { ICON_PNG_BASE64 } from "../src/ui/pwaIcons";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
 import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, seasonOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard, wordOfMouthOf } from "../src/game/state";
 import { CARDS, CERTS, COURSES, HARD_SCENARIOS, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
-import { DEFAULT_CREATION_CHOICES, creationStartSummary, esc, renderCreation, renderGame } from "../src/ui/render";
+import { DEFAULT_CREATION_CHOICES, START_PLACES, creationNewGameOptions, creationStartSummary, esc, renderCreation, renderGame, startPlaceById } from "../src/ui/render";
 import { HEADERS, KEYART_ACT3, PORTRAITS, TOWN_PLATES } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
@@ -3088,10 +3088,13 @@ describe("v1.5 towns, developments, legacy & retirement", () => {
 });
 
 describe("v1.6 character development", () => {
-  it("creation offers one background pick and no trait menus", () => {
+  it("creation melds the background into the start place — no trait menus", () => {
+    // v1.47 Start Where: the background is part of the place,
+    // printed on its card, not a separate pick.
     const html = renderCreation();
-    expect(html).toContain("How did you get into the trades?");
-    expect(html).toContain('name="background"');
+    expect(html).toContain('name="place"');
+    expect(html).not.toContain('name="background"');
+    expect(html).toContain("Family business");
     expect(html).not.toContain('name="trait"');
     expect(html).not.toContain('name="traitMinor"');
   });
@@ -3442,19 +3445,22 @@ describe("v1.7 inspections & site realities", () => {
 });
 
 describe("v1.8 earned, not picked: starting market & the Red Seal", () => {
-  it("creation offers a starting market — credentials are not on the menu", () => {
+  it("the market rides on the place card — credentials are not on the menu", () => {
+    // v1.47 Start Where: market character is part of the
+    // place, printed on the card; no separate market step.
     const html = renderCreation();
-    expect(html).toContain("Starting market");
     expect(html).toContain("Soft market");
     expect(html).toContain("Fair market");
     expect(html).toContain("Hard market");
     expect(html).toContain("earned on the tools, not picked here");
     expect(html).not.toContain("<legend>Difficulty</legend>");
     expect(html).not.toContain(">Red Seal<");
-    // the underlying values are unchanged, for save compatibility
-    expect(html).toContain('name="difficulty" value="apprentice"');
-    expect(html).toContain('name="difficulty" value="journeyperson"');
-    expect(html).toContain('name="difficulty" value="redseal"');
+    expect(html).not.toContain('name="difficulty"');
+    // The underlying difficulty values are unchanged in the
+    // place mapping, for save compatibility.
+    expect(START_PLACES.map((p) => p.difficulty)).toContain("apprentice");
+    expect(START_PLACES.map((p) => p.difficulty)).toContain("journeyperson");
+    expect(START_PLACES.map((p) => p.difficulty)).toContain("redseal");
   });
 
   it("certification rank is derived from the cards actually held", () => {
@@ -5847,7 +5853,7 @@ describe("v1.21 Sellable & Livable — sale, occupancy, build needs, founding", 
     expect(s.subdivision!.lots[0].sale).toBeUndefined();
   });
 
-  it("founding lean seeds excavation or framing; creation offers first dibs", () => {
+  it("founding lean seeds excavation or framing; the place carries first dibs", () => {
     const basement = newGame({ playerName: "Jay", companyName: "Test Co", background: "family", founding: "basement", seed: 1 });
     const frame = newGame({ playerName: "Jay", companyName: "Test Co", background: "family", founding: "frame", seed: 1 });
     const pB = basement.workers.find((w) => w.isPlayer)!;
@@ -5855,9 +5861,14 @@ describe("v1.21 Sellable & Livable — sale, occupancy, build needs, founding", 
     expect(pB.xp.excavation).toBeGreaterThan(pF.xp.excavation);
     expect(pF.xp.framing).toBeGreaterThan(pB.xp.framing);
     expect(basement.founding).toBe("basement");
+    // v1.47: first dibs melded into the place (Halston digs,
+    // the Field frames) — no separate first-dibs pick.
     const html = renderCreation();
-    expect(html).toContain("Dig the first basement");
-    expect(html).toContain("Frame the first structure");
+    expect(html).toContain("New Halston");
+    expect(html).toContain("The Field");
+    expect(html).not.toContain('name="founding"');
+    expect(startPlaceById("halston").founding).toBe("basement");
+    expect(startPlaceById("field").founding).toBe("frame");
   });
 
   it("old saves backfill; malformed sale state dropped, never trusted", () => {
@@ -8561,7 +8572,7 @@ describe("v1.36 Hard Winters (scenario starts)", () => {
       expect(Math.max(0, ...Object.values(s.traitSignals ?? {}))).toBeLessThanOrEqual(4);
     }
     const creation = renderCreation("en");
-    expect(creation).toContain("Hard Winters — scenario starts");
+    expect(creation).toContain("More places — scenario starts");
     for (const def of HARD_SCENARIOS) {
       expect(creation).toContain(def.name);
       expect(creation).toContain(`value="${def.id}"`);
@@ -8656,7 +8667,7 @@ describe("v1.36 Hard Winters (scenario starts)", () => {
     expect(fr).toContain("Dans le trou");
     expect(fr).toContain("Terminer le chantier hérité");
     const frCreation = renderCreation("fr");
-    expect(frCreation).toContain("Grand froid — départs en scénario");
+    expect(frCreation).toContain("Plus d'endroits — départs en scénario");
     expect(frCreation).toContain("Deuxième génération");
     expect(missingFrKeys()).toEqual([]);
   });
@@ -10184,119 +10195,120 @@ describe("v1.45 drop-downs & task organization — folded rows, native pickers",
   });
 });
 
-describe("v1.46 creation wizard (starting screen)", () => {
-  it("three steps, one form, defaults pre-selected for tap-through", () => {
+describe("v1.47 Start Where (melded creation)", () => {
+  it("who is names only; where is one place choice, defaults pre-selected", () => {
     const html = renderCreation();
     expect(html).toContain('data-wizard-step="1"');
     expect(html).toContain('data-wizard-step="2" hidden');
     expect(html).toContain('data-wizard-step="3" hidden');
     expect(html).toContain('aria-current="step"');
     expect(html).toContain("Step 1 of 3 — Who");
-    // Sensible defaults checked: first background, career, basement, fair.
-    expect(html).toContain(`name="background" value="${DEFAULT_CREATION_CHOICES.background}" checked`);
-    expect(html).toContain('name="scenario" value="career" checked');
-    expect(html).toContain('name="founding" value="basement" checked');
-    expect(html).toContain('name="difficulty" value="journeyperson" checked');
-    // One form carries every field, exactly as the old screen did.
+    // Step 1 carries names only — every other old pick is gone.
+    expect(html).toContain('name="playerName"');
+    expect(html).toContain('name="companyName"');
+    for (const gone of ["background", "founding", "scenario", "difficulty"])
+      expect(html).not.toContain(`name="${gone}"`);
+    // One radio group decides the play mode: the place.
+    expect(html).toContain('name="place" value="halston" checked');
+    expect(html.match(/name="place"/g)).toHaveLength(START_PLACES.length);
     expect(html.match(/<form id="create">/g)).toHaveLength(1);
-    for (const field of ["playerName", "companyName", "background", "founding", "scenario", "difficulty"])
-      expect(html).toContain(`name="${field}"`);
     // Earned, not picked: still no trait/cert menus.
     expect(html).not.toContain('name="trait"');
     expect(html).not.toContain(">Red Seal<");
-    // Key art retained; import reachable from step 1.
     expect(html).toContain('class="art-hero"');
     expect(html).toContain('data-action="creation-import"');
     expect(html).toContain('data-action="creation-lang"');
   });
 
-  it("step 2 shows the town and market; step 3 summarizes before Start", () => {
-    const choices = {
-      playerName: "Jay",
-      companyName: "Northline Drywall",
-      background: "money",
-      founding: "frame",
-      scenario: "founding",
-      difficulty: "apprentice",
-    };
-    const where = renderCreation("en", 2, choices);
+  it("three places stand up front; scenario places fold under More places", () => {
+    const where = renderCreation("en", 2);
     expect(where).toContain('data-wizard-step="2" aria-labelledby');
-    expect(where).toContain("New Halston");
+    expect(where).toContain("Start where?");
+    for (const name of ["New Halston", "The Field", "The Shop"])
+      expect(where).toContain(name);
+    // Main places precede the fold; scenario places live inside it.
+    const foldAt = where.indexOf("More places — scenario starts");
+    expect(foldAt).toBeGreaterThan(where.indexOf("The Shop"));
+    expect(where.indexOf("Deep Winter — Career")).toBeGreaterThan(foldAt);
+    expect(where).toContain('<details class="more-places">');
+    // Terms printed on the card: mode, cash, market, background.
+    expect(where).toContain("Labourer start");
+    expect(where).toContain("Founding start");
+    expect(where).toContain("Owner start");
     expect(where).toContain("36 souls");
-    expect(where).toContain('name="difficulty" value="apprentice" checked');
+    expect(where).toContain("−$8,500");
     expect(where).toContain('data-action="creation-step" data-step="1"');
     expect(where).toContain('data-action="creation-step" data-step="3"');
-    const confirm = renderCreation("en", 3, choices);
-    expect(confirm).toContain("Step 3 of 3 — Confirm");
-    expect(confirm).toContain("Jay");
-    expect(confirm).toContain("Northline Drywall");
-    expect(confirm).toContain("Needed the money");
-    expect(confirm).toContain("The Founding");
-    expect(confirm).toContain("Frame the first structure");
-    expect(confirm).toContain("Soft market");
-    expect(confirm).toContain("$700"); // $400 founding + $300 money background
-    expect(confirm).toContain('type="submit"');
-    expect(confirm).toContain("Start work");
+    // A chosen scenario place keeps the fold open on return.
+    const back = renderCreation("en", 2, { ...DEFAULT_CREATION_CHOICES, place: "inTheHole" });
+    expect(back).toContain('<details class="more-places" open>');
+    expect(back).toContain('name="place" value="inTheHole" checked');
   });
 
-  it("Back never loses choices: re-rendering a step restores every pick", () => {
-    const choices = {
-      playerName: "Jo <b>",
-      companyName: "Jo & Co",
-      background: "second",
-      founding: "frame",
-      scenario: "inTheHole",
-      difficulty: "redseal",
-    };
+  it("confirm summarizes the place before Start; Back never loses the pick", () => {
+    const choices = { playerName: "Jo <b>", companyName: "Jo & Co", place: "field" };
     for (const step of [1, 2, 3]) {
       const html = renderCreation("en", step, choices);
       expect(html).toContain('value="Jo &lt;b&gt;"');
       expect(html).toContain('value="Jo &amp; Co"');
-      expect(html).toContain('name="background" value="second" checked');
-      expect(html).toContain('name="founding" value="frame" checked');
-      expect(html).toContain('name="scenario" value="inTheHole" checked');
-      expect(html).toContain('name="difficulty" value="redseal" checked');
+      expect(html).toContain('name="place" value="field" checked');
     }
+    const confirm = renderCreation("en", 3, choices);
+    expect(confirm).toContain("Step 3 of 3 — Confirm");
+    expect(confirm).toContain("Starting place");
+    expect(confirm).toContain("The Field");
+    expect(confirm).toContain("Founding start");
+    expect(confirm).toContain("Fair market");
+    expect(confirm).toContain("$400");
+    expect(confirm).toContain('type="submit"');
+    expect(confirm).toContain("Start work");
     // Scenario terms ride onto the Confirm step.
-    expect(renderCreation("en", 3, choices)).toContain("−$8,500");
+    expect(
+      renderCreation("en", 3, { ...DEFAULT_CREATION_CHOICES, place: "inTheHole" }),
+    ).toContain("−$8,500");
   });
 
-  it("summary arithmetic mirrors newGame for identical choices", () => {
-    const cases: [typeof DEFAULT_CREATION_CHOICES, Parameters<typeof newGame>[0]][] = [
-      [
-        { ...DEFAULT_CREATION_CHOICES },
-        { playerName: "", companyName: "", background: "family", founding: "basement", careerStart: true, difficulty: "journeyperson", seed: 7 },
-      ],
-      [
-        { ...DEFAULT_CREATION_CHOICES, background: "money", scenario: "quick", difficulty: "apprentice" },
-        { playerName: "", companyName: "", background: "money", founding: "basement", difficulty: "apprentice", seed: 7 },
-      ],
-      [
-        { ...DEFAULT_CREATION_CHOICES, background: "money", scenario: "inTheHole" },
-        { playerName: "", companyName: "", background: "money", founding: "basement", scenarioId: "inTheHole", difficulty: "journeyperson", seed: 7 },
-      ],
-      [
-        { ...DEFAULT_CREATION_CHOICES, scenario: "deepWinterCareer", difficulty: "apprentice" },
-        { playerName: "", companyName: "", background: "family", founding: "basement", scenarioId: "deepWinterCareer", difficulty: "apprentice", seed: 7 },
-      ],
-    ];
-    for (const [choices, opts] of cases) {
+  it("every place maps to existing newGame inputs; summary mirrors the start", () => {
+    for (const place of START_PLACES) {
+      const choices = { playerName: "Jay", companyName: "Northline", place: place.id };
+      const opts = creationNewGameOptions(choices);
+      const s = newGame({ ...opts, seed: 7 });
       const summary = creationStartSummary(choices);
-      const s = newGame(opts);
       expect(summary.cash).toBe(s.cash);
       expect(summary.reputation).toBe(s.reputation);
       expect(summary.difficulty).toBe(s.difficulty);
+      expect(s.background).toBe(place.background);
+      expect(s.founding).toBe(place.founding);
+      if (place.scenario === "career") expect(s.careerStage).toBe("labourer");
+      if (place.scenario === "quick") expect(s.careerStage).toBe("owner");
     }
+    // The default place is exactly the old tap-through start.
+    expect(creationNewGameOptions(DEFAULT_CREATION_CHOICES)).toEqual({
+      playerName: "",
+      companyName: "",
+      background: "family",
+      founding: "basement",
+      scenarioId: undefined,
+      careerStart: true,
+      foundingStart: false,
+      difficulty: "journeyperson",
+    });
+    // Unknown places fall back to New Halston, never crash.
+    expect(startPlaceById("castle").id).toBe("halston");
   });
 
-  it("French wizard is complete and the language toggle stays reachable", () => {
+  it("French Start Where is complete and the language toggle stays reachable", () => {
     for (const step of [1, 2, 3]) {
       const fr = renderCreation("fr", step);
       expect(fr).toContain('data-action="creation-lang"');
       expect(fr).toContain(`Étape ${step} sur 3`);
     }
+    const where = renderCreation("fr", 2);
+    expect(where).toContain("Commencer où?");
+    expect(where).toContain("Le Champ");
+    expect(where).toContain("L'Atelier");
+    expect(where).toContain("Plus d'endroits");
     expect(renderCreation("fr", 3)).toContain("Au travail");
-    expect(renderCreation("fr", 2)).toContain("Marché de départ");
     expect(missingFrKeys()).toEqual([]);
   });
 });

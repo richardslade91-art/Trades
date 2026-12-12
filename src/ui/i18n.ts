@@ -231,7 +231,7 @@ const STRINGS = {
     "creation.hard": "Hard market",
     "creation.hardSub": "Lean margins, strict terms, thin work. For careers that want it earned the hard way.",
     "creation.weather":
-      "You choose the weather you start in — nothing more. Your certifications are earned on the tools, not picked here.",
+      "The place sets the weather you start in — nothing more. Your certifications are earned on the tools, not picked here.",
     "creation.start": "Start work",
     "creation.career": "Career",
     "creation.careerSub":
@@ -269,6 +269,27 @@ const STRINGS = {
     "creation.importSub": "Paste a save code from another device to carry that career over.",
     "creation.importButton": "Import from code",
     "creation.importBad": "That code didn't parse — nothing was changed.",
+    "creation.whoSub":
+      "Just the names. Where you start decides the rest — the work, the market, and how you got into the trades.",
+    "creation.whereSub":
+      "Pick a place to start. The place carries the play mode, the market, and your way in — one choice, printed in full on the card.",
+    "creation.whereLegend": "Start where?",
+    "creation.morePlaces": "More places — scenario starts",
+    "creation.morePlacesSub":
+      "Starting conditions, printed in full before you choose — never starting certifications or traits; those are still earned. Each goal is tracked on the Record tab; complete it for legacy, or let it lapse softly while the career continues.",
+    "creation.place.halston": "New Halston",
+    "creation.place.halstonSub":
+      "A small Ontario town that needs building. Start as a labourer: work gigs, pass the interview, sign a sponsor, register the company. Port Sable, down the shore, opens later — earned, like everything else.",
+    "creation.place.field": "The Field",
+    "creation.place.fieldSub":
+      "A surveyed field of 36 souls, and the founding fathers stake its first building on your hands. Live in it as it grows — Hamlet, Village, Town, City, Metropolis — with systems unlocking as the settlement earns them. A harder, richer start.",
+    "creation.place.shop": "The Shop",
+    "creation.place.shopSub":
+      "An established firm with a crew and a job already awarded. Skip the opening: an owner from day one, open-ended.",
+    "creation.modeCareer": "Labourer start",
+    "creation.modeFounding": "Founding start",
+    "creation.modeOwner": "Owner start",
+    "creation.summaryPlace": "Starting place",
     "day.word": "Day",
     "season.Spring": "Spring",
     "season.Summer": "Summer",
@@ -480,7 +501,7 @@ const STRINGS = {
     "creation.hard": "Marché dur",
     "creation.hardSub": "Marges minces, conditions strictes, travail rare. Pour les carrières qui veulent tout gagner à la dure.",
     "creation.weather":
-      "Vous choisissez la météo de départ — rien de plus. Vos certifications se gagnent sur les outils, pas ici.",
+      "L'endroit fixe la météo de départ — rien de plus. Vos certifications se gagnent sur les outils, pas ici.",
     "creation.start": "Au travail",
     "creation.career": "Carrière",
     "creation.careerSub":
@@ -518,6 +539,27 @@ const STRINGS = {
     "creation.importSub": "Collez un code de sauvegarde d'un autre appareil pour transporter cette carrière.",
     "creation.importButton": "Importer depuis le code",
     "creation.importBad": "Ce code ne s'est pas lu — rien n'a changé.",
+    "creation.whoSub":
+      "Juste les noms. L'endroit où vous commencez décide du reste — le travail, le marché et votre entrée dans les métiers.",
+    "creation.whereSub":
+      "Choisissez un endroit où commencer. L'endroit porte le mode de jeu, le marché et votre façon d'entrer — un seul choix, imprimé au complet sur la carte.",
+    "creation.whereLegend": "Commencer où?",
+    "creation.morePlaces": "Plus d'endroits — départs en scénario",
+    "creation.morePlacesSub":
+      "Des conditions de départ, imprimées au complet avant de choisir — jamais de certifications ni de traits de départ; ceux-là se gagnent encore. Chaque objectif est suivi dans l'onglet Dossier; terminez-le pour de l'héritage, ou laissez-le expirer en douceur pendant que la carrière continue.",
+    "creation.place.halston": "New Halston",
+    "creation.place.halstonSub":
+      "Une petite ville ontarienne à bâtir. Commencez comme manœuvre : travaillez des contrats, passez l'entrevue, signez un parrain, enregistrez l'entreprise. Port Sable, plus bas sur la rive, ouvrira plus tard — gagné, comme tout le reste.",
+    "creation.place.field": "Le Champ",
+    "creation.place.fieldSub":
+      "Un champ arpenté de 36 âmes, et les pères fondateurs misent son premier bâtiment sur vos mains. Vivez-y pendant qu'il grandit — hameau, village, ville, cité, métropole — avec des systèmes qui se débloquent à mesure que l'établissement les gagne. Un départ plus dur et plus riche.",
+    "creation.place.shop": "L'Atelier",
+    "creation.place.shopSub":
+      "Une entreprise établie avec une équipe et un chantier déjà accordé. Sautez l'ouverture : propriétaire dès le premier jour, sans fin imposée.",
+    "creation.modeCareer": "Départ manœuvre",
+    "creation.modeFounding": "Départ fondation",
+    "creation.modeOwner": "Départ propriétaire",
+    "creation.summaryPlace": "Endroit de départ",
     "day.word": "Jour",
     "season.Spring": "Printemps",
     "season.Summer": "Été",

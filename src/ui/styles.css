@@ -428,6 +428,11 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
 .wizard-summary { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .wizard-summary dt { color: var(--muted); }
 .wizard-summary dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+/* Start Where (v1.47): scenario places fold under one summary;
+ * the three main places stand up front as tap cards. */
+.more-places { display: flex; flex-direction: column; gap: 10px; }
+.more-places summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.more-places summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .creation-import h2 { font-size: 15px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field input { min-height: 44px; padding: 8px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }

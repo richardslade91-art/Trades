@@ -3391,3 +3391,28 @@ Site/City/Crew/Life/Bids/Record plus the creation screen every
 10 days in both arms — serialized state (books/prefs/clock
 stripped) **byte-identical 8/8**, per-seed SHA-256 matched
 exactly.
+
+## v1.47 — Start Where (melded creation)
+
+Presentation/creation-mapping only: the wizard's separate
+picks (path, background, first dibs, market, scenario)
+collapse into start places — New Halston (career/family/
+basement/fair, exactly the old tap-through default), The
+Field (founding/shop/frame/fair), The Shop (owner/second/
+frame/fair) up front; the eight scenario starts fold under
+"More places" with background melded to each scenario's own
+default and market character part of the place (soft for
+Winter Grind, hard for The Comeback and Deep Winter, fair
+elsewhere). No sim code paths changed; no save fields added.
+
+Identical inputs → identical state: all 11 place mappings
+fed to both engines at a fixed seed produced identical
+serialized state (books/prefs/clock stripped), including
+Deep Winter — its logged terms text is reworded at display
+only, never in state.
+
+Isolation: established firm (rep 8, $40k), 8 seeds × 200
+days against v1.46 pristine, rendering Site/City/Crew/Life/
+Bids/Record plus the creation screen (EN/FR) every 10 days
+in both arms — serialized state **byte-identical 8/8**,
+per-seed SHA-256 matched exactly.
