@@ -40,6 +40,7 @@ import {
   anchorZoneOnline,
   creepOf,
   creepSpreadPerDay,
+  expeditionCrew,
   defenseRating,
   exoticOf,
   expeditionsOf,
@@ -50,6 +51,7 @@ import {
   isFractured,
   resonantOf,
   resonanceStrength,
+  sealRequired,
   toolLevelOf,
   workIn,
 } from "../game/aegis";
@@ -65,7 +67,7 @@ import {
   aggregatePileOf,
   haulOfferOf,
 } from "../game/materials";
-import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
+import { bidWinChance, COR_FEE, courseTuition, expiresInDays, hireCost, materialLeadHours, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker } from "../game/actions";
 import {
   INTERVIEW_GIGS,
   MARGINS,
@@ -154,7 +156,7 @@ import {
   breakPolicyOf,
   sheetReading,
 } from "../game/attributes";
-import { isBiddableTender } from "../game/state";
+import { difficultyOf, isBiddableTender, playerTraitMods, tenderBlocker } from "../game/state";
 import { POLICY_DEFS, delegationOf, policyUnlocked } from "../game/policies";
 import {
   CHALLENGES,
@@ -335,7 +337,8 @@ const localize = (html: string): string =>
 const keep = (html: string): string => (lang === "fr" ? `<!--keep-->${html}<!--/keep-->` : html);
 /** Game clock in the UI language (fr: "Jour 12 · 7 h 30"). */
 const clock = (time: number): string => formatClockLang(lang, time, dayOf(time));
-const pct = (n: number): string => `${Math.round(Math.min(1, Math.max(0, n)) * 100)}%`;
+const pct = (n: number): string =>
+  `${Math.round(Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0)) * 100)}%`;
 const bar = (fraction: number, colour = "var(--accent)", height = 6): string =>
   `<div class="bar" aria-hidden="true" style="height:${height}px"><div style="width:${pct(fraction)};background:${colour}"></div></div>`;
 
@@ -1020,7 +1023,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
     return localize(`
   <div class="${screenClass}" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
     ${header}
-    <main class="content">${ui.returnReport ? returnReportCard(ui.returnReport) : ""}${liveView(state)}</main>
+    <main class="content">${ui.returnReport ? returnReportCard(ui.returnReport) : ""}${choiceCard(state)}${storyCard(state)}${liveView(state)}</main>
   </div>`);
   }
   const banner =
@@ -1036,6 +1039,9 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
       </div>
     </section>
     ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
+    ${/* v1.52.2 QA: decision/story cards pause the clock on every
+         tab, so they must be answerable on every tab — Site already
+         carries them in its faces. */ tab === "site" ? "" : choiceCard(state) + storyCard(state)}
     ${tab === "site" ? statTiles(state) + site(state, ui) : tab === "city" ? cityPage(state, ui) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds, ui.openDrawerWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
   return localize(`
   <div class="${screenClass}" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
@@ -1078,7 +1084,9 @@ function site(state: GameState, ui: RenderUiState = {}): string {
   const mixLine = state.gradePiles
     ? `<p class="muted small">Yard mix — board: ${pileMixLabel(state.gradePiles.boards.yard)} · lumber: ${pileMixLabel(state.gradePiles.lumber.yard)}. Floor mix — board: ${pileMixLabel(state.gradePiles.boards.floor)} · lumber: ${pileMixLabel(state.gradePiles.lumber.floor)}.</p>`
     : "";
-  const leadLine = `<p class="muted small">Standard delivery ≈ ${Math.max(4, Math.round(state.supplier.leadHours))}h · Rush ≈ ${Math.max(1, Math.ceil(Math.max(4, state.supplier.leadHours) / 4))}h (+25%)</p>`;
+  const boardLead = materialLeadHours(state, "boards");
+  const lumberLead = materialLeadHours(state, "lumber");
+  const leadLine = `<p class="muted small">Standard delivery ≈ ${Math.round(boardLead)}h${lumberLead !== boardLead ? ` · lumber ≈ ${Math.round(lumberLead)}h` : ""} · Rush ≈ ${Math.round(materialLeadHours(state, "boards", true))}h (+25%)</p>`;
   const materials = `
     <section class="card">
       <h2>Materials</h2>
@@ -2247,21 +2255,21 @@ function bastionPanel(state: GameState): string {
       <h3>${t(lang, "aegis.fortifications")}${anyFort ? ` — ${t(lang, "aegis.condition")} ${condition}%` : ""}</h3>
       ${fortRows}
       ${anyFort && condition < 100 ? `<div class="line"><span class="muted small">${fr ? "Les brèches mâchent les ouvrages; l'état porte la défense." : "Breaches chew the works; condition carries the defense."}</span><button data-action="fort-repair" data-town="${town}">${t(lang, "aegis.repair")}</button></div>` : ""}
-      <div class="line"><span><strong>${t(lang, "aegis.seal")}</strong><br/><span class="muted small">${t(lang, "aegis.sealNote")}</span></span><button data-action="seal-creep" data-town="${town}" ${work || creep === 0 || !afford(SEAL_COST) ? "disabled" : ""}>${t(lang, "aegis.seal")}<br/><small>${costLine(SEAL_COST)}</small></button></div>
+      <div class="line"><span><strong>${t(lang, "aegis.seal")}</strong><br/><span class="muted small">${t(lang, "aegis.sealNote")}</span></span><button data-action="seal-creep" data-town="${town}" ${work || creep === 0 || !afford(SEAL_COST) ? "disabled" : ""}>${t(lang, "aegis.seal")}<br/><small>${costLine([SEAL_COST[0], SEAL_COST[1], SEAL_COST[2], sealRequired(state, false)])}</small></button></div>
       ${work ? `<div class="progress"><span>${t(lang, "aegis.workUnderWay")}: ${work.kind === "seal" ? t(lang, "aegis.seal") : `${esc(fr ? FORT_DEFS[work.kind].labelFr : FORT_DEFS[work.kind].label)} ${t(lang, "aegis.tier")} ${work.tier}`}</span>${bar(Math.min(1, work.progress / work.required), "var(--accent)")}<span>${Math.floor(work.progress)}/${work.required}</span></div>` : ""}
       <div class="progress"><span>${t(lang, "aegis.sovereign")}</span>${bar(Math.min(1, sealed / SOVEREIGN_SEAL_TARGET), "#7c3aed")}<span>${sealed}/${SOVEREIGN_SEAL_TARGET}</span></div>
       <p class="muted small">${isBound(state) ? t(lang, "aegis.bound") : sealed >= SOVEREIGN_SEAL_TARGET ? t(lang, "aegis.sovereignArmed") : t(lang, "aegis.sovereignNote")}</p>
       <h3>${t(lang, "aegis.exotics")}</h3>
       ${(Object.keys(EXOTICS) as ExoticId[]).map((id) => `<div class="line"><span><strong>${esc(fr ? EXOTICS[id].labelFr : EXOTICS[id].label)}</strong><br/><span class="muted small">${esc(fr ? EXOTICS[id].blurbFr : EXOTICS[id].blurb)}</span></span><span class="pixel">${num(exoticOf(state, id))}</span></div>`).join("")}
-      <div class="line"><span><strong>${t(lang, "aegis.bloomSeal")}</strong><br/><span class="muted small">2 ${esc(fr ? EXOTICS.bloomsteel.labelFr : EXOTICS.bloomsteel.label)} · ${costLine(SEAL_COST)}</span></span><button data-action="seal-bloom" data-town="${town}" ${work || creep === 0 || exoticOf(state, "bloomsteel") < 2 || !afford(SEAL_COST) ? "disabled" : ""}>${t(lang, "aegis.seal")}</button></div>
+      <div class="line"><span><strong>${t(lang, "aegis.bloomSeal")}</strong><br/><span class="muted small">2 ${esc(fr ? EXOTICS.bloomsteel.labelFr : EXOTICS.bloomsteel.label)} · ${costLine([SEAL_COST[0], SEAL_COST[1], SEAL_COST[2], sealRequired(state, true)])}</span></span><button data-action="seal-bloom" data-town="${town}" ${work || creep === 0 || exoticOf(state, "bloomsteel") < 2 || !afford(SEAL_COST) ? "disabled" : ""}>${t(lang, "aegis.seal")}</button></div>
       <h3>${t(lang, "aegis.expeditions")}</h3>
       <p class="muted small">${t(lang, "aegis.expeditionNote")}</p>
       ${expeditionsOf(state).map((e) => `<div class="line"><span>◆ ${esc(fr ? EXPEDITIONS[e.depth].labelFr : EXPEDITIONS[e.depth].label)} — ${e.workerIds.map((id) => esc(state.workers.find((w) => w.id === id)?.name ?? "?")).join(", ")}</span><span class="muted small">${t(lang, "aegis.beyondGate")} · ${t(lang, "aegis.backDay")} ${e.returnDay}</span></div>`).join("")}
-      ${([1, 2, 3] as const).map((depth) => { const def = EXPEDITIONS[depth]; const risk = def.deathP > 0 ? `⚠ ${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${Math.round(def.deathP * 100)}% ${fr ? "mort" : "dead"}` : `${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${fr ? "aucune mort" : "no deaths"}`; return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong> · ${def.days} ${t(lang, "aegis.days")}<br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)} ${risk} ${fr ? "par main" : "per hand"}.</span></span><button data-action="expedition" data-town="${town}" data-depth="${depth}" ${salvage < def.cost[1] ? "disabled" : ""}>${t(lang, "aegis.dispatch")}<br/><small>${money(def.cost[0])} · ${num(def.cost[1])} ${fr ? "récupération" : "salvage"}</small></button></div>`; }).join("")}
+      ${([1, 2, 3] as const).map((depth) => { const def = EXPEDITIONS[depth]; const risk = def.deathP > 0 ? `⚠ ${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${Math.round(def.deathP * 100)}% ${fr ? "mort" : "dead"}` : `${Math.round(def.injuryP * 100)}% ${fr ? "blessé" : "hurt"} · ${fr ? "aucune mort" : "no deaths"}`; return `<div class="line"><span><strong>${esc(fr ? def.labelFr : def.label)}</strong> · ${def.days} ${t(lang, "aegis.days")}<br/><span class="muted small">${esc(fr ? def.blurbFr : def.blurb)} ${risk} ${fr ? "par main" : "per hand"}. ${fr ? "Partiraient" : "Would go"}: ${expeditionCrew(state).map((w) => esc(w.name)).join(", ") || (fr ? "personne d'apte" : "nobody able")}.</span></span><button data-action="expedition" data-town="${town}" data-depth="${depth}" ${salvage < def.cost[1] ? "disabled" : ""}>${t(lang, "aegis.dispatch")}<br/><small>${money(def.cost[0])} · ${num(def.cost[1])} ${fr ? "récupération" : "salvage"}</small></button></div>`; }).join("")}
       <h3>${t(lang, "aegis.resonance")}</h3>
       ${state.workers.filter((w) => w.resonant).map((w) => `<div class="line"><span><strong>${esc(w.name)}</strong> ◆ ${keep(esc(fr ? resonantOf(w)!.labelFr : resonantOf(w)!.label))}<br/><span class="muted small">${t(lang, "aegis.resonance")} ${Math.round(resonanceStrength(w) * 100)}% · ${fr ? "kit" : "tool"} ${toolLevelOf(state, w)}/3</span></span>${toolLevelOf(state, w) < 3 ? `<button data-action="tool-upgrade" data-id="${w.id}">${t(lang, "aegis.toolUpgrade")}</button>` : ""}</div>`).join("")}
       ${isBound(state) ? anchorSection(state, lang, fr, today, costLine) : ""}
-      ${history.length ? `<h3>${t(lang, "aegis.history")}</h3>${history.map((r) => `<div class="line"><span>${fr ? "Jour" : "Day"} ${r.day} · ${fr ? "palier" : "tier"} ${r.tier} · ${esc(r.outcome)}</span><span class="muted small">${r.defense} / ${r.strength}${r.deaths.length ? ` · ✕ ${r.deaths.map(esc).join(", ")}` : ""}</span></div>`).join("")}` : ""}
+      ${history.length ? `<h3>${t(lang, "aegis.history")}</h3>${history.map((r) => `<div class="line"><span>${fr ? "Jour" : "Day"} ${r.day} · ${fr ? "palier" : "tier"} ${r.tier} · ${esc(fr ? ({ repelled: "repoussé", breach: "brèche", evacuated: "évacué" } as Record<string, string>)[r.outcome] ?? r.outcome : r.outcome)}</span><span class="muted small">${r.defense} / ${r.strength}${r.deaths.length ? ` · ✕ ${r.deaths.map(esc).join(", ")}` : ""}</span></div>`).join("")}` : ""}
     </section>`);
 }
 
@@ -4227,10 +4235,13 @@ function bids(state: GameState): string {
     ? state.tenders
         .map((t) => {
           const payDelta = t.gcId ? (gcById(t.gcId)?.payDelta ?? 0) : 0;
+          const grace = difficultyOf(state).payGraceDays;
           const payText =
             t.kind === "commercial"
-              ? `Pays in ~${Math.max(14, COMMERCIAL_PAYMENT_DAYS + payDelta)} days`
-              : `Pays in ~${Math.max(1, RESIDENTIAL_PAYMENT_DAYS + payDelta)} days`;
+              ? `Pays in ~${Math.max(14, COMMERCIAL_PAYMENT_DAYS + payDelta + grace)} days · 10% holdback`
+              : `Pays in ~${Math.max(1, RESIDENTIAL_PAYMENT_DAYS + payDelta + grace)} days`;
+          const blocker = tenderBlocker(state, t);
+          const marginBonus = playerTraitMods(state).marginBonus;
           return `
       <article class="card">
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${t.kind}</span></div>
@@ -4239,12 +4250,13 @@ function bids(state: GameState): string {
         <p class="muted small">${num(t.totalSqFt)} sq ft · est. cost ${money(t.estimatedCost)} · ${esc(t.quirk.label)} · ${payText}</p>
         ${t.rivalPressure !== undefined ? `<p class="muted small">Competition: ${t.rivalPressure >= 0.1 ? "Fierce" : t.rivalPressure >= 0.05 ? "Busy" : "Light"}</p>` : ""}
         ${plotBlock(t)}
+        ${blocker ? `<p class="warn small">${esc(blocker)}</p>` : ""}
         <div class="row wrap">
           ${margins
             .map(
-              (m) => `<button data-action="bid" data-id="${t.id}" data-m="${m}" ${atCapacity ? "disabled" : ""}>${MARGINS[m].label}: ${money(
-                t.estimatedCost * (1 + MARGINS[m].markup),
-              )} · ${pct(winChance(state, m))} win</button>`,
+              (m) => `<button data-action="bid" data-id="${t.id}" data-m="${m}" ${atCapacity || blocker ? "disabled" : ""}>${MARGINS[m].label}: ${money(
+                t.estimatedCost * (1 + MARGINS[m].markup + marginBonus),
+              )} · ${pct(bidWinChance(state, t, m))} win</button>`,
             )
             .join("")}
         </div>

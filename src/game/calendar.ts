@@ -86,7 +86,16 @@ export const pinnedSitesOn = (state: GameState, day: number): number =>
 
 /** Hands that can be in two places at once: everyone but PMs. */
 export const planCapacity = (state: GameState): number =>
-  Math.max(1, state.workers.filter((w) => w.role !== "pm").length);
+  Math.max(
+    1,
+    state.workers.filter(
+      (w) =>
+        w.role !== "pm" &&
+        !(w.injuredUntil !== undefined && w.injuredUntil > state.time) &&
+        !(w.trainingUntil !== undefined && w.trainingUntil > state.time) &&
+        !(w.expeditionUntil !== undefined && w.expeditionUntil > state.time),
+    ).length,
+  );
 
 export function pinTargetLabel(state: GameState, pin: PlanPin): string {
   if (pin.kind === "lot") {
@@ -465,11 +474,18 @@ export function autoPlan(state: GameState): void {
       // wait instead of booking crew into a parked phase.
       if (COVER_TASKS.includes(task) && p.inspectionDueAt)
         earliest = Math.max(earliest, dayOf(p.inspectionDueAt));
-      const day = findDay(earliest, `project:${p.id}`);
+      let day = findDay(earliest, `project:${p.id}`);
       if (day === null) break;
+      // A promise beats the dial (v1.52.2): Light/Steady never
+      // plan a gig phase past its promise day — stack it on the
+      // promise day and let strain price the squeeze honestly.
+      const promise = p.gig?.promiseDay;
+      if (promise !== undefined && appetite !== "loaded" && day > promise)
+        day = Math.max(today, earliest, promise);
       claim(day, `project:${p.id}`);
       auto.push({ id: -(++seq), day, kind: "project", projectId: p.id, task, createdDay: today, auto: true });
       earliest = day + info.phaseGapDays;
+      if (promise !== undefined && earliest > promise) earliest = Math.max(day, promise);
     }
   }
   for (const lot of lots) {
@@ -536,7 +552,7 @@ export function offerChoice(state: GameState, choice: PendingChoice): void {
     addLog(state, {
       kind: "warn",
       title: "Decision lapsed",
-      body: `"${lapsed.title}" waited too long behind other decisions and settled itself: ${lapsed.options[0]?.label ?? "the default"}. The queue holds ${CHOICE_QUEUE_CAP} — answer the open card and the rest follow.`,
+      body: `"${lapsed.title}" waited too long behind other decisions and lapsed unanswered — nothing was decided and nothing was charged. The queue holds ${CHOICE_QUEUE_CAP} — answer the open card and the rest follow.`,
     });
   }
 }

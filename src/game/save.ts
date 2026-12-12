@@ -27,6 +27,25 @@ export function deserialize(json: string): GameState | null {
   try {
     const parsed = JSON.parse(json, (_k, v) => (v === INF ? Infinity : v)) as GameState;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.workers)) return null;
+    // v1.52.2 QA: core fields are numbers or the save isn't a save —
+    // a parseable-but-garbage code must never overwrite a career.
+    const finite = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v);
+    if (!finite(parsed.time) || !finite(parsed.cash) || !finite(parsed.reputation)) return null;
+    if (parsed.lastSavedReal !== undefined && !finite(parsed.lastSavedReal)) return null;
+    if (!parsed.workers.every((w) => w !== null && typeof w === "object" && w.xp !== null && typeof w.xp === "object"))
+      return null;
+    if (parsed.aggregateLoads !== undefined && !finite(parsed.aggregateLoads))
+      parsed.aggregateLoads = undefined;
+    if (parsed.keepExcessFill !== undefined && typeof parsed.keepExcessFill !== "boolean")
+      parsed.keepExcessFill = undefined;
+    if (
+      parsed.haulJob !== undefined &&
+      (parsed.haulJob === null || typeof parsed.haulJob !== "object" ||
+        !finite(parsed.haulJob.loadsTotal) || !finite(parsed.haulJob.loadsDone) ||
+        !finite(parsed.haulJob.progressMinutes) || !finite(parsed.haulJob.payPerLoad) ||
+        !finite(parsed.haulJob.deadlineDay))
+    )
+      parsed.haulJob = undefined;
     // Backfill fields introduced after the save was written, so old saves
     // keep working unchanged. Project framing/inspection fields stay
     // undefined on purpose: the sim's accessors grandfather them.
@@ -358,6 +377,9 @@ export function deserialize(json: string): GameState | null {
           "firstHouseOccupied", "rep10", "rep20", "torch",
           "magnate", "retirement",
           "brentWorse", "bevShelter", "danaWall", "gordSalvage",
+          // Act III (v1.43) — omitted until v1.52.2, so importing a
+          // save replayed these beats and paid their effects again.
+          "bevCalm", "gordBound", "brentLands", "danaAnchor",
         ];
         if (st.seen !== undefined) {
           if (st.seen === null || typeof st.seen !== "object") st.seen = undefined;
@@ -815,6 +837,25 @@ export function deserialize(json: string): GameState | null {
       (typeof parsed.liveShiftPaidDay !== "number" || !Number.isFinite(parsed.liveShiftPaidDay))
     )
       parsed.liveShiftPaidDay = undefined;
+    if (
+      parsed.lastGigRefreshDay !== undefined &&
+      (typeof parsed.lastGigRefreshDay !== "number" || !Number.isFinite(parsed.lastGigRefreshDay))
+    )
+      parsed.lastGigRefreshDay = undefined;
+    if (
+      parsed.townBoards !== undefined &&
+      (parsed.townBoards === null || typeof parsed.townBoards !== "object" ||
+        !Object.values(parsed.townBoards).every(
+          (b) => b !== null && typeof b === "object" && Array.isArray(b.tenders),
+        ))
+    )
+      parsed.townBoards = undefined;
+    if (
+      parsed.liveMgDay !== undefined &&
+      (parsed.liveMgDay === null || typeof parsed.liveMgDay !== "object" ||
+        typeof parsed.liveMgDay.day !== "number" || typeof parsed.liveMgDay.rounds !== "number")
+    )
+      parsed.liveMgDay = undefined;
     if (parsed.choiceQueue !== undefined) {
       if (!Array.isArray(parsed.choiceQueue)) parsed.choiceQueue = undefined;
       else {
@@ -827,6 +868,28 @@ export function deserialize(json: string): GameState | null {
           .slice(0, 4);
         if (parsed.choiceQueue.length === 0) parsed.choiceQueue = undefined;
       }
+    }
+    // v1.52.2 QA: a decision card with no answerable options pauses
+    // the clock forever. Validate options, drop the unanswerable,
+    // and promote the queue head so a waiting decision always shows.
+    const validChoice = (c: unknown): boolean =>
+      c !== null && typeof c === "object" &&
+      typeof (c as { id?: unknown }).id === "string" &&
+      typeof (c as { title?: unknown }).title === "string" &&
+      Array.isArray((c as { options?: unknown }).options) &&
+      ((c as { options: unknown[] }).options.length > 0) &&
+      (c as { options: { id?: unknown; label?: unknown }[] }).options.every(
+        (o) => o !== null && typeof o === "object" && typeof o.id === "string" && typeof o.label === "string",
+      );
+    if (parsed.choiceQueue) {
+      parsed.choiceQueue = parsed.choiceQueue.filter(validChoice);
+      if (parsed.choiceQueue.length === 0) parsed.choiceQueue = undefined;
+    }
+    if (parsed.pendingChoice !== undefined && parsed.pendingChoice !== null && !validChoice(parsed.pendingChoice))
+      parsed.pendingChoice = null;
+    if (!parsed.pendingChoice && parsed.choiceQueue?.length) {
+      parsed.pendingChoice = parsed.choiceQueue.shift()!;
+      if (parsed.choiceQueue.length === 0) parsed.choiceQueue = undefined;
     }
     // v1.18 Groundwork: a malformed subdivision is dropped, never
     // trusted — land you can't read is land you don't own. Lot
@@ -1225,12 +1288,23 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
     creep: (state.aegis.creep?.halston?.length ?? 0) + (state.aegis.creep?.portsable?.length ?? 0),
     deferred: state.aegis.deferredUpkeep ?? 0,
   } : null;
+  const bankruptciesBefore = state.bankruptcies ?? 0;
   const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds, offline: true });
   const applied = applyOfflineWork(state, plan, startTime, minutes, fatigueBefore);
   summary.cashDelta = state.cash - startCash;
 
   // What slipped at home headlines the report — before any reward.
   const headlines: string[] = [];
+  // v1.52.2 QA: a bankruptcy mid-absence headlines first — the firm
+  // the player returns to is not the firm they left.
+  if ((state.bankruptcies ?? 0) > bankruptciesBefore)
+    headlines.push(
+      "The firm went through bankruptcy while you were away — contracts terminated, fleet seized, crew laid off. The log carries the details; the name and the heirlooms survived.",
+    );
+  if (elapsedSec * GAME_MINUTES_PER_REAL_SECOND > OFFLINE_CAP_MINUTES)
+    headlines.push(
+      `You were gone longer than the ${OFFLINE_CAP_MINUTES / (60 * 24)}-day offline cap — the absence simulated is the capped stretch, not the whole of it.`,
+    );
   for (const p of state.projects ?? []) {
     const before = gigStageBefore.get(p.id);
     if (!before) continue;
@@ -1265,7 +1339,10 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
   const newLogs = state.log.filter((l) => !logsBefore.has(l));
   const payments = newLogs
     .filter((l) => l.title === "Payment received")
-    .reduce((sum, l) => sum + (Number(l.body.replace(/[^0-9]/g, "")) || 0), 0);
+    // v1.52.2 QA: parse the amount after the final $ — labels carry
+    // digits of their own ("progress invoice (30%)") that a blanket
+    // digit-strip fused into the sum.
+    .reduce((sum, l) => sum + (Number((l.body.split("$").pop() ?? "").replace(/[^0-9.]/g, "")) || 0), 0);
   const completions = (state.projects ?? []).filter(
     (p) => p.completed && !p.gigWalkedOff && !completedBefore.has(p.id),
   ).length;
@@ -1325,7 +1402,9 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
       const lines: string[] = records.map((r) =>
         r.outcome === "repelled"
           ? `Day ${r.day}: the Rift knocked at ${r.town === "halston" ? "New Halston" : "Port Sable"} and was turned away — nobody hurt, salvage stripped from the field.`
-          : `Day ${r.day}: the bastion evacuated before the Rift at ${r.town === "halston" ? "New Halston" : "Port Sable"} — outer works given up at half damage, nobody hurt. Absence never costs a life.`);
+          : r.outcome === "breach"
+            ? `Day ${r.day}: the Rift breached ${r.town === "halston" ? "New Halston" : "Port Sable"} while you were away — your standing order held the walls and the outer works took the full hit, but nobody was hurt. Absence never costs a life.`
+            : `Day ${r.day}: the bastion evacuated before the Rift at ${r.town === "halston" ? "New Halston" : "Port Sable"} — outer works given up at half damage, nobody hurt. Absence never costs a life.`);
       if (creepDelta > 0) lines.push(`Creep took ${creepDelta} more tile${creepDelta === 1 ? "" : "s"} while you were away (${creepNow} corrupted in all) — sealing works push it back.`);
       else if (creepDelta < 0) lines.push(`Sealing crews pushed the creep back ${-creepDelta} tile${creepDelta === -1 ? "" : "s"} while you were away.`);
       if (deferred > 0) lines.push(`$${deferred.toLocaleString()} of bastion upkeep and repair bills suspended at the credit floor instead of spiralling — it repays gently from positive cash now that you're back.`);

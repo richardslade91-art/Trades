@@ -57,6 +57,7 @@ import {
   gigDockRate,
   gigPenaltyStageFor,
   gigScopeOf,
+  grantCert,
   juggleStatsOf,
   isGigProject,
   juggleStrain,
@@ -615,16 +616,19 @@ function stepWorld(
         body: `${o.boards} loads of aggregate tipped on the pile (${state.aggregateLoads.toFixed(1)} of ${AGGREGATE_PILE_CAP} loads). Backfill and pours draw it before they bill.`,
       });
     } else if (o.kind === "lumber") {
-      state.lumberYard = (state.lumberYard ?? 0) + o.boards;
+      // Pile first (v1.52.2): ensureGradePiles snapshots current
+      // totals as standard — after the scalar increment it would
+      // count this delivery twice, once as standard, once as grade.
       addToPile(state, "lumber", "yard", o.grade ?? "standard", o.boards);
+      state.lumberYard = (state.lumberYard ?? 0) + o.boards;
       addLog(state, {
         kind: "info",
         title: "Delivery arrived",
         body: `${o.boards} bundles of ${gradeNote}lumber dropped in the yard.`,
       });
     } else {
-      state.boardsYard += o.boards;
       addToPile(state, "boards", "yard", o.grade ?? "standard", o.boards);
+      state.boardsYard += o.boards;
       addLog(state, { kind: "info", title: "Delivery arrived", body: `${o.boards} ${gradeNote}boards dropped in the yard.` });
     }
   }
@@ -669,6 +673,7 @@ function stepWorld(
       w.trainingUntil = undefined;
       w.trainingCert = undefined;
       if (cert) {
+        grantCert(w, cert, state.time);
         addLog(state, { kind: "info", title: "Training complete", body: `${w.name} earned ${certById(cert).name}.` });
         w.record.push(`${formatClock(state.time)}: earned ${certById(cert).name}`);
         // Investing in people is remembered: trained workers are loyaler.
@@ -1087,7 +1092,14 @@ function stepWorld(
       // dugOf reads as the full scope everywhere else, so this cap is
       // invisible to residential work.
       const layoutLvl = skillLevel(w, "layout");
-      const lumberLimit = p.solo ? Infinity : (state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE;
+      // Waste divides the cap (v1.52.2), as boards already did —
+      // economy studs cull, so a bundle frames less than 100 sq ft
+      // and the floor never goes negative.
+      const wasteMult =
+        (1 - Math.min(0.3, layoutLvl * 0.01)) *
+        techLumberMult(state, p.kind === "commercial") *
+        wasteGradeMult(floorMixAvg(state, "lumber"));
+      const lumberLimit = p.solo ? Infinity : ((state.lumberFloor ?? 0) * SQFT_PER_LUMBER_BUNDLE) / wasteMult;
       // Panelized walls / mass timber / robotic layout (v1.27):
       // shop-built panels and projected layout points. All read 1
       // before the magnate stage.
@@ -1100,12 +1112,6 @@ function stepWorld(
       );
       p.framed = framedOf(p) + did;
       if (!p.solo) {
-        // Grade waste (v1.29): crooked economy studs cull, premium
-        // frames clean. Reads 1 at a standard floor mix.
-        const wasteMult =
-          (1 - Math.min(0.3, layoutLvl * 0.01)) *
-          techLumberMult(state, p.kind === "commercial") *
-          wasteGradeMult(floorMixAvg(state, "lumber"));
         const bundlesUsed = (did / SQFT_PER_LUMBER_BUNDLE) * wasteMult;
         state.lumberFloor = (state.lumberFloor ?? 0) - bundlesUsed;
         if (state.gradePiles && did > 0) {
@@ -1483,7 +1489,8 @@ function processGroundwork(
       // standing orders (v1.17) can keep the yard ahead of it.
       const stockLimit =
         task === "framing"
-          ? ((state.lumberYard ?? 0) + (state.lumberFloor ?? 0)) * SQFT_PER_LUMBER_BUNDLE
+          ? (((state.lumberYard ?? 0) + (state.lumberFloor ?? 0)) * SQFT_PER_LUMBER_BUNDLE) /
+            (techLumberMult(state) * wasteGradeMult(floorMixAvg(state, "lumber")))
           : task === "drywall"
             ? ((state.boardsYard + state.boardsFloor) * SQFT_PER_BOARD) /
               (WASTE_FACTOR * wasteGradeMult(floorMixAvg(state, "boards")))
@@ -4245,7 +4252,12 @@ function completeGig(state: GameState, p: Project, rng: Rng): void {
   let bufferNote = "";
   if (stage === 0 && p.gig?.promiseDay !== undefined && state.calendar?.pins.length) {
     const buffered = state.calendar.pins.some(
-      (pin) => pin.kind === "project" && pin.projectId === p.id && pin.day <= p.gig!.promiseDay! - 1,
+      (pin) =>
+        !pin.auto &&
+        pin.kind === "project" &&
+        pin.projectId === p.id &&
+        pin.day <= p.gig!.promiseDay! - 1 &&
+        pin.createdDay <= p.gig!.promiseDay! - 1,
     );
     if (buffered) {
       state.wordOfMouth = Math.min(100, wordOfMouthOf(state) + 1);

@@ -1993,6 +1993,12 @@ export interface GameState {
   /** Game day the service board was last manually refreshed
    * ("ask around" is once a day in owner stage). */
   lastServiceRefreshDay?: number;
+  /** Game day the labourer gig board was last refreshed by asking
+   * around (v1.52.2): once a day, like the service board. */
+  lastGigRefreshDay?: number;
+  /** Each town's boards, stashed on switch (v1.52.2): driving back
+   * and forth is travel, not a free reroll. */
+  townBoards?: Record<string, { tenders: Tender[]; serviceBoard?: Tender[] }>;
   /* --- Side work & the mall (v1.15). All optional; absent on older
    * saves and backfilled/grandfathered on load. --- */
   /** Offline assignment plan: focus trade + who goes where in an absence. */
@@ -2113,6 +2119,10 @@ export interface GameState {
    * (v1.52.1): one paid shift per day, so start/end clicking
    * can't re-pay objectives. Absent on older saves. */
   liveShiftPaidDay?: number;
+  /** Mini-game rounds played today across all shifts (v1.52.2):
+   * three rounds is a day's worth of mud, however many shifts
+   * you start. Absent on older saves. */
+  liveMgDay?: { day: number; rounds: number };
   /* --- Trades Life (v1.3): the person inside the career. All
    * optional; the lazy accessors in state.ts backfill old saves. --- */
   /** Personal finances (owner stage). Created by personalOf. */

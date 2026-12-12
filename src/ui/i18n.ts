@@ -1273,6 +1273,7 @@ Object.assign(PHRASES, {
   "Trajectory range": "Plage de trajectoire",
   "Material grade": "Grade de matériau",
   "Standard delivery": "Livraison standard",
+  "lumber ≈": "bois ≈",
   "Rush": "Urgente",
   "supplier has": "le fournisseur a",
   "each": "chacun",
@@ -1430,7 +1431,7 @@ export const EXPLAINERS_FR: Record<HelpId, { title: string; body: string }> = {
   },
   offline: {
     title: "Pendant votre absence",
-    body: "L'absence, c'est du travail d'homme engagé, pas la firme qui roule seule. Fixez un métier de concentration et assignez chaque main — maison, travail d'appoint ou mégaprojet — avant de partir. Qui s'en va n'est pas à la maison : les promesses et la tension courent toujours, et le rapport de retour met en tête ce qui a glissé avant de compter ce que l'absence a gagné.",
+    body: "L'absence, c'est du travail d'homme engagé, pas la firme qui roule seule. Fixez un métier de concentration et assignez chaque main — maison, travail d'appoint ou mégaprojet — avant de partir. Qui s'en va n'est pas à la maison : les promesses et la tension courent toujours, et le rapport de retour met en tête ce qui a glissé avant de compter ce que l'absence a gagné. Vos propres salaires d'appoint se déposent entiers; les mains de l'équipe sont payées par l'entreprise ou le projet, et la firme garde une marge de main-d'œuvre de 15 %. Les absences simulent jusqu'à 14 jours de jeu.",
   },
   funding: {
     title: "Qui finance la ville",
@@ -2145,16 +2146,21 @@ Object.assign(PHRASES, {
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Longest phrases first, compiled once. Word-boundary guarded so
- * "day" never fires inside "today" and "order" never inside
- * "ordering"; proper nouns are simply absent from the table. */
-const PHRASE_RES: [RegExp, string][] = Object.entries(PHRASES)
-  .filter(([en]) => en.length >= 2 && !/2$/.test(en))
-  .sort((a, b) => b[0].length - a[0].length)
-  .map(([en, fr]) => [
-    new RegExp(`(?<![A-Za-zÀ-ÿ])${escapeRe(en)}(?![A-Za-zÀ-ÿ])`, "g"),
-    fr,
-  ]);
+/** Longest phrases first, compiled lazily on first use — phrase
+ * blocks appended below this section (Act II) must be in the table
+ * before compilation, or they only ever match whole segments
+ * (v1.52.2 QA). Word-boundary guarded so "day" never fires inside
+ * "today" and "order" never inside "ordering"; proper nouns are
+ * simply absent from the table. */
+let phraseRes: [RegExp, string][] | null = null;
+const PHRASE_RES = (): [RegExp, string][] =>
+  (phraseRes ??= Object.entries(PHRASES)
+    .filter(([en]) => en.length >= 2 && !/2$/.test(en))
+    .sort((a, b) => b[0].length - a[0].length)
+    .map(([en, fr]) => [
+      new RegExp(`(?<![A-Za-zÀ-ÿ])${escapeRe(en)}(?![A-Za-zÀ-ÿ])`, "g"),
+      fr,
+    ]));
 
 /** fr-CA number dressing for figures the sim composed in English:
  * $1,234.50 → 1 234,50 $, 12.5% → 12,5 %, thousands grouped. */
@@ -2177,7 +2183,7 @@ export function localizeText(text: string): string {
   const exact = PHRASES[trimmed];
   if (exact !== undefined) return text.replace(trimmed, exact);
   let out = text;
-  for (const [re, fr] of PHRASE_RES) {
+  for (const [re, fr] of PHRASE_RES()) {
     if (out.length < 2) break;
     out = out.replace(re, fr);
   }

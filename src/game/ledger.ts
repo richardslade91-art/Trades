@@ -154,7 +154,7 @@ export const EXPLAINERS: Explainer[] = [
   {
     id: "offline",
     title: "While you're away",
-    body: "Absence is hired-hand work, not the firm running itself. Set a focus trade and assign each hand — home, side work, or a mega-project — before you leave. Whoever goes isn't home: promises and strain still run, and the return report headlines what slipped before it counts what the absence earned.",
+    body: "Absence is hired-hand work, not the firm running itself. Set a focus trade and assign each hand — home, side work, or a mega-project — before you leave. Whoever goes isn't home: promises and strain still run, and the return report headlines what slipped before it counts what the absence earned. Your own side-work wages bank whole; crew hands are paid by the outfit or project, and the firm keeps a 15% labour margin. Absences simulate up to 14 game days.",
   },
   {
     id: "funding",

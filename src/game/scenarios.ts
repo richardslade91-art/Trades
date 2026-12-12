@@ -216,13 +216,16 @@ export function dailyScenario(
     return {
       kind: "money",
       title: "Scenario complete",
-      body: `${def.name}: ${def.goalLabel} — done on day ${today - sc.startedDay + 1} of the goal window. The towns remember a start like that (+${legacy} legacy). The career continues underneath, open-ended now.`,
+      body: `${def.name}: ${def.goalLabel} — done on day ${Math.max(1, today - sc.startedDay)} of the goal window. The towns remember a start like that (+${legacy} legacy). The career continues underneath, open-ended now.`,
       legacy,
       history: `Completed the ${def.name} scenario — ${def.goalLabel.charAt(0).toLowerCase()}${def.goalLabel.slice(1)}`,
     };
   }
   const elapsed = today - sc.startedDay;
-  const pastDeadline = def.hard ? elapsed > def.goal.days : elapsed >= def.goal.days;
+  // v1.52.2 QA: the morning roll into day startedDay+days is the
+  // first moment past the window — the met check above already
+  // recognized a last-day finish, so no extra day is granted.
+  const pastDeadline = elapsed >= def.goal.days;
   if (pastDeadline) {
     sc.status = "lost";
     if (!def.hard) {

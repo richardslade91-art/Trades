@@ -410,9 +410,12 @@ export function applyOfflineWork(
       applyFatigue(w, daysWorked);
     }
     wages = Math.round(wages);
-    state.cash += Math.round(cashWages);
+    // v1.52.2 QA: the report prints what cash actually received —
+    // crew hands are paid by the outfit; the firm keeps its margin.
+    const credited = Math.round(cashWages);
+    state.cash += credited;
     stats.sideSqFt += Math.round(sqFt);
-    stats.sideWages += wages;
+    stats.sideWages += credited;
     const lead = plan.side.find((w) => w.isPlayer) ?? plan.side[0];
     const grade = competencyGrade(state, lead, focus, startTime);
     // The grade is a character signal (v1.6): clean hired-hand work is
@@ -434,14 +437,14 @@ export function applyOfflineWork(
       workers: plan.side.map((w) => w.name),
       sqFt: Math.round(sqFt),
       xp: Math.round(xp),
-      wages,
+      wages: credited,
       grade,
       gradeLabel: gradeLabel(grade),
     };
     addLog(state, {
       kind: "money",
       title: "Side work",
-      body: `${side.workers.join(", ")} hired out to ${outfit.name} — ${side.sqFt.toLocaleString()} sq ft of ${focusLabel(focus).toLowerCase()}, $${wages.toLocaleString()} in wages. Foreman's grade: ${grade}.`,
+      body: `${side.workers.join(", ")} hired out to ${outfit.name} — ${side.sqFt.toLocaleString()} sq ft of ${focusLabel(focus).toLowerCase()}, $${credited.toLocaleString()} banked${credited < wages ? ` (crew wages paid by the outfit; the firm keeps its margin of the $${wages.toLocaleString()} gross)` : " in wages"}. Foreman's grade: ${grade}.`,
     });
   } else {
     for (const w of plan.side) applyFatigue(w, 0);
@@ -499,8 +502,8 @@ export function applyOfflineWork(
         wages += wageOf(w) * MALL_WAGE_RATE * effectiveHours;
         applyFatigue(w, daysWorked * workedShare);
       }
-      wages = Math.round(wages);
-      state.cash += Math.round(wages * CREW_LABOUR_MARGIN);
+      wages = Math.round(wages * CREW_LABOUR_MARGIN);
+      state.cash += wages;
       stats.mallWages += wages;
       stats.mallShiftHours += effectiveHours;
       if (project.zones.every((z) => z.pct >= 100)) {
@@ -560,8 +563,8 @@ export function applyOfflineWork(
         wages += wageOf(w) * MALL_WAGE_RATE * effectiveHours;
         applyFatigue(w, daysWorked * workedShare);
       }
-      wages = Math.round(wages);
-      state.cash += Math.round(wages * CREW_LABOUR_MARGIN);
+      wages = Math.round(wages * CREW_LABOUR_MARGIN);
+      state.cash += wages;
       stats.mallWages += wages;
       stats.mallShiftHours += effectiveHours;
       if (compState.pct >= 100) {

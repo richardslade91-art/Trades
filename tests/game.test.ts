@@ -18,7 +18,7 @@ import { DEFAULT_CREATION_CHOICES, START_PLACES, creationNewGameOptions, creatio
 import { HEADERS, KEYART_ACT3, PORTRAITS, TOWN_PLATES } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
-import { acceptDaily, acceptGig, declineDaily, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, refreshTenders, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
+import { acceptDaily, acceptGig, declineDaily, setActiveMegaProject, setComponentTarget, acceptHouseOffer, acceptSub, assignGroundwork, buySubdivision, crewBuildNeed, declineHouseOffer, listHouse, subBuildNeed, unassignGroundwork, refreshServiceBoard, refreshTenders, travelWorkerToGig, answerInterview, applyForCor, assignProject, assignTask, bidWinChance, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, courseTuition, endLiveShift, enrollCourse, fundLegacy, hire, hireCost, investigatePlot, maintainTruck, materialLeadHours, orderBoards, orderMaterials, playMiniGameRound, redSealBlocker, registerBusiness, requestRetire, retireCompany, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setLabourModel, setLifestyle, setPolicyEnabled, setPolicyRule, setOfflineAssignment, setSideFocus, startInterview, startLiveShift, subBlocker, submitBid, switchTown, taskBlocker, train, travelToGig, winChance } from "../src/game/actions";
 import { FOUNDERS, activeDailyProject, checkTorch, currentStreak, dailyOf, ensureDaily, founderShareFor, townMaturity } from "../src/game/founders";
 import { TOWN_STAGES, foundingStageOf, isFoundingStart, nextStageTerms, settlersPerDay, stageGateOpen, townStageFor, townStageOf } from "../src/game/founding";
 import { roundGrade, roundScore, strikeScore } from "../src/game/minigame";
@@ -765,6 +765,11 @@ describe("v0.8 rival firms", () => {
 
   it("lost bids name the winning rival and are tallied", () => {
     const s = fresh(42);
+    // v1.52.2 QA adaptation: out-of-reach tenders now refuse the bid
+    // outright, so the loop needs standing for bids to actually roll.
+    s.gcRep = { harbourline: 14, mapleCity: 14, trueNorth: 14, cornerstone: 14 };
+    s.corCertified = true;
+    syncReputation(s);
     s.cash = 1e6;
     s.project = null;
     s.projects = [];
@@ -1749,7 +1754,9 @@ describe("v1.2 the live shift", () => {
     expect(chooseTalk(s, "nonsense").ok).toBe(false);
     expect(chooseTalk(s, "quality").ok).toBe(true);
     expect(s.liveShift!.talkId).toBe("quality");
-    expect(projectsOf(s)[0].liveQuality).toBe(true);
+    // v1.52.2 QA adaptation: the quality flag lands at settlement
+    // after a real shift, not free at the talk.
+    expect(projectsOf(s)[0].liveQuality).toBeUndefined();
     expect(chooseTalk(s, "safety").ok).toBe(false); // one talk per shift
   });
 
@@ -2549,6 +2556,9 @@ describe("v1.4 education, markets & ledgers", () => {
   it("training feeds bev's ledger, at most once a week", () => {
     const s = fresh();
     const [, apprentice, labourer] = s.workers;
+    // v1.52.2 QA adaptation: valid cards can't be re-bought early.
+    delete apprentice.certs.whmis;
+    delete labourer.certs.whmis;
     expect(train(s, apprentice.id, "whmis").ok).toBe(true);
     expect(peopleOf(s).bev.opinion).toBe(26);
     expect(train(s, labourer.id, "whmis").ok).toBe(true);
@@ -3733,7 +3743,7 @@ describe("v1.9 The Long Climb — subcontracting out", () => {
     expect(gcRepOf(s, "harbourline")).toBe(9); // your name is on the contract
   });
 
-  it("whole-contract sub at rep 20: 12% GC margin at award, and the sub completes every phase", () => {
+  it("whole-contract sub at rep 20: margin is the spread, not paid twice, and the sub completes every phase", () => {
     // v1.16 adaptation: breaks remove incident rolls from break
     // steps, shifting the RNG stream, so the pinned seed now lands
     // sloppy. Search seeds for a clean run like the neighbouring
@@ -3762,9 +3772,11 @@ describe("v1.9 The Long Climb — subcontracting out", () => {
       if (sub.state === "done" && p.totalSqFt === 4000) hit = { s, p, cashBefore, cashAfter, repBefore, valueBefore };
     }
     expect(hit).not.toBeNull();
-    const { p, cashBefore, cashAfter, repBefore, valueBefore } = hit!;
+    const { p, cashBefore, cashAfter, repBefore } = hit!;
     expect(repBefore).toBe(20);
-    expect(cashAfter).toBeCloseTo(cashBefore + Math.round(valueBefore * 0.12), 0);
+    // v1.52.2 QA adaptation: the 12% was banked at award AND kept as
+    // the billing spread — margin paid twice. Now award moves no cash.
+    expect(cashAfter).toBe(cashBefore);
     const sub = p.subs![0];
     expect(sub.phase).toBe("whole");
     expect(sub.state).toBe("done");
@@ -6479,9 +6491,12 @@ describe("v1.25 the calendar — binding phase scheduling", () => {
     expect(pinPlan(s, "project", p.id, task, today + PLAN_HORIZON_DAYS).ok).toBe(false);
     expect(pinPlan(s, "project", p.id, task, today - 1).ok).toBe(false);
     expect(pinPlan(s, "project", p.id, task, today + PLAN_HORIZON_DAYS - 1).ok).toBe(false); // duplicate
-    expect(s.calendar!.pins).toHaveLength(1);
-    expect(unpinPlan(s, s.calendar!.pins[0].id).ok).toBe(true);
-    expect(s.calendar!.pins).toHaveLength(0);
+    // v1.52.2 QA adaptation: pinning replans, so auto pins ride
+    // alongside the manual one; unpinning removes the manual pin
+    // and the foreman replans the rest.
+    expect(s.calendar!.pins.filter((x) => !x.auto)).toHaveLength(1);
+    expect(unpinPlan(s, s.calendar!.pins.find((x) => !x.auto)!.id).ok).toBe(true);
+    expect(s.calendar!.pins.filter((x) => !x.auto)).toHaveLength(0);
     // Planner rows offer the held gig's remaining phases.
     expect(plannablePhases(s).some((r) => r.id === p.id)).toBe(true);
     const html = renderGame(s, "site", null);
@@ -7432,7 +7447,11 @@ describe("v1.29 Iron & Grades — equipment fleet + material grades", () => {
     const loaded = deserialize(serialize(s))!;
     expect(loaded.fleet!.units).toHaveLength(1);
     expect(loaded.fleet!.units[0].kind).toBe("scaffold");
-    expect(loaded.gradePiles!.boards.yard.premium).toBeGreaterThan(0);
+    // v1.52.2 QA adaptation: no double-count, so premium may have
+    // been stocked to the floor by delivery day — count both shelves.
+    expect(
+      loaded.gradePiles!.boards.yard.premium + loaded.gradePiles!.boards.floor.premium,
+    ).toBeGreaterThan(0);
     const corrupt = JSON.parse(serialize(s)) as Record<string, unknown>;
     corrupt.fleet = { units: "several, honest" };
     corrupt.gradePiles = { boards: { yard: { economy: "x" } } };
@@ -10680,7 +10699,7 @@ describe("v1.52.1 playtest fixes — live shift payout, insulation scope", () =>
     expect(s.cash).toBe(cash + 150);
     const again = startLiveShift(s);
     expect(again.ok).toBe(false);
-    if (!again.ok) expect(again.reason).toMatch(/already.*today|tomorrow/i);
+    if (!again.ok) expect(!again.ok && again.reason).toMatch(/already.*today|tomorrow/i);
     // The latch survives a save round-trip; tomorrow a new shift opens.
     const back = deserialize(serialize(s))!;
     expect(startLiveShift(back).ok).toBe(false);
@@ -10732,5 +10751,143 @@ describe("v1.52.1 playtest fixes — live shift payout, insulation scope", () =>
     expect(taskBlocker(s, s.workers[0].id, "insulate")).toBeNull();
     const html = renderGame(s, "site", null);
     expect(html).toMatch(/Insulation waits on the framing inspection/);
+  });
+});
+
+describe("v1.52.2 QA sweep — smoothness & precision", () => {
+  it("a pending decision is answerable from every tab (the clock pauses everywhere)", () => {
+    const s = fresh();
+    s.pendingChoice = {
+      id: "qa", title: "QA DECISION TITLE", body: "Pick.",
+      options: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+    };
+    for (const tab of ["site", "city", "crew", "skills", "bids", "events", "cards", "record", "life"] as const) {
+      expect(renderGame(s, tab, null), tab).toContain("QA DECISION TITLE");
+    }
+  });
+
+  it("material lead time shown is the lead time applied", () => {
+    const s = fresh();
+    s.cash = 100000;
+    const before = s.time;
+    expect(orderMaterials(s, "boards", 10).ok).toBe(true);
+    const order = s.orders[s.orders.length - 1];
+    expect(order.arrivesAt - before).toBe(Math.round(materialLeadHours(s, "boards") * 60));
+    expect(orderMaterials(s, "lumber", 5, { rush: true }).ok).toBe(true);
+    const rush = s.orders[s.orders.length - 1];
+    expect(rush.arrivesAt - before).toBe(Math.round(materialLeadHours(s, "lumber", true) * 60));
+  });
+
+  it("garbage-but-parseable saves are rejected or healed, never accepted broken", () => {
+    const s = fresh();
+    const raw = JSON.parse(serialize(s)) as Record<string, unknown>;
+    expect(deserialize(JSON.stringify({ ...raw, cash: "lots" }))).toBeNull();
+    expect(deserialize(JSON.stringify({ ...raw, time: "soon" }))).toBeNull();
+    // A choice with no options would pause the clock forever: dropped,
+    // and the queue head promoted so a waiting decision always shows.
+    const healed = deserialize(JSON.stringify({
+      ...raw,
+      pendingChoice: { id: "x", title: "Broken", body: "", options: [] },
+      choiceQueue: [{ id: "y", title: "Real one", body: "Pick.", options: [{ id: "a", label: "A" }] }],
+      aggregateLoads: "many",
+    }))!;
+    expect(healed.pendingChoice?.id).toBe("y");
+    expect(healed.aggregateLoads).toBeUndefined();
+  });
+
+  it("queue overflow log says nothing was decided (because nothing was)", () => {
+    const s = fresh();
+    const mk = (id: string) => ({
+      id, title: `Decision ${id}`, body: "Pick.",
+      options: [{ id: "pay", label: "Pay $450" }, { id: "no", label: "Refuse" }],
+    });
+    for (const id of ["a", "b", "c", "d", "e", "f"]) offerChoice(s, mk(id));
+    const lapsed = s.log.find((l) => l.title === "Decision lapsed");
+    expect(lapsed?.body).toMatch(/nothing was decided/);
+    expect(lapsed?.body).not.toMatch(/settled itself/);
+  });
+
+  it("return report payments parse the amount, not the label's digits", () => {
+    const s = fresh();
+    s.receivables.push({ label: "Lot 2 progress invoice (30%)", amount: 5000, dueAt: s.time + 60 });
+    s.lastSavedReal = Date.now() - 24 * 3600 * 1000;
+    const summary = catchUpOffline(s)!;
+    expect(summary.report!.home.payments).toBe(5000);
+  });
+
+  it("retirement keeps language and accessibility prefs", () => {
+    const s = fresh();
+    s.prefs = { language: "fr", textScale: 130, highContrast: true };
+    retireCompany(s);
+    expect(s.prefs?.language).toBe("fr");
+    expect(s.prefs?.textScale).toBe(130);
+    expect(s.prefs?.highContrast).toBe(true);
+  });
+
+
+  it("Bev's float: a labourer stranded at home with no gas money still gets to the gig", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 7, careerStart: true });
+    s.cash = 0;
+    const board = gigBoardOf(s);
+    expect(board.length).toBeGreaterThan(0);
+    const r = acceptGig(s, board[0].id);
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.message).toMatch(/Bev covered the \$\d+ of gas/);
+    expect(s.cash).toBe(0);
+    const player = s.workers.find((w) => w.isPlayer)!;
+    expect(player.travel ?? s.travel).toBeTruthy();
+  });
+
+  it("training grants the card on completion, and valid cards can't be re-bought early", () => {
+    const s = fresh();
+    s.cash = 100000;
+    const w = s.workers[1] ?? s.workers[0];
+    delete w.certs.whmis;
+    w.travel = undefined;
+    expect(train(s, w.id, "whmis").ok).toBe(true);
+    expect(certValid(w, "whmis", s.time)).toBe(false);
+    advance(s, 24 * 60);
+    expect(certValid(w, "whmis", s.time)).toBe(true);
+    const again = train(s, w.id, "whmis");
+    expect(again.ok).toBe(false);
+    expect(!again.ok && again.reason).toMatch(/renewals open/);
+  });
+
+  it("Act III story beats survive export/import (no replay, no re-pay)", () => {
+    const s = fresh();
+    s.story = { seen: { bevCalm: 10, gordBound: 11 }, answered: { bevCalm: "quiet", brentLands: "shake", danaAnchor: "terms" }, queue: [] };
+    const back = deserialize(serialize(s))!;
+    expect(back.story?.seen?.bevCalm).toBe(10);
+    expect(back.story?.answered?.brentLands).toBe("shake");
+    expect(back.story?.answered?.danaAnchor).toBe("terms");
+  });
+
+  it("codex cards latch: derived collections never re-lock", () => {
+    const s = fresh();
+    s.breakPolicy = "strict";
+    expect(collectedCardIds(s).has("breakCard")).toBe(true);
+    s.breakPolicy = "flexible";
+    expect(collectedCardIds(s).has("breakCard")).toBe(true);
+  });
+
+  it("auto-plan never plans a gig phase past its promise on Light/Steady", () => {
+    const s = newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed: 11, careerStart: true });
+    s.cash = 100000;
+    const board = gigBoardOf(s);
+    for (const t of board.slice(0, 2)) acceptGig(s, t.id);
+    setAppetite(s, "light");
+    autoPlan(s);
+    for (const pin of s.calendar?.pins ?? []) {
+      if (!pin.auto || pin.kind !== "project") continue;
+      const proj = projectsOf(s).find((x) => x.id === pin.projectId);
+      if (proj?.gig?.promiseDay !== undefined)
+        expect(pin.day).toBeLessThanOrEqual(Math.max(dayOf(s.time), proj.gig.promiseDay));
+    }
+  });
+
+  it("Act II phrases localize inside sentences, not just as whole segments", () => {
+    const out = localizeText("Defense Rating stands at 80. Hold the wall — everyone stands.");
+    expect(out).not.toContain("Hold the wall");
+    expect(missingFrKeys()).toEqual([]);
   });
 });

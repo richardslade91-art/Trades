@@ -186,6 +186,16 @@ export const FORT_DEFS: Record<FortKind, FortDef> = {
 
 /** [cash, salvage, boards, crew-days] for one sealing work. */
 export const SEAL_COST: [number, number, number, number] = [700, 120, 200, 18];
+
+/** Crew-days a sealing work actually requires (v1.52.2 QA): the
+ * panel and the sim read the same number — Bloomsteel roots
+ * faster, Geomancers shorten any sealing. */
+export function sealRequired(state: GameState, bloomsteel: boolean): number {
+  return Math.max(
+    8,
+    Math.round(SEAL_COST[3] * (bloomsteel ? 0.8 : 1) * (1 - Math.min(0.25, specPower(state, "geomancer") * 0.06))),
+  );
+}
 /** Upkeep per fortification tier per day, both towns. */
 export const FORT_UPKEEP_PER_TIER = 4;
 
@@ -396,6 +406,17 @@ export const expeditionEligible = (state: GameState): Worker[] =>
  * honoured when given. Provisions paid up front; the risk was
  * printed on the button before anyone stepped through.
  */
+/** The hands a dispatch would send by default (v1.52.2 QA): named
+ * on the card before anyone steps through — risk is personal. */
+export const expeditionCrew = (state: GameState): Worker[] =>
+  [...expeditionEligible(state)]
+    .sort(
+      (a, b) =>
+        resonanceStrength(b) + totalLevel(b) / 200 -
+        (resonanceStrength(a) + totalLevel(a) / 200),
+    )
+    .slice(0, 3);
+
 export function beginExpedition(
   state: GameState,
   town: BastionTown,
@@ -416,13 +437,7 @@ export function beginExpedition(
     if (crew.length !== workerIds.length)
       return { ok: false, reason: "Someone named for the Gate can't go — hurt, away, or already beyond it." };
   } else {
-    crew = [...eligible]
-      .sort(
-        (a, b) =>
-          resonanceStrength(b) + totalLevel(b) / 200 -
-          (resonanceStrength(a) + totalLevel(a) / 200),
-      )
-      .slice(0, 3);
+    crew = expeditionCrew(state);
   }
   if (crew.length < 2)
     return { ok: false, reason: "Nobody goes through the Gate alone, and fewer than two hands can go." };
@@ -967,10 +982,7 @@ export function beginSealing(
   if (short) return { ok: false, reason: short };
   if (bloomsteel) addExotic(state, "bloomsteel", -2);
   const tiles = bloomsteel ? 5 : SEAL_TILES_PER_WORK;
-  const required = Math.max(
-    8,
-    Math.round(SEAL_COST[3] * (bloomsteel ? 0.8 : 1) * (1 - Math.min(0.25, specPower(state, "geomancer") * 0.06))),
-  );
+  const required = sealRequired(state, bloomsteel);
   state.aegis!.works = [
     ...(state.aegis!.works ?? []),
     { town, kind: "seal", progress: 0, required, startedDay: today, tiles },

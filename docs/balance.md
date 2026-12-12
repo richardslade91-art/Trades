@@ -3539,3 +3539,27 @@ have no hover title), and project hints name the insulation gate
 covered early). No rates changed; two existing tests adapted
 (immediate-settle safety now sets an hour elapsed; subbed-task
 picker regex now expects the reason in the label — intent preserved).
+
+**v1.52.2 QA Sweep (Richard: "Run each step for smoothness and
+precision"):** no rates retuned; precision fixes where shown ≠
+applied. Whole-contract sub margin was banked 12% at award AND kept
+as the billing spread (~24% net) — now the spread only. Offline
+side-work wages printed gross while crediting 15% — report, log and
+stats now carry credited cash and the explainer names the margin
+and 14-day cap. Material lead time is one exported formula
+(ordering skill, quirk, winter, supply leg) for orders and display.
+Tender cards show true bidWinChance and value incl. trait margin,
+commercial/residential pay text includes difficulty grace and
+holdback. Training certs grant on completion (Red Seal bid bonus
+was live during the course); renewals open inside 30 days of expiry
+(re-buying WHMIS farmed loyalty/risk). Bev's float: a labourer at
+home with no gas money gets the tank covered to the first gig —
+home pays nothing to wait for, so the old gate soft-locked; on a
+site the finish-and-get-paid rule stands. Auto-plan: Light/Steady
+never plan gig phases past promise (inspection waits still win),
+capacity counts available hands only, buffered-promise WoM requires
+a manual pin created before the promise. Grade-pile first delivery
+double-counted; economy-lumber waste could drive floor stock
+negative — caps now divide by waste like boards. Adapted tests
+(flagged in-tree): whole-sub margin, lost-bids standing, quality
+talk settlement, training renewal, pin replan, grade-pile shelves.

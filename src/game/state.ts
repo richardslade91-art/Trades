@@ -726,15 +726,24 @@ export function tenderBoardSize(state: GameState): number {
  * one of these (v1.15).
  */
 export function isBiddableTender(state: GameState, t: Tender): boolean {
-  if (careerStageOf(state) !== "owner") return false;
-  if (t.requiresCor && !state.corCertified) return false;
+  return tenderBlocker(state, t) === null;
+}
+
+/** Why a tender is out of reach, named plainly (v1.52.2) — the
+ * card, the bid action and the bid policy all read the same gate. */
+export function tenderBlocker(state: GameState, t: Tender): string | null {
+  if (careerStageOf(state) !== "owner") return "Register the business first — tenders are for firms.";
+  if (t.requiresCor && !state.corCertified) return "This GC requires COR certification.";
   const rep = state.reputation;
   const cap = rep < 3 ? 6500 : rep < 8 ? 10000 : rep < 14 ? 22000 : Number.POSITIVE_INFINITY;
-  if (t.totalSqFt > cap) return false;
+  if (t.totalSqFt > cap)
+    return `Out of reach: ${t.totalSqFt.toLocaleString()} sq ft is beyond a reputation-${rep} firm's ${cap.toLocaleString()} sq ft cap. Grow reputation first.`;
   const standing = t.gcId ? gcRepOf(state, t.gcId) : rep;
-  if (t.totalSqFt > 12000 && standing < 8) return false;
-  if (t.totalSqFt > 6500 && standing < 3) return false;
-  return true;
+  if (t.totalSqFt > 12000 && standing < 8)
+    return `Out of reach: work over 12,000 sq ft needs standing 8 with this GC — you're at ${standing}.`;
+  if (t.totalSqFt > 6500 && standing < 3)
+    return `Out of reach: work over 6,500 sq ft needs standing 3 with this GC — you're at ${standing}.`;
+  return null;
 }
 
 /** One card forced within reach: residential or small commercial from

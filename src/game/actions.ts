@@ -38,7 +38,6 @@ import {
   generateTenders,
   gigBoardOf,
   gigSlotCap,
-  grantCert,
   hasHvacLead,
   heldGigs,
   isGigProject,
@@ -62,6 +61,7 @@ import {
   serviceBoardRng,
   servicePostingCap,
   bodyOf,
+  tenderBlocker,
   tierOf,
   topUpGigBoard,
   townOf,
@@ -228,6 +228,27 @@ export type MaterialKind = "boards" | "lumber";
  * amount for either material; Order.kind says which. Rush delivery costs
  * 25% more and lands in a quarter of the standard lead time.
  */
+/** The one lead-time formula (v1.52.2 QA): orders and the materials
+ * card both read it, so the hours shown are the hours applied —
+ * ordering skill, site quirk, winter roads and cross-town sourcing
+ * included. Aggregate comes from the pit: no quirk, no supply leg. */
+export function materialLeadHours(
+  state: GameState,
+  kind: MaterialKind | "aggregate",
+  rush = false,
+): number {
+  const player = state.workers.find((w) => w.isPlayer);
+  const orderingLevel = player ? skillLevel(player, "ordering") : 1;
+  const winterHours = seasonOf(state) === "Winter" ? 2 : 0;
+  const standard =
+    Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) +
+    winterHours +
+    (kind === "aggregate"
+      ? 0
+      : (activeProjects(state)[0]?.quirk.extraLeadHours ?? 0) + supplyLeadHours(state, kind));
+  return rush ? Math.max(1, Math.ceil(standard / 4)) : standard;
+}
+
 export function orderMaterials(
   state: GameState,
   kind: MaterialKind,
@@ -256,15 +277,8 @@ export function orderMaterials(
       );
   }
   const player = state.workers.find((w) => w.isPlayer);
-  const orderingLevel = player ? skillLevel(player, "ordering") : 1;
-  const quirkHours = activeProjects(state)[0]?.quirk.extraLeadHours ?? 0;
-  // Winter roads and yard conditions add a couple of hours to every drop.
-  const winterHours = seasonOf(state) === "Winter" ? 2 : 0;
-  // v1.30: sourcing across the road adds transport time until a
-  // level-3 siding kills the wait. Zero unlinked or local.
-  const standardLeadHours = Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + quirkHours + winterHours + supplyLeadHours(state, kind);
   const rush = opts?.rush === true;
-  const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
+  const leadHours = materialLeadHours(state, kind, rush);
   // Grade prices off the same base (scarcity, shortage, tariff and
   // Gord's discount all inside it) — grade is the last multiplier.
   const basePrice = (isLumber ? lumberPrice(state) : boardPrice(state)) * gradePriceMult(grade, kind);
@@ -329,12 +343,8 @@ export function orderAggregate(
     return fail(`The aggregate pile is full at ${AGGREGATE_PILE_CAP} loads — draw it down first.`);
   const amount = Math.min(loads, Math.floor(room));
   const player = state.workers.find((w) => w.isPlayer);
-  const orderingLevel = player ? skillLevel(player, "ordering") : 1;
-  const winterHours = seasonOf(state) === "Winter" ? 2 : 0;
-  const standardLeadHours =
-    Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + winterHours;
   const rush = opts?.rush === true;
-  const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
+  const leadHours = materialLeadHours(state, "aggregate", rush);
   const cost = Math.round(amount * AGGREGATE_PIT_PRICE * (rush ? 1.25 : 1));
   if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed)`);
   state.cash -= cost;
@@ -719,8 +729,16 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
   const w = state.workers.find((x) => x.id === workerId);
   if (!w) return fail("No such worker");
   if (w.trainingUntil !== undefined && w.trainingUntil > state.time) return fail(`${w.name} is already in training`);
+  if (w.injuredUntil !== undefined && w.injuredUntil > state.time) return fail(`${w.name} is injured — training waits for the all-clear.`);
+  if (workerTravelling(state, w)) return fail(`${w.name} is on the road — training starts from a standstill.`);
+  if (w.expeditionUntil !== undefined && w.expeditionUntil > state.time) return fail(`${w.name} is beyond the Gate — training waits for their return.`);
   const def = certById(certId);
   if (certValid(w, certId, state.time) && def.validityDays === Infinity) return fail("Already certified");
+  // Renewals open inside 30 days of expiry (v1.52.2) — re-buying a
+  // valid card was a loyalty/risk farm at $60 a pop.
+  const expiry = w.certs[certId];
+  if (expiry !== undefined && expiry !== Infinity && expiry - dayOf(state.time) > 30)
+    return fail(`${w.name}'s ${def.name} is valid for ${expiry - dayOf(state.time)} more days — renewals open inside 30 days of expiry.`);
   if (certId === "tradeCert" && w.role === "labourer") return fail("Labourers need an apprenticeship first");
   if (certId === "redSeal") {
     const blocker = redSealBlocker(state, w);
@@ -732,7 +750,8 @@ export function train(state: GameState, workerId: number, certId: CertId): Actio
   // skill-oriented habit — and it retires the Old school call.
   bumpSignal(state, "skillOriented", 2);
   state.trainedEver = true;
-  grantCert(w, certId, state.time + Math.round(def.hours * 60));
+  // The card lands on completion (v1.52.2), not enrolment — a
+  // Red Seal's bid bonus during the 120h course was unearned.
   w.trainingUntil = state.time + Math.round(def.hours * 60);
   w.trainingCert = certId;
   maybeUnlock(state, "heights");
@@ -826,10 +845,10 @@ export function submitBid(state: GameState, tenderId: number, margin: Margin): A
   // Character signal (v1.6): how you price is who you're becoming —
   // tightest pricing shouts money, the rest still leans that way.
   bumpSignal(state, "moneyMotivated", margin === "tight" ? 2 : 1);
-  // COR gating (v1.4): the gated GCs won't even open an envelope
-  // from an uncertified firm.
-  if (tender.requiresCor && !state.corCertified)
-    return fail("This GC requires COR certification.");
+  // Out-of-reach gating (v1.52.2): the card's chip is the law —
+  // COR, size cap and GC standing all refuse here, named.
+  const blocker = tenderBlocker(state, tender);
+  if (blocker) return fail(blocker);
   const rng = createRng(state.rngState || state.seed);
   const chance = bidWinChance(state, tender, margin);
   const won = rng.chance(chance);
@@ -1264,12 +1283,12 @@ export function seePhysio(state: GameState): ActionResult {
  * arrival on the clock, assignment follows the body. Shared by
  * assignProject, travelToGig and acceptGig's first hop.
  */
-function startWorkerTravel(state: GameState, w: Worker, p: Project): { minutes: number; gas: number } {
+function startWorkerTravel(state: GameState, w: Worker, p: Project, freeGas = false): { minutes: number; gas: number } {
   const from = workerLocationOf(state, w);
   const quote = travelQuoteFor(state, from, projectLocation(p));
-  state.cash -= quote.gas;
+  if (!freeGas) state.cash -= quote.gas;
   const stats = juggleStatsOf(state);
-  stats.gasSpent += quote.gas;
+  if (!freeGas) stats.gasSpent += quote.gas;
   stats.trips++;
   w.fatigue = Math.min(100, w.fatigue + quote.minutes / 20);
   w.travel = {
@@ -1371,7 +1390,12 @@ export function setLabourModel(state: GameState, model: "open" | "union"): Actio
 export function refreshTenders(state: GameState): ActionResult {
   const rng = createRng(state.rngState || state.seed);
   if (careerStageOf(state) === "labourer") {
-    // The gig board is word of mouth: refreshing it costs nothing.
+    // The gig board is word of mouth: free, but once a day
+    // (v1.52.2) — asking around is not a slot machine either.
+    const today = dayOf(state.time);
+    if (state.lastGigRefreshDay === today)
+      return fail("You've already asked around today — new gigs land tomorrow, or as jobs finish.");
+    state.lastGigRefreshDay = today;
     state.tenders = generateGigs(state, rng, 3);
     state.rngState = rng.state();
     return { ok: true, message: "New gigs posted." };
@@ -1770,6 +1794,7 @@ export function pinPlan(
     existing.auto = undefined; // v1.52: pinning by hand overrides the foreman
     if (existing.id < 0) existing.id = (cal.nextPinId = (cal.nextPinId ?? 0) + 1); // auto ids are negative
     existing.honouredDay = undefined;
+    autoPlan(state);
     const warnings = planWarnings(state, existing);
     return {
       ok: true,
@@ -1780,6 +1805,7 @@ export function pinPlan(
     return fail(`The calendar holds ${PLAN_MAX_PINS} pins — unpin something before planning more. A plan nobody can read is a wish.`);
   pin.id = (cal.nextPinId = (cal.nextPinId ?? 0) + 1);
   cal.pins.push(pin);
+  autoPlan(state);
   const warnings = planWarnings(state, pin);
   const buffer = pinBufferDays(state, pin);
   const bufferNote =
@@ -1799,6 +1825,7 @@ export function unpinPlan(state: GameState, pinId: number): ActionResult {
   if (pin.auto)
     return fail("That's the foreman's plan — it replans every morning. Pin the phase yourself to override it, or turn the appetite dial.");
   cal.pins = cal.pins.filter((p) => p.id !== pinId);
+  autoPlan(state);
   return { ok: true, message: `Unpinned: ${pinLabel(state, pin)} (was day ${pin.day}).` };
 }
 
@@ -1866,12 +1893,26 @@ export function travelWorkerToGig(state: GameState, workerId: number, projectId:
     return fail(`${w.name} is already on that site.`);
   }
   const quote = travelQuoteFor(state, here, projectLocation(p));
-  if (!canPayGas(state, quote.gas))
+  if (!canPayGas(state, quote.gas)) {
+    // Bev's float (v1.52.2): a labourer stranded at home with no
+    // site under them has no income to wait for — that's a
+    // soft-lock, not a lesson. Bev covers the tank to the first
+    // gig; stranded on a site, the old rule stands (finish, get paid).
+    if (careerStageOf(state) === "labourer" && w.isPlayer && !here.projectId) {
+      const { minutes } = startWorkerTravel(state, w, p, true);
+      addLog(state, {
+        kind: "info",
+        title: "Bev's float",
+        body: `Tank's empty and home pays nothing, so Bev covered the $${quote.gas} of gas to ${p.name}. "Finish it and we're square."`,
+      });
+      return { ok: true, message: `Bev covered the gas — driving to ${p.name}, ${minutes} min. Finish it and you're square.` };
+    }
     return fail(
       careerStageOf(state) === "labourer"
         ? `Not enough for gas — finish and get paid, or wait. The hop is $${quote.gas}; you have $${Math.max(0, Math.floor(state.cash))}.`
         : `Not enough cash or credit for gas ($${quote.gas}) — finish a job and get paid, or wait for a receivable. The crew where they stand can keep working.`,
     );
+  }
   const { minutes, gas } = startWorkerTravel(state, w, p);
   return { ok: true, message: `${w.name} driving to ${p.name} — ${minutes} min, $${gas} of gas.` };
 }
@@ -1960,9 +2001,13 @@ export function acceptGig(state: GameState, tenderId: number): ActionResult {
       if (canPayGas(state, quote.gas)) {
         startWorkerTravel(state, player, p);
         travelNote = ` Driving there now — ${quote.minutes} min, $${quote.gas} of gas.`;
+      } else if (!playerLocationOf(state).projectId) {
+        // Bev's float (v1.52.2): home pays nothing to wait for.
+        startWorkerTravel(state, player, p, true);
+        travelNote = ` Bev covered the $${quote.gas} of gas — finish it and you're square. Driving there now, ${quote.minutes} min.`;
       } else {
         player.projectId = p.id;
-        travelNote = ` Not enough for gas ($${quote.gas}) — you're stranded until money lands.`;
+        travelNote = ` Not enough for gas ($${quote.gas}) — finish where you stand and get paid.`;
       }
     } else if (player && !held.some((h) => h.id === player.projectId)) {
       player.projectId = held[0]?.id ?? p.id;
@@ -2314,7 +2359,7 @@ export function startLiveShift(state: GameState): ActionResult {
     prompt: null,
     promptCount: 0,
     nextPromptAt: state.time + 60,
-    mgRounds: 0,
+    mgRounds: state.liveMgDay?.day === dayOf(state.time) ? state.liveMgDay.rounds : 0,
     mgBest: 0,
     startedAt: state.time,
     snapshot: {
@@ -2340,12 +2385,9 @@ export function chooseTalk(state: GameState, talkId: string): ActionResult {
   const talk = liveTalkById(talkId);
   if (!talk) return fail("Unknown talk.");
   live.talkId = talkId;
-  if (talkId === "quality") {
-    // The quality talk rides on the project: its deficiency chance
-    // at completion is halved (consumed by the completion roll).
-    const p = projectsOf(state).find((x) => x.id === live.projectId);
-    if (p) p.liveQuality = true;
-  }
+  // The quality talk's effect lands at settlement after a real
+  // stretch on site (v1.52.2) — talk-and-leave in seconds used to
+  // halve deficiency chance on every project for free.
   return { ok: true, message: `${talk.label} given. The day is set.` };
 }
 
@@ -2371,6 +2413,7 @@ export function endLiveShift(state: GameState): ActionResult {
   // minutes is not an objective earned; it was a $150 click farm
   // (Richard's playtest, 2026-12-11: start/end paid every time).
   const elapsed = state.time - live.startedAt;
+  if (live.talkId === "quality" && p && elapsed >= 60) p.liveQuality = true;
   const safe = live.objectives.find((o) => o.kind === "safe");
   if (safe && p && elapsed >= 60 && p.incidents === live.snapshot.incidents) safe.done = true;
   const done = live.objectives.filter((o) => o.done);
@@ -2457,6 +2500,7 @@ export function playMiniGameRound(state: GameState, positions: number[]): Action
   if (state.totals) state.totals.taped += applied;
   if (avg >= 40) p.handsOn = true;
   live.mgRounds++;
+  state.liveMgDay = { day: dayOf(state.time), rounds: live.mgRounds };
   live.mgBest = Math.max(live.mgBest, avg);
   const player = state.workers.find((w) => w.isPlayer);
   if (player) player.xp.taping += Math.round(12 * (avg / 50));
@@ -2555,16 +2599,26 @@ export function switchTown(state: GameState, town: string): ActionResult {
   // Until it's a Town, the founders' stake — and your home — are here.
   if (!stageGateOpen(state, "town"))
     return fail("You live in the town you're founding. Port Sable can wait until New Halston is a Town.");
+  // v1.52.2 QA: each town keeps its own boards. Switching stashes
+  // the boards you're leaving and restores the ones you left there
+  // — toggling towns used to reroll both boards free, bypassing
+  // the refresh economies. Held gigs ride along untouched.
+  const boards = (state.townBoards ??= {});
+  boards[townOf(state)] = { tenders: state.tenders, serviceBoard: state.serviceBoard };
   state.activeTown = town;
-  const rng = createRng(state.rngState || state.seed);
-  state.tenders =
-    careerStageOf(state) === "labourer" ? generateGigs(state, rng, 3) : generateTenders(state, rng);
-  if (careerStageOf(state) === "owner") {
-    // The service board is the street you're standing in: new town,
-    // new postings. Held gigs and promises ride along untouched.
-    state.serviceBoard = generateGigs(state, serviceBoardRng(state), servicePostingCap(state));
+  const stashed = boards[town];
+  if (stashed) {
+    state.tenders = stashed.tenders;
+    state.serviceBoard = stashed.serviceBoard;
+  } else {
+    const rng = createRng(state.rngState || state.seed);
+    state.tenders =
+      careerStageOf(state) === "labourer" ? generateGigs(state, rng, 3) : generateTenders(state, rng);
+    if (careerStageOf(state) === "owner") {
+      state.serviceBoard = generateGigs(state, serviceBoardRng(state), servicePostingCap(state));
+    }
+    state.rngState = rng.state();
   }
-  state.rngState = rng.state();
   const name = activeCity(state).name;
   addLog(state, {
     kind: "info",
@@ -2767,14 +2821,16 @@ export function acceptSub(state: GameState, projectId: string, offerIndex: numbe
   (p.subs ??= []).push(sub);
   delete p.subOffers;
   if (phase === "whole") {
-    const marginKept = Math.round(p.contractValue * 0.12);
-    state.cash += marginKept;
+    // The margin is the spread (v1.52.2): the contract bills in
+    // full and the sub draws their price — banking 12% at award
+    // on top paid the margin twice.
+    const marginKept = Math.round(p.contractValue - sub.priceTotal);
     addLog(state, {
       kind: "money",
       title: "Whole contract subbed",
-      body: `${offer.firm} takes the whole job on ${p.name} for $${sub.priceTotal.toLocaleString()}, paid in daily draws. Your 12% GC margin — $${marginKept.toLocaleString()} — is paid at award. The job still carries your name.`,
+      body: `${offer.firm} takes the whole job on ${p.name} for $${sub.priceTotal.toLocaleString()}, paid in daily draws. The contract bills $${Math.round(p.contractValue).toLocaleString()} — your GC margin is the $${marginKept.toLocaleString()} spread, earned as the job bills. The job still carries your name.`,
     });
-    return { ok: true, message: `Whole contract subbed to ${offer.firm}. GC margin $${marginKept.toLocaleString()} banked.` };
+    return { ok: true, message: `Whole contract subbed to ${offer.firm}. Your margin is the $${marginKept.toLocaleString()} spread as it bills.` };
   }
   addLog(state, {
     kind: "info",
@@ -2878,6 +2934,9 @@ export function retireCompany(state: GameState): void {
   if (state.aegis?.memorial?.length) {
     fresh.aegis = { memorial: state.aegis.memorial.map((m) => ({ ...m })) };
   }
+  // v1.52.2 QA: language and accessibility prefs are the player's,
+  // not the career's — retirement must not reset them.
+  if (state.prefs) fresh.prefs = { ...state.prefs };
   for (const key of Object.keys(state)) delete (state as unknown as Record<string, unknown>)[key];
   Object.assign(state, fresh);
 }

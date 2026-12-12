@@ -357,7 +357,9 @@ export function productiveTasks(state: GameState, p: Project): TaskId[] {
   add("excavate", p.requiresDig === true && dugOf(p) < total - 0.001);
   const framingLeft = Math.min(total, dugOf(p)) - framedOf(p);
   add("frameWalls", framingLeft > 0.001 && (state.lumberFloor ?? 0) > 0.01);
-  add("insulate", framedOf(p) - insulatedOf(p) > 0.001);
+  // Insulating past inspected framing tears out at inspection —
+  // the board never manufactures that fault (v1.52.2).
+  add("insulate", inspectedFramedOf(p) - insulatedOf(p) > 0.001);
   const hangCap = Math.min(inspectedFramedOf(p), insulatedOf(p));
   const wallsLeft = hangCap * (1 - p.ceilingShare) - p.hungWalls;
   const ceilingsLeft = hangCap * p.ceilingShare - p.hungCeilings;
@@ -456,7 +458,13 @@ function runForemanBoard(state: GameState, away: ReadonlySet<number>): void {
     // Score every (project, task) the hand could take.
     let best: { p: Project; task: TaskId; score: number } | null = null;
     for (const p of projects) {
-      const tasks = productiveTasks(state, p).filter((t) => taskBlocker(state, w.id, t) === null);
+      const tasks = productiveTasks(state, p).filter(
+        (t) =>
+          taskBlocker(state, w.id, t) === null &&
+          // The board never puts an expired heights card on ceilings
+          // (the player may gamble it by hand, with the warning).
+          !(t === "hangCeilings" && (w.certs.workingAtHeights ?? Infinity) <= dayOf(state.time)),
+      );
       if (tasks.length === 0) continue;
       const here = workerLocationOf(state, w);
       const needsDrive = isGigProject(p) || (current !== null && isGigProject(current) && here.projectId !== p.id);

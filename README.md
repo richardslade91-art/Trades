@@ -179,6 +179,36 @@ Out-of-scope phase tasks are now refused with the reason in the
 picker label, and the project card names the gate — no insulation in
 this scope, or insulation waiting on the framing inspection.
 
+## v1.52.2 QA Sweep — Smoothness & Precision
+
+Richard's order (2026-12-11): "Run each step for smoothness and
+precision." Every player-facing step was walked end to end —
+creation to cash-in, boards and bids, crew and delegation,
+materials, Live Shift and decisions, offline and saves, the Aegis
+spot-check, French and accessibility. Fixes: decision cards are
+answerable from every tab (the clock paused everywhere but the card
+only showed on Site); material lead times shown are the lead times
+applied, one formula; background tabs and save imports no longer
+erase absence; the return report parses payments correctly and
+headlines bankruptcy; retirement keeps language/accessibility
+prefs; queue-overflow logs tell the truth; Act II French fires
+inside sentences; malformed saves heal instead of soft-locking;
+offline wages print what they credit (15% crew margin, named);
+scenario deadlines land on the day printed; sealing crew-days and
+expedition crews print before you commit; Live Shift mini-game and
+quality talk can't farm; the pause lock is an allowlist; town
+switching keeps each town's boards and gig refresh is once a day;
+grade piles and lumber waste count once; out-of-reach tenders name
+their gate and show true win chances; a labourer stranded at home
+gets Bev's gas float instead of a soft-lock; whole-contract sub
+margin is the spread, not paid twice; training cards land on
+completion and valid cards can't be re-bought early; the foreman's
+board never insulates past inspection or puts expired heights cards
+on ceilings; auto-plan replans on pin/unpin, never plans a gig past
+its promise on Light/Steady, and buffered word-of-mouth needs a
+manual pin; Act III story beats survive export/import; codex cards
+latch once earned. Saves stay compatible (new fields optional).
+
 ## Where to go next
 
 Following the design doc's build order:

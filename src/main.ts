@@ -204,9 +204,20 @@ function draw(forceCreation = false): void {
   /* Keyboard access (v1.31): the 1s full redraw must not throw
    * focus back to the top. Remember the focused control by its
    * data-action + dataset and restore it after the redraw. */
+  // v1.52.2 QA: toggle buttons flip data-value when pressed, so the
+  // value is excluded from the key; summaries carry no data-action,
+  // so they key by position + text.
+  const stableDataset = (el: HTMLElement): string => {
+    const { value: _value, ...rest } = el.dataset;
+    return JSON.stringify(rest);
+  };
   const focusKey =
     active instanceof HTMLElement && active.dataset?.action
-      ? `${active.dataset.action}|${JSON.stringify(active.dataset)}`
+      ? `${active.dataset.action}|${stableDataset(active)}`
+      : null;
+  const summaryKey =
+    active instanceof HTMLElement && active.tagName === "SUMMARY"
+      ? `${[...app.querySelectorAll("summary")].indexOf(active)}|${active.textContent ?? ""}`
       : null;
   app.innerHTML = renderGame(state, tab, toast, {
     saveCode: saveCodeText,
@@ -224,8 +235,17 @@ function draw(forceCreation = false): void {
   });
   if (focusKey && !saveSelection) {
     const match = [...app.querySelectorAll<HTMLElement>("[data-action]")].find(
-      (el) => `${el.dataset.action}|${JSON.stringify(el.dataset)}` === focusKey,
+      (el) => `${el.dataset.action}|${stableDataset(el)}` === focusKey,
     );
+    match?.focus({ preventScroll: true });
+  }
+  if (summaryKey && !saveSelection) {
+    const summaries = [...app.querySelectorAll<HTMLElement>("summary")];
+    const [idx, ...rest] = summaryKey.split("|");
+    const match =
+      summaries[Number(idx)]?.textContent === rest.join("|")
+        ? summaries[Number(idx)]
+        : summaries.find((el) => (el.textContent ?? "") === rest.join("|"));
     match?.focus({ preventScroll: true });
   }
   if (saveSelection) {
@@ -248,10 +268,10 @@ function handle(result: ActionResult): void {
   draw();
 }
 
-function welcomeBack(): void {
-  if (!state) return;
+function welcomeBack(): boolean {
+  if (!state) return false;
   const summary = catchUpOffline(state);
-  if (!summary) return;
+  if (!summary) return false;
   // Meaningful absences (~2+ game hours) get the return report card:
   // what slipped at home first, then what the absence earned. Short
   // hops keep the toast.
@@ -259,10 +279,10 @@ function welcomeBack(): void {
     returnReport = summary.report;
     saveGame(state);
     resetBeatBaseline();
-    return;
+    return true;
   }
   const hours = Math.round(summary.minutes / 60);
-  const sqft = Math.round(summary.sqftHung + summary.sqftTaped);
+  const sqft = Math.round(summary.sqftFramed + summary.sqftHung + summary.sqftTaped);
   showToast(
     `While you were away (${hours} game h): ${sqft.toLocaleString()} sq ft of work, cash ${summary.cashDelta >= 0 ? "+" : "-"}$${Math.abs(
       Math.round(summary.cashDelta),
@@ -270,6 +290,7 @@ function welcomeBack(): void {
   );
   saveGame(state);
   resetBeatBaseline();
+  return true;
 }
 
 app.addEventListener("submit", (e) => {
@@ -341,18 +362,21 @@ app.addEventListener(
 const decisionPaused = (): boolean =>
   !!state && (decisionWaiting(state) || presentedBeat(state) !== null);
 
-/** While paused, free order/bid adjustments lock out — the
- * pause is for reading, not pause-scumming the market. The
- * decision itself, tabs and prefs stay live. */
-const PAUSE_LOCKED = new Set([
-  "order", "order-aggregate", "bid", "gig", "refresh", "refresh-service",
-  "haul-accept", "fleet-buy", "supply-invest", "lot-package", "project-package",
-  "policy-toggle", "policy-rule", "appetite", "plan-pin", "plan-unpin", "plan-binding",
+/** While paused, only reading-room actions stay live — the pause
+ * is for reading, not pause-scumming the market (v1.52.2 QA: the
+ * old denylist left hire/train/town-switch/house offers and more
+ * open). The decision itself, tabs, views and prefs stay live. */
+const PAUSE_ALLOWED = new Set([
+  "tab", "choice", "story-answer", "story-dismiss", "live-prompt", "live-end",
+  "dismiss-report", "help-dismiss", "export", "compact-toggle",
+  "pref-contrast", "pref-haptics", "pref-lang", "pref-notify", "pref-sound",
+  "pref-text", "pref-volume", "site-view", "crew-view", "town-view", "town-tile",
+  "ledger-metric", "ledger-range", "order-grade", "pwa-install",
 ]);
 
 function runAction(d: Record<string, string | undefined>): void {
   if (!state) return;
-  if (d.action && PAUSE_LOCKED.has(d.action) && decisionPaused()) {
+  if (d.action && !PAUSE_ALLOWED.has(d.action) && decisionPaused()) {
     showToast(
       langOf(state.prefs) === "fr"
         ? "⏸ Horloge en pause — répondez à la décision d'abord."
@@ -468,8 +492,12 @@ function runAction(d: Record<string, string | undefined>): void {
       if (imported) {
         state = imported;
         saveCodeText = "";
-        saveGame(state);
-        resetBeatBaseline();
+        // v1.52.2 QA: the imported career's absence counts too —
+        // catch up before the first save stamps over it.
+        if (!welcomeBack()) {
+          saveGame(state);
+          resetBeatBaseline();
+        }
         showToast("Save imported. Welcome to the new device.");
       } else {
         showToast("That code didn't parse — your current save is untouched.");
@@ -819,9 +847,10 @@ app.addEventListener("click", (e) => {
     if (imported) {
       state = imported;
       creationNotice = "";
-      saveGame(state);
-      resetBeatBaseline();
-      welcomeBack();
+      if (!welcomeBack()) {
+        saveGame(state);
+        resetBeatBaseline();
+      }
       draw();
     } else {
       creationNotice = t(creationLang, "creation.importBad");
@@ -929,7 +958,11 @@ window.setInterval(() => {
 
 window.setInterval(() => {
   if (!state) return;
-  saveGame(state);
+  // v1.52.2 QA: never re-stamp the save while hidden — the clock is
+  // paused, nothing changed, and stamping would erase the absence
+  // the offline catch-up is meant to simulate. The hide transition
+  // already saved.
+  if (!document.hidden) saveGame(state);
   // While the tab sits hidden the game clock pauses, but a promise
   // due tomorrow is already known — this throttled interval still
   // gets its ping out (deduped and capped by the gate).

@@ -65,7 +65,7 @@ const ENCOUNTERED: Record<string, (s: GameState) => boolean> = {
   heirloomCard: (s) => Object.keys(s.heirlooms ?? {}).length >= 1,
   // Business.
   scheduling: (s) =>
-    (s.calendar?.pins.length ?? 0) > 0 ||
+    (s.calendar?.pins.some((p) => !p.auto) ?? false) ||
     (s.calendar?.stats?.kept ?? 0) + (s.calendar?.stats?.slipped ?? 0) + (s.calendar?.stats?.buffered ?? 0) > 0,
   gasCard: (s) => (s.juggleStats?.trips ?? 0) > 0,
   serviceCard: (s) => (s.juggleStats?.serviceCompleted ?? 0) >= 1,
@@ -96,12 +96,18 @@ const ENCOUNTERED: Record<string, (s: GameState) => boolean> = {
     ),
 };
 
-/** Every card the career has collected: sim-event record ∪ derived. */
+/** Every card the career has collected: sim-event record ∪ derived.
+ * Derived collections latch into the record (v1.52.2) — a card
+ * earned is earned, even if the predicate later un-happens
+ * (break policy changed back, fleet sold, population dipped). */
 export function collectedCardIds(state: GameState): Set<string> {
   const collected = new Set<string>(state.unlockedCards ?? []);
   for (const card of CARDS) {
     if (collected.has(card.id)) continue;
-    if (ENCOUNTERED[card.id]?.(state)) collected.add(card.id);
+    if (ENCOUNTERED[card.id]?.(state)) {
+      collected.add(card.id);
+      (state.unlockedCards ??= []).push(card.id);
+    }
   }
   return collected;
 }
