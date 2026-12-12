@@ -30,7 +30,7 @@ import { levelFromXp, skillLevel, xpForLevel } from "../src/game/skills";
 import { GROUND_ORDER, developerTerms, groundBlocker, lotStageLabel, nextGroundTask, tradeStageLabel } from "../src/game/groundwork";
 import { askingPriceFor, buildNeeds, logQuality, lotCarryPerDay } from "../src/game/sales";
 import { dayOf, daysToMinutes } from "../src/game/clock";
-import { pinPlan, unpinPlan, setCalendarBinding, startResearch } from "../src/game/actions";
+import { pinPlan, unpinPlan, setAppetite, setCalendarBinding, startResearch } from "../src/game/actions";
 import { CHALLENGES, TECH_TREE, dailyMagnate, energyScoreOf, hasTech, isMagnate, magnateTerms, researchBlocker, techBidBonus, techDeficiencyMult, techFramingMult, techLumberMult, techSaleMult, techSurveyMult } from "../src/game/magnate";
 import {
   HEIRLOOMS,
@@ -51,7 +51,7 @@ import { equipHeirloom, maintainHeirloom } from "../src/game/actions";
 import { STORY_BEATS, dailyStory, presentedBeat, storyBeatById, storyQueueLength } from "../src/game/story";
 import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { scenarioProgress } from "../src/game/scenarios";
-import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
+import { PLAN_HORIZON_DAYS, appetiteOf, autoPlan, decisionWaiting, offerChoice, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { CARD_THEMES, cardCollected, codexShelves, collectedCardIds } from "../src/game/codex";
 import { ANCHOR_ZONES, CREEP_CAP, chargeBastion, repayDeferredUpkeep, SOVEREIGN_SEAL_TARGET, anchorZonesOnline, creepOf, creepSpreadPerDay, defenseRating, exoticOf, expeditionsOf, fortDefense, fortTier, isBound, isFractured, resonanceStrength, salvagePriceMult, specPower, toolLevelOf } from "../src/game/aegis";
 import { repairBastion, startAnchorZone, startBloomSealing, startExpedition, startFortification, startSealing, upgradeTool } from "../src/game/actions";
@@ -10538,6 +10538,118 @@ describe("v1.51 Material Gains — piece rates & the aggregate pile", () => {
     s.prefs = { ...(s.prefs ?? {}), language: "fr", siteView: "yard" } as never;
     const fr = renderGame(s, "site", null);
     expect(fr).toContain("Tas de granulats");
+    expect(missingFrKeys()).toEqual([]);
+  });
+});
+
+describe("v1.52 auto-scheduling — appetite dial, auto-plan, paused decisions", () => {
+  const career = (seed = 42) =>
+    newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed, careerStart: true });
+
+  it("the foreman auto-plans held gigs around inspection waits; no work, no calendar", () => {
+    const idle = career(3);
+    autoPlan(idle);
+    expect(idle.calendar).toBeUndefined(); // isolation: nothing held, untouched
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    autoPlan(s);
+    const auto = s.calendar!.pins.filter((pin) => pin.auto);
+    expect(auto.length).toBeGreaterThan(0);
+    expect(auto.every((pin) => pin.day >= dayOf(s.time))).toBe(true);
+    // Cover work never plans before its inspection resolves.
+    const p = activeProjects(s)[0];
+    p.inspectionDueAt = s.time + daysToMinutes(3);
+    p.inspectionKind = "framing";
+    autoPlan(s);
+    const cover = s.calendar!.pins.filter(
+      (pin) => pin.auto && ["insulate", "hangWalls", "hangCeilings", "tape"].includes(pin.task!),
+    );
+    expect(cover.every((pin) => pin.day >= dayOf(s.time) + 3)).toBe(true);
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("The foreman plans the week");
+    expect(html).toContain("Steady");
+  });
+
+  it("appetite dial: Light holds one site, Loaded stacks and strain collects", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    const today = dayOf(s.time);
+    expect(appetiteOf(s)).toBe("steady"); // absent reads Steady on old saves
+    const light = setAppetite(s, "light");
+    expect(light.ok).toBe(true);
+    const lightSites = new Set(
+      s.calendar!.pins.filter((pin) => pin.auto && pin.day === today).map((pin) => pin.projectId),
+    );
+    expect(lightSites.size).toBeLessThanOrEqual(1);
+    const loaded = setAppetite(s, "loaded");
+    expect(loaded.ok ? loaded.message : "").toContain("dock");
+    const loadedSites = new Set(
+      s.calendar!.pins.filter((pin) => pin.auto && pin.day === today).map((pin) => pin.projectId),
+    );
+    expect(loadedSites.size).toBe(2); // both gigs stacked on one body
+    expect(juggleStrain(s).level).toBeGreaterThanOrEqual(1);
+    expect(juggleStrain(s).reason).toContain("Loaded appetite");
+    // Dial survives a save round-trip; garbage appetite drops.
+    const back = deserialize(serialize(s))!;
+    expect(appetiteOf(back)).toBe("loaded");
+    const raw = JSON.parse(serialize(s));
+    raw.calendar.appetite = "ravenous";
+    expect(appetiteOf(deserialize(JSON.stringify(raw))!)).toBe("steady");
+  });
+
+  it("manual pins override the auto-plan until cleared; auto pins can't be unpinned", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    autoPlan(s);
+    const p = activeProjects(s)[0];
+    const task = gigNextTask(p)!;
+    const today = dayOf(s.time);
+    expect(pinPlan(s, "project", p.id, task, today + 5).ok).toBe(true);
+    autoPlan(s);
+    const pins = s.calendar!.pins.filter((pin) => pin.projectId === p.id && pin.task === task);
+    expect(pins).toHaveLength(1);
+    expect(pins[0].auto).toBeUndefined();
+    expect(pins[0].day).toBe(today + 5);
+    const autoPin = s.calendar!.pins.find((pin) => pin.auto)!;
+    expect(unpinPlan(s, autoPin.id).ok).toBe(false);
+    expect(unpinPlan(s, pins[0].id).ok).toBe(true);
+    autoPlan(s); // override cleared: the foreman plans it again
+    expect(s.calendar!.pins.some((pin) => pin.auto && pin.task === task)).toBe(true);
+  });
+
+  it("decisions queue behind the open card, promote in order, overflow lapses oldest-first", () => {
+    const s = career(9);
+    const mk = (id: string) => ({
+      id,
+      title: `Decision ${id}`,
+      body: "Choose.",
+      options: [
+        { id: "refuse", label: "Refuse" },
+        { id: "pay", label: "Pay" },
+      ],
+    });
+    offerChoice(s, mk("bribe"));
+    offerChoice(s, mk("dumping"));
+    offerChoice(s, mk("shortcut"));
+    expect(s.pendingChoice!.id).toBe("bribe");
+    expect(s.choiceQueue!.map((c) => c.id)).toEqual(["dumping", "shortcut"]);
+    expect(decisionWaiting(s)).toBe(true);
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("⏸ Clock paused");
+    expect(html).toContain("2 more waiting");
+    expect(resolveChoice(s, "bribe", "refuse").ok).toBe(true);
+    expect(s.pendingChoice!.id).toBe("dumping"); // promoted, clock stays paused
+    // Overflow: queue caps at 4, oldest lapses with a log note.
+    for (const id of ["a", "b", "c", "d", "e"]) offerChoice(s, mk(id));
+    expect(s.choiceQueue).toHaveLength(4);
+    expect(s.log.some((l) => l.title === "Decision lapsed")).toBe(true);
+    // FR dial labels are concise and complete.
+    s.prefs = { ...(s.prefs ?? {}), language: "fr" } as never;
+    const fr = renderGame(s, "site", null);
+    expect(fr).toContain("Régulier");
+    expect(fr).toContain("Horloge en pause");
     expect(missingFrKeys()).toEqual([]);
   });
 });

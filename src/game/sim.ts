@@ -102,7 +102,7 @@ import {
   strainBodyFactor,
 } from "./attributes";
 import { runPolicies } from "./policies";
-import { calendarOf, dailyPlan } from "./calendar";
+import { calendarOf, dailyPlan, offerChoice } from "./calendar";
 import {
   CURE_DAYS,
   CURE_DAYS_WINTER,
@@ -1063,7 +1063,7 @@ function stepWorld(
           // decision: the licensed, manifested way costs money; the
           // empty lot across the road doesn't. (Skipped entirely if
           // another choice is already waiting on the player.)
-          state.pendingChoice = {
+          offerChoice(state, {
             id: "dumping",
             title: "Excess soil",
             body: `${p.name} has a hole's worth of excess soil. Proper disposal — manifest, licensed carrier, clean-fill site — costs $450. The empty lot across the road costs nothing.`,
@@ -1072,7 +1072,7 @@ function stepWorld(
               { id: "dump", label: "Dump it in the lot — free" },
             ],
             projectId: p.id,
-          };
+          });
         }
         if (p.plot?.pastUse === "demolished" && rng.chance(0.3)) {
           state.cash += 300;
@@ -2435,7 +2435,7 @@ function dailyWorld(state: GameState, today: number): void {
     if (target && rng.chance(0.08)) {
       state.lastPoachDay = today;
       const rival = rng.pick(RIVALS);
-      state.pendingChoice = {
+      offerChoice(state, {
         id: "poach",
         title: "A headhunter calls",
         body: `${rival.name} has made ${target.name} an offer — more money, a shorter drive, and your training walking out the door with them. Matching it costs you 20% more on their wage, forever. Letting them go costs you the hand.`,
@@ -2445,7 +2445,7 @@ function dailyWorld(state: GameState, today: number): void {
         ],
         workerId: target.id,
         refName: rival.name,
-      };
+      });
     }
   }
 }
@@ -2582,7 +2582,7 @@ function dailyLife(state: GameState, today: number, rng: Rng): void {
       }
       if (today >= cb.dueDay && !state.pendingChoice && rng.chance(0.4)) {
         cb.fired = true;
-        state.pendingChoice = {
+        offerChoice(state, {
           id: "callback",
           title: "Warranty callback",
           body: `A year on, the call comes in: nail pops and a cracked seam at ${cb.name}. It's inside the warranty window, and the GC remembers whose board it is. Fixing it costs $260 and an afternoon.`,
@@ -2592,7 +2592,7 @@ function dailyLife(state: GameState, today: number, rng: Rng): void {
           ],
           gcId: cb.gcId,
           refName: cb.name,
-        };
+        });
       }
     }
   }
@@ -2669,7 +2669,7 @@ function dailyLife(state: GameState, today: number, rng: Rng): void {
   ) {
     // The one-shot organizing drive. One shot, whatever happens.
     state.organizingDone = true;
-    state.pendingChoice = {
+    offerChoice(state, {
       id: "organizing",
       title: "An organizing drive",
       body: "Cards are circulating on your sites. Your crew has been talking to an organizer — polite, prepared, and not going away. How you answer will be remembered either way.",
@@ -2677,7 +2677,7 @@ function dailyLife(state: GameState, today: number, rng: Rng): void {
         { id: "recognize", label: "Recognize the union voluntarily" },
         { id: "resist", label: "Resist the drive" },
       ],
-    };
+    });
   }
 }
 
@@ -3091,7 +3091,7 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
   // while another choice is already waiting.
   const inspectionPending = activeProjects(state).some((x) => x.inspectionDueAt !== undefined);
   if ((inspectionPending || riskOf(state) > 30) && rng.chance(0.1)) {
-    state.pendingChoice = {
+    offerChoice(state, {
       id: "bribe",
       title: "A quiet word",
       body: "The clerk at the inspections desk lowers his voice: for $300, your re-inspection could move to the front of the queue. Nobody would know. Probably.",
@@ -3099,12 +3099,12 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
         { id: "refuse", label: "Refuse — we wait our turn" },
         { id: "pay", label: "Pay the $300" },
       ],
-    };
+    });
     return;
   }
   const candidate = activeProjects(state).find((x) => !x.solo);
   if (candidate && rng.chance(0.1)) {
-    state.pendingChoice = {
+    offerChoice(state, {
       id: "shortcut",
       title: "The undocumented shortcut",
       body: `Your project manager suggests skipping the vapour-barrier photo documentation on ${candidate.name}. Nobody ever asks for the photos, he says, and it saves $600 in time.`,
@@ -3113,7 +3113,7 @@ function maybeFireDailyEvent(state: GameState, rng: Rng): void {
         { id: "accept", label: "Accept — save the $600" },
       ],
       projectId: candidate.id,
-    };
+    });
     return;
   }
 

@@ -144,6 +144,10 @@ progress bars, skill medallions with fill, town meters as gauges,
 phase-tinted rows, 52px primary actions. Icons always paired with
 labels; motion gated by prefers-reduced-motion. Presentation only.
 
+## v1.52 Auto-Scheduling
+
+Manual calendar placement didn't survive the time scaling (1 real second = 1 game minute), so the foreman plans the week now: phases auto-plan onto days around inspection waits and cures, the week strip is a readout (⚙ planned, 📌 your override), and you set one appetite dial — 🌿 Light (one promise, buffer everywhere), ⚖️ Steady (buffer kept, the default), 🔥 Loaded (deliberate double-booking with strain and dock risk shown before you turn it). Manual pins remain as overrides, honoured until cleared or done. Decision cards pause the clock while open (⏸ badge, announced to screen readers) and queue behind each other instead of expiring unread in under 3 real seconds; order/bid adjustments lock out while paused so the pause is for reading, not market-scumming. Offline behaviour is unchanged.
+
 ## v1.51 Piece Rates & the Aggregate Pile
 
 Material Gains phases 0–1 (Richard's ruling, consult audit favourable).

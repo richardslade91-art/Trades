@@ -1,4 +1,5 @@
 import { totalLevel } from "./skills";
+import { offerChoice } from "./calendar";
 import type { Rng } from "./rng";
 import type {
   AegisState,
@@ -1456,7 +1457,7 @@ function armBinding(state: GameState, today: number, offline: boolean): AegisEve
   if (today < (aegis.bindingDeferUntilDay ?? 0)) return [];
   if (aegis.sovereignArmedDay === today) return [];
   aegis.sovereignArmedDay = today;
-  state.pendingChoice = {
+  offerChoice(state, {
     id: "aegisBinding",
     title: "The Sovereign sealing",
     body: "Sixty tiles sealed. Bev reads the ledger twice, then looks at the sky the way she did the first day. \"It's not closed,\" she says. \"It'll never be closed. But it's... weather now, isn't it? Something you build around.\" The Binding joins the two environments into one system: the rifts persist as a natural hindrance — slower creep, weaker gatherings, longer quiet — and the calm that returns is the mature kind, with dangers rising inside it on a longer wave. It is permanent. Deferring costs nothing; the question returns in 30 days.",
@@ -1464,7 +1465,7 @@ function armBinding(state: GameState, today: number, offline: boolean): AegisEve
       { id: "bind", label: "Bind them — let the Rift become weather" },
       { id: "defer", label: "Not yet — the wound still needs watching" },
     ],
-  };
+  });
   return [
     {
       kind: "warn",
@@ -1659,7 +1660,7 @@ export function dailyAegis(
       state.aegis?.offeredDay !== today
     ) {
       state.aegis = { ...(state.aegis ?? {}), offeredDay: today };
-      state.pendingChoice = {
+      offerChoice(state, {
         id: "aegisTurn",
         title: "Something's wrong with the sky",
         body: "Bev doesn't knock. \"You've built enough of this town that people look at you when they're scared,\" she says. \"So look up, and tell me what you see.\" The sky over the water tower is wrong in a way that has no trade name yet. Facing it changes the world permanently for this career — towns become bastions, the work becomes reconstruction and defence, and there is no road back to the calm. Not yet costs nothing: the question will return in 30 days, and Act I remains a complete life.",
@@ -1667,7 +1668,7 @@ export function dailyAegis(
           { id: "face", label: "Face it — whatever is coming, we build against it" },
           { id: "defer", label: "Not yet — the calm is worth keeping a while longer" },
         ],
-      };
+      });
       events.push({
         kind: "warn",
         title: "Something's wrong with the sky",
@@ -1838,7 +1839,7 @@ export function dailyAegis(
     } else if (!f.musterAsked && !f.muster && !offline && !state.pendingChoice && f.breachDay - today <= 2) {
       f.musterAsked = true;
       const city = cityOfTown(state, f.town);
-      state.pendingChoice = {
+      offerChoice(state, {
         id: "aegisMuster",
         title: `Muster at ${city?.name ?? f.town}`,
         body: `The tier ${f.tier} Rift breaches in ${f.breachDay - today} day${f.breachDay - today === 1 ? "" : "s"}: strength about ${f.strength} against a Defense Rating of ${defenseRating(state, f.town)}. How does the crew meet it? Holding risks named people. Evacuating risks the structure instead. Overloading the pylons burns integrity for strength, and the risk rises with the light.`,
@@ -1847,7 +1848,7 @@ export function dailyAegis(
           { id: "evacuate", label: "Evacuate the outer works — nobody stands" },
           { id: "overload", label: "Overload the pylons — burn bright, pay in integrity" },
         ],
-      };
+      });
       events.push({
         kind: "warn",
         title: "The muster question",

@@ -168,8 +168,13 @@ import {
   techDef,
 } from "../game/magnate";
 import {
+  APPETITES,
+  APPETITE_INFO,
   PLAN_HORIZON_DAYS,
+  appetiteForecast,
+  appetiteOf,
   bindingEarned,
+  choiceQueueOf,
   pinBufferDays,
   pinLabel,
   pinsOf,
@@ -1244,7 +1249,7 @@ function liveView(state: GameState): string {
     <section class="card choice">
       <h2>${esc(live.prompt.title)}</h2>
       <p>${esc(live.prompt.body)}</p>
-      <p class="warn small">Answer within ${Math.max(0, Math.ceil(live.prompt.expiresAt - state.time))} min — unanswered, the day decides for you.</p>
+      <p class="warn small"><span class="chip">⏸ Clock paused</span> Take your time — no timer while you read.</p>
       <div class="row wrap">
         ${live.prompt.options.map((o) => `<button data-action="live-prompt" data-id="${esc(o.id)}">${esc(o.label)}</button>`).join("")}
       </div>
@@ -1343,13 +1348,15 @@ function mgPanel(state: GameState, p: Project): string {
 function choiceCard(state: GameState): string {
   const c = state.pendingChoice;
   if (!c) return "";
+  const waiting = choiceQueueOf(state).length;
   return `
     <section class="card choice">
-      <h2>${esc(c.title)}</h2>
+      <div class="line"><h2>${esc(c.title)}</h2><span class="chip">${t(lang, "choice.paused")}</span></div>
       <p>${esc(c.body)}</p>
       <div class="row wrap">
         ${c.options.map((o) => `<button data-action="choice" data-id="${esc(o.id)}">${esc(o.label)}</button>`).join("")}
       </div>
+      ${waiting > 0 ? `<p class="muted small">${waiting} ${t(lang, "choice.waiting")}</p>` : `<p class="muted small">${t(lang, "choice.waiting").split("·")[1]?.trim() ?? ""}</p>`}
     </section>`;
 }
 
@@ -1375,7 +1382,7 @@ function storyCard(state: GameState): string {
         ${def.options.map((o) => `<button data-action="story-answer" data-id="${def.id}" data-a="${esc(o.id)}">${esc(fr ? o.labelFr : o.label)}</button>`).join("")}
         <button class="small" data-action="story-dismiss" data-id="${def.id}">${fr ? "Plus tard" : "Not now"} — ${esc(fr ? (defaultLabel?.labelFr ?? "") : (defaultLabel?.label ?? ""))}</button>
       </div>
-      <p class="muted small">${fr ? "Le travail n'arrête pas pour ça. Laisser passer, c'est choisir la réponse par défaut, ci-dessus." : "The work doesn't stop for this. Letting it pass chooses the default answer, shown above."}</p>
+      <p class="muted small"><span class="chip">${fr ? "⏸ Horloge en pause" : "⏸ Clock paused"}</span> ${fr ? "Prenez votre temps. Laisser passer, c'est choisir la réponse par défaut, ci-dessus." : "Take your time. Letting it pass chooses the default answer, shown above."}</p>
     </section>`);
 }
 
@@ -1455,7 +1462,9 @@ function prologueSite(state: GameState, ui: RenderUiState = {}): string {
   const act = activeProjects(state);
   const gigCards = jobRows(state, act, ui);
   const noGig = act.length ? "" : `<p class="muted">No gig on the go. The Bids tab is your gig board.</p>`;
-  return bev + status + dispatchCard(state) + plannerCard(state) + next + gigCards + noGig;
+  // v1.52: decision cards ride the prologue face too — the
+  // clock pauses on them, so they must never hide.
+  return bev + choiceCard(state) + storyCard(state) + status + dispatchCard(state) + plannerCard(state) + next + gigCards + noGig;
 }
 
 /** The permanent work record: lifetime counters, rival tallies, GC
@@ -2918,7 +2927,7 @@ function dispatchCard(state: GameState): string {
     for (const pin of pinsOf(state).filter((x) => x.day === day)) {
       const buffer = pinBufferDays(state, pin);
       marks.push(
-        `<span class="week-mark plan${pin.honouredDay !== undefined ? " kept" : ""}">📌 ${esc(pinLabel(state, pin))}${buffer !== null && buffer > 0 ? ` · ${buffer}d buffer` : ""}${pin.slipped ? ` · slipped ×${pin.slipped}` : ""}</span>`,
+        `<span class="week-mark plan${pin.honouredDay !== undefined ? " kept" : ""}">${pin.auto ? "⚙" : "📌"} ${esc(pinLabel(state, pin))}${buffer !== null && buffer > 0 ? ` · ${buffer}d buffer` : ""}${pin.slipped ? ` · slipped ×${pin.slipped}` : ""}</span>`,
       );
     }
     return `<div class="week-cell ${i === 0 ? "today" : ""}"><strong>Day ${day}</strong>${marks.join("") || `<span class="muted">—</span>`}</div>`;
@@ -2945,9 +2954,16 @@ function dispatchCard(state: GameState): string {
  */
 function plannerCard(state: GameState): string {
   const pins = [...pinsOf(state)].sort((a, b) => a.day - b.day || a.id - b.id);
+  const manual = pins.filter((pin) => !pin.auto);
+  const auto = pins.filter((pin) => pin.auto);
   const stats = state.calendar?.stats;
   const binding = planBinding(state);
   const earned = bindingEarned(state);
+  const appetite = appetiteOf(state);
+  const dial = APPETITES.map(
+    (a) =>
+      `<button data-action="appetite" data-value="${a}" aria-pressed="${a === appetite}" class="${a === appetite ? "primary" : ""}">${APPETITE_INFO[a].glyph} ${t(lang, `appetite.${a}` as never)}</button>`,
+  ).join("");
   const rows = plannablePhases(state)
     .map((r) => {
       const task = r.kind === "lot" ? r.groundTask! : r.task!;
@@ -2972,23 +2988,23 @@ function plannerCard(state: GameState): string {
       </div>`;
     })
     .join("");
-  const pinRows = pins
-    .map((pin) => {
-      const warnings = planWarnings(state, pin);
-      const buffer = pinBufferDays(state, pin);
-      return `<div class="dispatch-row">
+  const pinRow = (pin: (typeof pins)[number]) => {
+    const warnings = pin.auto ? [] : planWarnings(state, pin);
+    const buffer = pinBufferDays(state, pin);
+    return `<div class="dispatch-row">
         <div class="dispatch-main">
-          <strong>Day ${pin.day} — ${esc(pinLabel(state, pin))}</strong>
-          <span class="muted">${pin.honouredDay !== undefined ? "Kept — crew took it up as planned." : binding ? "Binding — the foreman's board prefers this on its day." : "Advisory — a plan, not an assignment."}${buffer !== null ? (buffer > 0 ? ` Buffer ${buffer} day${buffer === 1 ? "" : "s"} before the promise.` : buffer === 0 ? " No buffer — planned on the promise day itself." : ` Planned ${-buffer} day${buffer === -1 ? "" : "s"} past the promise.`) : ""}${pin.slipped ? ` Slipped ×${pin.slipped}.` : ""}</span>
+          <strong>Day ${pin.day} — ${pin.auto ? "⚙" : "📌"} ${esc(pinLabel(state, pin))}</strong>
+          <span class="muted">${pin.auto ? "Foreman's plan — replans every morning around inspection waits." : pin.honouredDay !== undefined ? "Kept — crew took it up as planned." : binding ? "Binding — the foreman's board prefers this on its day." : "Your override — honoured until cleared or done."}${buffer !== null ? (buffer > 0 ? ` Buffer ${buffer} day${buffer === 1 ? "" : "s"} before the promise.` : buffer === 0 ? " No buffer — planned on the promise day itself." : ` Planned ${-buffer} day${buffer === -1 ? "" : "s"} past the promise.`) : ""}${pin.slipped ? ` Slipped ×${pin.slipped}.` : ""}</span>
           ${warnings.map((w) => `<span class="warn-text">⚠ ${esc(w)}</span>`).join("")}
         </div>
-        <div class="dispatch-hop"><button data-action="plan-unpin" data-id="${pin.id}">Unpin</button></div>
+        ${pin.auto ? "" : `<div class="dispatch-hop"><button data-action="plan-unpin" data-id="${pin.id}">Unpin</button></div>`}
       </div>`;
-    })
-    .join("");
+  };
   return `<section class="card planner">
-    <div class="card-head"><h3>The Calendar</h3><span class="chip">${pins.length} pin${pins.length === 1 ? "" : "s"} · ${binding ? "binding" : "advisory"}</span></div>
-    <p class="muted">Plan phases onto days, two weeks out. Double-book if you dare — the calendar shows the collision and strain collects the bill. Buffer is not laziness.</p>
+    <div class="card-head"><h3>The Calendar</h3><span class="chip">${APPETITE_INFO[appetite].glyph} ${t(lang, `appetite.${appetite}` as never)} · ${auto.length} planned${manual.length ? ` · ${manual.length} override${manual.length === 1 ? "" : "s"}` : ""}</span></div>
+    <p class="muted">The foreman plans the week — phases flow around inspection waits, and the strip above is the readout. You set the appetite; pin a phase yourself only to override. Buffer is not laziness.</p>
+    <div class="row wrap" role="group" aria-label="${t(lang, "appetite.title")}">${dial}</div>
+    <p class="muted small">${esc(APPETITE_INFO[appetite].blurb)} ${esc(appetiteForecast(state, appetite))}</p>
     ${
       earned
         ? `<p><button data-action="plan-binding" data-value="${binding ? "0" : "1"}">${binding ? "Make the plan advisory" : "Make the plan binding"}</button>
@@ -2996,8 +3012,9 @@ function plannerCard(state: GameState): string {
         : `<p class="muted small">Binding plans are earned by putting a foreman or project manager on staff — somebody has to run the board. Until then the calendar advises and you drive.</p>`
     }
     ${stats && stats.kept + stats.slipped + stats.buffered > 0 ? `<p class="muted small">Plan record: ${stats.kept} kept · ${stats.slipped} slipped · ${stats.buffered} buffered promise${stats.buffered === 1 ? "" : "s"} kept.</p>` : ""}
-    ${pinRows}
-    ${rows || `<p class="muted">Nothing to plan — hold a gig, win a contract, or buy the subdivision and the phases appear here.</p>`}
+    ${manual.map(pinRow).join("")}
+    ${auto.map(pinRow).join("")}
+    ${rows ? `<p class="muted small">Override the foreman: pin a phase to a day and the plan honours it until cleared or done.</p>${rows}` : `<p class="muted">Nothing to plan — hold a gig, win a contract, or buy the subdivision and the foreman's plan appears here.</p>`}
   </section>`;
 }
 

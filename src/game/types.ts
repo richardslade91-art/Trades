@@ -1223,13 +1223,26 @@ export interface PlanPin {
   honouredDay?: number;
   /** How many times the pin has slipped a day. */
   slipped?: number;
+  /** v1.52: placed by the foreman's auto-plan, rebuilt daily.
+   * Absent = a manual pin — an override the auto-plan honours
+   * until cleared or completed. */
+  auto?: boolean;
 }
+
+/** v1.52 Auto-Scheduling: how much work the foreman stacks.
+ * Light = one promise with buffer; Steady = buffer kept;
+ * Loaded = deliberate double-booking, strain and dock risk
+ * shown up front. Absent on old saves reads as Steady. */
+export type Appetite = "light" | "steady" | "loaded";
 
 export interface CalendarState {
   /** Binding execution: the foreman's board prefers pinned work.
    * Earned with a foreman/PM on staff (delegation-consistent);
    * absent/false = advisory — pins warn and teach, never assign. */
   binding?: boolean;
+  /** v1.52 appetite dial. Absent = Steady (the auto-plan runs
+   * either way; the dial only sets how hard it stacks). */
+  appetite?: Appetite;
   pins: PlanPin[];
   nextPinId?: number;
   stats?: { kept: number; slipped: number; buffered: number };
@@ -2130,6 +2143,12 @@ export interface GameState {
   riskBand?: number;
   /** The integrity decision currently waiting on the player, if any. */
   pendingChoice?: PendingChoice | null;
+  /** v1.52: decisions waiting behind the open card, oldest
+   * first, capped (overflow lapses oldest-first with a log
+   * note). Absent = none waiting. The clock pauses online
+   * while a decision card is open; offline auto-resolves as
+   * before and never queues beyond what the sim offers. */
+  choiceQueue?: PendingChoice[];
   /* --- Education, markets & ledgers (v1.4). All optional; the
    * lazy accessors in state.ts backfill old saves. --- */
   /** Named people (Bev, Brent, Dana, Gord) and their opinion of

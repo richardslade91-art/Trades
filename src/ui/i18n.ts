@@ -193,6 +193,12 @@ const STRINGS = {
     "picker.grade": "Material grade",
     "picker.lotGrade": "Consumable grade",
     "picker.pinDay": "Pin to day…",
+    "appetite.title": "Appetite",
+    "appetite.light": "Light",
+    "appetite.steady": "Steady",
+    "appetite.loaded": "Loaded",
+    "choice.paused": "⏸ Clock paused",
+    "choice.waiting": "more waiting · no timer while you read",
     "picker.today": "Today",
     "picker.breaks": "Break policy",
     "picker.focus": "Focus trade",
@@ -484,6 +490,12 @@ const STRINGS = {
     "picker.grade": "Qualité du matériau",
     "picker.lotGrade": "Qualité des consommables",
     "picker.pinDay": "Épingler au jour…",
+    "appetite.title": "Appétit",
+    "appetite.light": "Léger",
+    "appetite.steady": "Régulier",
+    "appetite.loaded": "Chargé",
+    "choice.paused": "⏸ Horloge en pause",
+    "choice.waiting": "en attente · aucun minuteur pendant la lecture",
     "picker.today": "Aujourd'hui",
     "picker.breaks": "Politique de pauses",
     "picker.focus": "Métier principal",
@@ -921,6 +933,24 @@ export const PHRASES: Record<string, string> = {
   "Pin to day": "Épingler au jour",
   Unpin: "Désépingler",
   "The Calendar": "Le calendrier",
+  "The foreman plans the week — phases flow around inspection waits, and the strip above is the readout. You set the appetite; pin a phase yourself only to override. Buffer is not laziness.":
+    "Le contremaître planifie la semaine — les phases coulent autour des attentes d'inspection, et la bande ci-dessus est le résumé. Vous réglez l'appétit; épinglez une phase vous-même seulement pour passer outre. Le tampon n'est pas de la paresse.",
+  "One promise at a time, buffer everywhere. Lower income, calm calendar.":
+    "Une promesse à la fois, du tampon partout. Revenu moindre, calendrier calme.",
+  "Promises kept with buffer. The foreman plans around inspection waits.":
+    "Promesses tenues avec tampon. Le contremaître planifie autour des attentes d'inspection.",
+  "Deliberate stacking: more sites than hands, strain and dock risk up front.":
+    "Empilement délibéré : plus de sites que de mains, tension et risque de retenue affichés d'avance.",
+  "Foreman's plan — replans every morning around inspection waits.":
+    "Plan du contremaître — replanifié chaque matin autour des attentes d'inspection.",
+  "Your override — honoured until cleared or done.":
+    "Votre passage outre — honoré jusqu'à effacement ou achèvement.",
+  "Override the foreman: pin a phase to a day and the plan honours it until cleared or done.":
+    "Passez outre le contremaître : épinglez une phase à un jour et le plan l'honore jusqu'à effacement ou achèvement.",
+  "Nothing to plan — hold a gig, win a contract, or buy the subdivision and the foreman's plan appears here.":
+    "Rien à planifier — prenez un contrat, gagnez un chantier ou achetez le lotissement et le plan du contremaître paraîtra ici.",
+  "Take your time — no timer while you read.":
+    "Prenez votre temps — aucun minuteur pendant la lecture.",
   "Premium spec": "Spécification premium",
   Complete: "Terminé",
   Excavated: "Excavé",

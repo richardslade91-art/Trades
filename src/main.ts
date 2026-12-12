@@ -1,12 +1,14 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderAggregate, orderMaterials, acceptHaul, setKeepExcessFill, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, setSiteView, setCrewView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startAnchorZone, startFortification, startSealing, startBloomSealing, startExpedition, upgradeTool, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderAggregate, orderMaterials, acceptHaul, setKeepExcessFill, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, setSiteView, setCrewView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startAnchorZone, startFortification, startSealing, startBloomSealing, startExpedition, upgradeTool, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, setAppetite, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
+import { decisionWaiting } from "./game/calendar";
+import { presentedBeat } from "./game/story";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { DEFAULT_CREATION_CHOICES, creationNewGameOptions, renderCreation, renderGame, type CreationChoices, type Tab } from "./ui/render";
-import type { BreakPolicy, PolicyId, CertId, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, HeirloomId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, FortKind, AnchorZoneId, TradeComponentId, SiteView, CrewView } from "./game/types";
+import type { Appetite, BreakPolicy, PolicyId, CertId, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, HeirloomId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, FortKind, AnchorZoneId, TradeComponentId, SiteView, CrewView } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
 import { formatMoneyLang, langOf, localizeText, t } from "./ui/i18n";
 import {
@@ -332,8 +334,32 @@ app.addEventListener(
  * (v1.45): a picker change fills the dataset field the button
  * it replaced carried (data-value-field names it) and runs the
  * identical case. Empty picker value = placeholder, no action. */
+/** v1.52: a decision card open pauses the online clock —
+ * 30 game-minutes is under 3 real seconds, so reading time
+ * is real time now. Story beats and live-shift prompts count
+ * as decision cards. Offline catch-up is untouched. */
+const decisionPaused = (): boolean =>
+  !!state && (decisionWaiting(state) || presentedBeat(state) !== null);
+
+/** While paused, free order/bid adjustments lock out — the
+ * pause is for reading, not pause-scumming the market. The
+ * decision itself, tabs and prefs stay live. */
+const PAUSE_LOCKED = new Set([
+  "order", "order-aggregate", "bid", "gig", "refresh", "refresh-service",
+  "haul-accept", "fleet-buy", "supply-invest", "lot-package", "project-package",
+  "policy-toggle", "policy-rule", "appetite", "plan-pin", "plan-unpin", "plan-binding",
+]);
+
 function runAction(d: Record<string, string | undefined>): void {
   if (!state) return;
+  if (d.action && PAUSE_LOCKED.has(d.action) && decisionPaused()) {
+    showToast(
+      langOf(state.prefs) === "fr"
+        ? "⏸ Horloge en pause — répondez à la décision d'abord."
+        : "⏸ Clock paused — answer the decision first.",
+    );
+    return;
+  }
   // Autoplay policy: the AudioContext is born/resumed here, inside
   // a real tap — never on load, never from a timer (v1.32).
   if (state.prefs?.sound) unlockAudio();
@@ -518,6 +544,9 @@ function runAction(d: Record<string, string | undefined>): void {
       break;
     case "plan-binding":
       handle(setCalendarBinding(state, d.value === "1"));
+      break;
+    case "appetite":
+      handle(setAppetite(state, (d.value ?? "steady") as Appetite));
       break;
     case "offline-assign":
       handle(setOfflineAssignment(state, Number(d.w), d.id as OfflineAssignment));
@@ -847,8 +876,25 @@ app.addEventListener("focusout", (e) => {
 // The clock: one real second is one game minute (times ?speed).
 // During a Live Shift the clock runs 15× — one shift (07:00–15:00)
 // in about 32 real minutes — and the shift settles itself at 15:00.
+let wasDecisionPaused = false;
 window.setInterval(() => {
   if (!state || document.hidden) return;
+  // v1.52: decision cards pause the clock; announce both edges
+  // to screen readers, redraw so the ⏸ badge stands.
+  const paused = decisionPaused();
+  if (paused !== wasDecisionPaused) {
+    wasDecisionPaused = paused;
+    const fr = langOf(state.prefs) === "fr";
+    srLive.textContent = paused
+      ? fr
+        ? "Horloge en pause. Une décision attend — aucun minuteur pendant la lecture."
+        : "Clock paused. A decision is waiting — no timer while you read."
+      : fr
+        ? "Horloge reprise."
+        : "Clock resumed.";
+    draw();
+  }
+  if (paused) return;
   const unlockedBefore = new Set(Object.keys(state.delegation?.unlocked ?? {}));
   advance(state, GAME_MINUTES_PER_REAL_SECOND * speed * (state.liveShift ? 15 : 1));
   /* Day rollover, announced once to screen readers (v1.31). */

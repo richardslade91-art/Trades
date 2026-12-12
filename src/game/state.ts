@@ -1332,12 +1332,15 @@ export function juggleStrain(state: GameState): JuggleStrain {
     const capacity = Math.max(1, state.workers.filter((w) => w.role !== "pm").length);
     if (sites > capacity) {
       const planLevel = (sites > capacity + 1 ? 2 : 1) as 1 | 2;
+      // v1.52: a Loaded appetite double-books by design — name
+      // the dial, not just the calendar, so the bill is legible.
+      const loaded = state.calendar?.appetite === "loaded";
       if (planLevel > strain.level) {
         strain.level = planLevel;
         strain.label = planLevel === 2 ? "Overwhelmed" : "Strained";
-        strain.reason = `Double-booked by your own calendar: ${sites} sites pinned today, ${capacity} hand${capacity === 1 ? "" : "s"} to stand on them — fatigue climbs faster and work gets sloppier. Buffer is not laziness.`;
+        strain.reason = `${loaded ? "Loaded appetite, double-booked on purpose" : "Double-booked by your own calendar"}: ${sites} sites planned today, ${capacity} hand${capacity === 1 ? "" : "s"} to stand on them — fatigue climbs faster and work gets sloppier. Buffer is not laziness.`;
       } else {
-        strain.reason += ` Your calendar double-books today too (${sites} sites, ${capacity} hands).`;
+        strain.reason += ` The plan double-books today too (${sites} sites, ${capacity} hands).`;
       }
     }
   }

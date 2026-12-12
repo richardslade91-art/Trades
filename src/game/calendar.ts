@@ -17,7 +17,7 @@ import {
   workerProject,
 } from "./state";
 import { addLog, framedOf, gigNextTask, insulatedOf, projectHung } from "./sim";
-import type { CalendarState, GameState, GroundTaskId, PlanPin, Project, TaskId, Worker } from "./types";
+import type { Appetite, CalendarState, GameState, GroundTaskId, PendingChoice, PlanPin, Project, TaskId, Worker } from "./types";
 
 /**
  * The Calendar (v1.25): binding phase scheduling. Richard's spec
@@ -39,6 +39,17 @@ import type { CalendarState, GameState, GroundTaskId, PlanPin, Project, TaskId, 
  *
  * With no pins this module is inert: no RNG, no cash, no
  * assignments — old saves play exactly as v1.24.
+ *
+ * v1.52 Auto-Scheduling (Richard, 2026-12-11): manual placement
+ * doesn't work at 1 real sec = 1 game min, so the foreman
+ * auto-plans phases onto days around inspection waits and the
+ * week strip becomes a readout. The player sets one dial —
+ * Light / Steady / Loaded appetite — instead of placing slots.
+ * The gamble survives: Loaded deliberately double-books, and
+ * strain (state.ts) collects exactly as it did for manual
+ * pins. Manual pins remain as overrides, honoured until
+ * cleared or completed. Decision cards pause the clock online
+ * (main.ts) and queue here instead of expiring unread.
  */
 
 /** Two-week planning horizon: today through today+13. */
@@ -299,6 +310,7 @@ export function notePlanWork(state: GameState, w: Worker): void {
   if (!cal?.pins.length) return;
   const today = dayOf(state.time);
   for (const pin of cal.pins) {
+    if (pin.auto) continue; // the foreman's plan is a readout, not a kept promise
     if (pin.day !== today || pin.honouredDay !== undefined) continue;
     const matches =
       pin.kind === "lot"
@@ -318,10 +330,17 @@ export function notePlanWork(state: GameState, w: Worker): void {
 export const PLAN_PIN_BONUS = 30;
 
 export const planBonusFor = (state: GameState, p: Project, task: TaskId): number => {
-  if (!planBinding(state)) return 0;
   const today = dayOf(state.time);
+  const binding = planBinding(state);
   const pinned = pinsOf(state).some(
-    (pin) => pin.kind === "project" && pin.projectId === p.id && pin.task === task && pin.day === today,
+    (pin) =>
+      pin.kind === "project" &&
+      pin.projectId === p.id &&
+      pin.task === task &&
+      pin.day === today &&
+      // v1.52: the foreman's auto-plan feeds the board whenever
+      // the board runs; manual pins still need binding to bind.
+      (pin.auto || binding),
   );
   if (!pinned) return 0;
   // Prefer, don't monopolize: once two hands are on the pinned
@@ -333,6 +352,203 @@ export const planBonusFor = (state: GameState, p: Project, task: TaskId): number
   return handsOn >= 2 ? 0 : PLAN_PIN_BONUS;
 };
 
+
+/* ---------- v1.52 Auto-Scheduling: appetite + auto-plan ---------- */
+
+export const APPETITES: Appetite[] = ["light", "steady", "loaded"];
+
+export const appetiteOf = (state: GameState): Appetite =>
+  state.calendar?.appetite ?? "steady";
+
+export interface AppetiteInfo {
+  label: string;
+  glyph: string;
+  /** Days of slack the plan tries to keep before a promise. */
+  bufferDays: number;
+  /** Days between successive phases of one job in the plan. */
+  phaseGapDays: number;
+  blurb: string;
+}
+
+export const APPETITE_INFO: Record<Appetite, AppetiteInfo> = {
+  light: {
+    label: "Light",
+    glyph: "🌿",
+    bufferDays: 2,
+    phaseGapDays: 2,
+    blurb: "One promise at a time, buffer everywhere. Lower income, calm calendar.",
+  },
+  steady: {
+    label: "Steady",
+    glyph: "⚖️",
+    bufferDays: 1,
+    phaseGapDays: 1,
+    blurb: "Promises kept with buffer. The foreman plans around inspection waits.",
+  },
+  loaded: {
+    label: "Loaded",
+    glyph: "🔥",
+    bufferDays: 0,
+    phaseGapDays: 0,
+    blurb: "Deliberate stacking: more sites than hands, strain and dock risk up front.",
+  },
+};
+
+/** Sites the auto-plan may stack on one day at this appetite.
+ * Loaded exceeds hands on purpose — that excess is what
+ * juggleStrain prices. Light holds one site whatever the crew. */
+export const appetiteSiteCap = (state: GameState, appetite: Appetite): number => {
+  const capacity = planCapacity(state);
+  return appetite === "light" ? 1 : appetite === "loaded" ? capacity + 2 : capacity;
+};
+
+const COVER_TASKS: TaskId[] = ["insulate", "hangWalls", "hangCeilings", "tape"];
+
+/**
+ * Rebuild the foreman's auto-plan: every remaining phase of
+ * every held gig, contract and lot, placed on the earliest day
+ * the appetite allows — never before its predecessor inspection
+ * resolves or the foundation cures, never stacking more sites
+ * on a day than the dial permits. Manual pins occupy their day
+ * first and suppress the auto pin for that phase (override
+ * honoured). Deterministic, no RNG, no cash: the plan is a
+ * readout and a board preference, assignments still flow
+ * through the earned foreman's board / binding plan / the
+ * player's own hand. No work and no calendar = untouched
+ * (isolation for careers that never hold a job).
+ */
+export function autoPlan(state: GameState): void {
+  const projects = activeProjects(state);
+  const lots = state.subdivision?.lots ?? [];
+  if (!state.calendar && projects.length === 0 && lots.length === 0) return;
+  const cal = calendarOf(state);
+  const today = dayOf(state.time);
+  const appetite = appetiteOf(state);
+  const info = APPETITE_INFO[appetite];
+  const siteCap = appetiteSiteCap(state, appetite);
+  const manual = cal.pins.filter((p) => !p.auto);
+  const manualPhase = new Set(
+    manual.map((p) => (p.kind === "lot" ? `lot:${p.lotId}:${p.groundTask}` : `project:${p.projectId}:${p.task}`)),
+  );
+  // Sites already spoken for each day, manual pins first.
+  const sitesOn = new Map<number, Set<string>>();
+  const claim = (day: number, key: string) => {
+    if (!sitesOn.has(day)) sitesOn.set(day, new Set());
+    sitesOn.get(day)!.add(key);
+  };
+  for (const pin of manual) claim(pin.day, siteKey(pin));
+  const findDay = (earliest: number, key: string): number | null => {
+    for (let day = Math.max(today, earliest); day <= today + PLAN_HORIZON_DAYS - 1; day++) {
+      const sites = sitesOn.get(day);
+      if (!sites || sites.has(key) || sites.size < siteCap) return day;
+    }
+    return null;
+  };
+  const auto: PlanPin[] = [];
+  let seq = 0;
+  const room = () => manual.length + auto.length < PLAN_MAX_PINS;
+  const ordered = [...projects].sort(
+    (a, b) =>
+      (a.gig?.promiseDay ?? Number.MAX_SAFE_INTEGER) - (b.gig?.promiseDay ?? Number.MAX_SAFE_INTEGER) ||
+      a.name.localeCompare(b.name),
+  );
+  for (const p of ordered) {
+    let earliest = today;
+    for (const task of remainingPhaseTasks(p)) {
+      if (!room()) break;
+      if (manualPhase.has(`project:${p.id}:${task}`)) {
+        const pin = manual.find((x) => x.kind === "project" && x.projectId === p.id && x.task === task)!;
+        earliest = Math.max(earliest, pin.day + info.phaseGapDays);
+        continue;
+      }
+      // Cover work waits for its inspection — the plan shows the
+      // wait instead of booking crew into a parked phase.
+      if (COVER_TASKS.includes(task) && p.inspectionDueAt)
+        earliest = Math.max(earliest, dayOf(p.inspectionDueAt));
+      const day = findDay(earliest, `project:${p.id}`);
+      if (day === null) break;
+      claim(day, `project:${p.id}`);
+      auto.push({ id: -(++seq), day, kind: "project", projectId: p.id, task, createdDay: today, auto: true });
+      earliest = day + info.phaseGapDays;
+    }
+  }
+  for (const lot of lots) {
+    const next = nextGroundTask(lot);
+    if (!next) continue;
+    let earliest = today;
+    for (const groundTask of GROUND_ORDER.slice(GROUND_ORDER.indexOf(next), GROUND_ORDER.indexOf(next) + 3)) {
+      if (!room()) break;
+      if (manualPhase.has(`lot:${lot.id}:${groundTask}`)) continue;
+      if (groundTask === "backfill" && lot.cureUntil) earliest = Math.max(earliest, dayOf(lot.cureUntil));
+      const day = findDay(earliest, `lot:${lot.id}`);
+      if (day === null) break;
+      claim(day, `lot:${lot.id}`);
+      auto.push({ id: -(++seq), day, kind: "lot", lotId: lot.id, groundTask, createdDay: today, auto: true });
+      earliest = day + info.phaseGapDays;
+    }
+  }
+  cal.pins = [...manual, ...auto];
+}
+
+/** Strain/dock forecast for the dial, shown before the player
+ * turns it: sites the plan stacks today against hands. */
+export function appetiteForecast(state: GameState, appetite: Appetite): string {
+  const capacity = planCapacity(state);
+  const cap = appetiteSiteCap(state, appetite);
+  if (appetite === "light") return "One site a day — strain stays Steady, promises keep their buffer.";
+  if (appetite === "steady") return `Up to ${cap} site${cap === 1 ? "" : "s"} a day for ${capacity} hand${capacity === 1 ? "" : "s"} — buffer kept, no double-booking.`;
+  return `Up to ${cap} sites a day for ${capacity} hand${capacity === 1 ? "" : "s"} — double-booked on purpose: strain climbs, inspections and grades suffer, missed promises dock 10% then 25%.`;
+}
+
+/* ---------- v1.52 decision queue ---------- */
+
+/** Decisions waiting behind the open card. Total waiting
+ * (open + queued) caps at 5; overflow lapses oldest-first. */
+export const CHOICE_QUEUE_CAP = 4;
+
+export const choiceQueueOf = (state: GameState): PendingChoice[] => state.choiceQueue ?? [];
+
+/** A decision card is open (or waiting): the online clock
+ * pauses on this in main.ts. Story beats and live-shift
+ * prompts pause too — checked where they render. */
+export const decisionWaiting = (state: GameState): boolean =>
+  !!state.pendingChoice || choiceQueueOf(state).length > 0 || !!state.liveShift?.prompt;
+
+/**
+ * Offer a decision: opens immediately if none is open, else
+ * queues behind it (v1.52 — events queue instead of expiring
+ * unread in under 3 real seconds). Overflow beyond the cap
+ * lapses the oldest queued decision to its default (first)
+ * option with a log note — nobody is punished for a pile-up,
+ * and offline behaviour is unchanged because generators still
+ * skip while a card is open, exactly as before.
+ */
+export function offerChoice(state: GameState, choice: PendingChoice): void {
+  if (!state.pendingChoice) {
+    state.pendingChoice = choice;
+    return;
+  }
+  const queue = (state.choiceQueue ??= []);
+  if (queue.some((c) => c.id === choice.id) || state.pendingChoice.id === choice.id) return;
+  queue.push(choice);
+  while (queue.length > CHOICE_QUEUE_CAP) {
+    const lapsed = queue.shift()!;
+    addLog(state, {
+      kind: "warn",
+      title: "Decision lapsed",
+      body: `"${lapsed.title}" waited too long behind other decisions and settled itself: ${lapsed.options[0]?.label ?? "the default"}. The queue holds ${CHOICE_QUEUE_CAP} — answer the open card and the rest follow.`,
+    });
+  }
+}
+
+/** Promote the oldest queued decision after one is answered. */
+export function promoteChoice(state: GameState): void {
+  if (state.pendingChoice) return;
+  const next = state.choiceQueue?.shift();
+  if (next) state.pendingChoice = next;
+  if (state.choiceQueue && state.choiceQueue.length === 0) state.choiceQueue = undefined;
+}
+
 /**
  * Day rollover for the plan: yesterday's unhonoured pins slip to
  * today with the reason named — inspection wait, cure, or the
@@ -341,9 +557,13 @@ export const planBonusFor = (state: GameState, p: Project, task: TaskId): number
  */
 export function dailyPlan(state: GameState, today: number): void {
   const cal = state.calendar;
-  if (!cal?.pins.length) return;
+  if (!cal) {
+    autoPlan(state); // first plan for a working career; inert with no work
+    return;
+  }
   const kept: PlanPin[] = [];
   for (const pin of cal.pins) {
+    if (pin.auto) continue; // rebuilt below, never slipped or scored
     if (pinWorkDone(state, pin)) continue; // phase done — pin retires
     if (pin.day < today && pin.honouredDay === undefined) {
       const from = pin.day;
@@ -375,4 +595,5 @@ export function dailyPlan(state: GameState, today: number): void {
     kept.push(pin);
   }
   cal.pins = kept;
+  autoPlan(state);
 }

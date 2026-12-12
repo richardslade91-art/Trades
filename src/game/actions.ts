@@ -85,7 +85,7 @@ import {
   repairFortifications,
   upgradeResonantTool,
 } from "./aegis";
-import type { AnchorZoneId, FortKind, MusterChoice } from "./types";
+import type { Appetite, AnchorZoneId, FortKind, MusterChoice } from "./types";
 import { TRAITS } from "./content";
 import {
   assignmentOf,
@@ -119,14 +119,19 @@ import {
   tradeStageLabel,
 } from "./groundwork";
 import {
+  APPETITE_INFO,
   PLAN_HORIZON_DAYS,
   PLAN_MAX_PINS,
+  appetiteForecast,
+  autoPlan,
   bindingEarned,
   calendarOf,
   notePlanWork,
+  offerChoice,
   pinBufferDays,
   pinLabel,
   planWarnings,
+  promoteChoice,
   remainingPhaseTasks,
 } from "./calendar";
 import { EXPLAINERS, booksOf, dismissHelp } from "./ledger";
@@ -892,6 +897,7 @@ export function resolveChoice(state: GameState, choiceId: string, optionId: stri
   if (!choice || choice.id !== choiceId) return fail("No decision is waiting.");
   if (!choice.options.some((o) => o.id === optionId)) return fail("That isn't one of the options.");
   state.pendingChoice = null;
+  promoteChoice(state); // v1.52: the next queued decision opens; the clock stays paused
   if (choice.id === "retire") {
     // Handled before any rng is drawn: retiring replaces the whole
     // state, stream and all.
@@ -1740,14 +1746,16 @@ export function pinPlan(
       p.groundTask === pin.groundTask,
   );
   if (existing) {
-    if (existing.day === day) return fail(`${pinLabel(state, pin)} is already pinned to day ${day}.`);
+    if (existing.day === day && !existing.auto) return fail(`${pinLabel(state, pin)} is already pinned to day ${day}.`);
     const from = existing.day;
     existing.day = day;
+    existing.auto = undefined; // v1.52: pinning by hand overrides the foreman
+    if (existing.id < 0) existing.id = (cal.nextPinId = (cal.nextPinId ?? 0) + 1); // auto ids are negative
     existing.honouredDay = undefined;
     const warnings = planWarnings(state, existing);
     return {
       ok: true,
-      message: `Re-pinned: ${pinLabel(state, existing)} moved day ${from} → day ${day}.${warnings.length ? ` ⚠ ${warnings.join(" ")}` : ""}`,
+      message: `Pinned by hand: ${pinLabel(state, existing)}${from !== day ? ` moved day ${from} →` : ""} day ${day} — your override, honoured until cleared or done.${warnings.length ? ` ⚠ ${warnings.join(" ")}` : ""}`,
     };
   }
   if (cal.pins.length >= PLAN_MAX_PINS)
@@ -1770,6 +1778,8 @@ export function unpinPlan(state: GameState, pinId: number): ActionResult {
   const cal = state.calendar;
   const pin = cal?.pins.find((p) => p.id === pinId);
   if (!cal || !pin) return fail("That pin is already gone.");
+  if (pin.auto)
+    return fail("That's the foreman's plan — it replans every morning. Pin the phase yourself to override it, or turn the appetite dial.");
   cal.pins = cal.pins.filter((p) => p.id !== pinId);
   return { ok: true, message: `Unpinned: ${pinLabel(state, pin)} (was day ${pin.day}).` };
 }
@@ -1793,6 +1803,24 @@ export function setCalendarBinding(state: GameState, on: boolean): ActionResult 
     message: on
       ? "Plan is binding — the foreman's board will prefer pinned work on its day, here or while you're away. Your manual assignments still win."
       : "Plan is advisory again — pins warn and teach, nobody is assigned by them.",
+  };
+}
+
+/**
+ * v1.52 appetite dial: the one scheduling decision left, made
+ * in advance like every delegation rule. Turning it replans
+ * the week immediately so the readout — collisions included —
+ * is visible before the day runs. Loaded's strain/dock risk
+ * is stated in the message, never discovered after.
+ */
+export function setAppetite(state: GameState, appetite: Appetite): ActionResult {
+  if (!APPETITE_INFO[appetite]) return fail("That isn't an appetite the foreman knows.");
+  calendarOf(state).appetite = appetite;
+  autoPlan(state);
+  const info = APPETITE_INFO[appetite];
+  return {
+    ok: true,
+    message: `${info.glyph} Appetite: ${info.label}. ${info.blurb} ${appetiteForecast(state, appetite)}`,
   };
 }
 
@@ -2758,7 +2786,7 @@ export function fundLegacy(state: GameState, projectId: string): ActionResult {
 export function requestRetire(state: GameState): ActionResult {
   if (legacyOf(state) < 40)
     return fail("A legacy of 40 is worth banking — yours is still being written.");
-  state.pendingChoice = {
+  offerChoice(state, {
     id: "retire",
     title: "Retire the company?",
     body: "Bank this career's legacy and start fresh: a new company under the same name, the starter contract, the first crew. Every retirement leaves its mark — +2% crew output (up to +10%) and +$1,500 starting cash per retirement, forever. The heirlooms in the display case carry over whole — a tool box handed down, nothing spent and nothing picked.",
@@ -2766,7 +2794,7 @@ export function requestRetire(state: GameState): ActionResult {
       { id: "confirm", label: "Retire and start fresh" },
       { id: "cancel", label: "Not yet" },
     ],
-  };
+  });
   return { ok: true };
 }
 

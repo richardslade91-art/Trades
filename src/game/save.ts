@@ -794,6 +794,9 @@ export function deserialize(json: string): GameState | null {
               : typeof p.lotId === "string" && typeof p.groundTask === "string"),
         );
         if (c.binding !== undefined && typeof c.binding !== "boolean") c.binding = undefined;
+        // v1.52: appetite is one of three words or it isn't trusted.
+        if (c.appetite !== undefined && !["light", "steady", "loaded"].includes(c.appetite))
+          c.appetite = undefined;
         if (
           c.stats !== undefined &&
           (c.stats === null ||
@@ -802,6 +805,20 @@ export function deserialize(json: string): GameState | null {
             typeof c.stats.buffered !== "number")
         )
           c.stats = undefined;
+      }
+    }
+    // v1.52 decision queue: malformed entries drop, cap re-applied.
+    if (parsed.choiceQueue !== undefined) {
+      if (!Array.isArray(parsed.choiceQueue)) parsed.choiceQueue = undefined;
+      else {
+        parsed.choiceQueue = parsed.choiceQueue
+          .filter(
+            (c) =>
+              c !== null && typeof c === "object" && typeof c.id === "string" &&
+              typeof c.title === "string" && Array.isArray(c.options),
+          )
+          .slice(0, 4);
+        if (parsed.choiceQueue.length === 0) parsed.choiceQueue = undefined;
       }
     }
     // v1.18 Groundwork: a malformed subdivision is dropped, never

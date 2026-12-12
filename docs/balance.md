@@ -3491,3 +3491,32 @@ bound: this harness is subdivision-only with no contract income, so
 both arms bleed into bankruptcy churn (20 vs 12 bankruptcies) and
 median ending cash is churn-dominated (−$10,715 off vs −$13,768 on);
 the material arithmetic itself is exactly on spec.
+
+**v1.52 Auto-Scheduling:** consult audit (Gemini, 2026-12-11)
+favourable with guardrails — appetite dial over manual placement,
+paused/queued decision cards, queue cap, pause-scum lockout, FR
+Léger/Régulier/Chargé, aria-live pause/resume, pins honoured as
+overrides. Shipped: foreman auto-plan (earliest day per appetite
+site cap — Light 1 site, Steady hands, Loaded hands+2 — never
+before a predecessor inspection resolves or a foundation cures;
+manual pins claim their day first and suppress the auto pin),
+auto pins feed the foreman's board whenever it runs (manual pins
+still need binding), Loaded stacking raises strain through the
+existing juggleStrain path. Decision queue cap 4 behind the open
+card, overflow lapses oldest-first to its default option with a
+log note; generators still skip while a card is open, so offline
+and RNG streams are unchanged. Bot: labourer careers, 8 seeds ×
+200 days, appetite-following acceptance vs v1.51 pristine manual
+arm — Light median cash $86,773, identical seed-for-seed to the
+pristine manual arm (isolation: the plan alone moves no money);
+Steady median $118,440 with $3,760 docked and 42 walk-offs across
+seeds; Loaded grossed the most completions (1,029 vs Steady 795
+counted) but netted less (median $112,731) after $8,761 docked,
+162 penalty stages and $11,380 gas — Loaded pays for its gamble,
+it does not dominate. Honest bounds: the bot accepts greedily at
+the appetite cap and never registers, so absolute cash is a
+harness artifact; one Steady seed collapsed to $7,758 (walk-off
+spiral), and strain-days are promise-driven more than plan-driven
+at solo scale. The ordering — Steady nets most, Loaded grosses
+most and bleeds most, Light is calm and identical to manual — is
+the calibration result.
