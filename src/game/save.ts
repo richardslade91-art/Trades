@@ -745,6 +745,12 @@ export function deserialize(json: string): GameState | null {
         // back to the picture, never the career.
         if (p.townView !== undefined && p.townView !== "iso" && p.townView !== "flat")
           p.townView = undefined;
+        // v1.44 sub-views: absent = Active Work / Roster & Tasks.
+        // Malformed drops back to the default face.
+        if (p.siteView !== undefined && p.siteView !== "work" && p.siteView !== "yard" && p.siteView !== "books")
+          p.siteView = undefined;
+        if (p.crewView !== undefined && p.crewView !== "roster" && p.crewView !== "policies" && p.crewView !== "away")
+          p.crewView = undefined;
       }
     }
     // v1.17 Delegation: absent = nothing earned, everything off.

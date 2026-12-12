@@ -147,7 +147,7 @@ import {
   townName,
   townSpec,
 } from "./supply";
-import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TownViewMode, TradeComponentId, SoundVolume, TechId, TextScale, TradeId, Worker, HeirloomId } from "./types";
+import type { BreakPolicy, CertId, EquipmentKind, GameState, GigArchetype, GigInfo, GroundTaskId, HelpId, Language, Lifestyle, LiveObjective, Lot, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, PackageOrder, PlanPin, PolicyId, Project, Role, SideWorkFocus, SkillId, SubContract, SubPhase, SupplyLineId, TaskId, Tender, ToolTier, TownId, TownViewMode, SiteView, CrewView, TradeComponentId, SoundVolume, TechId, TextScale, TradeId, Worker, HeirloomId } from "./types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; reason: string };
 
@@ -1503,6 +1503,25 @@ export function setTownView(state: GameState, mode: TownViewMode): ActionResult 
         ? "Flat grid — every tile keeps its name, without the picture."
         : "The town in three dimensions — tap a tile to name it.",
   };
+}
+
+/* ---------- UX De-clutter (v1.44): sub-view prefs ----------
+ * Presentation only, like the rest of prefs: which face of the
+ * Site / Crew tab is showing. No sim value reads them; the same
+ * career plays byte-identically in any sub-view. Silent success —
+ * flipping a view is not a toast-worthy beat. */
+export function setSiteView(state: GameState, view: SiteView): ActionResult {
+  if (view !== "work" && view !== "yard" && view !== "books")
+    return fail(state.prefs?.language === "fr" ? "Vue de chantier inconnue." : "Unknown site view.");
+  state.prefs = { ...(state.prefs ?? {}), siteView: view };
+  return { ok: true };
+}
+
+export function setCrewView(state: GameState, view: CrewView): ActionResult {
+  if (view !== "roster" && view !== "policies" && view !== "away")
+    return fail(state.prefs?.language === "fr" ? "Vue d'équipe inconnue." : "Unknown crew view.");
+  state.prefs = { ...(state.prefs ?? {}), crewView: view };
+  return { ok: true };
 }
 
 /** Dismiss a first-encounter explainer for good (v1.28). */

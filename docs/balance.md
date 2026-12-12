@@ -3340,3 +3340,18 @@ caught by the bot and fixed before shipping: clicking Raise
 the same day as accepting the Binding created a stub ledger
 that suppressed storm initialization; the ledger now heals
 on the first bound day roll.
+
+## v1.44 — UX De-clutter (Blueprint §2)
+
+Presentation only: Active Task Ticker, Site/Crew sub-views
+(persisted in prefs), Body & cards drawers, completed-lot
+summary rows, bastion panel under the map, and six prose
+paragraphs moved into dismissible help notes. No sim code
+paths changed; prefs fields are optional and malformed values
+drop to defaults on load.
+
+Isolation: established firm (rep 8, $40k), 8 seeds × 200 days,
+same harness against v1.43 pristine, rendering Site/City/Crew/
+Life/Bids every 10 days in both arms — serialized state
+(books/prefs/clock stripped) **byte-identical 8/8**, per-seed
+SHA-256 matched exactly.

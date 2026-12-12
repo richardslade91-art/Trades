@@ -1,12 +1,12 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startAnchorZone, startFortification, startSealing, startBloomSealing, startExpedition, upgradeTool, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, setSiteView, setCrewView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startAnchorZone, startFortification, startSealing, startBloomSealing, startExpedition, upgradeTool, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
 import { renderCreation, renderGame, type Tab } from "./ui/render";
-import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, HeirloomId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, FortKind, AnchorZoneId, TradeComponentId } from "./game/types";
+import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, HeirloomId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, FortKind, AnchorZoneId, TradeComponentId, SiteView, CrewView } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
 import { formatMoneyLang, langOf, localizeText, t } from "./ui/i18n";
 import {
@@ -44,6 +44,8 @@ let toastTimer: number | undefined;
  * wipe an exported save code or close a Training menu mid-use. */
 let saveCodeText = "";
 const openTrainingWorkerIds = new Set<number>();
+/* Body & cards drawers (v1.44): same view-state treatment. */
+const openDrawerWorkerIds = new Set<number>();
 /* The return report (v1.15): a dismissible card for meaningful
  * absences, held in view state until read. */
 let returnReport: ReturnReport | null = null;
@@ -185,6 +187,7 @@ function draw(forceCreation = false): void {
   app.innerHTML = renderGame(state, tab, toast, {
     saveCode: saveCodeText,
     openTrainingWorkerIds,
+    openDrawerWorkerIds,
     returnReport,
     ledgerRange,
     ledgerMetric,
@@ -277,9 +280,15 @@ app.addEventListener(
   (e) => {
     const el = e.target as HTMLElement;
     const workerId = el.dataset?.trainingWorker;
-    if (!workerId) return;
-    if ((el as HTMLDetailsElement).open) openTrainingWorkerIds.add(Number(workerId));
-    else openTrainingWorkerIds.delete(Number(workerId));
+    if (workerId) {
+      if ((el as HTMLDetailsElement).open) openTrainingWorkerIds.add(Number(workerId));
+      else openTrainingWorkerIds.delete(Number(workerId));
+      return;
+    }
+    const drawerId = el.dataset?.drawerWorker;
+    if (!drawerId) return;
+    if ((el as HTMLDetailsElement).open) openDrawerWorkerIds.add(Number(drawerId));
+    else openDrawerWorkerIds.delete(Number(drawerId));
   },
   true,
 );
@@ -587,6 +596,14 @@ app.addEventListener("click", (e) => {
       break;
     case "town-view":
       handle(setTownView(state, d.id === "flat" ? "flat" : "iso"));
+      break;
+    case "site-view":
+      handle(setSiteView(state, (d.id ?? "work") as SiteView));
+      window.scrollTo(0, 0);
+      break;
+    case "crew-view":
+      handle(setCrewView(state, (d.id ?? "roster") as CrewView));
+      window.scrollTo(0, 0);
       break;
     case "sub-buy":
       handle(buySubdivision(state));

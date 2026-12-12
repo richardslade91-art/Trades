@@ -1266,7 +1266,15 @@ export type HelpId =
   | "breakPolicy"
   | "offline"
   | "funding"
-  | "townStage";
+  | "townStage"
+  /* v1.44 UX De-clutter: instructional prose that used to sit
+   * inline forever now lives in dismissible notes. */
+  | "lifeDraw"
+  | "lifeTruck"
+  | "lifeBody"
+  | "lifeHome"
+  | "bidsTenders"
+  | "crewLabour";
 
 /* ---------- Open Doors (v1.31): language + accessibility ----
  * Presentation only. Nothing in the sim reads prefs: the same
@@ -1279,6 +1287,10 @@ export type TextScale = 100 | 115 | 130;
 export type SoundVolume = 25 | 50 | 75 | 100;
 /** City map presentation (v1.37). Absent means isometric. */
 export type TownViewMode = "iso" | "flat";
+/** Site tab sub-view (v1.44). Absent means Active Work. */
+export type SiteView = "work" | "yard" | "books";
+/** Crew tab sub-view (v1.44). Absent means Roster & Tasks. */
+export type CrewView = "roster" | "policies" | "away";
 
 export interface PrefsState {
   /** UI language. Absent means English (en-CA). */
@@ -1302,6 +1314,11 @@ export interface PrefsState {
    * the isometric town or its flat-grid fallback. Absent reads as
    * isometric; no sim value reads it either way. --- */
   townView?: TownViewMode;
+  /* --- UX De-clutter (v1.44). Presentation only: which sub-view
+   * of Site / Crew is showing. Absent reads as Active Work /
+   * Roster & Tasks; no sim value reads either. --- */
+  siteView?: SiteView;
+  crewView?: CrewView;
 }
 
 export interface BooksState {

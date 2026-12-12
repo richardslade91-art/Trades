@@ -61,6 +61,7 @@ import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } fr
 import { investSupply, orderLotPackage, orderProjectPackage } from "../src/game/actions";
 import { setHighContrast, setLanguage, setTextScale } from "../src/game/actions";
 import { setHaptics, setNotifications, setSound, setSoundVolume, setTownView } from "../src/game/actions";
+import { setCrewView, setSiteView } from "../src/game/actions";
 import { TOWN_TILE_CAP, deriveTownScene, lotVisualStage, renderTownFlat, renderTownSvg } from "../src/ui/townView";
 import {
   CUES,
@@ -3849,10 +3850,16 @@ describe("v1.12 gameplay ease (UX only)", () => {
   });
 
   it("puts Materials above project cards and explains the yard-to-floor step", () => {
+    // v1.44 adaptation: Materials lives on the Yard & Orders face;
+    // project cards on Active Work. The yard-to-floor teaching
+    // still rides with Materials.
     const s = fresh();
     const p = projectsOf(s)[0];
+    expect(renderGame(s, "site", null)).toContain(`<h2>${p.name}</h2>`);
+    expect(renderGame(s, "site", null)).not.toContain("<h2>Materials</h2>");
+    setSiteView(s, "yard");
     const html = renderGame(s, "site", null);
-    expect(html.indexOf("<h2>Materials</h2>")).toBeLessThan(html.indexOf(`<h2>${p.name}</h2>`));
+    expect(html).toContain("<h2>Materials</h2>");
     expect(html).toContain("<strong>Stock floors</strong> is the yard-to-floor step");
     expect(html).toContain("deliveries land in the yard first");
   });
@@ -4557,6 +4564,8 @@ describe("v1.15 side work & the mall", () => {
     expect(cleaned.sideWork!.focus).toBeUndefined();
     expect(cleaned.sideWork!.assignments![1]).toBeUndefined();
     expect(() => renderGame(loaded, "crew", null)).not.toThrow();
+    // v1.44 adaptation: the away plan is its own Crew face.
+    setCrewView(loaded, "away");
     expect(renderGame(loaded, "crew", null)).toContain("While you're away");
   });
 
@@ -4696,10 +4705,12 @@ describe("v1.16 The Body — attributes & fatigue", () => {
     expect(breakLoyaltyDelta(safe, "strict", false)).toBeGreaterThan(0);
     expect(breakLoyaltyDelta(safe, "push", false)).toBeLessThan(breakLoyaltyDelta(bull, "push", false));
     expect(breakLoyaltyDelta(bull, "push", true)).toBeLessThan(breakLoyaltyDelta(bull, "push", false));
-    // Rendered on the Crew tab.
-    const html = renderGame(s, "crew", null);
-    expect(html).toContain("Breaks");
-    expect(html).toContain("The body");
+    // Rendered on the Crew tab (v1.44: Breaks under Policies &
+    // Hire, the body sheet in the roster drawer).
+    setCrewView(s, "policies");
+    expect(renderGame(s, "crew", null)).toContain("Breaks");
+    setCrewView(s, "roster");
+    expect(renderGame(s, "crew", null)).toContain("The body");
   });
 
   it("growth resists and never caps; decay ebbs unused attributes on worked days only", () => {
@@ -5016,6 +5027,7 @@ describe("v1.17 Delegation — automation unlocks", () => {
 
   it("delegation card renders locked terms and earned controls on the Crew tab", () => {
     const s = fresh();
+    setCrewView(s, "policies"); // v1.44: delegation lives under Policies & Hire
     const locked = renderGame(s, "crew", null);
     expect(locked).toContain("Delegation");
     expect(locked).toContain("Earned at reputation 2");
@@ -7041,7 +7053,10 @@ describe("v1.28 The Ledger — statistics, compacting, contextual help", () => {
 
   it("explainers show once, dismiss for good, and persist", () => {
     const s = fresh();
-    expect(EXPLAINERS).toHaveLength(9);
+    // v1.44: six prose notes joined the nine first-encounter ones;
+    // the credit note rides Finances on the Schedule & Books face.
+    expect(EXPLAINERS).toHaveLength(15);
+    setSiteView(s, "books");
     expect(renderGame(s, "site", null)).toContain("The operating line");
     expect(dismissExplainer(s, "credit").ok).toBe(true);
     expect(helpSeen(s, "credit")).toBe(true);
@@ -7050,6 +7065,7 @@ describe("v1.28 The Ledger — statistics, compacting, contextual help", () => {
     expect(helpSeen(round, "credit")).toBe(true);
     expect(dismissExplainer(s, "nope" as never).ok).toBe(false);
     dismissHelp(s, "strain");
+    setSiteView(s, "work"); // strain note rides dispatch on Active Work
     expect(renderGame(s, "site", null)).not.toContain("promises crowding each other raise strain");
   });
 
@@ -7411,6 +7427,7 @@ describe("v1.29 Iron & Grades — equipment fleet + material grades", () => {
     expect(city).toContain("Breakeven");
     expect(city).toContain("Excavator");
     expect(city).toContain("consumables");
+    setSiteView(s, "yard"); // v1.44: grades live on Yard & Orders
     const site = renderGame(s, "site", null, { orderGrade: "premium" });
     expect(site).toContain("Premium · board $");
     expect(site).toContain("Premium shelf");
@@ -9926,5 +9943,107 @@ describe("the binding (v1.43): Act III — magnate transformed, Anchor Station, 
     for (let d = 0; d < 30; d++) day(u);
     expect(u.aegis!.anchor).toBeUndefined();
     expect(renderGame(u, "city", null)).not.toContain("The Anchor Station");
+  });
+});
+
+/* ---------- v1.44 UX De-clutter (Blueprint §2) ---------- */
+describe("v1.44 UX De-clutter — ticker, sub-views, drawers, prose notes", () => {
+  it("ticker names the player's task, site and progress under the HUD", () => {
+    const s = fresh();
+    const p = projectsOf(s)[0];
+    const html = renderGame(s, "city", null); // ticker rides every tab
+    expect(html).toContain('class="ticker"');
+    expect(html).toContain(p.name.split(",")[0]);
+    expect(html).toContain('role="progressbar"');
+    // One active job: no switcher. Two: 1-tap switch to the other.
+    expect(html).not.toContain("ticker-switch");
+    const second = { ...p, id: "p-second", name: "Second job, elsewhere" };
+    s.projects = [...projectsOf(s), second];
+    const two = renderGame(s, "site", null);
+    expect(two).toContain("ticker-switch");
+    expect(two).toContain('data-action="assign"');
+    expect(two).toContain("Second job");
+  });
+
+  it("site sub-views group work, yard and books; choice persists in prefs", () => {
+    const s = fresh();
+    const work = renderGame(s, "site", null);
+    expect(work).toContain("Active Work");
+    expect(work).toContain('aria-pressed="true"');
+    expect(work).not.toContain("<h2>Materials</h2>");
+    expect(setSiteView(s, "yard").ok).toBe(true);
+    const yard = renderGame(s, "site", null);
+    expect(yard).toContain("<h2>Materials</h2>");
+    expect(yard).toContain("Iron — equipment fleet"); // fleet with the yard
+    setSiteView(s, "books");
+    const books = renderGame(s, "site", null);
+    expect(books).toContain("<h2>Finances</h2>");
+    expect(books).not.toContain("<h2>Materials</h2>");
+    expect(setSiteView(s, "moon" as never).ok).toBe(false);
+    const round = deserialize(serialize(s))!;
+    expect(round.prefs?.siteView).toBe("books");
+    // Malformed pref drops to the default face, never the career.
+    const raw = JSON.parse(serialize(s));
+    raw.prefs.siteView = "attic";
+    raw.prefs.crewView = 7;
+    const healed = deserialize(JSON.stringify(raw))!;
+    expect(healed.prefs?.siteView).toBeUndefined();
+    expect(healed.prefs?.crewView).toBeUndefined();
+    expect(renderGame(healed, "site", null)).toContain("Active Work");
+  });
+
+  it("crew sub-views group roster, policies and away plan; drawers collapse the sheet", () => {
+    const s = fresh();
+    const roster = renderGame(s, "crew", null);
+    expect(roster).toContain("Roster &amp; Tasks");
+    expect(roster).toContain("Body &amp; cards");
+    expect(roster).not.toContain("While you're away");
+    const worker = s.workers[1];
+    expect(roster).toContain(`<details data-drawer-worker="${worker.id}">`);
+    const open = renderGame(s, "crew", null, { openDrawerWorkerIds: [worker.id] });
+    expect(open).toContain(`<details data-drawer-worker="${worker.id}" open>`);
+    setCrewView(s, "policies");
+    const policies = renderGame(s, "crew", null);
+    expect(policies).toContain("Breaks");
+    expect(policies).toContain("Labour model");
+    expect(policies).toContain("<h2>Hire</h2>");
+    setCrewView(s, "away");
+    expect(renderGame(s, "crew", null)).toContain("While you're away");
+    expect(setCrewView(s, "moon" as never).ok).toBe(false);
+    expect(deserialize(serialize(s))!.prefs?.crewView).toBe("away");
+  });
+
+  it("completed lots collapse to summary rows; bastion sits under the map", () => {
+    const s = fresh();
+    s.reputation = 5;
+    s.cash = 40000;
+    expect(buySubdivision(s).ok).toBe(true);
+    const lot = s.subdivision!.lots[0];
+    lot.sale = { listedDay: 5, askingPrice: 100000, salePrice: 99000, occupiedDay: 10, family: "Test", familySize: 3 };
+    const city = renderGame(s, "city", null);
+    expect(city).toContain("lot-summary");
+    expect(city).toContain("Lived in — the Test family");
+    // The summary row carries no assign buttons for that lot.
+    expect(city).not.toContain(`data-lot="${lot.id}"`);
+    // Act I: no bastion panel anywhere; map still renders.
+    expect(city).not.toContain("Defense Rating");
+  });
+
+  it("prose notes dismiss for good and French chrome is complete", () => {
+    const s = fresh();
+    const life = renderGame(s, "life", null);
+    expect(life).toContain("The owner&#39;s draw");
+    expect(life).toContain("$3,200 draw / 30 days");
+    expect(dismissExplainer(s, "lifeDraw").ok).toBe(true);
+    expect(renderGame(s, "life", null)).not.toContain("The owner&#39;s draw");
+    expect(helpSeen(deserialize(serialize(s))!, "lifeDraw")).toBe(true);
+    s.prefs = { language: "fr" };
+    const frSite = renderGame(s, "site", null);
+    expect(frSite).toContain("Travail actif");
+    expect(frSite).toContain("Cour et commandes");
+    expect(frSite).toContain("Horaire et livres");
+    expect(renderGame(s, "crew", null)).toContain("Corps et cartes");
+    expect(missingFrKeys()).toEqual([]);
+    expect(Object.keys(EXPLAINERS_FR)).toHaveLength(EXPLAINERS.length);
   });
 });

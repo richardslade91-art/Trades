@@ -166,6 +166,36 @@ export const EXPLAINERS: Explainer[] = [
     title: "Town stages",
     body: "The settlement evolves Field → Hamlet → Village → Town → City → Metropolis as population and standing grow. Systems unlock as the place can support them — service board at Village, the GC plan room at Town. You live in the town you're raising; its stage is your career at a second scale.",
   },
+  {
+    id: "lifeDraw",
+    title: "The owner's draw",
+    body: "Every 30 days the company pays you a $3,200 draw, and the month's bills come out of it: rent $1,100, food $550, lifestyle on top. Trucks and physio come out of this pocket — never the company's, and never on its credit line. Careful: success creeps. At reputation 16 a standard life quietly becomes a large one, unless Lean is set and locked.",
+  },
+  {
+    id: "lifeTruck",
+    title: "Wheels and wear",
+    body: "Any truck softens the commute (fatigue ×0.85); no truck grinds it (×1.08). Reliable wheels (tier 2+) add ×1.05 in the field. Worked weeks wear the condition down; under 35 it can strand you for two days.",
+  },
+  {
+    id: "lifeBody",
+    title: "Wear on the body",
+    body: "Field work adds wear (+0.55 a day); days off the tools shed it (−2 a day). At 60 you work at ×0.9; at 80, ×0.8 — and injuries come a third easier. Physio takes 16 points off, once a week.",
+  },
+  {
+    id: "lifeHome",
+    title: "The home front",
+    body: "Worked days cost the home front 1.6; days off the tools give back 5. A supported home (65+) sharpens you — your XP comes ×1.05. A strained one (30 or under) dulls everything to ×0.92, and budget day gets hard.",
+  },
+  {
+    id: "bidsTenders",
+    title: "Reading the plan room",
+    body: "Win bids only up to your contract limit — service gigs are their own lane. Tighter bids win more often but leave less margin for surprises. Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule; residential pays in days, commercial in weeks.",
+  },
+  {
+    id: "crewLabour",
+    title: "Union or open shop",
+    body: "Union: wages +25%, dues $2/worker/day, incident risk −15%, XP +10%, apprentices 3 per mentor. Open shop: standard wages, no dues, apprentices 2 per mentor. Switch any time between jobs — never mid-project, the crew signed on under one agreement.",
+  },
 ];
 
 export const explainerById = (id: HelpId): Explainer => EXPLAINERS.find((e) => e.id === id)!;

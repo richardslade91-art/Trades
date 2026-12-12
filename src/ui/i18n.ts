@@ -174,6 +174,19 @@ const STRINGS = {
     "help.gotIt": "Got it",
     "help.note": "Note",
     "help.dismiss": "Dismiss note about",
+    "view.site.label": "Site view",
+    "view.site.work": "Active Work",
+    "view.site.yard": "Yard & Orders",
+    "view.site.books": "Schedule & Books",
+    "view.crew.label": "Crew view",
+    "view.crew.roster": "Roster & Tasks",
+    "view.crew.policies": "Policies & Hire",
+    "view.crew.away": "Away Plan",
+    "ticker.label": "Your current task",
+    "ticker.offTools": "Off the tools",
+    "ticker.switch": "Switch to",
+    "ticker.driving": "Driving to",
+    "drawer.bodyCerts": "Body & cards",
     "creation.tagline":
       "Start with $400 and a tool belt. Hang board, keep your cards current, and grow from labourer to contractor.",
     "creation.yourName": "Your name",
@@ -365,6 +378,19 @@ const STRINGS = {
     "help.gotIt": "Compris",
     "help.note": "Note",
     "help.dismiss": "Fermer la note sur",
+    "view.site.label": "Vue du chantier",
+    "view.site.work": "Travail actif",
+    "view.site.yard": "Cour et commandes",
+    "view.site.books": "Horaire et livres",
+    "view.crew.label": "Vue de l'équipe",
+    "view.crew.roster": "Équipe et tâches",
+    "view.crew.policies": "Politiques et embauche",
+    "view.crew.away": "Plan d'absence",
+    "ticker.label": "Votre tâche actuelle",
+    "ticker.offTools": "Hors des outils",
+    "ticker.switch": "Passer à",
+    "ticker.driving": "En route vers",
+    "drawer.bodyCerts": "Corps et cartes",
     "creation.tagline":
       "Commencez avec 400 $ et une ceinture à outils. Posez du panneau, gardez vos cartes à jour, et passez de manœuvre à entrepreneur.",
     "creation.yourName": "Votre nom",
@@ -1188,6 +1214,30 @@ export const EXPLAINERS_FR: Record<HelpId, { title: string; body: string }> = {
   townStage: {
     title: "Stades de la ville",
     body: "L'établissement évolue champ → hameau → village → ville → cité → métropole à mesure que la population et la réputation grandissent. Les systèmes se débloquent quand l'endroit peut les porter — tableau de service au village, salle des plans des entrepreneurs généraux à la ville. Vous vivez dans la ville que vous élevez; son stade est votre carrière à une deuxième échelle.",
+  },
+  lifeDraw: {
+    title: "Le retrait du propriétaire",
+    body: "Tous les 30 jours, l'entreprise vous verse un retrait de 3 200 $, et les factures du mois en sortent : loyer 1 100 $, nourriture 550 $, mode de vie par-dessus. Camions et physio sortent de cette poche — jamais celle de l'entreprise, jamais sur sa marge de crédit. Attention : le succès rampe. À la réputation 16, une vie standard devient discrètement une grande vie, sauf si Modeste est réglé et verrouillé.",
+  },
+  lifeTruck: {
+    title: "Roues et usure",
+    body: "Tout camion adoucit le trajet (fatigue ×0,85); aucun camion le rend pénible (×1,08). Des roues fiables (niveau 2+) ajoutent ×1,05 sur le terrain. Les semaines travaillées usent l'état; sous 35, il peut vous laisser en plan deux jours.",
+  },
+  lifeBody: {
+    title: "L'usure du corps",
+    body: "Le travail de terrain ajoute de l'usure (+0,55 par jour); les jours hors des outils la font fondre (−2 par jour). À 60, vous travaillez à ×0,9; à 80, ×0,8 — et les blessures viennent un tiers plus facilement. La physio enlève 16 points, une fois par semaine.",
+  },
+  lifeHome: {
+    title: "Le front intérieur",
+    body: "Les jours travaillés coûtent 1,6 au front intérieur; les jours hors des outils redonnent 5. Une maison soutenue (65+) vous aiguise — votre XP vient à ×1,05. Une maison tendue (30 ou moins) émousse tout à ×0,92, et le jour du budget devient dur.",
+  },
+  bidsTenders: {
+    title: "Lire la salle des plans",
+    body: "Gagnez des soumissions seulement jusqu'à votre limite de contrats — les contrats de service ont leur propre voie. Des soumissions plus serrées gagnent plus souvent mais laissent moins de marge pour les surprises. Le travail commercial se facture par étapes de 10 % avec 10 % de retenue, payé à l'horaire de chaque entrepreneur général; le résidentiel paie en jours, le commercial en semaines.",
+  },
+  crewLabour: {
+    title: "Syndicat ou atelier ouvert",
+    body: "Syndicat : salaires +25 %, cotisations 2 $/travailleur/jour, risque d'incident −15 %, XP +10 %, apprentis 3 par mentor. Atelier ouvert : salaires standard, aucune cotisation, apprentis 2 par mentor. Changez n'importe quand entre les contrats — jamais en plein projet, l'équipe a signé sous une entente.",
   },
 };
 

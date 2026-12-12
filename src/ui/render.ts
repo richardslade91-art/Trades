@@ -263,6 +263,8 @@ export interface RenderUiState {
   saveCode?: string;
   /** Worker ids whose Training disclosure is open on the Crew tab. */
   openTrainingWorkerIds?: Iterable<number>;
+  /** Worker ids whose Body & cards drawer is open (v1.44). */
+  openDrawerWorkerIds?: Iterable<number>;
   /** The return report card (v1.15), until dismissed. */
   returnReport?: ReturnReport | null;
   /** Ledger graph view (v1.28): range in days (0 = all) + metric. */
@@ -324,6 +326,69 @@ function helpNote(state: GameState, id: HelpId): string {
       <div class="line"><strong>${esc(e.title)}</strong><button class="small" data-action="help-dismiss" data-id="${id}" aria-label="${t(lang, "help.dismiss")} ${esc(e.title)}">${t(lang, "help.gotIt")}</button></div>
       <p class="small">${esc(e.body)}</p>
     </aside>`);
+}
+
+/** Sub-view switcher (v1.44): one row of ≥44px buttons, the
+ * chosen face persisted in prefs. aria-pressed carries the state
+ * in words, never colour alone. */
+function subNav(
+  action: string,
+  label: string,
+  options: [string, string][],
+  current: string,
+): string {
+  return `<nav class="subnav" aria-label="${esc(label)}">${options
+    .map(
+      ([id, text]) =>
+        `<button class="task${id === current ? " on" : ""}" data-action="${action}" data-id="${id}" aria-pressed="${id === current}">${id === current ? "✓ " : ""}${esc(text)}</button>`,
+    )
+    .join("")}</nav>`;
+}
+
+/** Active Task Ticker (v1.44): one line under the HUD — the
+ * player's current task, where, and how far along — with a
+ * 1-tap switcher to the other active jobs (owner stage; a
+ * labourer still switches gigs by driving, per dispatch).
+ * Presentation only: reads state, writes nothing. */
+function taskTicker(state: GameState): string {
+  const player = state.workers.find((w) => w.isPlayer);
+  if (!player) return "";
+  const travel = player.travel ?? state.travel;
+  let main: string;
+  let frac: number | null = null;
+  if (travel) {
+    main = `${t(lang, "ticker.driving")} ${esc(travel.toLabel)}`;
+  } else if (player.lotId && state.subdivision) {
+    const lot = state.subdivision.lots.find((l) => l.id === player.lotId);
+    const next = lot ? nextGroundTask(lot) : null;
+    main = `${esc(taskById(player.task).label)} · Lot ${lot?.number ?? "?"}`;
+    if (lot && next) frac = Math.min(1, lot.done[next] / Math.max(1, lot.required[next]));
+  } else {
+    const project = workerProject(state, player);
+    if (project) {
+      main = `${esc(taskById(player.task).label)} · ${esc(project.name.split(",")[0])}`;
+      frac = projectCompletion(project);
+    } else {
+      main = player.task === "idle" ? t(lang, "ticker.offTools") : esc(taskById(player.task).label);
+    }
+  }
+  const act = activeProjects(state);
+  const current = workerProject(state, player);
+  const switcher =
+    careerStageOf(state) === "owner" && act.length > 1
+      ? `<span class="ticker-switch">${act
+          .filter((p) => p !== current)
+          .map(
+            (p) =>
+              `<button class="small" data-action="assign" data-w="${player.id}" data-p="${p.id}" aria-label="${t(lang, "ticker.switch")} ${esc(p.name.split(",")[0])}">⇄ ${esc(p.name.split(",")[0])}</button>`,
+          )
+          .join("")}</span>`
+      : "";
+  return `<div class="ticker" aria-label="${t(lang, "ticker.label")}">
+      <span class="ticker-main">${main}${frac !== null ? ` · <span class="pixel">${pct(frac)}</span>` : ""}</span>
+      ${frac !== null ? `<span class="ticker-bar" role="progressbar" aria-valuenow="${Math.round(frac * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(main)}">${bar(frac, "var(--accent)", 6)}</span>` : ""}
+      ${switcher}
+    </div>`;
 }
 
 /** Scope at a glance (v1.12): only phases the engine actually runs.
@@ -593,6 +658,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
         <span class="hchip"><span class="muted small">${t(lang, "header.wordOfMouth")}</span> <span class="pixel">${wordOfMouthOf(state)}</span></span>
       </div>
     </header>
+    ${state.liveShift ? "" : taskTicker(state)}
     ${toast ? `<div class="toast" role="status" aria-live="polite">${esc(toast)}</div>` : ""}`;
   // Live Shift (v1.2): the focused view replaces the tab body and
   // nav entirely — top bar stays, everything else is the shift.
@@ -616,7 +682,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
       </div>
     </section>
     ${ui.returnReport ? returnReportCard(ui.returnReport) : ""}
-    ${tab === "site" ? site(state, ui) : tab === "city" ? cityPage(state, ui) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
+    ${tab === "site" ? site(state, ui) : tab === "city" ? cityPage(state, ui) : tab === "crew" ? crew(state, ui.openTrainingWorkerIds, ui.openDrawerWorkerIds) : tab === "skills" ? skills(state) : tab === "bids" ? bids(state) : tab === "cards" ? cardsPage(state) : tab === "record" ? recordPage(state, ui.saveCode, ui) : tab === "life" ? lifePage(state) : events(state)}`;
   return localize(`
   <div class="${screenClass}" lang="${lang === "fr" ? "fr-CA" : "en-CA"}">
     ${header}
@@ -720,16 +786,30 @@ function site(state: GameState, ui: RenderUiState = {}): string {
     <section class="card">
       <p class="muted small">${esc(tier.name)} · Contracts ${contractProjects(state).length}/${maxProjects(state)} · Service gigs ${heldGigs(state).length}/${gigSlotCap(state)} (own lane)${state.bankruptcies ? ` · Bankruptcies: ${state.bankruptcies}` : ""}</p>
     </section>`;
-  const dispatch = dispatchCard(state) + plannerCard(state);
   const scenario = scenarioCard(state);
   const choice = choiceCard(state);
   const story = storyCard(state);
   const live = liveShiftCard(state);
-  if (!act.length) return live + choice + story + scenario + capacity + dispatch + materials + finances + receivables;
   const cards = act.map((p) => projectCard(state, p)).join("");
-  // Materials above the project cards (v1.12): ordering is the
-  // most-tapped Site action and should not sit below every job.
-  return live + choice + story + scenario + capacity + dispatch + materials + cards + finances + receivables;
+  // UX De-clutter (v1.44): three faces instead of one long stack.
+  // Choices and story beats ride every face — a pending decision
+  // must never hide behind a sub-view. Fleet also stands on City;
+  // here it sits with the yard it serves.
+  const view = state.prefs?.siteView ?? "work";
+  const nav = subNav(
+    "site-view",
+    t(lang, "view.site.label"),
+    [
+      ["work", t(lang, "view.site.work")],
+      ["yard", t(lang, "view.site.yard")],
+      ["books", t(lang, "view.site.books")],
+    ],
+    view,
+  );
+  const urgent = choice + story;
+  if (view === "yard") return nav + urgent + materials + fleetPanel(state);
+  if (view === "books") return nav + urgent + plannerCard(state) + finances + receivables;
+  return nav + live + urgent + scenario + capacity + dispatchCard(state) + cards;
 }
 
 /** The Live Shift entry card (v1.2): what it is, what it costs
@@ -1042,13 +1122,14 @@ function lifePage(state: GameState): string {
     <section class="card">
       <h2>Your paycheque</h2>
       <div class="line"><span>Personal cash</span><span class="pixel ${personal.cash < 0 ? "danger" : ""}">${money(personal.cash)}</span></div>
-      <p class="muted small">Every 30 days the company pays you a $3,200 draw, and the month's bills come out of it: rent $1,100, food $550, lifestyle on top${truck.tier > 0 ? ", truck upkeep $60" : ""}. Trucks and physio come out of this pocket — never the company's, and never on its credit line.</p>
+      <p class="muted small">$3,200 draw / 30 days · rent $1,100 · food $550${truck.tier > 0 ? " · truck upkeep $60" : ""}</p>
+      ${helpNote(state, "lifeDraw")}
       <div class="tasks">
         ${lifestyleBtn("lean", "Lean", "$0/mo · locks against creep")}
         ${lifestyleBtn("standard", "Standard", "$350/mo")}
         ${lifestyleBtn("creep", "Living large", "$1,100/mo")}
       </div>
-      <p class="muted small">${personal.leanLock ? "Lean is locked in — success can't creep what you've bolted down." : "Careful: success creeps. At reputation 16 a standard life quietly becomes a large one, unless Lean is set and locked."}</p>
+      ${personal.leanLock ? `<p class="muted small">Lean is locked in — success can't creep what you've bolted down.</p>` : ""}
       ${state.lastBudgetNote ? `<p class="muted small">Last budget — ${esc(state.lastBudgetNote)}</p>` : ""}
     </section>`;
         })()
@@ -1070,7 +1151,7 @@ function lifePage(state: GameState): string {
       <div class="line"><span>${truckDef.name}</span><span class="muted small">${truck.tier === 0 ? "Borrowing rides; the commute grinds" : `condition ${Math.round(truck.condition)}%`}</span></div>
       ${truck.tier > 0 ? `<div class="progress"><span>Condition</span>${bar(truck.condition / 100, truck.condition < 35 ? "#e0483e" : "#3e7cb1")}<span>${Math.round(truck.condition)}%</span></div>` : ""}
       ${down ? `<p class="small" style="color:#e0483e">In the shop until ${clock(state.truckDownUntil!)} — you're at ×0.8 until it's back.</p>` : ""}
-      <p class="muted small">Any truck softens the commute (fatigue ×0.85); no truck grinds it (×1.08). Reliable wheels (tier 2+) add ×1.05 in the field. Worked weeks wear the condition down; under 35 it can strand you for two days.</p>
+      ${helpNote(state, "lifeTruck")}
       ${buyButtons ? `<div class="row wrap">${buyButtons}</div>` : ""}
       ${truck.tier > 0 && (truck.condition < 90 || down) ? `<div class="row"><button data-action="maintain" ${funds < 180 ? "disabled" : ""}>Maintenance — $180 (condition to 100%)</button></div>` : ""}
     </section>`;
@@ -1079,7 +1160,8 @@ function lifePage(state: GameState): string {
     <section class="card">
       <h2>Your body</h2>
       <div class="progress"><span>Wear</span>${bar(wear / 100, wear >= 80 ? "#e0483e" : wear >= 60 ? "#e8a33d" : "#58b368")}<span>${Math.round(wear)}% · ${wearLabel}</span></div>
-      <p class="muted small">Field work adds wear (+0.55 a day); days off the tools shed it (−2 a day). At 60 you work at ×0.9; at 80, ×0.8 — and injuries come a third easier. Physio takes 16 points off, once a week.</p>
+      <p class="muted small">+0.55/day on the tools · −2/day off · ×0.9 at 60 · ×0.8 at 80</p>
+      ${helpNote(state, "lifeBody")}
       <div class="row"><button data-action="physio" ${!physioReady || funds < 90 || wear <= 0 ? "disabled" : ""}>Physio — $90 (wear −16)${physioReady ? "" : ` · from day ${state.lastPhysioDay! + 7}`}</button></div>
     </section>`;
 
@@ -1087,7 +1169,8 @@ function lifePage(state: GameState): string {
     <section class="card">
       <h2>Home front</h2>
       <div class="progress"><span>Balance</span>${bar(home / 100, home <= 30 ? "#e0483e" : home >= 65 ? "#58b368" : "#e8a33d")}<span>${Math.round(home)}% · ${homeLabel}</span></div>
-      <p class="muted small">Worked days cost the home front 1.6; days off the tools give back 5. A supported home (65+) sharpens you — your XP comes ×1.05. A strained one (30 or under) dulls everything to ×0.92, and budget day gets hard.</p>
+      <p class="muted small">−1.6/worked day · +5/day off · XP ×1.05 at 65+ · ×0.92 at 30 or under</p>
+      ${helpNote(state, "lifeHome")}
     </section>`;
 
   // Night school (v1.4): the active course's progress, or the
@@ -1879,7 +1962,10 @@ function cityPage(state: GameState, ui: RenderUiState = {}): string {
       }</div>`;
       }).join("")}
     </section>`;
-  return townButtons + stageCard(state) + needs + plate + bastionPanel(state) + map + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
+  // v1.44: in Act II+ the bastion/anchor panel sits directly
+  // under the isometric map it defends (bastionPanel renders
+  // empty in Act I, so the order is free there).
+  return townButtons + stageCard(state) + needs + plate + map + bastionPanel(state) + tradeCard(state) + supplyPanel(state) + subdivisionPanel(state) + fleetPanel(state) + giveBack;
 }
 
 
@@ -1955,6 +2041,13 @@ function subdivisionPanel(state: GameState): string {
   const nextLandCost = nextSubdivisionLandCost(state, SUBDIVISION_LAND_COST);
   const lots = sub.lots
     .map((lot) => {
+      // v1.44: a lot with nothing left to decide — closed or
+      // lived in — collapses to one summary row. Listed/offer
+      // lots keep the full card: their buttons still matter.
+      if (lot.sale?.occupiedDay !== undefined || lot.sale?.closedDay !== undefined) {
+        const lived = lot.sale.occupiedDay !== undefined;
+        return `<article class="card lot-summary"><div class="line"><h3>Lot ${lot.number}</h3><span class="chip">${lived ? `Lived in — the ${esc(lot.sale.family ?? "new")} family` : "Closed — moving in"}</span></div><p class="muted small">${num(lot.footprintSqFt)} sq ft · Finish Level ${lot.finishLevel ?? 2} · sold ${money(lot.sale.salePrice ?? lot.sale.askingPrice)}${lived ? ` · moved in day ${lot.sale.occupiedDay}` : ""}</p></article>`;
+      }
       const next = nextGroundTask(lot);
       const crew = lotCrew(state, lot.id);
       const checklist = BUILD_ORDER.map((row) => {
@@ -2776,7 +2869,7 @@ function breakPolicyCard(state: GameState): string {
   return `
     <section class="card">
       <div class="line"><h2>Breaks</h2><span class="chip">${policy === "strict" ? "Strict" : policy === "push" ? "Push" : "Flexible"}</span></div>
-      <p class="muted small">The shift runs 07:00–15:00 with beats at 09:30, lunch at noon, and 14:00. Breaks are paid. A paced crew buys the hour back in pace; pushing trades breaks for raw minutes and pays in fatigue and loyalty${union ? " — and under a union agreement, push is a grievance" : ""}. Character shows either way: the bull-headed hand skips, the old-school hand takes his full lunch, the safety-minded hand insists.</p>
+      <p class="muted small">07:00–15:00 · beats 09:30 / noon / 14:00 · breaks paid${union ? " · push is a grievance under this agreement" : ""}</p>
       <div class="tasks">${btn("strict", "Strict — every break kept")}${btn("flexible", "Flexible — rhythm, character shows")}${btn("push", "Push — short lunch, no coffee")}</div>
       ${helpNote(state, "breakPolicy")}
     </section>`;
@@ -2849,7 +2942,7 @@ function sideWorkCard(state: GameState): string {
   return `
     <section class="card">
       <h2>While you're away</h2>
-      <p class="muted small">Absence is hired-hand work, not the firm running itself. Pick your focus trade; whoever hires out isn't home — promises and strain still run, and the return report will say what slipped first. Shift hours only: nobody moonlights at 3 a.m.</p>
+      <p class="muted small">Shift hours only — nobody moonlights at 3 a.m. Whoever hires out isn't home.</p>
       <h3 class="eyebrow">Your focus trade</h3>
       <div class="tasks">${focusButtons}</div>
       <h3 class="eyebrow">Who goes where</h3>
@@ -3013,8 +3106,13 @@ function delegationCard(state: GameState): string {
     </section>`;
 }
 
-function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): string {
+function crew(
+  state: GameState,
+  openTrainingWorkerIds: Iterable<number> = [],
+  openDrawerWorkerIds: Iterable<number> = [],
+): string {
   const openTraining = new Set(openTrainingWorkerIds);
+  const openDrawers = new Set(openDrawerWorkerIds);
   const act = activeProjects(state);
   const labourer = careerStageOf(state) === "labourer";
   const roles: Role[] = ["labourer", "apprentice", "journeyperson", "foreman", "pm"];
@@ -3047,6 +3145,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
       <div class="line"><h2>Labour model</h2><span class="chip">${labour === "union" ? "Union" : "Open shop"}</span></div>
       <p class="muted small"><strong>Union:</strong> Wages +25% · dues $2/worker/day · incident risk −15% · XP +10% · apprentices 3 per mentor</p>
       <p class="muted small"><strong>Open shop:</strong> Standard wages · no dues · apprentices 2 per mentor · switch any time between jobs</p>
+      ${helpNote(state, "crewLabour")}
       <div class="row">
         <button data-action="labour" data-m="open" ${labour === "open" || busyProject ? "disabled" : ""}>Open shop</button>
         <button data-action="labour" data-m="union" ${labour === "union" || busyProject ? "disabled" : ""}>Union</button>
@@ -3150,8 +3249,7 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
           </div>
         </div>
         <div class="chips">${traitChips(state, w)}${resonantOf(w) ? `<span class="chip resonant">◆ ${keep(esc(lang === "fr" ? resonantOf(w)!.labelFr : resonantOf(w)!.label))}</span>` : ""}<span class="chip">${certificationRank(w, state.time)}</span>${status}</div>
-        ${attributeSheet(state, w)}
-        <div class="chips">${certs}</div>
+        <details data-drawer-worker="${w.id}"${openDrawers.has(w.id) ? " open" : ""}><summary>${esc(t(lang, "drawer.bodyCerts"))}</summary>${attributeSheet(state, w)}<div class="chips">${certs}</div></details>
         ${toolRow}
         ${locationLine}
         ${taskRow}
@@ -3161,23 +3259,37 @@ function crew(state: GameState, openTrainingWorkerIds: Iterable<number> = []): s
     })
     .join("");
   const pmLocked = tierOf(state).minRep < 5;
-  // The prologue has no company to hire into and no labour model to
-  // switch: just the worker cards.
-  if (labourer) return breakPolicyCard(state) + sideWorkCard(state) + workers;
-  return `
-    ${breakPolicyCard(state)}
-    ${delegationCard(state)}
-    ${sideWorkCard(state)}
-    ${labourCard}
-    ${supervision}
+  const hireCard = `
     <section class="card">
       <h2>Hire</h2>
       <div class="row wrap">
         ${roles.map((role) => `<button data-action="hire" data-role="${role}">${ROLE_INFO[role].label} · $${fmtWage(ROLE_INFO[role].wage * wageMult)}/h (${money(hireCost(role, state))} up front)</button>`).join("")}
       </div>
       ${pmLocked ? `<p class="muted small">Project managers unlock at Small contractor (reputation 5). Each one adds a project slot (max +2) and boosts their crew's output 5%.</p>` : ""}
-    </section>
-    ${workers}`;
+    </section>`;
+  // UX De-clutter (v1.44): Roster & Tasks / Policies & Hire /
+  // Away Plan. The prologue has no company to hire into and no
+  // labour model to switch, but the same three faces hold:
+  // breaks under Policies, the away plan under Away.
+  const view = state.prefs?.crewView ?? "roster";
+  const nav = subNav(
+    "crew-view",
+    t(lang, "view.crew.label"),
+    [
+      ["roster", t(lang, "view.crew.roster")],
+      ["policies", t(lang, "view.crew.policies")],
+      ["away", t(lang, "view.crew.away")],
+    ],
+    view,
+  );
+  if (view === "away") return nav + sideWorkCard(state);
+  if (view === "policies")
+    return (
+      nav +
+      breakPolicyCard(state) +
+      (labourer ? "" : delegationCard(state) + labourCard + hireCard)
+    );
+  return nav + (labourer ? "" : supervision) + workers;
 }
 
 const TILE_ICONS = {
@@ -3519,9 +3631,8 @@ function bids(state: GameState): string {
       <h2>Tenders</h2>
       ${
         planRoomOpen
-          ? `<p class="muted small">Contract capacity ${actCount}/${cap} — win bids only up to your limit (service gigs are their own lane). ${
-              atCapacity ? "Finish a project, grow reputation, or hire a project manager to take on more." : "Tighter bids win more often but leave less margin for surprises."
-            } Commercial work bills in 10% steps with 10% holdback, paid on each GC's own schedule.</p>
+          ? `<p class="muted small">Contract capacity ${actCount}/${cap}${atCapacity ? " — full: finish a project, grow reputation, or hire a project manager" : ""} · service gigs are their own lane</p>
+      ${helpNote(state, "bidsTenders")}
       ${helpNote(state, "holdback")}
       <button data-action="refresh">Check the plan room for new tenders ($150)</button>`
           : `<p class="muted small">No plan room yet — the GCs come when the settlement is a Town (population 420). Until then the founders' daily contracts and ${stageGateOpen(state, "village") ? "the service board below" : "the work already posted"} carry the firm. Settlers follow the work; raise the town and the tenders follow.</p>`
