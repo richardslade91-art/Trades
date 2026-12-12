@@ -5,7 +5,7 @@ import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
 import { catchUpOffline, exportSave, importSave, loadGame, saveGame } from "./game/save";
-import { renderCreation, renderGame, type Tab } from "./ui/render";
+import { DEFAULT_CREATION_CHOICES, renderCreation, renderGame, type CreationChoices, type Tab } from "./ui/render";
 import type { BackgroundId, BreakPolicy, PolicyId, CertId, Difficulty, EquipmentKind, GameState, GroundTaskId, HelpId, Language, LogEntry, Margin, MaterialGrade, OfflineAssignment, OfflineProjectKind, PackageKind, ReturnReport, Role, SoundVolume, SupplyLineId, TechId, HeirloomId, SideWorkFocus, TextScale, SubPhase, TaskId, TownId, FortKind, AnchorZoneId, TradeComponentId, SiteView, CrewView } from "./game/types";
 import type { LedgerMetric } from "./game/ledger";
 import { formatMoneyLang, langOf, localizeText, t } from "./ui/i18n";
@@ -66,6 +66,26 @@ let townTileId: string | undefined;
  * new career's prefs), plus a persistent screen-reader live
  * region for day-rollover announcements. */
 let creationLang: Language = "en";
+/* Creation wizard (v1.46): step + choices in view state, captured
+ * from the one form before every re-render so Back (and the
+ * language toggle) never loses a choice. */
+let creationStep = 1;
+let creationChoices: CreationChoices = { ...DEFAULT_CREATION_CHOICES };
+let creationNotice = "";
+
+function captureCreation(): void {
+  const form = document.getElementById("create") as HTMLFormElement | null;
+  if (!form) return;
+  const data = new FormData(form);
+  creationChoices = {
+    playerName: String(data.get("playerName") ?? ""),
+    companyName: String(data.get("companyName") ?? ""),
+    background: String(data.get("background") ?? creationChoices.background),
+    founding: String(data.get("founding") ?? creationChoices.founding),
+    scenario: String(data.get("scenario") ?? creationChoices.scenario),
+    difficulty: String(data.get("difficulty") ?? creationChoices.difficulty),
+  };
+}
 let lastAnnouncedDay = 0;
 /* Site Sounds (v1.32): the presentation watcher. It diffs the log,
  * total skill levels and the day between ticks and fires cues /
@@ -173,7 +193,7 @@ function draw(forceCreation = false): void {
   if (!state) {
     document.documentElement.lang = creationLang === "fr" ? "fr-CA" : "en-CA";
     if (forceCreation || !document.getElementById("create"))
-      app.innerHTML = renderCreation(creationLang);
+      app.innerHTML = renderCreation(creationLang, creationStep, creationChoices, creationNotice);
     return;
   }
   document.documentElement.lang = langOf(state.prefs) === "fr" ? "fr-CA" : "en-CA";
@@ -744,9 +764,36 @@ app.addEventListener("click", (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   // A picker handles its own taps; its change event dispatches.
   if (el instanceof HTMLSelectElement) return;
-  if (el.dataset.action === "creation-lang" && !state) {
+  if (!state && el.dataset.action === "creation-lang") {
+    captureCreation();
     creationLang = el.dataset.lang === "fr" ? "fr" : "en";
     draw(true);
+    return;
+  }
+  if (!state && el.dataset.action === "creation-step") {
+    captureCreation();
+    creationStep = Math.min(3, Math.max(1, Number(el.dataset.step) || 1));
+    creationNotice = "";
+    draw(true);
+    document.getElementById(`wizard-heading-${creationStep}`)?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (!state && el.dataset.action === "creation-import") {
+    captureCreation();
+    const box = document.getElementById("saveCode") as HTMLTextAreaElement | null;
+    const imported = importSave(box?.value ?? "");
+    if (imported) {
+      state = imported;
+      creationNotice = "";
+      saveGame(state);
+      resetBeatBaseline();
+      welcomeBack();
+      draw();
+    } else {
+      creationNotice = t(creationLang, "creation.importBad");
+      draw(true);
+    }
     return;
   }
   runAction({ ...el.dataset });

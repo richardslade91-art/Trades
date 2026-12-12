@@ -14,7 +14,7 @@ import { ICON_PNG_BASE64 } from "../src/ui/pwaIcons";
 import { advance, applyHoistLine, gigNextTask, applyOtherTradeDamage, applyRfi, boardPrice, checkTraitMilestones, dailySubs, driftCheck, dugOf, framedOf, FRAMING_FAULT_LABELS, incidentMult, inspectedFramedOf, inspectedHungOf, inspectionPassChance, insulatedOf, lumberPrice, projectCompletion, projectHung, setPrimaryTrait, subBlocksTask, tryNpcMove } from "../src/game/sim";
 import { activeCity, activeProjects, adjustGcRep, adjustOpinion, bodyOf, bumpSignal, certValid, certificationRank, cityOf, creditLimitFor, economyOf, ensureDevelopments, estimateCost, gcRepOf, generatePlot, generateGigs, generateTenders, gigBoardOf, gigScopeOf, gigSlotCap, heldGigs, homeOf, juggleStrain, homeXpMult, labourModelOf, ledgerOf, legacyOf, maxProjects, newGame, makeWorker, peopleOf, personalOf, playerTraitMods, plotCostFactor, prestigeMult, projectFromTender, projectsOf, riskOf, seasonOf, isBiddableTender, servicePostingCap, syncReputation, tenderBoardSize, topUpTenderBoard, townOf, travelQuoteFor, traitModsFor, truckFatigueMult, truckOf, truckRateMult, unlockCard, wordOfMouthOf } from "../src/game/state";
 import { CARDS, CERTS, COURSES, HARD_SCENARIOS, INTERVIEW_QUESTIONS, LIVE_PROMPTS, PERSON_INFO, RIVALS, SITE_QUIRKS, TRAITS, cardById, certById, courseById, seasonOfDay, traitById } from "../src/game/content";
-import { esc, renderCreation, renderGame } from "../src/ui/render";
+import { DEFAULT_CREATION_CHOICES, creationStartSummary, esc, renderCreation, renderGame } from "../src/ui/render";
 import { HEADERS, KEYART_ACT3, PORTRAITS, TOWN_PLATES } from "../src/ui/art";
 import type { GameState, Plot, Project, Tender } from "../src/game/types";
 import { createRng } from "../src/game/rng";
@@ -10180,6 +10180,123 @@ describe("v1.45 drop-downs & task organization — folded rows, native pickers",
     const fr = renderGame(s, "crew", null);
     expect(fr).toContain("Tâche —");
     expect(renderGame(s, "site", null)).toContain("Contrats");
+    expect(missingFrKeys()).toEqual([]);
+  });
+});
+
+describe("v1.46 creation wizard (starting screen)", () => {
+  it("three steps, one form, defaults pre-selected for tap-through", () => {
+    const html = renderCreation();
+    expect(html).toContain('data-wizard-step="1"');
+    expect(html).toContain('data-wizard-step="2" hidden');
+    expect(html).toContain('data-wizard-step="3" hidden');
+    expect(html).toContain('aria-current="step"');
+    expect(html).toContain("Step 1 of 3 — Who");
+    // Sensible defaults checked: first background, career, basement, fair.
+    expect(html).toContain(`name="background" value="${DEFAULT_CREATION_CHOICES.background}" checked`);
+    expect(html).toContain('name="scenario" value="career" checked');
+    expect(html).toContain('name="founding" value="basement" checked');
+    expect(html).toContain('name="difficulty" value="journeyperson" checked');
+    // One form carries every field, exactly as the old screen did.
+    expect(html.match(/<form id="create">/g)).toHaveLength(1);
+    for (const field of ["playerName", "companyName", "background", "founding", "scenario", "difficulty"])
+      expect(html).toContain(`name="${field}"`);
+    // Earned, not picked: still no trait/cert menus.
+    expect(html).not.toContain('name="trait"');
+    expect(html).not.toContain(">Red Seal<");
+    // Key art retained; import reachable from step 1.
+    expect(html).toContain('class="art-hero"');
+    expect(html).toContain('data-action="creation-import"');
+    expect(html).toContain('data-action="creation-lang"');
+  });
+
+  it("step 2 shows the town and market; step 3 summarizes before Start", () => {
+    const choices = {
+      playerName: "Jay",
+      companyName: "Northline Drywall",
+      background: "money",
+      founding: "frame",
+      scenario: "founding",
+      difficulty: "apprentice",
+    };
+    const where = renderCreation("en", 2, choices);
+    expect(where).toContain('data-wizard-step="2" aria-labelledby');
+    expect(where).toContain("New Halston");
+    expect(where).toContain("36 souls");
+    expect(where).toContain('name="difficulty" value="apprentice" checked');
+    expect(where).toContain('data-action="creation-step" data-step="1"');
+    expect(where).toContain('data-action="creation-step" data-step="3"');
+    const confirm = renderCreation("en", 3, choices);
+    expect(confirm).toContain("Step 3 of 3 — Confirm");
+    expect(confirm).toContain("Jay");
+    expect(confirm).toContain("Northline Drywall");
+    expect(confirm).toContain("Needed the money");
+    expect(confirm).toContain("The Founding");
+    expect(confirm).toContain("Frame the first structure");
+    expect(confirm).toContain("Soft market");
+    expect(confirm).toContain("$700"); // $400 founding + $300 money background
+    expect(confirm).toContain('type="submit"');
+    expect(confirm).toContain("Start work");
+  });
+
+  it("Back never loses choices: re-rendering a step restores every pick", () => {
+    const choices = {
+      playerName: "Jo <b>",
+      companyName: "Jo & Co",
+      background: "second",
+      founding: "frame",
+      scenario: "inTheHole",
+      difficulty: "redseal",
+    };
+    for (const step of [1, 2, 3]) {
+      const html = renderCreation("en", step, choices);
+      expect(html).toContain('value="Jo &lt;b&gt;"');
+      expect(html).toContain('value="Jo &amp; Co"');
+      expect(html).toContain('name="background" value="second" checked');
+      expect(html).toContain('name="founding" value="frame" checked');
+      expect(html).toContain('name="scenario" value="inTheHole" checked');
+      expect(html).toContain('name="difficulty" value="redseal" checked');
+    }
+    // Scenario terms ride onto the Confirm step.
+    expect(renderCreation("en", 3, choices)).toContain("−$8,500");
+  });
+
+  it("summary arithmetic mirrors newGame for identical choices", () => {
+    const cases: [typeof DEFAULT_CREATION_CHOICES, Parameters<typeof newGame>[0]][] = [
+      [
+        { ...DEFAULT_CREATION_CHOICES },
+        { playerName: "", companyName: "", background: "family", founding: "basement", careerStart: true, difficulty: "journeyperson", seed: 7 },
+      ],
+      [
+        { ...DEFAULT_CREATION_CHOICES, background: "money", scenario: "quick", difficulty: "apprentice" },
+        { playerName: "", companyName: "", background: "money", founding: "basement", difficulty: "apprentice", seed: 7 },
+      ],
+      [
+        { ...DEFAULT_CREATION_CHOICES, background: "money", scenario: "inTheHole" },
+        { playerName: "", companyName: "", background: "money", founding: "basement", scenarioId: "inTheHole", difficulty: "journeyperson", seed: 7 },
+      ],
+      [
+        { ...DEFAULT_CREATION_CHOICES, scenario: "deepWinterCareer", difficulty: "apprentice" },
+        { playerName: "", companyName: "", background: "family", founding: "basement", scenarioId: "deepWinterCareer", difficulty: "apprentice", seed: 7 },
+      ],
+    ];
+    for (const [choices, opts] of cases) {
+      const summary = creationStartSummary(choices);
+      const s = newGame(opts);
+      expect(summary.cash).toBe(s.cash);
+      expect(summary.reputation).toBe(s.reputation);
+      expect(summary.difficulty).toBe(s.difficulty);
+    }
+  });
+
+  it("French wizard is complete and the language toggle stays reachable", () => {
+    for (const step of [1, 2, 3]) {
+      const fr = renderCreation("fr", step);
+      expect(fr).toContain('data-action="creation-lang"');
+      expect(fr).toContain(`Étape ${step} sur 3`);
+    }
+    expect(renderCreation("fr", 3)).toContain("Au travail");
+    expect(renderCreation("fr", 2)).toContain("Marché de départ");
     expect(missingFrKeys()).toEqual([]);
   });
 });

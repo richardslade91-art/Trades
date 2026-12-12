@@ -3374,3 +3374,20 @@ same harness against v1.44 pristine, rendering
 Site/City/Crew/Life/Bids/Record every 10 days in both arms —
 serialized state (books/prefs/clock stripped)
 **byte-identical 8/8**, per-seed SHA-256 matched exactly.
+
+## v1.46 — Creation Wizard
+
+Presentation only: the starting screen becomes a 3-step wizard
+(Who / Where / Confirm) over the same single form and fields —
+identical choices produce identical new-game state (verified
+against v1.45 pristine for career, owner, founding and scenario
+starts, fixed seed). No sim code paths changed; no save fields
+added — step and choices live in view state. The town is shown,
+not picked; no new creation choices.
+
+Isolation: established firm (rep 8, $40k), 8 seeds × 200 days,
+same harness against v1.45 pristine, rendering
+Site/City/Crew/Life/Bids/Record plus the creation screen every
+10 days in both arms — serialized state (books/prefs/clock
+stripped) **byte-identical 8/8**, per-seed SHA-256 matched
+exactly.

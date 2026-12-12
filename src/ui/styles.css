@@ -409,6 +409,26 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; min-hei
 .creation h1 { font-size: 34px; margin: 2px 0 0; color: var(--accent); }
 .creation form { display: flex; flex-direction: column; gap: 14px; }
 .creation button.primary { min-height: 52px; font-size: 16px; border-radius: 12px; }
+/* Creation wizard (v1.46): step indicator, one step at a time,
+ * big tap cards (the .trait cards), summary rows. Hidden steps
+ * stay in the one form so Back never loses a choice. */
+.creation [hidden] { display: none !important; }
+.wizard-steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.wizard-steps li {
+  flex: 1; min-width: 0; text-align: center; padding: 8px 4px;
+  border: 1px solid var(--line); border-radius: 10px; color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.wizard-steps li.on { color: var(--text); border-color: var(--accent); font-weight: 700; }
+.wizard-step { display: flex; flex-direction: column; gap: 14px; }
+.wizard-step h2 { margin: 0; font-size: 18px; }
+.wizard-step h2:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wizard-nav { margin-top: 2px; }
+.wizard-nav button { min-height: 52px; }
+.wizard-summary { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.wizard-summary dt { color: var(--muted); }
+.wizard-summary dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.creation-import h2 { font-size: 15px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field input { min-height: 44px; padding: 8px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
 textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; margin: 6px 0 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 12px; resize: vertical; }
