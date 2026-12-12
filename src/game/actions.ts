@@ -1,6 +1,13 @@
 import { FIRST_NAMES, GCS, SITE_NAMES, INTERVIEW_QUESTIONS, RIVALS, ROLE_INFO, SITE_QUIRKS, SKILLS, TOOL_TIERS, certById, courseById, legacyProjectById, liveTalkById, sponsorById, taskById, toolUpgradeCost, traitById, truckTierDef } from "./content";
 import type { CourseDef } from "./content";
 import { dayOf, daysToMinutes } from "./clock";
+import {
+  AGGREGATE_PILE_CAP,
+  AGGREGATE_PIT_PRICE,
+  aggregateOnOrder,
+  aggregatePileOf,
+  haulOfferOf,
+} from "./materials";
 import { createRng } from "./rng";
 import { skillLevel, xpForLevel } from "./skills";
 import {
@@ -275,6 +282,85 @@ export function orderMaterials(
     message: rush
       ? `${gradeNote}${noun} ordered for $${cost.toLocaleString()}, rush delivery in ~${Math.round(leadHours)} h.`
       : `${gradeNote}${noun} ordered for $${cost.toLocaleString()}, arriving in ${Math.round(leadHours)} h.`,
+  };
+}
+
+/* ---------- Material Gains (v1.51): aggregate & haul ---------- */
+
+/**
+ * Order aggregate loads from the pit at the posted price. Same lead
+ * shape as Gord's yard (ordering skill, winter roads), rush at +25%
+ * for a quarter of the lead. The pile caps at 30 loads counting what
+ * is already on order — a full pile stops the meter.
+ */
+export function orderAggregate(
+  state: GameState,
+  loads: number,
+  opts?: { rush?: boolean },
+): ActionResult {
+  if (careerStageOf(state) !== "owner")
+    return fail("Register the business first — the pit deals with firms.");
+  if (loads <= 0) return fail("Order at least one load");
+  const room = AGGREGATE_PILE_CAP - aggregatePileOf(state) - aggregateOnOrder(state);
+  if (room <= 0)
+    return fail(`The aggregate pile is full at ${AGGREGATE_PILE_CAP} loads — draw it down first.`);
+  const amount = Math.min(loads, Math.floor(room));
+  const player = state.workers.find((w) => w.isPlayer);
+  const orderingLevel = player ? skillLevel(player, "ordering") : 1;
+  const winterHours = seasonOf(state) === "Winter" ? 2 : 0;
+  const standardLeadHours =
+    Math.max(4, state.supplier.leadHours - orderingLevel * 0.5) + winterHours;
+  const rush = opts?.rush === true;
+  const leadHours = rush ? Math.max(1, Math.ceil(standardLeadHours / 4)) : standardLeadHours;
+  const cost = Math.round(amount * AGGREGATE_PIT_PRICE * (rush ? 1.25 : 1));
+  if (!canAfford(state, cost)) return fail(`Not enough cash or credit ($${cost.toLocaleString()} needed)`);
+  state.cash -= cost;
+  state.orders.push({ kind: "aggregate", boards: amount, arrivesAt: state.time + Math.round(leadHours * 60) });
+  const stats = (state.aggregateStats ??= { bought: 0, kept: 0, drawnLoads: 0, saved: 0 });
+  stats.bought += amount;
+  if (player) player.xp.ordering += 15;
+  return {
+    ok: true,
+    message: `${amount} load${amount === 1 ? "" : "s"} of aggregate ordered from the pit for $${cost.toLocaleString()}${rush ? ", rush" : ""} — arriving in ~${Math.round(leadHours)} h. Backfill and pours draw the pile before they bill.`,
+  };
+}
+
+/** Keep clean excavation excess as aggregate instead of selling it. */
+export function setKeepExcessFill(state: GameState, keep: boolean): ActionResult {
+  state.keepExcessFill = keep ? true : undefined;
+  return {
+    ok: true,
+    message: keep
+      ? "Excess clean fill will be kept as aggregate loads instead of sold."
+      : "Excess clean fill will be sold as before.",
+  };
+}
+
+/**
+ * Accept today's town haul posting (piece work, phase 0): the truck
+ * runs loads during shift hours, paid per load as each lands, gas
+ * charged per load. One posting a day, one job at a time.
+ */
+export function acceptHaul(state: GameState): ActionResult {
+  if (careerStageOf(state) !== "owner")
+    return fail("Town haul contracts go to registered firms.");
+  if (state.haulJob) return fail("A haul contract is already running — finish it first.");
+  const today = dayOf(state.time);
+  if (state.lastHaulDay === today) return fail("Today's haul posting is taken — a new one posts tomorrow.");
+  const offer = haulOfferOf(state);
+  state.haulJob = {
+    label: offer.label,
+    loadsTotal: offer.loads,
+    loadsDone: 0,
+    progressMinutes: 0,
+    payPerLoad: offer.payPerLoad,
+    acceptedDay: today,
+    deadlineDay: today + offer.promiseDays,
+  };
+  state.lastHaulDay = today;
+  return {
+    ok: true,
+    message: `Haul contract accepted: ${offer.label} — ${offer.loads} loads at $${offer.payPerLoad}/load piece rate, done by end of day ${today + offer.promiseDays}. The truck runs it during shift hours.`,
   };
 }
 
@@ -1573,12 +1659,13 @@ export function setPolicyRule(state: GameState, id: PolicyId, rule: string, valu
     const c = d.standingOrders;
     if (rule === "boardFloor") c.boardFloor = clampNum(num, 0, 400);
     else if (rule === "lumberFloor") c.lumberFloor = clampNum(num, 0, 60);
+    else if (rule === "aggregateFloor") c.aggregateFloor = clampNum(num, 0, 30) || undefined;
     else if (rule === "rush") c.rush = value === "1";
     else if (rule === "cashReserve") c.cashReserve = clampNum(num, -20000, 20000);
     else if (rule === "grade" && ["economy", "standard", "premium"].includes(value))
       c.grade = value === "standard" ? undefined : (value as MaterialGrade);
     else return fail("Unknown rule.");
-    return { ok: true, message: `Standing orders: board floor ${c.boardFloor}, lumber floor ${c.lumberFloor}${c.rush ? ", rush" : ""}${c.grade ? `, ${c.grade} grade` : ""}, cash guard $${c.cashReserve.toLocaleString()}.` };
+    return { ok: true, message: `Standing orders: board floor ${c.boardFloor}, lumber floor ${c.lumberFloor}${c.aggregateFloor ? `, aggregate floor ${c.aggregateFloor} loads` : ""}${c.rush ? ", rush" : ""}${c.grade ? `, ${c.grade} grade` : ""}, cash guard $${c.cashReserve.toLocaleString()}.` };
   }
   if (id === "serviceDispatch") {
     const c = d.serviceDispatch;

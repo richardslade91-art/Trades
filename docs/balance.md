@@ -3467,3 +3467,27 @@ actions. Consult audit favourable with guardrails (compact
 collapsible secondary rows, icons paired with labels, FR compact
 numbers, reduced-motion gating). No sim file changed vs v1.49, so
 isolation is byte-identical by construction.
+
+**v1.51 Piece Rates & the Aggregate Pile (Material Gains phases 0–1):**
+consult audit (Gemini, 2026-12-11) favourable — name piece work and
+add the aggregate pile before any harvest chain. Shipped numbers:
+haul postings 4–8 loads at $52–64/load piece rate, $8/load gas,
+90 min/load during shift hours, 3-day promise, 10% late dock, one
+posting a day (seed+day derived, no RNG touched), cash guard pauses
+the truck at the credit floor, no haul injuries. Aggregate: pit
+price $42/load (rush +25%, quarter lead), pile cap 30 loads, each
+load replaces $50 of backfill billing or the pour's 40% aggregate
+share — 84% all-in, inside the 80–95% target; concrete stays bought
+by the truck. Kept clean fill = 6 loads instead of the $250 sale
+(overflow past cap still sells pro-rata). Standing-order aggregate
+floor (default off) counts pile + on-order against lot demand.
+Bot: established firm (rep 8, $40k, subdivision + standing orders),
+8 seeds × 200 days vs v1.50 pristine — feature-off arm serialized
+state **byte-identical 8/8**. Aggregate-on arm (floor 8, keep-fill,
+daily haul): ~48 loads bought per seed ($2,016) replaced $2,400 of
+invisible backfill/pour billing — the designed 16% planning saving,
+not a printer; kept fill 0 in these seeds (no sand digs). Honest
+bound: this harness is subdivision-only with no contract income, so
+both arms bleed into bankruptcy churn (20 vs 12 bankruptcies) and
+median ending cash is churn-dominated (−$10,715 off vs −$13,768 on);
+the material arithmetic itself is exactly on spec.

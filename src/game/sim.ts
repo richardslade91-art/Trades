@@ -21,6 +21,14 @@ import {
   traitById,
 } from "./content";
 import { dayOf, daysToMinutes, formatClock, hourOf, isShiftTime } from "./clock";
+import {
+  AGGREGATE_PILE_CAP,
+  EXCESS_FILL_SALE,
+  HAUL_GAS_PER_LOAD,
+  HAUL_MINUTES_PER_LOAD,
+  KEPT_FILL_LOADS,
+  drawAggregate,
+} from "./materials";
 import { createRng, type Rng } from "./rng";
 import { skillLevel, totalLevel } from "./skills";
 import {
@@ -596,7 +604,17 @@ function stepWorld(
   // Deliveries arrive in the yard. Orders from old saves have no kind: boards.
   for (const o of state.orders.filter((o) => o.arrivesAt <= state.time)) {
     const gradeNote = o.grade && o.grade !== "standard" ? `${o.grade} ` : "";
-    if (o.kind === "lumber") {
+    if (o.kind === "aggregate") {
+      state.aggregateLoads = Math.min(
+        AGGREGATE_PILE_CAP,
+        (state.aggregateLoads ?? 0) + o.boards,
+      );
+      addLog(state, {
+        kind: "info",
+        title: "Delivery arrived",
+        body: `${o.boards} loads of aggregate tipped on the pile (${state.aggregateLoads.toFixed(1)} of ${AGGREGATE_PILE_CAP} loads). Backfill and pours draw it before they bill.`,
+      });
+    } else if (o.kind === "lumber") {
       state.lumberYard = (state.lumberYard ?? 0) + o.boards;
       addToPile(state, "lumber", "yard", o.grade ?? "standard", o.boards);
       addLog(state, {
@@ -733,6 +751,34 @@ function stepWorld(
     updateLiveShift(state, step, 0, rng);
     if (state.cash < 0) maybeUnlock(state, "creditCard");
     return;
+  }
+
+  // Town haul contract (v1.51, piece work): the truck runs loads
+  // during shift hours, paid per load as each lands, gas per load.
+  // Cash guard: a load never starts if its gas would breach the
+  // credit floor — absence pauses the truck, never compounds debt.
+  // No injuries on haul work, online or off.
+  if (state.haulJob) {
+    const job = state.haulJob;
+    if (state.cash - HAUL_GAS_PER_LOAD >= -creditLimitFor(state.reputation)) {
+      job.progressMinutes += step;
+      while (job.progressMinutes >= HAUL_MINUTES_PER_LOAD && job.loadsDone < job.loadsTotal) {
+        job.progressMinutes -= HAUL_MINUTES_PER_LOAD;
+        job.loadsDone += 1;
+        const late = dayOf(state.time) > job.deadlineDay;
+        const pay = Math.round(job.payPerLoad * (late ? 0.9 : 1));
+        state.cash += pay - HAUL_GAS_PER_LOAD;
+        if (job.loadsDone >= job.loadsTotal) {
+          addLog(state, {
+            kind: "money",
+            title: "Haul contract done",
+            body: `${job.label}: ${job.loadsTotal} loads at $${job.payPerLoad}/load piece rate${late ? ", docked 10% for slipping the promise" : ""}. Paid per load, gas $${HAUL_GAS_PER_LOAD}/load.`,
+          });
+          state.haulJob = undefined;
+          break;
+        }
+      }
+    }
   }
 
   // Yard practice runs whether or not a contract does: a worker set to
@@ -994,7 +1040,22 @@ function stepWorld(
         });
         // Excess soil has to go somewhere — clean sand fill is worth
         // money, and a demolished site's rubble sometimes hides salvage.
-        if (p.plot?.soil === "sand") {
+        if (p.plot?.soil === "sand" && state.keepExcessFill) {
+          // Kept instead of sold (v1.51): clean excess lands on the
+          // aggregate pile; whatever the cap refuses still sells.
+          const room = Math.max(0, AGGREGATE_PILE_CAP - (state.aggregateLoads ?? 0));
+          const kept = Math.min(KEPT_FILL_LOADS, room);
+          state.aggregateLoads = (state.aggregateLoads ?? 0) + kept;
+          const stats = (state.aggregateStats ??= { bought: 0, kept: 0, drawnLoads: 0, saved: 0 });
+          stats.kept += kept;
+          const overflowSale = Math.round((EXCESS_FILL_SALE * (KEPT_FILL_LOADS - kept)) / KEPT_FILL_LOADS);
+          state.cash += overflowSale;
+          addLog(state, {
+            kind: "info",
+            title: "Excess fill kept",
+            body: `The clean sand came out easy and stayed: +${kept.toFixed(1)} loads on the aggregate pile${overflowSale > 0 ? `, the rest sold for $${overflowSale}` : ""}.`,
+          });
+        } else if (p.plot?.soil === "sand") {
           state.cash += 250;
           addLog(state, { kind: "money", title: "Excess fill sold", body: "The clean sand came out easy and sold as fill: +$250." });
         } else if (!state.pendingChoice) {
@@ -1558,8 +1619,14 @@ function processGroundwork(
     // standard reads exactly the old bill.
     if (unitsDone > 0 && GROUND_MATERIAL_PER_UNIT[task] > 0) {
       const consumableGrade = lot.materialGrade ?? "standard";
-      const materials =
+      let materials =
         unitsDone * GROUND_MATERIAL_PER_UNIT[task] * GRADES[consumableGrade].consumableMult;
+      // Aggregate pile (v1.51): backfill and pouring draw loads
+      // before the consumable bill. Empty pile = the old bill,
+      // to the cent.
+      if (task === "backfill" || task === "pouring") {
+        materials -= drawAggregate(state, task, materials);
+      }
       state.cash -= materials;
       lot.invested += materials;
       if (consumableGrade !== "standard" || lot.gradeUse) {

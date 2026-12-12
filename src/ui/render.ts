@@ -56,6 +56,15 @@ import {
 import type { ExoticId } from "../game/types";
 import type { FortKind } from "../game/types";
 import { dayOf } from "../game/clock";
+import {
+  AGGREGATE_LOAD_VALUE,
+  AGGREGATE_PILE_CAP,
+  AGGREGATE_PIT_PRICE,
+  HAUL_GAS_PER_LOAD,
+  aggregateOnOrder,
+  aggregatePileOf,
+  haulOfferOf,
+} from "../game/materials";
 import { COR_FEE, courseTuition, expiresInDays, hireCost, MG_MAX_ROUNDS, MG_MIN_GAP, redSealBlocker, subBlocker, taskBlocker, winChance } from "../game/actions";
 import {
   INTERVIEW_GIGS,
@@ -81,6 +90,7 @@ import {
   economyOf,
   gcRepOf,
   homeOf,
+  GIG_ARCHETYPES,
   GIG_ARCHETYPE_LABELS,
   GIG_PHASE_LABELS,
   gigBoardOf,
@@ -1039,7 +1049,7 @@ export function renderGame(state: GameState, tab: Tab, toast: string | null, ui:
 function site(state: GameState, ui: RenderUiState = {}): string {
   if (careerStageOf(state) === "labourer") return prologueSite(state, ui);
   const act = activeProjects(state);
-  const onOrderBoards = state.orders.filter((o) => o.kind !== "lumber").reduce((s, o) => s + o.boards, 0);
+  const onOrderBoards = state.orders.filter((o) => (o.kind ?? "boards") === "boards").reduce((s, o) => s + o.boards, 0);
   const onOrderLumber = state.orders.filter((o) => o.kind === "lumber").reduce((s, o) => s + o.boards, 0);
   // Material grades (v1.29): the selector prices every order
   // button below; standard is the historical default.
@@ -1095,6 +1105,23 @@ function site(state: GameState, ui: RenderUiState = {}): string {
       </div>
       <div class="row">
         ${[5, 10, 20].map((n) => `<button data-action="order" data-kind="lumber" data-grade="${grade}" data-rush="1" data-n="${n}">Rush +${n} (${money(n * lRushPrice)})</button>`).join("")}
+      </div>
+      <h3>Aggregate pile</h3>
+      <div class="stats">
+        <div><span class="pixel">${aggregatePileOf(state).toFixed(1)}</span><small>loads on the pile</small></div>
+        <div><span class="pixel">${aggregateOnOrder(state)}</span><small>loads on order</small></div>
+        <div><span class="pixel">${AGGREGATE_PILE_CAP}</span><small>pile cap</small></div>
+      </div>
+      <p class="muted small">Granular A and washed stone from the pit at $${AGGREGATE_PIT_PRICE}/load. Backfill and pouring draw the pile before they bill — each load replaces $${AGGREGATE_LOAD_VALUE} of fill/concrete billing (the pour's aggregate share only; concrete itself still comes by the truck). An empty pile bills exactly as before.</p>
+      ${state.aggregateStats ? `<p class="muted small">Lifetime: ${state.aggregateStats.bought} loads bought · ${state.aggregateStats.kept.toFixed(1)} kept from excavation · ${state.aggregateStats.drawnLoads.toFixed(1)} drawn · ${money(state.aggregateStats.saved)} of billing replaced.</p>` : ""}
+      <div class="row">
+        ${[2, 5, 10].map((n) => `<button data-action="order-aggregate" data-n="${n}">+${n} loads (${money(n * AGGREGATE_PIT_PRICE)})</button>`).join("")}
+      </div>
+      <div class="row">
+        ${[2, 5, 10].map((n) => `<button data-action="order-aggregate" data-rush="1" data-n="${n}">Rush +${n} (${money(n * AGGREGATE_PIT_PRICE * 1.25)})</button>`).join("")}
+      </div>
+      <div class="row">
+        <button class="task${state.keepExcessFill ? " on" : ""}" data-action="keep-fill" data-value="${state.keepExcessFill ? "0" : "1"}" aria-pressed="${state.keepExcessFill === true}">${state.keepExcessFill ? "✓ " : ""}Keep clean excavation fill as aggregate (instead of selling it)</button>
       </div>
     </section>`;
   const tier = tierOf(state);
@@ -3631,6 +3658,7 @@ function delegationCard(state: GameState): string {
         rules = `<div class="tasks">
           ${cycle(def.id, "boardFloor", [0, 20, 40, 80, 160], c.boardFloor, "Board floor")}
           ${cycle(def.id, "lumberFloor", [0, 3, 6, 12, 24], c.lumberFloor, "Lumber floor")}
+          ${cycle(def.id, "aggregateFloor", [0, 4, 8, 14, 20], c.aggregateFloor ?? 0, "Aggregate floor (loads)")}
           ${ruleBtn(def.id, "rush", c.rush ? "0" : "1", c.rush ? "Rush delivery" : "Standard delivery", c.rush)}
           ${rulePicker(def.id, "grade", c.grade ?? "standard", t(lang, "picker.grade"), GRADE_IDS.map((g) => ({ value: g, label: `${GRADES[g].label} grade` })))}
           ${cycle(def.id, "cashReserve", [-10000, -5000, -2000, 0, 2000, 5000], c.cashReserve, "Cash guard $")}
@@ -4030,6 +4058,27 @@ function dailyCard(state: GameState): string {
     </article>`;
 }
 
+/** Town haul posting (v1.51, piece work): one a day, paid per load. */
+function haulCard(state: GameState): string {
+  const job = state.haulJob;
+  if (job) {
+    return `
+    <article class="card">
+      <div class="line"><h2>Town haul — running</h2><span class="chip">piece rate $${job.payPerLoad}/load</span></div>
+      <p class="muted small">${esc(job.label)}: ${job.loadsDone} of ${job.loadsTotal} loads landed, paid per load as each lands (gas $${HAUL_GAS_PER_LOAD}/load). Promise: done by end of day ${job.deadlineDay}; slip past it and loads dock 10%. The truck runs it during shift hours.</p>
+      ${bar(job.loadsTotal ? job.loadsDone / job.loadsTotal : 0, "var(--amber)", 8)}
+    </article>`;
+  }
+  const offer = haulOfferOf(state);
+  const taken = state.lastHaulDay === dayOf(state.time);
+  return `
+    <article class="card">
+      <div class="line"><h2>Town haul contract</h2><span class="chip">piece rate $${offer.payPerLoad}/load</span></div>
+      <p class="muted small">${esc(offer.label)} — ${offer.loads} loads at $${offer.payPerLoad}/load, paid per load as each lands, gas $${HAUL_GAS_PER_LOAD}/load. Your truck runs it during shift hours; done by end of day ${dayOf(state.time) + offer.promiseDays} if accepted today, loads dock 10% past the promise. One posting a day; it expires at midnight.</p>
+      <button data-action="haul-accept" ${taken ? "disabled" : ""}>${taken ? "Today's posting taken — a new one posts tomorrow" : "Accept haul contract"}</button>
+    </article>`;
+}
+
 function gigBoard(state: GameState): string {
   const owner = careerStageOf(state) === "owner";
   const held = heldGigs(state).length;
@@ -4057,6 +4106,7 @@ function gigBoard(state: GameState): string {
         <div class="line"><h2>${esc(t.name)}</h2><span class="chip">${g ? `${GIG_ARCHETYPE_LABELS[g.archetype]} · ${g.urgency}${premium}` : "gig"}</span></div>
         ${scopeChips(t)}
         <p class="muted small">${num(t.totalSqFt)} sq ft · ${money(g?.pay ?? t.estimatedCost * 1.15)} cash on completion · ${g ? `the ${esc(g.client.toLowerCase())}` : "homeowner"} supplies the material — no yard stock drawn</p>
+        ${g ? `<p class="muted small">Piece rate: $${Math.round(GIG_ARCHETYPES[g.archetype].callout * (owner ? 0.7 : 1))} callout + $${(GIG_ARCHETYPES[g.archetype].perSqFt * (owner ? 0.7 : 1)).toFixed(2)}/sq ft ${g.scope.map((ph) => GIG_PHASE_LABELS[ph].toLowerCase()).join(" & ")} — paid by the piece, client supplies material. Word of mouth moves the quote around the rate.</p>` : ""}
         <p class="small">Promise: done by end of day ${dueDay} if accepted today (${g?.promiseDays ?? 4} day${(g?.promiseDays ?? 4) === 1 ? "" : "s"}). Slip a day and pay docks 10%; three days, 25% and word travels; six days, the client walks and pays nothing.</p>
         ${q ? `<p class="muted small">From ${esc(loc.label)}: ${q.distanceKm.toFixed(1)} km · ${q.minutes} min drive · $${q.gas} gas.${nearest ? ` Nearest crew hop: ${esc(nearest.w.name)}, ${nearest.q.minutes} min · $${nearest.q.gas} gas.` : ""}</p>` : ""}
         <button data-action="gig" data-id="${t.id}" ${full ? "disabled" : ""}>${full ? `Holding ${cap} gigs — finish a promise first` : owner ? "Accept service job" : "Accept gig"}</button>
@@ -4082,6 +4132,7 @@ function gigBoard(state: GameState): string {
       }
     </section>
     ${gigs}
+    ${owner ? haulCard(state) : ""}
     ${owner ? buildNeedsLane(state) : ""}`;
 }
 

@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { GAME_MINUTES_PER_REAL_SECOND, MINUTES_PER_DAY } from "./game/content";
-import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderMaterials, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, setSiteView, setCrewView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startAnchorZone, startFortification, startSealing, startBloomSealing, startExpedition, upgradeTool, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
+import { acceptDaily, acceptGig, acceptHouseOffer, acceptSub, assignGroundwork, buyEquipment, buySubdivision, crewBuildNeed, declineDaily, declineHouseOffer, investSupply, listHouse, orderLotPackage, orderProjectPackage, sellEquipment, serviceEquipment, setLotMaterialGrade, subBuildNeed, unassignGroundwork, answerInterview, applyForCor, assignProject, assignTask, buyLand, buyTools, buyTruck, chooseBid, chooseSponsor, chooseTalk, endLiveShift, enrollCourse, fundLegacy, hire, investigatePlot, maintainTruck, orderAggregate, orderMaterials, acceptHaul, setKeepExcessFill, playMiniGameRound, refreshServiceBoard, refreshTenders, registerBusiness, requestRetire, requestSubOffers, resolveChoice, resolveLivePrompt, seePhysio, setBreakPolicy, setActiveMegaProject, setComponentTarget, setLabourModel, setLifestyle, setOfflineAssignment, setPolicyEnabled, setCompactNumbers, dismissExplainer, setLanguage, setTextScale, setHighContrast, setSound, setSoundVolume, setHaptics, setNotifications, setTownView, setSiteView, setCrewView, startResearch, equipHeirloom, maintainHeirloom, answerStoryBeat, dismissStoryBeat, startAnchorZone, startFortification, startSealing, startBloomSealing, startExpedition, upgradeTool, repairBastion, setPolicyRule, setSideFocus, pinPlan, unpinPlan, setCalendarBinding, startInterview, startLiveShift, submitBid, switchTown, train, travelToGig, type ActionResult } from "./game/actions";
 import { dayOf } from "./game/clock";
 import { advance } from "./game/sim";
 import { newGame } from "./game/state";
@@ -345,6 +345,15 @@ function runAction(d: Record<string, string | undefined>): void {
       break;
     case "order":
       handle(orderMaterials(state, (d.kind as "boards" | "lumber") ?? "boards", Number(d.n), { rush: d.rush === "1", grade: (d.grade as MaterialGrade) ?? orderGrade }));
+      break;
+    case "order-aggregate":
+      handle(orderAggregate(state, Number(d.n), { rush: d.rush === "1" }));
+      break;
+    case "keep-fill":
+      handle(setKeepExcessFill(state, d.value === "1"));
+      break;
+    case "haul-accept":
+      handle(acceptHaul(state));
       break;
     case "order-grade":
       orderGrade = (d.grade as MaterialGrade) ?? "standard";

@@ -144,6 +144,22 @@ progress bars, skill medallions with fill, town meters as gauges,
 phase-tinted rows, 52px primary actions. Icons always paired with
 labels; motion gated by prefers-reduced-motion. Presentation only.
 
+## v1.51 Piece Rates & the Aggregate Pile
+
+Material Gains phases 0–1 (Richard's ruling, consult audit favourable).
+Phase 0 names the piece: gig cards print their piece rate (callout +
+$/sq ft by scope, client supplies material), and a per-load town haul
+contract posts daily on the service board — 4–8 loads at $52–64/load,
+paid per load as each lands, $8/load gas, truck runs it during shift
+hours, 10% dock past the promise. Phase 1 gives rock a pile: aggregate
+loads bought from the pit at $42/load (rush +25%), pile capped at 30,
+drawn by backfill (full value) and pouring (40% aggregate share only —
+concrete still comes by the truck) before the consumable bill; each
+load replaces $50 of billing. Clean excavation excess can be kept as
+loads instead of sold. Standing orders gain an aggregate floor that
+counts pile + on-order, so automation never double-buys. An empty pile
+bills exactly as v1.50 did.
+
 ## Where to go next
 
 Following the design doc's build order:

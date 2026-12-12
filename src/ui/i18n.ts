@@ -2048,6 +2048,48 @@ Object.assign(PHRASES, {
     "objectif du scénario expiré — la carrière a continué",
   "Inherited duplex conversion, Riverside": "Conversion en duplex héritée, Riverside",
   Homeowner: "Propriétaire",
+  // Material Gains (v1.51): piece rates, aggregate pile, haul
+  "Piece rate": "Taux à la pièce",
+  "callout": "déplacement",
+  "paid by the piece, client supplies material": "payé à la pièce, le client fournit le matériau",
+  "Word of mouth moves the quote around the rate": "Le bouche-à-oreille fait varier le prix autour du taux",
+  "Aggregate pile": "Tas de granulats",
+  "loads on the pile": "charges sur le tas",
+  "loads on order": "charges en commande",
+  "pile cap": "capacité du tas",
+  "Granular A and washed stone from the pit at": "Granulaire A et pierre lavée de la carrière à",
+  "/load. Backfill and pouring draw the pile before they bill — each load replaces": "/charge. Le remblai et la coulée puisent dans le tas avant de facturer — chaque charge remplace",
+  "of fill/concrete billing (the pour's aggregate share only; concrete itself still comes by the truck). An empty pile bills exactly as before.":
+    "de facturation de remblai/béton (la part granulats de la coulée seulement; le béton vient toujours par camion). Un tas vide facture exactement comme avant.",
+  "Lifetime": "À vie",
+  "loads bought": "charges achetées",
+  "kept from excavation": "gardées de l'excavation",
+  "drawn": "puisées",
+  "of billing replaced": "de facturation remplacée",
+  "loads": "charges",
+  "Keep clean excavation fill as aggregate (instead of selling it)":
+    "Garder le remblai propre d'excavation comme granulats (au lieu de le vendre)",
+  "Town haul contract": "Contrat de transport municipal",
+  "Town haul — running": "Transport municipal — en cours",
+  "piece rate": "taux à la pièce",
+  "/load": "/charge",
+  "Accept haul contract": "Accepter le contrat de transport",
+  "Today's posting taken — a new one posts tomorrow": "L'offre du jour est prise — une nouvelle demain",
+  "paid per load as each lands, gas": "payé par charge à la livraison, essence",
+  "Your truck runs it during shift hours; done by end of day": "Votre camion le fait pendant les heures de quart; terminé à la fin du jour",
+  "if accepted today, loads dock 10% past the promise. One posting a day; it expires at midnight.":
+    "si accepté aujourd'hui, les charges perdent 10 % après la promesse. Une offre par jour; elle expire à minuit.",
+  "loads landed, paid per load as each lands (gas": "charges livrées, payées à la livraison (essence",
+  "Promise: done by end of day": "Promesse : terminé à la fin du jour",
+  "slip past it and loads dock 10%. The truck runs it during shift hours.":
+    "dépassez-la et les charges perdent 10 %. Le camion le fait pendant les heures de quart.",
+  "Aggregate floor (loads)": "Seuil de granulats (charges)",
+  "Granular A to the arena lot": "Granulaire A au stationnement de l'aréna",
+  "Washed stone to the water plant": "Pierre lavée à l'usine d'eau",
+  "Crusher run for the township yard": "Tout-venant pour le dépôt municipal",
+  "Fill for the fairground grading": "Remblai pour le nivellement du champ de foire",
+  "Granular B to the new sidewalk bed": "Granulaire B pour le lit du nouveau trottoir",
+  "Riprap for the creek bank": "Enrochement pour la berge du ruisseau",
 });
 
 /* ---------- The localizer ---------- */

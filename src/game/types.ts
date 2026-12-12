@@ -733,8 +733,9 @@ export interface Order {
   /** Amount ordered: boards for kind "boards", bundles for kind "lumber". */
   boards: number;
   arrivesAt: number;
-  /** Material ordered. Absent on pre-v0.5 saves (means boards). */
-  kind?: "boards" | "lumber";
+  /** Material ordered. Absent on pre-v0.5 saves (means boards).
+   * "aggregate" (v1.51): boards field holds loads from the pit. */
+  kind?: "boards" | "lumber" | "aggregate";
   /** Grade ordered (v1.29). Absent means standard, as ever. */
   grade?: MaterialGrade;
 }
@@ -1153,6 +1154,9 @@ export interface DelegationState {
     cashReserve: number;
     /** Grade the standing order buys (v1.29). Absent = standard. */
     grade?: MaterialGrade;
+    /** Reorder aggregate loads when pile + on-order falls below
+     * this (v1.51). Absent/0 = off, as before the pile existed. */
+    aggregateFloor?: number;
   };
   foremanBoard: { enabled: boolean };
   serviceDispatch: {
@@ -2174,6 +2178,28 @@ export interface GameState {
   /** Bundles of lumber stocked on the floor. Absent on pre-v0.5 saves (means 0). */
   lumberFloor?: number;
   orders: Order[];
+  /** Aggregate pile in loads (v1.51, Material Gains phase 1).
+   * Absent = no pile; backfill/pour bill exactly as before. */
+  aggregateLoads?: number;
+  /** Keep clean excavation excess as aggregate instead of selling
+   * it (v1.51). Absent/false = sell, the historical behaviour. */
+  keepExcessFill?: boolean;
+  /** Lifetime aggregate counters for the panel and balance. */
+  aggregateStats?: { bought: number; kept: number; drawnLoads: number; saved: number };
+  /** Accepted town haul contract (v1.51, piece work): paid per load
+   * as the truck lands them. Absent = none running. */
+  haulJob?: {
+    label: string;
+    loadsTotal: number;
+    loadsDone: number;
+    /** Fractional progress toward the next load, in minutes. */
+    progressMinutes: number;
+    payPerLoad: number;
+    acceptedDay: number;
+    deadlineDay: number;
+  };
+  /** Day the last haul posting was accepted (one a day). */
+  lastHaulDay?: number;
   supplier: {
     stock: number;
     basePrice: number;

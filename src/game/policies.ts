@@ -27,7 +27,9 @@ import {
   workerLocationOf,
   workerProject,
 } from "./state";
-import { acceptGig, assignGroundwork, assignProject, orderMaterials, submitBid, taskBlocker } from "./actions";
+import { acceptGig, assignGroundwork, assignProject, orderAggregate, orderMaterials, submitBid, taskBlocker } from "./actions";
+import { AGGREGATE_LOAD_VALUE, AGGREGATE_PIT_PRICE, POUR_AGGREGATE_SHARE, aggregateOnOrder, aggregatePileOf } from "./materials";
+import { GROUND_MATERIAL_PER_UNIT } from "./groundwork";
 import { gradePriceMult, premiumStockOf } from "./iron";
 import { notePlanWork, pinsOn, planBinding, planBonusFor } from "./calendar";
 import { GROUND_TASK_OF, groundBlocker, nextGroundTask } from "./groundwork";
@@ -221,7 +223,7 @@ function unpause(state: GameState, id: PolicyId): void {
 function runStandingOrders(state: GameState): void {
   const cfg = delegationOf(state).standingOrders;
   const contracts = contractProjects(state);
-  if (contracts.length === 0) return; // no contract work, no yard burn
+  if (contracts.length === 0 && !(cfg.aggregateFloor ?? 0)) return; // no contract work, no yard burn
   // Remaining material demand across live contracts caps the order:
   // the policy stocks the work that exists, plus the floor.
   let boardsNeeded = 0;
@@ -288,6 +290,53 @@ function runStandingOrders(state: GameState): void {
     (state.lumberYard ?? 0) + (state.lumberFloor ?? 0) + onOrder("lumber"),
     lumberNeeded,
   );
+
+  // Aggregate floor (v1.51): count pile + on-order before ordering,
+  // so kept fill and pit deliveries never double-buy. Demand is the
+  // lots' remaining backfill/pour aggregate share, in loads.
+  const aggFloor = cfg.aggregateFloor ?? 0;
+  if (aggFloor > 0) {
+    let aggNeeded = 0;
+    for (const lot of state.subdivision?.lots ?? []) {
+      const backfillLeft = Math.max(0, lot.required.backfill - lot.done.backfill);
+      const pourLeft = Math.max(0, lot.required.pouring - lot.done.pouring);
+      aggNeeded +=
+        (backfillLeft * GROUND_MATERIAL_PER_UNIT.backfill +
+          pourLeft * GROUND_MATERIAL_PER_UNIT.pouring * POUR_AGGREGATE_SHARE) /
+        AGGREGATE_LOAD_VALUE;
+    }
+    const have = aggregatePileOf(state) + aggregateOnOrder(state);
+    if (aggNeeded > 0 && have < aggFloor) {
+      const target = Math.min(aggNeeded + aggFloor, aggFloor * 3, 30);
+      const amount = Math.ceil(target - have);
+      if (amount > 0) {
+        const cost = Math.round(amount * AGGREGATE_PIT_PRICE * (cfg.rush ? 1.25 : 1));
+        if (state.cash - cost < cfg.cashReserve) {
+          pause(
+            state,
+            "standingOrders",
+            `Standing order held: ${amount} aggregate loads would cost $${cost.toLocaleString()} and breach your cash guard (keep $${cfg.cashReserve.toLocaleString()}). The pile draws down first.`,
+          );
+        } else {
+          const cashBefore = state.cash;
+          const result = orderAggregate(state, amount, { rush: cfg.rush });
+          if (!result.ok) {
+            pause(state, "standingOrders", `Standing order held: ${result.reason}.`);
+          } else {
+            unpause(state, "standingOrders");
+            const stats = statsOf(state);
+            stats.orders += 1;
+            stats.orderSpend += Math.round(cashBefore - state.cash);
+            addLog(state, {
+              kind: "info",
+              title: "Policy: standing order",
+              body: `${amount} loads of aggregate ordered${cfg.rush ? " rush" : ""} for $${Math.round(cashBefore - state.cash).toLocaleString()} — pile fell below your floor of ${aggFloor} loads.`,
+            });
+          }
+        }
+      }
+    }
+  }
 }
 
 /* ---------- 2. The foreman's board ---------- */

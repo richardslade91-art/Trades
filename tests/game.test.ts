@@ -58,6 +58,8 @@ import { repairBastion, startAnchorZone, startBloomSealing, startExpedition, sta
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
 import { buyEquipment, sellEquipment, serviceEquipment, setLotMaterialGrade } from "../src/game/actions";
+import { acceptHaul, orderAggregate, setKeepExcessFill } from "../src/game/actions";
+import { AGGREGATE_PILE_CAP, aggregatePileOf, drawAggregate, haulOfferOf } from "../src/game/materials";
 import { investSupply, orderLotPackage, orderProjectPackage } from "../src/game/actions";
 import { setHighContrast, setLanguage, setTextScale } from "../src/game/actions";
 import { setHaptics, setNotifications, setSound, setSoundVolume, setTownView } from "../src/game/actions";
@@ -10429,7 +10431,7 @@ describe("v1.50 visual pass (glance-first)", () => {
     expect(formatCompactMoneyLang("fr", 1500000, true)).toBe("+1,5 M$");
     const s = fresh();
     s.receivables = [{ amount: 2100, dueAt: s.time + 1440, label: "x" }] as never;
-    s.prefs = { ...(s.prefs ?? {}), language: "fr" } as never;
+    s.prefs = { ...(s.prefs ?? {}), language: "fr", siteView: "yard" } as never;
     const fr = renderGame(s, "site", null);
     expect(fr).toContain("+2,1 k$");
     expect(fr).toContain("Chantiers actifs");
@@ -10447,5 +10449,95 @@ describe("v1.50 visual pass (glance-first)", () => {
     expect(css).toContain("prefers-reduced-motion");
     expect(css).toContain(".stat-tile");
     expect(css).toContain(".status-pill.ok");
+  });
+});
+
+describe("v1.51 Material Gains — piece rates & the aggregate pile", () => {
+  it("gig cards name the piece rate; haul posting is deterministic", () => {
+    const s = fresh();
+    const html = renderGame(s, "bids", null);
+    expect(html).toContain("Piece rate:");
+    expect(html).toContain("/sq ft");
+    expect(html).toContain("paid by the piece, client supplies material");
+    expect(html).toContain("Town haul contract");
+    const a = haulOfferOf(s);
+    expect(haulOfferOf(s)).toEqual(a);
+    expect(a.loads).toBeGreaterThanOrEqual(4);
+    expect(a.payPerLoad).toBeGreaterThanOrEqual(52);
+  });
+
+  it("haul contract pays per load, gas per load, one a day", () => {
+    const s = fresh();
+    s.time = 7 * 60; // shift start
+    const offer = haulOfferOf(s);
+    expect(acceptHaul(s).ok).toBe(true);
+    expect(acceptHaul(s).ok).toBe(false); // already running
+    const twin = fresh();
+    twin.time = 7 * 60;
+    advance(s, 90); // one load lands
+    advance(twin, 90); // same wages, no haul
+    expect(s.haulJob?.loadsDone).toBe(1);
+    expect(s.cash - twin.cash).toBeCloseTo(offer.payPerLoad - 8, 6);
+    advance(s, daysToMinutes(2));
+    expect(s.haulJob).toBeUndefined(); // finished inside the promise
+  });
+
+  it("aggregate orders deliver to the pile and cap at 30 loads", () => {
+    const s = fresh();
+    s.cash = 20000;
+    expect(orderAggregate(s, 10).ok).toBe(true);
+    expect(s.cash).toBe(20000 - 420);
+    advance(s, daysToMinutes(1));
+    expect(aggregatePileOf(s)).toBe(10);
+    expect(orderAggregate(s, 25).ok).toBe(true); // clamped to room
+    advance(s, daysToMinutes(1));
+    expect(aggregatePileOf(s)).toBe(AGGREGATE_PILE_CAP);
+    expect(orderAggregate(s, 1).ok).toBe(false); // full
+    s.prefs = { ...(s.prefs ?? {}), siteView: "yard" } as never;
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("Aggregate pile");
+  });
+
+  it("pile draw: backfill full value, pour aggregate share only, empty = old bill", () => {
+    const s = fresh();
+    expect(drawAggregate(s, "backfill", 100)).toBe(0);
+    expect(s.aggregateStats).toBeUndefined(); // untouched career, untouched state
+    s.aggregateLoads = 10;
+    expect(drawAggregate(s, "backfill", 100)).toBe(100); // 2 loads
+    expect(aggregatePileOf(s)).toBe(8);
+    expect(drawAggregate(s, "pouring", 1000)).toBe(400); // 40% share, 8 loads
+    expect(aggregatePileOf(s)).toBe(0);
+    expect(s.aggregateStats?.saved).toBe(500);
+  });
+
+  it("standing orders count pile + on-order — no double-buying", () => {
+    const s = fresh();
+    s.reputation = 5;
+    s.cash = 40000;
+    s.time = 7 * 60;
+    expect(buySubdivision(s).ok).toBe(true);
+    advance(s, 15); // earn standing orders
+    expect(setPolicyEnabled(s, "standingOrders", true).ok).toBe(true);
+    expect(setPolicyRule(s, "standingOrders", "aggregateFloor", "8").ok).toBe(true);
+    s.aggregateLoads = 8; // pile already at the floor (kept fill, say)
+    advance(s, 60);
+    expect(s.orders.some((o) => o.kind === "aggregate")).toBe(false);
+    s.aggregateLoads = 0;
+    advance(s, 15);
+    expect(s.orders.some((o) => o.kind === "aggregate")).toBe(true);
+  });
+
+  it("keep-fill toggle defaults to selling; FR phrases cover the pile", () => {
+    const s = fresh();
+    expect(s.keepExcessFill).toBeUndefined();
+    expect(setKeepExcessFill(s, true).ok).toBe(true);
+    expect(s.keepExcessFill).toBe(true);
+    expect(setKeepExcessFill(s, false).ok).toBe(true);
+    expect(s.keepExcessFill).toBeUndefined();
+    s.aggregateLoads = 5;
+    s.prefs = { ...(s.prefs ?? {}), language: "fr", siteView: "yard" } as never;
+    const fr = renderGame(s, "site", null);
+    expect(fr).toContain("Tas de granulats");
+    expect(missingFrKeys()).toEqual([]);
   });
 });
