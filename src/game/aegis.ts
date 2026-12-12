@@ -564,6 +564,47 @@ export const ANCHOR_ZONE_ORDER: AnchorZoneId[] = ["keel", "ring", "habitat", "do
 
 /** Station upkeep per online zone per day. */
 export const ANCHOR_UPKEEP_PER_ZONE = 25;
+/** Offline upkeep floor (v1.48, external consult finding):
+ * bastion charges — fortification upkeep, Anchor Station
+ * upkeep, intrusion and storm repair bills — used to subtract
+ * cash unfloored during offline catch-up, so a thin-cash
+ * absence could spiral past the operating line while the
+ * player had no hand on the wheel. Online, charges land in
+ * full exactly as before. Offline, a charge may draw cash
+ * down to the credit floor (mirrors creditLimitFor in
+ * state.ts; duplicated to keep this module cycle-free) and
+ * any excess suspends into deferredUpkeep, stated in the
+ * return report and repaid from positive cash on online
+ * days. Nobody's absence is a debt trap. */
+export function chargeBastion(state: GameState, amount: number, offline: boolean): number {
+  if (amount <= 0) return 0;
+  if (!offline) {
+    state.cash -= amount;
+    return 0;
+  }
+  const floor = -Math.min(40000, 4000 + state.reputation * 3000);
+  const payable = Math.max(0, state.cash - floor);
+  const paid = Math.min(amount, payable);
+  state.cash -= paid;
+  const suspended = amount - paid;
+  if (suspended > 0 && state.aegis)
+    state.aegis.deferredUpkeep = (state.aegis.deferredUpkeep ?? 0) + suspended;
+  return suspended;
+}
+
+/** Repay suspended bastion charges from positive cash, online
+ * days only, at most half the positive balance a day so the
+ * firm keeps working capital. Returns amount repaid. */
+export function repayDeferredUpkeep(state: GameState, offline: boolean): number {
+  const owed = state.aegis?.deferredUpkeep ?? 0;
+  if (offline || owed <= 0 || state.cash <= 0) return 0;
+  const paid = Math.min(owed, Math.floor(state.cash / 2));
+  if (paid <= 0) return 0;
+  state.cash -= paid;
+  state.aegis!.deferredUpkeep = owed - paid;
+  return paid;
+}
+
 
 export const anchorZonesOnline = (state: GameState): number =>
   Object.keys(state.aegis?.anchor?.zones ?? {}).length;
@@ -1186,7 +1227,7 @@ function resolveIntrusion(
   }
   // Repair bills land in cash; bounded, never a death spiral.
   const bill = outcome === "repelled" ? 0 : Math.min(4000, 350 * f.tier + damage * 60);
-  if (bill > 0) state.cash -= bill;
+  if (bill > 0) chargeBastion(state, bill, offline);
 
   // Casualties. Only a breach, only those who stood, only
   // online, never the player, never the four principals.
@@ -1520,7 +1561,7 @@ function dailyBinding(
   // charges upkeep for the privilege. The aether grid
   // multiplies what the joined system returns.
   if (zones > 0) {
-    state.cash -= zones * ANCHOR_UPKEEP_PER_ZONE;
+    chargeBastion(state, zones * ANCHOR_UPKEEP_PER_ZONE, offline);
     let salvageYield = 0;
     if (anchorZoneOnline(state, "keel")) salvageYield += 8;
     if (anchorZoneOnline(state, "dock")) {
@@ -1575,7 +1616,7 @@ function dailyBinding(
           if (cityOfTown(state, town))
             aegis.integrity[town] = Math.max(5, integrityOf(state, town) - integrityLoss);
       }
-      if (bill > 0) state.cash -= Math.round(bill);
+      if (bill > 0) chargeBastion(state, Math.round(bill), offline);
       events.push({
         kind: integrityLoss > 0 ? "warn" : "info",
         title: "Resonance storm, weathered",
@@ -1677,7 +1718,8 @@ export function dailyAegis(
     pylonTiers += f.pylon ?? 0;
     upkeep += ((f.wall ?? 0) + (f.pylon ?? 0) + (f.watch ?? 0)) * FORT_UPKEEP_PER_TIER;
   }
-  if (upkeep > 0) state.cash -= upkeep;
+  if (upkeep > 0) chargeBastion(state, upkeep, offline);
+  repayDeferredUpkeep(state, offline);
   aegis.saturation = Math.min(
     100,
     Math.max(0, (aegis.saturation ?? 35) + 0.06 - Math.min(3, pylonTiers) * 0.025),

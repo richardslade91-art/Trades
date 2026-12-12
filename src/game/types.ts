@@ -935,6 +935,14 @@ export interface ReturnReport {
     buffered: number;
   };
   /** Delegation (v1.17): what the pre-made policies did in absence. */
+  /** Act II/III absence ledger (v1.48, consult finding):
+   * intrusions weathered, creep delta, suspended charges. */
+  aegis?: {
+    lines: string[];
+    intrusions: number;
+    creepDelta: number;
+    deferred: number;
+  };
   policies?: {
     lines: string[];
     orders: number;
@@ -1584,6 +1592,12 @@ export interface AegisState {
    * first bound day roll raises the Anchor Station ledger. --- */
   /** The Anchor Station: the interstellar large process. */
   anchor?: AnchorStation;
+  /** Bastion charges suspended at the credit floor during an
+   * absence (v1.48, consult finding): upkeep and repair bills
+   * that would have pushed cash below the operating line while
+   * the player was away accrue here instead of spiralling.
+   * Repaid from positive cash on online days; never interest. */
+  deferredUpkeep?: number;
 }
 
 /** Anchor Station zones (v1.43), raised in order: the keel

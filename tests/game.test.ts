@@ -53,7 +53,7 @@ import { answerStoryBeat, dismissStoryBeat } from "../src/game/actions";
 import { scenarioProgress } from "../src/game/scenarios";
 import { PLAN_HORIZON_DAYS, pinBufferDays, planWarnings, plannablePhases } from "../src/game/calendar";
 import { CARD_THEMES, cardCollected, codexShelves, collectedCardIds } from "../src/game/codex";
-import { ANCHOR_ZONES, CREEP_CAP, SOVEREIGN_SEAL_TARGET, anchorZonesOnline, creepOf, creepSpreadPerDay, defenseRating, exoticOf, expeditionsOf, fortDefense, fortTier, isBound, isFractured, resonanceStrength, salvagePriceMult, specPower, toolLevelOf } from "../src/game/aegis";
+import { ANCHOR_ZONES, CREEP_CAP, chargeBastion, repayDeferredUpkeep, SOVEREIGN_SEAL_TARGET, anchorZonesOnline, creepOf, creepSpreadPerDay, defenseRating, exoticOf, expeditionsOf, fortDefense, fortTier, isBound, isFractured, resonanceStrength, salvagePriceMult, specPower, toolLevelOf } from "../src/game/aegis";
 import { repairBastion, startAnchorZone, startBloomSealing, startExpedition, startFortification, startSealing, upgradeTool } from "../src/game/actions";
 import { EXPLAINERS, GLOSSARY, SNAPSHOT_CAP, compactNumber, dismissHelp, formatMoney, helpSeen, metricSeries, recordSnapshot } from "../src/game/ledger";
 import { dismissExplainer, setCompactNumbers } from "../src/game/actions";
@@ -10310,5 +10310,71 @@ describe("v1.47 Start Where (melded creation)", () => {
     expect(where).toContain("Plus d'endroits");
     expect(renderCreation("fr", 3)).toContain("Au travail");
     expect(missingFrKeys()).toEqual([]);
+  });
+});
+
+describe("consult findings (v1.48): cash-in pill, upkeep floor, return report", () => {
+  it("offline bastion charges suspend at the credit floor; online land in full", () => {
+    const s = fresh(3);
+    s.reputation = 0; // credit limit $4,000
+    s.aegis = { fracturedDay: 1 };
+    s.cash = -3900;
+    const suspended = chargeBastion(s, 500, true);
+    expect(s.cash).toBe(-4000);
+    expect(suspended).toBe(400);
+    expect(s.aegis.deferredUpkeep).toBe(400);
+    // Online behaviour unchanged: full charge, no suspension.
+    chargeBastion(s, 500, false);
+    expect(s.cash).toBe(-4500);
+    expect(s.aegis.deferredUpkeep).toBe(400);
+    // Repayment only online, from positive cash, half at most.
+    s.cash = 1000;
+    expect(repayDeferredUpkeep(s, true)).toBe(0);
+    expect(repayDeferredUpkeep(s, false)).toBe(400);
+    expect(s.cash).toBe(600);
+    expect(s.aegis.deferredUpkeep).toBe(0);
+  });
+
+  it("cash-in pill names next receivable, holdback release and payroll; French complete", () => {
+    const s = fresh(5);
+    const proj = s.projects![0];
+    s.receivables = [
+      { label: `${proj.name} progress invoice 2`, amount: 4200, dueAt: s.time + 9 * 1440 },
+      { label: `${proj.name} holdback release`, amount: 1100, dueAt: s.time + 50 * 1440 },
+    ];
+    const html = renderGame(s, "site", null);
+    expect(html).toContain("cashin-pill");
+    expect(html).toContain("Next cash in");
+    expect(html).toContain("Holdback release");
+    s.prefs = { ...(s.prefs ?? {}), language: "fr" } as never;
+    const fr = renderGame(s, "site", null);
+    expect(fr).toContain("Prochain encaissement");
+    expect(fr).toContain("Libération de la retenue");
+    expect(missingFrKeys()).toEqual([]);
+  });
+
+  it("return report itemizes offline intrusions, creep and suspended charges", () => {
+    const s = fresh(7);
+    s.reputation = 20;
+    s.legacyScore = 60;
+    s.cash = -39800; // just above the rep-20 credit floor (-$40,000): charges must suspend
+    s.workers = s.workers.filter((w) => w.isPlayer);
+    s.projects = [];
+    s.aegis = {
+      fracturedDay: 1,
+      integrity: { halston: 80 },
+      creep: { halston: [0, 1, 2] },
+      fortifications: { halston: { wall: 3, pylon: 3, watch: 3, condition: 90 } },
+      forecast: { town: "halston", tier: 2, strength: 999, breachDay: dayOf(s.time) + 1 },
+      history: [],
+    } as never;
+    s.lastSavedReal = 0;
+    const summary = catchUpOffline(s, 14 * 1440 * 1000)!;
+    expect(summary.report?.aegis).toBeTruthy();
+    expect(summary.report!.aegis!.intrusions).toBeGreaterThanOrEqual(1);
+    expect(summary.report!.aegis!.lines.join(" ")).toContain("nobody hurt");
+    expect(summary.report!.aegis!.deferred).toBeGreaterThan(0);
+    const html = renderGame(s, "site", null, { returnReport: summary.report } as never);
+    expect(html).toContain("The bastion, while you were away");
   });
 });

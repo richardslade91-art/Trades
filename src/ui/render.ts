@@ -2985,6 +2985,31 @@ function jobRows(state: GameState, act: Project[], ui: RenderUiState): string {
     .join("");
 }
 
+
+/** Expected cash-in timeline pill (v1.48, external consult
+ * finding): a busy firm can starve on receivables it cannot
+ * see. Each active job names its next receivable and its
+ * holdback release — amount and day — beside the daily
+ * payroll standing on it, so the trough is visible before
+ * it is felt. Presentation only; reads receivables as billed. */
+function cashInPill(state: GameState, p: Project): string {
+  if (p.completed) return "";
+  const mine = state.receivables
+    .filter((r) => r.label.startsWith(p.name))
+    .sort((a, b) => a.dueAt - b.dueAt);
+  const next = mine.find((r) => !r.label.includes("holdback release"));
+  const hold = mine.find((r) => r.label.includes("holdback release"));
+  const crew = state.workers.filter((w) => workerProject(state, w) === p && !w.isPlayer);
+  const payroll = crew.reduce((sum, w) => sum + w.wagePerHour * 8, 0);
+  if (!next && !hold && payroll <= 0) return "";
+  const day = (dueAt: number): number => Math.floor(dueAt / 1440) + 1;
+  const parts: string[] = [];
+  if (next) parts.push(`💵 ${t(lang, "cashin.next")}: ${money(next.amount)} · ${t(lang, "cashin.day")} ${day(next.dueAt)}`);
+  if (hold) parts.push(`🔒 ${t(lang, "cashin.holdback")}: ${money(hold.amount)} · ${t(lang, "cashin.day")} ${day(hold.dueAt)}`);
+  if (payroll > 0) parts.push(`${t(lang, "cashin.payroll")}: ${money(Math.round(payroll))}${t(lang, "cashin.perDay")}`);
+  return `<p class="small"><span class="chip cashin-pill">${parts.join(" · ")}</span></p>`;
+}
+
 function projectCard(state: GameState, p: Project, bare = false): string {
   const wallsScope = p.totalSqFt * (1 - p.ceilingShare);
   const ceilScope = p.totalSqFt * p.ceilingShare;
@@ -2996,6 +3021,7 @@ function projectCard(state: GameState, p: Project, bare = false): string {
       ${p.specGrade === "premium" ? `<p class="small"><span class="chip">Premium spec</span> <span class="muted">Board averaging premium pays a ${Math.round(SPEC_BONUS_RATE * 100)}% bonus at completion${p.gradeUse?.board ? ` — board so far averages ${gradeAvgLabel(gradeAvgOf(p.gradeUse.board))}` : ""}.</span></p>` : p.gradeUse?.board || p.gradeUse?.lumber ? `<p class="muted small">Material grade so far — board: ${gradeAvgLabel(gradeAvgOf(p.gradeUse.board))} · lumber: ${gradeAvgLabel(gradeAvgOf(p.gradeUse.lumber))}.</p>` : ""}
       ${p.gig ? `<p class="${(p.gig.penaltyStage ?? 0) > 0 ? "warn-text" : "muted"} small">${promiseText(state, p)} · ${gigPhaseState(state, p)}</p>` : ""}
       ${assigned.length ? `<div class="chips">${assigned.map((w) => `<span class="chip">${esc(w.name)}</span>`).join("")}</div>` : ""}
+      ${cashInPill(state, p)}
       ${
         p.inspectionDueAt !== undefined
           ? `<p class="warn small">${p.inspectionKind === "framing" ? "Framing" : "Close-in"} inspection booked for ${clock(p.inspectionDueAt)}</p>`
@@ -3451,6 +3477,11 @@ function returnReportCard(report: ReturnReport): string {
       <p>Imports ${money(report.trade.imports)} · exports ${money(report.trade.exports)} · net ${report.trade.net >= 0 ? "+" : "−"}${money(Math.abs(report.trade.net))} — your distribution share ${report.trade.firmShare >= 0 ? "+" : "−"}${money(Math.abs(report.trade.firmShare))}.</p>
       ${report.trade.localized.map((name) => `<p class="muted small">The ${esc(name.toLowerCase())} went local — one import line closed for good.</p>`).join("")}`
     : "";
+  const bastion = report.aegis
+    ? `
+      <h3 class="eyebrow">${t(lang, "report.bastion")}</h3>
+      ${report.aegis.lines.map((l) => `<p class="muted small">· ${esc(l)}</p>`).join("")}`
+    : "";
   const levelUps = report.levelUps.length
     ? `<p class="muted small">Level-ups: ${esc(report.levelUps.join(" · "))}</p>`
     : "";
@@ -3488,6 +3519,7 @@ function returnReportCard(report: ReturnReport): string {
       ${side}
       ${mall}
       ${trade}
+      ${bastion}
       ${policies}
       ${plan}
       ${levelUps}

@@ -455,7 +455,7 @@ export function deserialize(json: string): GameState | null {
           // the Sovereign ledger. Malformed drops field by field;
           // a v1.40 fractured save simply has none of it yet and
           // grows its wound on the first day roll.
-          for (const k of ["sealedTiles", "sealWorks"] as const) {
+          for (const k of ["sealedTiles", "sealWorks", "deferredUpkeep"] as const) {
             if (ag[k] !== undefined && (!finite(ag[k]) || ag[k]! < 0)) ag[k] = undefined;
           }
           if (ag.creep !== undefined) {
@@ -1194,6 +1194,13 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
   const planStatsBefore = { ...(state.calendar?.stats ?? { kept: 0, slipped: 0, buffered: 0 }) };
   const ledgerBefore = { ...(state.industry?.ledger ?? { imports: 0, exports: 0, firmShare: 0 }) };
   const policyUnlocksBefore = new Set(Object.keys(state.delegation?.unlocked ?? {}));
+  // Act II absence ledger snapshot (v1.48): intrusions, creep,
+  // suspended charges — diffed into the return report.
+  const aegisBefore = state.aegis?.fracturedDay !== undefined ? {
+    history: state.aegis.history?.length ?? 0,
+    creep: (state.aegis.creep?.halston?.length ?? 0) + (state.aegis.creep?.portsable?.length ?? 0),
+    deferred: state.aegis.deferredUpkeep ?? 0,
+  } : null;
   const summary = advance(state, minutes, { awayWorkerIds: plan.awayIds, offline: true });
   const applied = applyOfflineWork(state, plan, startTime, minutes, fatigueBefore);
   summary.cashDelta = state.cash - startCash;
@@ -1284,6 +1291,22 @@ export function catchUpOffline(state: GameState, nowMs = Date.now()): AdvanceSum
         firmShare: Math.round((after?.firmShare ?? 0) - ledgerBefore.firmShare),
         localized: applied.localized,
       };
+    })(),
+    aegis: (() => {
+      if (!aegisBefore || !state.aegis) return undefined;
+      const records = (state.aegis.history ?? []).slice(aegisBefore.history);
+      const creepNow = (state.aegis.creep?.halston?.length ?? 0) + (state.aegis.creep?.portsable?.length ?? 0);
+      const creepDelta = creepNow - aegisBefore.creep;
+      const deferred = Math.round((state.aegis.deferredUpkeep ?? 0) - aegisBefore.deferred);
+      const lines: string[] = records.map((r) =>
+        r.outcome === "repelled"
+          ? `Day ${r.day}: the Rift knocked at ${r.town === "halston" ? "New Halston" : "Port Sable"} and was turned away — nobody hurt, salvage stripped from the field.`
+          : `Day ${r.day}: the bastion evacuated before the Rift at ${r.town === "halston" ? "New Halston" : "Port Sable"} — outer works given up at half damage, nobody hurt. Absence never costs a life.`);
+      if (creepDelta > 0) lines.push(`Creep took ${creepDelta} more tile${creepDelta === 1 ? "" : "s"} while you were away (${creepNow} corrupted in all) — sealing works push it back.`);
+      else if (creepDelta < 0) lines.push(`Sealing crews pushed the creep back ${-creepDelta} tile${creepDelta === -1 ? "" : "s"} while you were away.`);
+      if (deferred > 0) lines.push(`$${deferred.toLocaleString()} of bastion upkeep and repair bills suspended at the credit floor instead of spiralling — it repays gently from positive cash now that you're back.`);
+      if (!lines.length) return undefined;
+      return { lines, intrusions: records.length, creepDelta, deferred: Math.max(0, deferred) };
     })(),
     levelUps,
     fatigue: applied.fatigue,

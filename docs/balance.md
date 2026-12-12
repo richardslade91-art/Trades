@@ -3416,3 +3416,37 @@ days against v1.46 pristine, rendering Site/City/Crew/Life/
 Bids/Record plus the creation screen (EN/FR) every 10 days
 in both arms — serialized state **byte-identical 8/8**,
 per-seed SHA-256 matched exactly.
+
+
+## v1.48 — Consult Findings (external consult, relayed by Richard)
+
+Three findings from the reviewing agent's Slice 1–2 audit,
+implemented:
+
+1. **Cash-in pill** (presentation): active job cards name the
+   next receivable and holdback release (amount + day) beside
+   daily crew payroll on the job.
+2. **Offline upkeep floor** (sim): bastion charges during
+   offline catch-up — fortification upkeep, Anchor Station
+   upkeep, intrusion/storm repair bills — floor at the credit
+   limit; excess suspends into `aegis.deferredUpkeep`, stated
+   in the return report, repaid online from positive cash at
+   most half the balance a day, no interest. Online charges
+   land in full, unchanged.
+3. **Return report**: itemizes offline intrusions, creep
+   delta and suspended charges under "The bastion, while you
+   were away".
+
+Bot: established firm (rep 8, $40k), 8 seeds × 200 days
+against v1.47 pristine — serialized state **byte-identical
+8/8** (pre-trigger/online paths untouched). Act II absence
+scenario (fractured, cash −$39,800 at the rep-20 floor,
+tier-3 fortifications, tier-2 intrusion forecast, 14-day
+catch-up, 8 seeds): v1.48 suspends **$1,170** of bastion
+charges into deferredUpkeep in every seed and itemizes the
+intrusion and creep delta in the return report; v1.47
+recorded none of it. Honest bound: ending cash and the
+bankruptcy count are identical in both arms in this stress
+scenario — interest and wages still cross the floor on their
+own; the floor stops bastion charges from compounding an
+absence, it does not make a thin-cash bastion safe.
