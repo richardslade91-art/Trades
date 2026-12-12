@@ -177,7 +177,7 @@ const STRINGS = {
     "view.site.label": "Site view",
     "view.site.work": "Active Work",
     "view.site.yard": "Yard & Orders",
-    "view.site.books": "Schedule & Books",
+    "view.site.books": "Books",
     "view.crew.label": "Crew view",
     "view.crew.roster": "Roster & Tasks",
     "view.crew.policies": "Policies & Hire",
@@ -192,7 +192,6 @@ const STRINGS = {
     "picker.addCrew": "Add crew…",
     "picker.grade": "Material grade",
     "picker.lotGrade": "Consumable grade",
-    "picker.pinDay": "Pin to day…",
     "appetite.title": "Appetite",
     "appetite.light": "Light",
     "appetite.steady": "Steady",
@@ -474,7 +473,7 @@ const STRINGS = {
     "view.site.label": "Vue du chantier",
     "view.site.work": "Travail actif",
     "view.site.yard": "Cour et commandes",
-    "view.site.books": "Horaire et livres",
+    "view.site.books": "Livres",
     "view.crew.label": "Vue de l'équipe",
     "view.crew.roster": "Équipe et tâches",
     "view.crew.policies": "Politiques et embauche",
@@ -489,7 +488,6 @@ const STRINGS = {
     "picker.addCrew": "Ajouter un membre…",
     "picker.grade": "Qualité du matériau",
     "picker.lotGrade": "Qualité des consommables",
-    "picker.pinDay": "Épingler au jour…",
     "appetite.title": "Appétit",
     "appetite.light": "Léger",
     "appetite.steady": "Régulier",
@@ -930,25 +928,14 @@ export const PHRASES: Record<string, string> = {
   "Drive there": "Conduire là-bas",
   "You're here": "Vous êtes ici",
   Dispatch: "Répartition",
-  "Pin to day": "Épingler au jour",
-  Unpin: "Désépingler",
-  "The Calendar": "Le calendrier",
-  "The foreman plans the week — phases flow around inspection waits, and the strip above is the readout. You set the appetite; pin a phase yourself only to override. Buffer is not laziness.":
-    "Le contremaître planifie la semaine — les phases coulent autour des attentes d'inspection, et la bande ci-dessus est le résumé. Vous réglez l'appétit; épinglez une phase vous-même seulement pour passer outre. Le tampon n'est pas de la paresse.",
-  "One promise at a time, buffer everywhere. Lower income, calm calendar.":
-    "Une promesse à la fois, du tampon partout. Revenu moindre, calendrier calme.",
+  "One promise at a time, buffer everywhere. Lower income, calm days.":
+    "Une promesse à la fois, du tampon partout. Revenu moindre, journées calmes.",
+  "Binding plan": "Plan contraignant",
+  "Binding plan ✓": "Plan contraignant ✓",
   "Promises kept with buffer. The foreman plans around inspection waits.":
     "Promesses tenues avec tampon. Le contremaître planifie autour des attentes d'inspection.",
   "Deliberate stacking: more sites than hands, strain and dock risk up front.":
     "Empilement délibéré : plus de sites que de mains, tension et risque de retenue affichés d'avance.",
-  "Foreman's plan — replans every morning around inspection waits.":
-    "Plan du contremaître — replanifié chaque matin autour des attentes d'inspection.",
-  "Your override — honoured until cleared or done.":
-    "Votre passage outre — honoré jusqu'à effacement ou achèvement.",
-  "Override the foreman: pin a phase to a day and the plan honours it until cleared or done.":
-    "Passez outre le contremaître : épinglez une phase à un jour et le plan l'honore jusqu'à effacement ou achèvement.",
-  "Nothing to plan — hold a gig, win a contract, or buy the subdivision and the foreman's plan appears here.":
-    "Rien à planifier — prenez un contrat, gagnez un chantier ou achetez le lotissement et le plan du contremaître paraîtra ici.",
   "Take your time — no timer while you read.":
     "Prenez votre temps — aucun minuteur pendant la lecture.",
   "Premium spec": "Spécification premium",
@@ -1115,7 +1102,7 @@ export const PHRASES: Record<string, string> = {
   "Jobs up, people arriving, housing demand following — check the plan room.":
     "Emplois en hausse, gens qui arrivent, demande de logement qui suit — vérifiez la salle des plans.",
   "Your policies, while you were away": "Vos politiques, pendant votre absence",
-  "Your calendar, while you were away": "Votre calendrier, pendant votre absence",
+  "The foreman's plan, while you were away": "Le plan du contremaître, pendant votre absence",
   "Welcome back": "Bon retour",
   "Back to work": "Retour au travail",
   Delegation: "Délégation",
@@ -1191,10 +1178,6 @@ Object.assign(PHRASES, {
     "Sauts d'équipe : onglet Équipe, chiffrés par ouvrier.",
   "Double-booked: promises collide this week. Strain dulls the eye — fatigue climbs faster, inspections and grades suffer. Buffer is not laziness.":
     "Double réservation : les promesses se heurtent cette semaine. La tension émousse l'œil — la fatigue monte plus vite, les inspections et les notes souffrent. Le tampon n'est pas de la paresse.",
-  "Plan phases onto days, two weeks out. Double-book if you dare — the calendar shows the collision and strain collects the bill. Buffer is not laziness.":
-    "Planifiez les phases sur les jours, deux semaines d'avance. Double-réservez si vous osez — le calendrier montre la collision et la tension ramasse la facture. Le tampon n'est pas de la paresse.",
-  "Binding plans are earned by putting a foreman or project manager on staff — somebody has to run the board. Until then the calendar advises and you drive.":
-    "Les plans contraignants se gagnent en mettant un contremaître ou un chargé de projet au personnel — quelqu'un doit tenir le tableau. Jusque-là, le calendrier conseille et vous conduisez.",
   "Nothing to plan — hold a gig, win a contract, or buy the subdivision and the phases appear here.":
     "Rien à planifier — tenez un contrat, gagnez un contrat, ou achetez le lotissement et les phases apparaîtront ici.",
   "Complete. Pick your next job in Bids.": "Terminé. Choisissez votre prochain travail dans Soumissions.",
@@ -1419,7 +1402,7 @@ export const EXPLAINERS_FR: Record<HelpId, { title: string; body: string }> = {
   },
   strain: {
     title: "Tension (strain)",
-    body: "Les contrats tenus et les contrats partagent un calendrier — le vôtre. Des promesses qui se pressent haussent la tension : la fatigue grimpe plus vite, les inspections et les notes souffrent. La double réservation est un pari délibéré, pas une place gratuite. Le tampon n'est pas de la paresse.",
+    body: "Les contrats tenus et les contrats partagent une seule paire de mains — la vôtre. Des promesses qui se pressent haussent la tension : la fatigue grimpe plus vite, les inspections et les notes souffrent. Le cadran d'appétit dans Répartition règle jusqu'où le contremaître empile le travail; Chargé est un pari délibéré, pas une place gratuite. Le tampon n'est pas de la paresse.",
   },
   wordOfMouth: {
     title: "Bouche-à-oreille",
@@ -1552,7 +1535,7 @@ export const GLOSSARY_FR: Record<string, GlossaryFr> = {
   },
   Strain: {
     gloss: "tension",
-    def: "Dans ce jeu : le coût de promesses qui pressent un calendrier. Dans le métier : la même chose, sentie dans le corps et l'horaire.",
+    def: "Dans ce jeu : le coût de promesses qui pressent une seule paire de mains. Dans le métier : la même chose, sentie dans le corps et l'horaire.",
   },
 };
 
@@ -1687,9 +1670,9 @@ export const CARDS_FR: Record<string, CardFr> = {
   },
   scheduling: {
     title: "Le tampon n'est pas de la paresse",
-    body: "Phase un lundi, phase deux jeudi, mardi et mercredi déjà pris. L'horaire est l'habileté enseignée de ce métier : épingler le travail, voir la double réservation avant qu'elle morde, et savoir que l'horaire serré est un pari choisi les yeux ouverts. Surchargez-vous et la tension vous fait échouer à plat; laissez un tampon et la promesse tient. Le calendrier est un outil, pas un défi.",
+    body: "Phase un lundi, phase deux jeudi, mardi et mercredi déjà pris. L'horaire est l'habileté enseignée de ce métier : le contremaître planifie autour des attentes d'inspection, et vous réglez l'appétit — Léger, Régulier ou Chargé. Empiler le travail est un pari choisi les yeux ouverts. Surchargez-vous et la tension vous fait échouer à plat; laissez un tampon et la promesse tient. Le tampon est un outil, pas un défi.",
     realWorld: "L'horaire prospectif (plans de deux à six semaines) est pratique standard chez les entrepreneurs généraux; la marge dans un horaire absorbe la météo et les inspections.",
-    hint: "Épingler une phase au calendrier",
+    hint: "Régler le cadran d'appétit dans Répartition",
   },
   gasCard: {
     title: "L'argent de l'essence",

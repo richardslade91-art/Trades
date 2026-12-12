@@ -1347,7 +1347,7 @@ export function juggleStrain(state: GameState): JuggleStrain {
       if (planLevel > strain.level) {
         strain.level = planLevel;
         strain.label = planLevel === 2 ? "Overwhelmed" : "Strained";
-        strain.reason = `${loaded ? "Loaded appetite, double-booked on purpose" : "Double-booked by your own calendar"}: ${sites} sites planned today, ${capacity} hand${capacity === 1 ? "" : "s"} to stand on them — fatigue climbs faster and work gets sloppier. Buffer is not laziness.`;
+        strain.reason = `${loaded ? "Loaded appetite, double-booked on purpose" : "Double-booked by your own stacking"}: ${sites} sites planned today, ${capacity} hand${capacity === 1 ? "" : "s"} to stand on them — fatigue climbs faster and work gets sloppier. Buffer is not laziness.`;
       } else {
         strain.reason += ` The plan double-books today too (${sites} sites, ${capacity} hands).`;
       }

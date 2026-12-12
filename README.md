@@ -209,6 +209,23 @@ its promise on Light/Steady, and buffered word-of-mouth needs a
 manual pin; Act III story beats survive export/import; codex cards
 latch once earned. Saves stay compatible (new fields optional).
 
+## v1.53 Calendar Off the Page
+
+Richard's call (2026-12-12): "Let's get rid of calendar for now,
+it's clogging up the page and is unrealistic with the day going
+15 mins to 1 sec real time." The planner card and the two-week
+strip are gone from every Site face; the Books face is just books.
+What stays behind the scenes: the foreman's auto-plan and the
+Light / Steady / Loaded appetite dial, now one compact row at the
+foot of Dispatch — the gamble stays one tap, the spreadsheet goes.
+Manual pins in older saves are still honoured silently by the
+auto-plan (no pin UI, no dead controls); the binding-plan toggle
+rides with the dial once earned so a binding plan is never
+stranded. Codex, help notes and the return report now speak of
+the dial and the foreman's plan, not a calendar. Sim behaviour is
+unchanged: scripted 200-day careers in 8 seeds serialize
+identically to v1.52.2 apart from the wall-clock save stamp.
+
 ## Where to go next
 
 Following the design doc's build order:

@@ -1839,8 +1839,8 @@ export function setCalendarBinding(state: GameState, on: boolean): ActionResult 
   if (on && !bindingEarned(state))
     return fail(
       careerStageOf(state) !== "owner"
-        ? "Binding plans need a foreman to run them — register the business and hire one. Until then the calendar advises and you drive."
-        : "Binding plans are earned by putting a foreman or project manager on staff — somebody has to run the board. The calendar advises until then.",
+        ? "Binding plans need a foreman to run them — register the business and hire one. Until then the foreman advises and you drive."
+        : "Binding plans are earned by putting a foreman or project manager on staff — somebody has to run the board. The foreman advises until then.",
     );
   calendarOf(state).binding = on;
   return {

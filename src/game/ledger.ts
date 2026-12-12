@@ -139,7 +139,7 @@ export const EXPLAINERS: Explainer[] = [
   {
     id: "strain",
     title: "Strain",
-    body: "Held gigs and contracts share one calendar — yours. Promises crowding each other raise strain: fatigue climbs faster, inspections and grades suffer. Double-booking is a deliberate gamble, not a free slot. Buffer is not laziness.",
+    body: "Held gigs and contracts share one pair of hands — yours. Promises crowding each other raise strain: fatigue climbs faster, inspections and grades suffer. The appetite dial in Dispatch sets how hard the foreman stacks the work; Loaded is a deliberate gamble, not a free slot. Buffer is not laziness.",
   },
   {
     id: "wordOfMouth",
@@ -239,5 +239,5 @@ export const GLOSSARY: GlossaryTerm[] = [
   { term: "Change order", def: "A documented change to the agreed scope, priced and signed before the extra work proceeds. Undocumented extras are donations." },
   { term: "RFI", def: "Request for Information — the formal question a sub sends when drawings and site disagree. Clean RFIs build a reputation; guessing builds deficiencies." },
   { term: "Subcontractor", def: "A firm hired to perform part of a contract. The GC keeps responsibility for the whole job, including the sub's stalls and shortcuts." },
-  { term: "Strain", def: "In this game: the cost of promises crowding one calendar. In the trade: the same thing, felt in the body and the schedule." },
+  { term: "Strain", def: "In this game: the cost of promises crowding one pair of hands. In the trade: the same thing, felt in the body and the schedule." },
 ];

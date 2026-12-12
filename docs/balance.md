@@ -3563,3 +3563,15 @@ double-counted; economy-lumber waste could drive floor stock
 negative — caps now divide by waste like boards. Adapted tests
 (flagged in-tree): whole-sub margin, lost-bids standing, quality
 talk settlement, training renewal, pin replan, grade-pile shelves.
+
+**v1.53 Calendar Off the Page (Richard, 2026-12-12):** UI removal
+only — planner card, week strip and pin controls deleted; appetite
+dial moved to a compact Dispatch row; auto-plan, appetite, binding
+and legacy manual pins keep working behind the scenes. No rates,
+no sim change. Isolation: scripted 200-day labourer careers, 8
+seeds, serialized state identical to v1.52.2 except the
+wall-clock `lastSavedReal` stamp (cash identical seed-for-seed).
+Adapted tests (flagged in-tree): dispatch strip assertion, planner
+render assertion, pin-picker assertion, strain-reason wording,
+return-report heading, FR Books label — all now assert calendar
+absence + dial presence.

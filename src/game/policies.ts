@@ -547,7 +547,7 @@ function runServiceDispatch(state: GameState): void {
     pause(
       state,
       "serviceDispatch",
-      `Dispatch held: strain is ${juggleStrain(state).label.toLowerCase()} (level ${strain}), above your ceiling of ${cfg.strainCap}. No new promises until the calendar breathes.`,
+      `Dispatch held: strain is ${juggleStrain(state).label.toLowerCase()} (level ${strain}), above your ceiling of ${cfg.strainCap}. No new promises until the load breathes.`,
     );
     return;
   }

@@ -385,7 +385,7 @@ export const APPETITE_INFO: Record<Appetite, AppetiteInfo> = {
     glyph: "🌿",
     bufferDays: 2,
     phaseGapDays: 2,
-    blurb: "One promise at a time, buffer everywhere. Lower income, calm calendar.",
+    blurb: "One promise at a time, buffer everywhere. Lower income, calm days.",
   },
   steady: {
     label: "Steady",

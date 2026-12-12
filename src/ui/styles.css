@@ -505,22 +505,13 @@ legend { margin-bottom: 8px; font-weight: 600; }
   border-radius: 2px;
 }
 
-/* v1.13 Site to Site: dispatch, week strip, gig promises */
+/* v1.13 Site to Site: dispatch, gig promises (week strip removed v1.53) */
 .dispatch .suggestion { font-weight: 600; }
 .dispatch-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border, rgba(128,128,128,.25)); flex-wrap: wrap; }
 .dispatch-main { display: flex; flex-direction: column; gap: 2px; min-width: min(320px, 100%); flex: 1; }
 .dispatch-hop { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-.week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; }
-.week-cell { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border, rgba(128,128,128,.25)); border-radius: 8px; font-size: .78rem; min-height: 52px; }
-.week-cell.today { outline: 2px solid var(--accent, #b7791f); }
-.week-mark { display: block; }
-.week-mark.promise { font-weight: 700; }
-/* v1.25 The Calendar: pinned phases on the two-week strip */
-.week-mark.plan { color: var(--accent, #b7791f); }
-.week-mark.plan.kept { color: var(--green, #2e7d32); }
 .warn-text { color: #c2410c; font-weight: 600; }
-@media (max-width: 640px) { .week-strip { grid-template-columns: repeat(4, 1fr); } .dispatch-hop { align-items: flex-start; } }
-
+@media (max-width: 640px) { .dispatch-hop { align-items: flex-start; } }
 /* Return report (v1.15): dusk-violet edge — the colour of work done
    while you were away, matching the mall tile on the City tab. */
 .return-report { border-left: 3px solid #8e6cc8; }
@@ -794,3 +785,5 @@ input[type="checkbox"] { width: 22px; height: 22px; }
 @media (prefers-reduced-motion: reduce) {
   .toast, .medallion-fill, .bar > div { animation: none !important; transition: none !important; }
 }
+
+.appetite-row { margin-top: 12px; border-top: 1px solid var(--border, rgba(128,128,128,.25)); padding-top: 10px; }

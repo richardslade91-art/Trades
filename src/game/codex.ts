@@ -64,7 +64,10 @@ const ENCOUNTERED: Record<string, (s: GameState) => boolean> = {
   breakCard: (s) => s.breakPolicy !== undefined && s.breakPolicy !== "flexible",
   heirloomCard: (s) => Object.keys(s.heirlooms ?? {}).length >= 1,
   // Business.
+  // v1.53: the calendar left the page; the dial is the lesson now.
+  // Legacy manual pins/stats still count for older careers.
   scheduling: (s) =>
+    s.calendar?.appetite !== undefined ||
     (s.calendar?.pins.some((p) => !p.auto) ?? false) ||
     (s.calendar?.stats?.kept ?? 0) + (s.calendar?.stats?.slipped ?? 0) + (s.calendar?.stats?.buffered ?? 0) > 0,
   gasCard: (s) => (s.juggleStats?.trips ?? 0) > 0,

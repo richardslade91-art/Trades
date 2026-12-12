@@ -752,9 +752,9 @@ export const CARDS: CardDef[] = [
     theme: "business",
     terms: ["Strain", "Scope"],
     title: "Buffer is not laziness",
-    body: "Phase one Monday, phase two Thursday, Tuesday and Wednesday spoken for. Scheduling is the taught skill of this trade: pin the work, see the double-booking before it bites, and know that short-scheduling is a gamble you chose with your eyes open. Overwhelm yourself and strain makes you fail flat; leave buffer and the promise holds. The calendar is a tool, not a dare.",
+    body: "Phase one Monday, phase two Thursday, Tuesday and Wednesday spoken for. Scheduling is the taught skill of this trade: the foreman plans around inspection waits, and you set the appetite — Light, Steady, or Loaded. Stacking work is a gamble you chose with your eyes open. Overwhelm yourself and strain makes you fail flat; leave buffer and the promise holds. Buffer is a tool, not a dare.",
     realWorld: "Look-ahead scheduling (two- to six-week plans) is standard practice with general contractors; float in a schedule is what absorbs weather and inspections.",
-    hint: "Pin a phase on the calendar",
+    hint: "Set the appetite dial in Dispatch",
   },
   {
     id: "gasCard",

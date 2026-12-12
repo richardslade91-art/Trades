@@ -4137,8 +4137,11 @@ describe("v1.13 site to site (the juggle, slice 1)", () => {
     expect(site).toContain("Dispatch");
     expect(site).toContain("Suggested next move:");
     expect(site).toContain("2/2 gigs held");
-    expect(site).toContain("week-strip");
-    expect(site).toContain("Promise:");
+    // v1.53 adaptation: calendar/week strip off the page; the
+    // appetite dial rides in Dispatch instead.
+    expect(site).not.toContain("week-strip");
+    expect(site).not.toContain("The Calendar");
+    expect(site).toContain('data-action="appetite"');
     expect(site).toContain("Double-booked");
     expect(site).toContain("Drive there");
     expect(site).toContain("Word of mouth");
@@ -6499,8 +6502,11 @@ describe("v1.25 the calendar — binding phase scheduling", () => {
     expect(s.calendar!.pins.filter((x) => !x.auto)).toHaveLength(0);
     // Planner rows offer the held gig's remaining phases.
     expect(plannablePhases(s).some((r) => r.id === p.id)).toBe(true);
+    // v1.53 adaptation: no planner card; dial + buffer line remain.
     const html = renderGame(s, "site", null);
-    expect(html).toContain("The Calendar");
+    expect(html).not.toContain("The Calendar");
+    expect(html).not.toContain('data-action="plan-pin"');
+    expect(html).toContain('data-action="appetite"');
     expect(html).toContain("Buffer is not laziness");
   });
 
@@ -6517,10 +6523,10 @@ describe("v1.25 the calendar — binding phase scheduling", () => {
     expect(r.ok ? r.message : "").toContain("Double-booked");
     expect(r.ok ? r.message : "").toContain("strain forecast");
     expect(juggleStrain(s).level).toBeGreaterThanOrEqual(1);
-    expect(juggleStrain(s).reason).toContain("Double-booked by your own calendar");
+    expect(juggleStrain(s).reason).toContain("Double-booked by your own stacking");
     // Unpinning restores the promise-only reading.
     unpinPlan(s, s.calendar!.pins[1].id);
-    expect(juggleStrain(s).reason).not.toContain("Double-booked by your own calendar");
+    expect(juggleStrain(s).reason).not.toContain("Double-booked by your own stacking");
   });
 
   it("short scheduling warns with the inspection date math", () => {
@@ -6647,7 +6653,7 @@ describe("v1.25 the calendar — binding phase scheduling", () => {
     expect(summary.report?.plan).toBeDefined();
     expect(summary.report!.plan!.kept).toBeGreaterThanOrEqual(1);
     const html = renderGame(s, "site", null, { returnReport: summary.report });
-    expect(html).toContain("Your calendar, while you were away");
+    expect(html).toContain("The foreman's plan, while you were away"); // v1.53 adaptation: calendar off the page
   });
 
   it("lot pins warn on order, binding musters idle hands to the lot", () => {
@@ -10084,7 +10090,7 @@ describe("v1.44 UX De-clutter — ticker, sub-views, drawers, prose notes", () =
     const frSite = renderGame(s, "site", null);
     expect(frSite).toContain("Travail actif");
     expect(frSite).toContain("Cour et commandes");
-    expect(frSite).toContain("Horaire et livres");
+    expect(frSite).toContain("Livres"); // v1.53 adaptation: Books, no Schedule
     expect(renderGame(s, "crew", null)).toContain("Corps et cartes");
     expect(missingFrKeys()).toEqual([]);
     expect(Object.keys(EXPLAINERS_FR)).toHaveLength(EXPLAINERS.length);
@@ -10177,8 +10183,9 @@ describe("v1.45 drop-downs & task organization — folded rows, native pickers",
     );
     setSiteView(s, "books");
     const books = renderGame(s, "site", null);
-    expect(books).toContain('<select data-action="plan-pin" data-value-field="offset"');
-    expect(books).toContain("Pin to day…");
+    // v1.53 adaptation: calendar off the page — no pin picker in Books.
+    expect(books).not.toContain('data-action="plan-pin"');
+    expect(books).not.toContain("Pin to day");
     setCrewView(s, "policies");
     expect(renderGame(s, "crew", null)).toContain(
       '<select data-action="break-policy" data-value-field="id"',
@@ -10587,7 +10594,9 @@ describe("v1.52 auto-scheduling — appetite dial, auto-plan, paused decisions",
     );
     expect(cover.every((pin) => pin.day >= dayOf(s.time) + 3)).toBe(true);
     const html = renderGame(s, "site", null);
-    expect(html).toContain("The foreman plans the week");
+    // v1.53 adaptation: planner card gone, compact dial in Dispatch.
+    expect(html).not.toContain("The Calendar");
+    expect(html).toContain('data-action="appetite"');
     expect(html).toContain("Steady");
   });
 
@@ -10888,6 +10897,73 @@ describe("v1.52.2 QA sweep — smoothness & precision", () => {
   it("Act II phrases localize inside sentences, not just as whole segments", () => {
     const out = localizeText("Defense Rating stands at 80. Hold the wall — everyone stands.");
     expect(out).not.toContain("Hold the wall");
+    expect(missingFrKeys()).toEqual([]);
+  });
+});
+
+describe("v1.53 calendar off the page — dial stays, plan runs behind the scenes", () => {
+  const career = (seed = 42) =>
+    newGame({ playerName: "Jay", companyName: "Test Co", trait: "safetyMinded", seed, careerStart: true });
+
+  it("no calendar, week strip, or pin UI on any Site face; appetite dial in Dispatch", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    autoPlan(s);
+    for (const view of ["work", "yard", "books"] as const) {
+      setSiteView(s, view);
+      const html = renderGame(s, "site", null);
+      expect(html).not.toContain("The Calendar");
+      expect(html).not.toContain("week-strip");
+      expect(html).not.toContain('data-action="plan-pin"');
+      expect(html).not.toContain('data-action="plan-unpin"');
+      expect(html).not.toContain("Pin to day");
+    }
+    setSiteView(s, "work");
+    const work = renderGame(s, "site", null);
+    expect(work).toContain('data-action="appetite"');
+    expect(work).toContain("Light");
+    expect(work).toContain("Steady");
+    expect(work).toContain("Loaded");
+    expect(work).toContain("Buffer is not laziness");
+    // Books face is just books now (owner sub-nav label).
+    const owner = fresh(9);
+    setSiteView(owner, "books");
+    const books = renderGame(owner, "site", null);
+    expect(books).toContain("Books");
+    expect(books).not.toContain("Schedule &amp; Books");
+    expect(books).not.toContain("The Calendar");
+  });
+
+  it("legacy manual pins in a save are honoured silently; auto-plan still runs", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    acceptGig(s, s.tenders[0].id);
+    const p = activeProjects(s)[0];
+    const task = gigNextTask(p)!;
+    const today = dayOf(s.time);
+    expect(pinPlan(s, "project", p.id, task, today + 4).ok).toBe(true);
+    const back = deserialize(serialize(s))!;
+    autoPlan(back);
+    const manual = back.calendar!.pins.filter((pin) => !pin.auto);
+    expect(manual).toHaveLength(1);
+    expect(manual[0].day).toBe(today + 4);
+    // No dead UI for the legacy pin, and the dial still turns.
+    const html = renderGame(back, "site", null);
+    expect(html).not.toContain('data-action="plan-unpin"');
+    expect(setAppetite(back, "loaded").ok).toBe(true);
+    expect(appetiteOf(back)).toBe("loaded");
+    expect(back.calendar!.pins.some((pin) => pin.auto)).toBe(true);
+  });
+
+  it("FR dial renders and no French keys are missing", () => {
+    const s = career(9);
+    acceptGig(s, s.tenders[0].id);
+    s.prefs = { ...(s.prefs ?? {}), language: "fr" } as never;
+    const fr = renderGame(s, "site", null);
+    expect(fr).toContain("Léger");
+    expect(fr).toContain("Régulier");
+    expect(fr).toContain("Chargé");
+    expect(fr).not.toContain("Le calendrier");
     expect(missingFrKeys()).toEqual([]);
   });
 });
