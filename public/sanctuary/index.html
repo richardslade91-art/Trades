@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.19</title>
+<title>Sanctuary v1.20</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -746,6 +746,28 @@ h2{margin:0 0 6px}
 .placeHead.woodcutting.sawmillState3{background:linear-gradient(135deg,rgba(16,24,38,.86),rgba(29,74,52,.62) 58%,rgba(138,106,30,.42)),var(--sawmill-3) center 42%/cover}
 .placeHead.woodcutting.sawmillState4{background:linear-gradient(135deg,rgba(16,24,38,.86),rgba(29,74,52,.62) 58%,rgba(138,106,30,.42)),var(--sawmill-4) center 42%/cover}
 .placeHead.woodcutting.sawmillState5{background:linear-gradient(135deg,rgba(16,24,38,.86),rgba(29,74,52,.62) 58%,rgba(138,106,30,.42)),var(--sawmill-5) center 42%/cover}
+
+/* v1.20 consistency + registry + milestone pack (static only, no new assets).
+   Ember glow = actionable now only; selected/special keep pine/gold. */
+.gchip.ready{background:var(--ember);border-color:var(--ember-bright);color:var(--ember-ink);box-shadow:0 0 0 2px rgba(255,184,77,.35),0 0 14px rgba(224,138,46,.55)}
+.placeStrip{height:54px;border-radius:12px;overflow:hidden;margin:0 0 8px;border:1px solid rgba(255,184,77,.4)}
+.placeStrip .phasePhoto{margin:0;height:54px}
+.placeStrip .phasePhoto svg{height:54px;width:100%;border:0;border-radius:0}
+.placeStrip .sawmillArt{height:54px;aspect-ratio:auto;border:0;border-radius:0}
+.placeStrip figcaption{display:none}
+.tallyCard{border:1.5px solid var(--line);border-radius:14px;padding:10px 11px;margin:10px 0;background:rgba(255,248,232,.72)}
+.tallyCard h3{margin:0 0 2px;font-size:16px}
+.tallyGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.tallyCell{border:1.5px solid var(--line);border-radius:10px;padding:6px 7px;font-size:12px;line-height:1.35;background:rgba(255,255,255,.45)}
+.tallyCell.done{border-color:#7fae62;background:#e2f0d6}
+.tallyCell.now{border-color:var(--pine-700);box-shadow:inset 0 0 0 1.5px var(--pine-700);font-weight:800}
+.tallyCell.ahead{opacity:.72}
+.roomFire{border-radius:14px;margin:8px 0;padding:10px 12px;color:var(--parchment);border:1px solid rgba(255,184,77,.45);background:linear-gradient(90deg,rgba(16,24,38,.86),rgba(16,24,38,.28) 72%),var(--manga-keeperfire) 50% 55%/cover;text-shadow:0 1px 5px #000}
+.roomFire .seats{font-size:22px;letter-spacing:4px;line-height:1.2}
+.roomFire .seatEmpty{opacity:.75;border:1.5px dashed rgba(255,250,238,.8);border-radius:8px;padding:0 5px}
+.roomFire b{display:block;font-size:15px}
+.roomFire span.line{font-size:13px}
+.quietReturn{font-size:13px;border-left:3px solid var(--pine-700);padding:4px 8px;margin:6px 0;background:rgba(226,240,214,.55);border-radius:0 8px 8px 0}
 </style>
 </head>
 <body>
@@ -1522,20 +1544,77 @@ function phasePhotoSvg(spec,phase,label){const gid="pg"+(++_photoSeq);
 const SAWMILL_STATES=["Staked","Dug","Raised","Hearth-lit","Apprentice","Arcana"];
 function sawmillArtState(phase){const ph=Math.max(0,Math.min(15,phase||0));
  return ph>=15?5:ph>=12?4:ph>=8?3:ph>=5?2:ph>=3?1:0;}
-function phasePhotoHtml(spec,phase,label){
+/* v1.20 registry contract: one source of truth per place — art_state,
+   horizon_id, sfx_family, silhouette grammar. Static art only; sfx_family
+   is a naming contract for a later sound pass, nothing plays yet.
+   GEM-01 silhouette rule: Builder = pack + evolving tool; Keeper =
+   lantern + threshold framing, face unseen. Captions/labels never merge
+   the two grammars (checked by export-audit-numbers.py). */
+const SILHOUETTE_RULES={builder:"pack + evolving tool",keeper:"lantern + threshold, face unseen",
+ rule:"Builder and keeper silhouettes never share hood grammar; keeper captions name the lantern/threshold, builder captions name pack/tool or the yard."};
+const PLACE_REGISTRY_OVERRIDES={
+ woodcutting:{place_id:"sawmill",art_state:"sawmill-6state",horizon_id:"forest-north",sfx_family:"saw-timber",silhouette:"builder-pack-tool"},
+ firemaking:{place_id:"hearth",art_state:"hearth-manga",horizon_id:"plot-centre",sfx_family:"fire-crackle",silhouette:"keeper-lantern-threshold"},
+ construction:{place_id:"hearth",art_state:"hearth-manga",horizon_id:"plot-centre",sfx_family:"hammer-timber",silhouette:"builder-pack-tool"},
+ cooking:{place_id:"hearth-kitchen",art_state:"hearth-manga",horizon_id:"plot-centre",sfx_family:"kitchen-hearth",silhouette:"builder-pack-tool"},
+ smithing:{place_id:"forge",art_state:"forge-phase-svg",horizon_id:"mines-south",sfx_family:"forge-bellows",silhouette:"builder-pack-tool"},
+ trade:{place_id:"exchange",art_state:"keeper-threshold-manga",horizon_id:"plot-centre",sfx_family:"exchange-ledger",silhouette:"keeper-lantern-threshold"},
+ guild:{place_id:"adventure-guild",art_state:"phase-svg",horizon_id:"plot-edge",sfx_family:"guild-board",silhouette:"builder-pack-tool"},
+ combat:{place_id:"expedition-gate",art_state:"keeper-threshold-manga",horizon_id:"plot-edge",sfx_family:"expedition-road",silhouette:"builder-pack-tool"},
+ neighbours:{place_id:"neighbours",art_state:"future-milestone",horizon_id:"plot-edge",sfx_family:"neighbour-season",silhouette:"none-yet"},
+ storehouse:{place_id:"storehouse",art_state:"phase-svg",horizon_id:"plot-centre",sfx_family:"storehouse-ledger",silhouette:"builder-pack-tool"},
+ scrapyard:{place_id:"scrapyard",art_state:"phase-svg",horizon_id:"plot-edge",sfx_family:"scrap-sort",silhouette:"builder-pack-tool"}};
+function artStateForPhase(phase){return sawmillArtState(phase);}
+function placeRegistryEntry(post,phase){
+ const o=PLACE_REGISTRY_OVERRIDES[post]||{};
+ const ph=(phase==null)?((typeof skillPhaseOf==="function"&&SKILL_BUILDINGS[post])?skillPhaseOf(post):0):phase;
+ const base=o.art_state||"phase-svg";
+ return{post:post,place_id:o.place_id||post,
+  art_state:base,art_state_resolved:(post==="woodcutting"?"sawmill-"+artStateForPhase(ph):base+"-"+artStateForPhase(ph)),
+  art_state_index:artStateForPhase(ph),phase:ph,
+  horizon_id:o.horizon_id||"plot",sfx_family:o.sfx_family||(post+"-work"),
+  silhouette:o.silhouette||"builder-pack-tool"};}
+function placeRegistry(){const posts=[...Object.keys(SKILL_BUILDINGS),
+  "firemaking","construction","trade","guild","neighbours","storehouse","scrapyard"];
+ const out={};for(const post of posts)out[post]=placeRegistryEntry(post);return out;}
+if(typeof window!=="undefined")window.SANCTUARY_PLACE_REGISTRY=placeRegistry;
+/* GEM-02: unbuilt places (phase 0-2, staked/cleared/dug placeholder) collapse
+   to a compact panoramic strip; the next gate rides as one chip, ember only
+   when it can be built right now. */
+function isUnbuiltPhase(phase){return (phase||0)<3;}
+function nextGateChipHtml(phases,phase){
+ const next=phases&&phases[phase];if(!next)return gchip("ok","🏆 15/15 ✓","This place is complete");
+ const chk=(typeof phaseCheck==="function")?phaseCheck(next):{ok:false,reasons:[]};
+ return gchip(chk.ok?"ready":"next","▶ "+(phase+1)+". "+next.n+(chk.ok?" ✓ Ready":""),
+  chk.ok?"Ready to build now":"Needs: "+(chk.reasons.join(" · ")||"more raising"));}
+const SAWMILL_TALLY_RANGES=[[0,2],[3,4],[5,7],[8,11],[12,14],[15,15]];
+function sawmillTallyHtml(){const cur=skillPhaseOf("woodcutting"),st=sawmillArtState(cur);
+ const reg=placeRegistryEntry("woodcutting",cur);
+ const nextSwap=SAWMILL_TALLY_RANGES.map(r=>r[0]).find(x=>x>cur);
+ let h='<div class="tallyCard" aria-label="Sawmill tally card"><h3>🪚 Sawmill tally</h3>'
+  +'<div class="sub">Phase '+cur+'/15 · art '+(st+1)+'/6 · '+SAWMILL_STATES[st]
+  +(nextSwap!=null?" · next art at phase "+nextSwap:" · final art")+'</div>'
+  +'<div class="tallyGrid">';
+ for(let i=0;i<6;i++){const[a,b]=SAWMILL_TALLY_RANGES[i];
+  const cls=i<st?"done":i===st?"now":"ahead",mark=i<st?"✓":i===st?"▶":"○";
+  h+='<div class="tallyCell '+cls+'">'+mark+' <b>'+SAWMILL_STATES[i]+'</b><br>phase '+(a===b?a:a+"–"+b)+'</div>';}
+ h+='</div><div class="sub">Builder: pack + tool · Keeper: lantern + threshold — never the same silhouette.</div>'
+  +'<div class="sub">'+reg.art_state_resolved+' · '+reg.horizon_id+' · '+reg.sfx_family+'</div></div>';
+ return h;}
+function phasePhotoHtml(spec,phase,label,compact){
+ let inner;
  if(spec&&spec.name==="Sawmill yard"){const st=sawmillArtState(phase);
-  return '<figure class="phasePhoto sawmillPhoto"><div class="sawmillArt state'+st+'" role="img" aria-label="'+label+' — manga art state '+(st+1)+' of 6: '+SAWMILL_STATES[st]+'"></div>'
+  inner='<figure class="phasePhoto sawmillPhoto"><div class="sawmillArt state'+st+'" role="img" aria-label="'+label+' — builder yard, manga art state '+(st+1)+' of 6: '+SAWMILL_STATES[st]+'"></div>'
    +'<figcaption>🪚 '+SAWMILL_STATES[st]+' · art '+(st+1)+'/6 · phase '+phase+'/15</figcaption></figure>';}
- return '<figure class="phasePhoto">'
- +phasePhotoSvg(spec,phase,label)
- +'</figure>';}
+ else inner='<figure class="phasePhoto">'+phasePhotoSvg(spec,phase,label)+'</figure>';
+ return compact?'<div class="placeStrip" aria-hidden="false">'+inner+'</div>':inner;}
 const HOME_SPEC={name:"Fire pit home",icon:"🔥",sky:["#f2d8b8","#f7ead2"],ground:"#8aa05a",wall:"#c09a62",roof:"#8a4a2d",roofShape:"gable"};
 const STORE_SPEC={name:"Storehouse",icon:"🏚️",sky:["#d8e4c8","#f2eed8"],ground:"#93a86a",wall:"#b09468",roof:"#6a5232",roofShape:"gable"};
 const SCRAP_SPEC={name:"Scrapyard",icon:"♻️",sky:["#d8dcd0","#eef0e2"],ground:"#8f9a7a",wall:"#a8a090",roof:"#5c6650",roofShape:"lean"};
 function buildingCardHtml(skill){const b=SKILL_BUILDINGS[skill];if(!b)return"";
  const cur=skillPhaseOf(skill),phases=skillBuildingPhases(skill),next=phases[cur];
  let h='<h2 style="margin-top:16px">'+skillIconHtml(skill,26)+" "+b.name+" — phase "+cur+"/15</h2>"
-  +phasePhotoHtml(b,cur,b.name+" at phase "+cur+(cur?": "+phases[cur-1].n:" (not started)"));
+  +phasePhotoHtml(b,cur,b.name+" at phase "+cur+(cur?": "+phases[cur-1].n:" (not started)"),isUnbuiltPhase(cur));
  if(next)h+='<div class="item"><span><b>Next: '+(cur+1)+". "+next.n+"</b>"+phaseReqHtml(next)
   +'</span><button class="small" data-buildskill="'+skill+'" '+(phaseCheck(next).ok?"":"disabled")+">Build</button></div>";
  else h+='<p class="sub">🏆 '+b.name+" complete — arcana automated.</p>";
@@ -1590,14 +1669,18 @@ function placeHeaderHtml(post,subline){
                       :"The hearth is cold — light a fire and this place works +20% faster.";
  const ng=placeNeedsGives(post);
  const b=bonuses(post,S.selMat);
- let h='<div class="placeHead '+post+(post==="woodcutting"?" sawmillState"+sawmillArtState(pp?pp.phase:0):"")+'">';
- if(pp)h+=phasePhotoHtml(pp.spec,pp.phase,pp.name+" at phase "+pp.phase+(pp.phase&&pp.phases[pp.phase-1]?": "+pp.phases[pp.phase-1].n:" (not started)"));
+ const reg=placeRegistryEntry(post,pp?pp.phase:0);
+ let h='<div class="placeHead '+post+(post==="woodcutting"?" sawmillState"+sawmillArtState(pp?pp.phase:0):"")
+  +'" data-place-id="'+reg.place_id+'" data-art-state="'+reg.art_state_resolved
+  +'" data-horizon-id="'+reg.horizon_id+'" data-sfx-family="'+reg.sfx_family
+  +'" data-silhouette="'+reg.silhouette+'">';
+ if(pp)h+=phasePhotoHtml(pp.spec,pp.phase,pp.name+" at phase "+pp.phase+(pp.phase&&pp.phases[pp.phase-1]?": "+pp.phases[pp.phase-1].n:" (not started)"),isUnbuiltPhase(pp.phase));
  h+='<div class="placeTitle">'+skillIconHtml(post,44)+'<div><h2>'+(pp?pp.name:sk.name)+'</h2>'
   +'<div class="placeMeta">Lv '+lv+(pp?" · 🏠 "+pp.phase+"/15":"")+" · ★"+starCount(lv)+'</div>'
   +(subline?'<div class="placeMeta">'+subline+"</div>":"")+"</div></div>";
  if(pp)h+='<div class="phaseSegs" aria-label="Building phase '+pp.phase+' of 15">'
   +Array.from({length:15},(_,i)=>'<i class="'+(i<pp.phase?"done":i===pp.phase?"next":"")+'"></i>').join("")+"</div>"
-  +'<div class="glanceChips">'+gchip(pp.phase>=8?"ok":"next","🏠 "+pp.phase+"/15"+(pp.phase>=8?" ✓":" ▶8"))+gchip(pp.phase>=12?"ok":"next","🧑‍🤝‍🧑"+(pp.phase>=12?" ✓":" ▶12"))+"</div>";
+  +'<div class="glanceChips">'+(isUnbuiltPhase(pp.phase)?nextGateChipHtml(pp.phases,pp.phase):"")+gchip(pp.phase>=8?"ok":"next","🏠 "+pp.phase+"/15"+(pp.phase>=8?" ✓":" ▶8"))+gchip(pp.phase>=12?"ok":"next","🧑‍🤝‍🧑"+(pp.phase>=12?" ✓":" ▶12"))+"</div>";
  h+='<div class="segbar">'+segs+"</div>"
   +'<div class="row"><span>Lv '+lv+'</span><span>'+(lv>=100?"🌠":Math.round(frac*100)+"%")+'</span><span>'+Math.min(100,lv+1)+"</span></div>"
   +'<div class="glanceChips">'
@@ -3059,6 +3142,8 @@ function tick(){ensurePassive();const now=Date.now();let dt=(now-lastTick)/1000;
   if(ha){S.helper2.progress=(S.helper2.progress||0)+dt/ha.time;
    while(S.helper2.progress>=1){S.helper2.progress-=1;completeAction(ha,true);if(!S.helper2.running){S.helper2.progress=0;break;}}}}
  if(now-(tick._fhAt||0)>=1000){tick._fhAt=now;checkFirstHour();}renderDynamic(a);if(typeof updateTownAmbience==="function")updateTownAmbience();}
+let quietReturnLine="";
+const QUIET_RETURN_LINE="🌙 Quiet return: the town tended what it could — rare finds await active hands.";
 function offlineAccrual(){const away=(Date.now()-(S.lastSeen||Date.now()))/1000;
  if(away<120)return;
  if(offlineRate()<=0){toast("Welcome back. Build the fire pit to phase 8 for offline work.");return;}
@@ -3076,7 +3161,8 @@ function offlineAccrual(){const away=(Date.now()-(S.lastSeen||Date.now()))/1000;
  if(S.helper2&&helper2Unlocked()){const ha=currentActionFor(S.helper2.post,S.helper2.mat);
   if(ha&&ha.kind==="gather"&&canFitNew(ha.mat.id)){const hn=Math.floor(secs/(ha.time*testSpeed()));
    if(hn>0){gain(ha.mat.id,hn*ha.mat.yield);addXp(ha.skill,hn*ha.mat.xp);extra+=" · Worldroot helper +"+(hn*ha.mat.yield)+" "+ha.mat.name;}}}
- toast("🌙 While you were away ("+Math.round(offlineRate()*100)+"% rate): +"+(n*a.mat.yield)+" "+a.mat.name+extra);}
+ quietReturnLine=QUIET_RETURN_LINE;
+ toast("🌙 While you were away ("+Math.round(offlineRate()*100)+"% rate): +"+(n*a.mat.yield)+" "+a.mat.name+extra+" · rare finds await active hands");}
 
 /* ===== Combat expeditions (v0.7) =====
    Sanctuary stays peaceful: combat is expeditions from the plot edge, no raids.
@@ -4673,7 +4759,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"× test";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.19 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.20 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -5218,7 +5304,7 @@ function bonusesTabHtml(post){let h=helperHtml()+helper2Html()+adjacencyStripHtm
  return h;}
 function buildingTabHtml(post){if(post==="guild")return stepInHtml("guild")+buildingCardHtml("combat");
  const card=buildingCardHtml(post);
- if(card)return stepInHtml(post)+card;
+ if(card)return stepInHtml(post)+(post==="woodcutting"?sawmillTallyHtml():"")+card;
  if(post==="construction")return "<h2>🏠 Building</h2><p class='sub'>Home, storehouse, scrapyard and every skill building queue are on the Work tab here.</p>";
  if(post==="storehouse"||post==="scrapyard")return "<h2>🏠 Building</h2><p class='sub'>This building's phases are on the Work tab.</p>";
  if(post==="trade")return stepInHtml("trade")+"<h2>🏠 Building</h2><p class='sub'>The Exchange is also the Distribution Hall — decorations bought here are placed on the town map, and returned goods are allocated to the buildings that use them.</p>";
@@ -5235,7 +5321,7 @@ function renderPanel(){const el=$("panel");const post=S.selPost;
  else if(post==="combat"){el.innerHTML=stepInHtml("combat")+guildHtml()+combatHtml();}
  else if(post==="trade"){el.innerHTML=distributionHtml()+exchangeHtml();}
  else{const lv=levelOf(post);
-  el.innerHTML=placeHeaderHtml(post)+(post==="smithing"?forgeHtml():post==="cooking"?kitchenHtml():post==="astronomy"?observatoryHtml():"")+
+  el.innerHTML=placeHeaderHtml(post)+((post==="firemaking"||post==="cooking")?roomByFireHtml():"")+(post==="smithing"?forgeHtml():post==="cooking"?kitchenHtml():post==="astronomy"?observatoryHtml():"")+
    (post==="smithing"?'<p class="sub">🪨 Stone age first: knapp stone/bone/flint weapons (Lv 1–15, no ingots or charcoal) → copper smelting at Lv 16 → tin 20 → bronze 21.</p>':"")+
    ({trapping:'<p class="sub">🪤 Snare lines work passively in the background (6-hour cap); traps spring as opening strikes on expeditions.</p>',
    masonry:'<p class="sub">🧱 Construction partner: dressed stone is wanted by walled building phases.</p>',
@@ -5672,10 +5758,33 @@ function heartyBeat(){const w=(typeof warmthDeg==="function")?warmthDeg():0;
  if(S.firePhase<8)return "🔥 Keep the fire. Feed it. Warmth "+w+"° and climbing toward hearth-lit.";
  if(!helperUnlocked())return "🏮 Leave room by the fire — neighbours are a season that has not arrived yet.";
  return "🏠 Home, warmth, neighbours, seasons. Keep the fire. Feed it. Share it.";}
+
+/* v1.20 milestone-reactive "room by the fire": hospitality as progression.
+   Solo empty -> apprentice second bowl/tool -> neighbour place kept
+   (future milestone placeholder; neighbours have not arrived yet).
+   No silhouette here implies keeper identity. */
+function roomByFireState(){
+ if((typeof helper2Unlocked==="function"&&helper2Unlocked())||S.worldrootPlanted||buildingPhaseMax()>=15)
+  return{state:"neighbour",seats:"🥣🥣 <span class='seatEmpty'>🪑</span> 🔥",
+   title:"🏠 Room by the fire — a third place kept",
+   line:"Second bowl in use, third place kept. Neighbours are a season that has not arrived yet."};
+ if((typeof helperUnlocked==="function"&&helperUnlocked())||buildingPhaseMax()>=12)
+  return{state:"apprentice",seats:"🥣🥣 🪚 🔥",
+   title:"🏠 Room by the fire — second bowl",
+   line:"A second bowl, a tool resting by the hearth — the apprentice has a place."};
+ return{state:"solo",seats:"🥣 <span class='seatEmpty'>🪑</span> 🔥",
+  title:"🏠 Room by the fire — one bowl",
+  line:"One bowl by the fire, room left beside it. Keep the fire. Feed it."};}
+function roomByFireHtml(){const r=roomByFireState();
+ return "<div class='roomFire' data-room-state='"+r.state+"' role='img' aria-label='"+r.title+". "+r.line+"'>"
+  +"<div class='seats' aria-hidden='true'>"+r.seats+"</div><b>"+r.title+"</b>"
+  +"<span class='line'>"+r.line+"</span></div>";}
 function renderShortList(el){
  const items=keeperShortList();el.style.display="";
- el.innerHTML="<div class='keeperBanner' role='img' aria-label='The keeper, hooded silhouette with a lantern'><b>🏮 The keeper's short list</b></div>"
+ el.innerHTML="<div class='keeperBanner' role='img' aria-label='The keeper — lantern at the threshold, face unseen'><b>🏮 The keeper's short list</b></div>"
   +"<p class='heartyLine'>"+heartyBeat()+"</p>"
+  +(quietReturnLine?"<p class='quietReturn'>"+quietReturnLine+"</p>":"")
+  +roomByFireHtml()
   +"<p class='sub'>Three things worth doing next — the rest of the town can wait. Tap one to go there.</p>"
   +items.map((x,i)=>"<div class='fhStep'><span>"+x.icon+"</span><span style='flex:1'><b>"+x.label+"</b><br><span class='sub'>"+x.detail+"</span></span>"
    +"<button class='small' data-short='"+i+"'>Go</button></div>").join("");
@@ -6443,7 +6552,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.19: Sawmill evolution proof — manga Chapter 3 lives in the game: the Sawmill yard now grows through six fixed-camera art states (Staked, Dug, Raised, Hearth-lit, Apprentice, Arcana) in the Woodcutting place header and building card, swapping at phases 3/5/8/12/15. Exact phase still reads from the segments. Static art only, same save. v1.18: First Fire transfer — manga Chapter 2 lives in the game: first-fire banner in the first hour, keeper-by-firelight over the short list, hearty story beats (home, warmth, neighbours, seasons) that change as your hearth grows. Static art only, same save. v1.17: Manga transfer — Chapter 1 art now lives in the game: dawn over the staked plot on Plot and in the first hour, the keeper lantern silhouette over the short list, deadwood forest / river stepping-stones / hearth fire behind their place headers. Static art only, no action videos, same save. v1.16.2: Plot identification — every town lot now reads at a glance: carved stamp, small-caps name and phase pips on all 38 lots, unbuilt lots a faint stamp on staked ground, built lots full strength over their silhouette, ember ring only where a build is ready. Options state themselves: ready ✓ / missing ✗ / locked 🔒 badges with colour and symbol, have/need chips on recipes and town projects, ready options first with one obvious primary button, plain reasons on disabled options, sticky skill tabs sit below the ticker instead of under it, back-to-top moved left so it never covers Make. Space doctrine: dense-but-readable layout, dead stage cut, town map and cards compacted, options grid fills the phone width, Work / Activate all / Rest stick above the fold under the ticker, Activate all starts work and assigns every idle helper in one tap, Claim all takes every ready keeper quest at once. Vocabulary leaks sealed: material menu reads familiarity (known by hand), Lv100 materials introduce themselves as The Place Itself, Begin Again speaks the new tongue. Same save. v1.16.1: Assess & optimize — building-phase uses are indexed once instead of rescanned for every ledger entry, grade stacks sync per material instead of whole-pack per row, adjacency is cached by lot layout and phases, ticker writes only when text changes, town ambience only on daypart/season change, first-hour checks throttle to once a second. Bottom tab reads Places, Pack tab reads Pack, dead Institute button replaced by Districts. No numbers, gates or save changes. v1.16: Sanctuary vocabulary — the Surveying Exam is now Walking the Boundary with the keeper (stakes, string, edges learned by hand; same gate, same cost); material mastery reads as Known by hand, with familiarity stages and the exact numbers kept in detail; Ascension reads as Begin Again, Remembered — the town is remembered, the land is new — with Model B era-gated numbers still printed; Lv100 capstones read as The Place Itself. Display only: ids, save, gates and numbers unchanged. v1.15: Storehouse ledger — Pack now opens as a ledger grouped by where things will be used (for the forge, for the kitchen, for building, for the road, to wear, keepsakes), each entry stamped with count, best grade and familiarity, and noting craftable recipes or the next building phase that wants it. Tap any entry for the full material menu. Grid view remains one tap away and your choice is remembered. Same inventory, same capacity, same save. v1.14: Town-as-menu — navigate by geography: district chips above the map and the Skills tab open Forest north, River, Fields, Hearth centre, Market & hill, Workshop row and Mines & gate, each listing its places with phase/level; tap a place to go there. The side menu shrinks to last action, Plot, Pack, Exchange, You/settings and news. A promise strip on Plot counts down to hearth-lit offline tending (phase 8), apprentice helper (phase 12) and pack room, and the keeper short list teaches the storehouse before the pack fills. Same save. v1.13.1: Ember discipline — ready-glow now means actionable now and nothing else (craftable, quest ready, discoveries to open, helper idle); selected reads as lifted parchment with a pine outline, special grades and gold family wear gold foil without glow, mastery and progress run pine to moss with only the next phase dotted ember, warmth keeps its hearth ember. Same save. v1.13: Colour rework — Hearthlight in the Long Night: deep-night surround, warm parchment cards, pine for action, ember only where something is ready or rewarding, era colours from clay to starlight. Same text, same save. v1.12: Remaining glance pass — bottom tabs shortened (Plot / Pack / You, icons lead); town lot names only on selected, ready, blocked or working lots, the rest icon + phase pips; service, project, quest and recipe descriptions fold behind a ▸ tap, main rows read icon + name + cost/state; era pills are a roman numeral in era colour, full era name in the title; bonus tiles are symbol + number, word in the title. Same text size, same save. v1.11: Glance-first — details equated into icons, counts, pips and colour states (ready ✓ / blocked ✗ / warm 🔥 / next ▶); sentences and fine print fold behind detail taps, numbers unchanged and honest there. Same save. v1.10: Carved-wood / stamped-clay icons — skills and materials first, one original stamped disc with carved line-work replacing emoji on skill pages, material cards and inventory tiles. Skill pages are places now: building photo and phase first, neighbours and warmth in town language, what this place needs and gives the town, level second. Same numbers, same save. v1.9: New-player fixes — fresh saves start at 1× real pacing (test speeds remain, existing saves keep their speed); Era I gathering teaches 50% faster and the copper guide points at the fastest-teaching material; after the first hour the keeper keeps a short list of three next things so the town never goes quiet. v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
+ $("menuNews").onclick=()=>toast("📰 v1.20: Consistency, registry + milestones — unbuilt places collapse to a compact panoramic strip with the next gate as one chip (ember only when ready to build), the Sawmill tally card tallies all six art states in the Building tab, every place now carries a registry entry (art state, horizon, sound family, silhouette grammar: builder = pack + tool, keeper = lantern + threshold), the room by the fire gains a second bowl and tool when an apprentice arrives and keeps a third place for neighbours not yet come, and quiet returns say so plainly: rare finds await active hands. Static art only, same save. v1.19: Sawmill evolution proof — manga Chapter 3 lives in the game: the Sawmill yard now grows through six fixed-camera art states (Staked, Dug, Raised, Hearth-lit, Apprentice, Arcana) in the Woodcutting place header and building card, swapping at phases 3/5/8/12/15. Exact phase still reads from the segments. Static art only, same save. v1.18: First Fire transfer — manga Chapter 2 lives in the game: first-fire banner in the first hour, keeper-by-firelight over the short list, hearty story beats (home, warmth, neighbours, seasons) that change as your hearth grows. Static art only, same save. v1.17: Manga transfer — Chapter 1 art now lives in the game: dawn over the staked plot on Plot and in the first hour, the keeper lantern silhouette over the short list, deadwood forest / river stepping-stones / hearth fire behind their place headers. Static art only, no action videos, same save. v1.16.2: Plot identification — every town lot now reads at a glance: carved stamp, small-caps name and phase pips on all 38 lots, unbuilt lots a faint stamp on staked ground, built lots full strength over their silhouette, ember ring only where a build is ready. Options state themselves: ready ✓ / missing ✗ / locked 🔒 badges with colour and symbol, have/need chips on recipes and town projects, ready options first with one obvious primary button, plain reasons on disabled options, sticky skill tabs sit below the ticker instead of under it, back-to-top moved left so it never covers Make. Space doctrine: dense-but-readable layout, dead stage cut, town map and cards compacted, options grid fills the phone width, Work / Activate all / Rest stick above the fold under the ticker, Activate all starts work and assigns every idle helper in one tap, Claim all takes every ready keeper quest at once. Vocabulary leaks sealed: material menu reads familiarity (known by hand), Lv100 materials introduce themselves as The Place Itself, Begin Again speaks the new tongue. Same save. v1.16.1: Assess & optimize — building-phase uses are indexed once instead of rescanned for every ledger entry, grade stacks sync per material instead of whole-pack per row, adjacency is cached by lot layout and phases, ticker writes only when text changes, town ambience only on daypart/season change, first-hour checks throttle to once a second. Bottom tab reads Places, Pack tab reads Pack, dead Institute button replaced by Districts. No numbers, gates or save changes. v1.16: Sanctuary vocabulary — the Surveying Exam is now Walking the Boundary with the keeper (stakes, string, edges learned by hand; same gate, same cost); material mastery reads as Known by hand, with familiarity stages and the exact numbers kept in detail; Ascension reads as Begin Again, Remembered — the town is remembered, the land is new — with Model B era-gated numbers still printed; Lv100 capstones read as The Place Itself. Display only: ids, save, gates and numbers unchanged. v1.15: Storehouse ledger — Pack now opens as a ledger grouped by where things will be used (for the forge, for the kitchen, for building, for the road, to wear, keepsakes), each entry stamped with count, best grade and familiarity, and noting craftable recipes or the next building phase that wants it. Tap any entry for the full material menu. Grid view remains one tap away and your choice is remembered. Same inventory, same capacity, same save. v1.14: Town-as-menu — navigate by geography: district chips above the map and the Skills tab open Forest north, River, Fields, Hearth centre, Market & hill, Workshop row and Mines & gate, each listing its places with phase/level; tap a place to go there. The side menu shrinks to last action, Plot, Pack, Exchange, You/settings and news. A promise strip on Plot counts down to hearth-lit offline tending (phase 8), apprentice helper (phase 12) and pack room, and the keeper short list teaches the storehouse before the pack fills. Same save. v1.13.1: Ember discipline — ready-glow now means actionable now and nothing else (craftable, quest ready, discoveries to open, helper idle); selected reads as lifted parchment with a pine outline, special grades and gold family wear gold foil without glow, mastery and progress run pine to moss with only the next phase dotted ember, warmth keeps its hearth ember. Same save. v1.13: Colour rework — Hearthlight in the Long Night: deep-night surround, warm parchment cards, pine for action, ember only where something is ready or rewarding, era colours from clay to starlight. Same text, same save. v1.12: Remaining glance pass — bottom tabs shortened (Plot / Pack / You, icons lead); town lot names only on selected, ready, blocked or working lots, the rest icon + phase pips; service, project, quest and recipe descriptions fold behind a ▸ tap, main rows read icon + name + cost/state; era pills are a roman numeral in era colour, full era name in the title; bonus tiles are symbol + number, word in the title. Same text size, same save. v1.11: Glance-first — details equated into icons, counts, pips and colour states (ready ✓ / blocked ✗ / warm 🔥 / next ▶); sentences and fine print fold behind detail taps, numbers unchanged and honest there. Same save. v1.10: Carved-wood / stamped-clay icons — skills and materials first, one original stamped disc with carved line-work replacing emoji on skill pages, material cards and inventory tiles. Skill pages are places now: building photo and phase first, neighbours and warmth in town language, what this place needs and gives the town, level second. Same numbers, same save. v1.9: New-player fixes — fresh saves start at 1× real pacing (test speeds remain, existing saves keep their speed); Era I gathering teaches 50% faster and the copper guide points at the fastest-teaching material; after the first hour the keeper keeps a short list of three next things so the town never goes quiet. v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
