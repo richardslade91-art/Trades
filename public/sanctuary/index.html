@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.8.1</title>
+<title>Sanctuary v1.9</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -394,48 +394,48 @@ nav button{font-size:11px;min-width:0}nav .ic{font-size:19px}
 /* ===== Data (rows extend to 30 per ladder) ===== */
 const MATERIALS=[
  // Woodcutting (Richard: deadwood/branches -> pine -> maple -> oak -> redwood -> Magi Aspen)
- {id:"deadwood",skill:"woodcutting",name:"Deadwood",type:"Salvage timber",icon:"🪵",lvl:1,time:4,xp:6,yield:1},
- {id:"branches",skill:"woodcutting",name:"Branchwood",type:"Salvage timber",alias:"Branches",icon:"🌿",lvl:1,time:4,xp:6,yield:2},
- {id:"pine",skill:"woodcutting",name:"Pine Logs",type:"Timber",alias:"Pine logs",icon:"🌲",lvl:7,time:7,xp:14,yield:1},
+ {id:"deadwood",skill:"woodcutting",name:"Deadwood",type:"Salvage timber",icon:"🪵",lvl:1,time:4,xp:9,yield:1},
+ {id:"branches",skill:"woodcutting",name:"Branchwood",type:"Salvage timber",alias:"Branches",icon:"🌿",lvl:1,time:4,xp:9,yield:2},
+ {id:"pine",skill:"woodcutting",name:"Pine Logs",type:"Timber",alias:"Pine logs",icon:"🌲",lvl:7,time:7,xp:21,yield:1},
  {id:"maple",skill:"woodcutting",name:"Maple Logs",type:"Timber",alias:"Maple logs",icon:"🍁",lvl:16,time:10,xp:26,yield:1},
  // Mining (Richard: dirt/loose stones -> rocks -> copper/tin -> geodes -> mithril)
- {id:"dirt",skill:"mining",name:"Dirt",type:"Earth",icon:"🟤",lvl:1,time:4,xp:6,yield:2},
- {id:"loose_stones",skill:"mining",name:"Loose Stones",type:"Stone",alias:"Loose stones",icon:"🪨",lvl:1,time:4,xp:6,yield:2},
- {id:"rocks",skill:"mining",name:"Rough Stone Blocks",type:"Stone",alias:"Stone blocks",icon:"🧱",lvl:10,time:8,xp:18,yield:1},
+ {id:"dirt",skill:"mining",name:"Dirt",type:"Earth",icon:"🟤",lvl:1,time:4,xp:9,yield:2},
+ {id:"loose_stones",skill:"mining",name:"Loose Stones",type:"Stone",alias:"Loose stones",icon:"🪨",lvl:1,time:4,xp:9,yield:2},
+ {id:"rocks",skill:"mining",name:"Rough Stone Blocks",type:"Stone",alias:"Stone blocks",icon:"🧱",lvl:10,time:8,xp:27,yield:1},
  {id:"copper_ore",skill:"mining",name:"Copper Ore",type:"Ore",alias:"Copper ore",icon:"🟠",lvl:16,time:10,xp:28,yield:1},
  {id:"tin_ore",skill:"mining",name:"Tin Ore",type:"Ore",alias:"Tin ore",icon:"⚪",lvl:20,time:11,xp:34,yield:1},
  // Fishing (River) — parts hidden until Scavenging reveals them
- {id:"minnow",skill:"fishing",name:"Minnow",type:"Fish",icon:"🐟",lvl:1,time:4,xp:6,yield:1},
- {id:"perch",skill:"fishing",name:"Perch",type:"Fish",icon:"🐠",lvl:4,time:5,xp:10,yield:1},
- {id:"sunfish",skill:"fishing",name:"Sunfish",type:"Fish",icon:"🌞",lvl:7,time:6,xp:14,yield:1},
- {id:"trout",skill:"fishing",name:"Trout",type:"Fish",icon:"🎣",lvl:10,time:7,xp:19,yield:1},
- {id:"bass",skill:"fishing",name:"River Bass",type:"Fish",alias:"Bass",icon:"🐡",lvl:13,time:8,xp:25,yield:1},
+ {id:"minnow",skill:"fishing",name:"Minnow",type:"Fish",icon:"🐟",lvl:1,time:4,xp:9,yield:1},
+ {id:"perch",skill:"fishing",name:"Perch",type:"Fish",icon:"🐠",lvl:4,time:5,xp:15,yield:1},
+ {id:"sunfish",skill:"fishing",name:"Sunfish",type:"Fish",icon:"🌞",lvl:7,time:6,xp:21,yield:1},
+ {id:"trout",skill:"fishing",name:"Trout",type:"Fish",icon:"🎣",lvl:10,time:7,xp:29,yield:1},
+ {id:"bass",skill:"fishing",name:"River Bass",type:"Fish",alias:"Bass",icon:"🐡",lvl:13,time:8,xp:38,yield:1},
  {id:"pike",skill:"fishing",name:"Pike",type:"Fish",icon:"🦈",lvl:16,time:9,xp:32,yield:1},
  {id:"catfish",skill:"fishing",name:"Catfish",type:"Fish",icon:"🐱",lvl:19,time:10,xp:40,yield:1},
  {id:"salmon",skill:"fishing",name:"Salmon",type:"Fish",icon:"🍣",lvl:22,time:11,xp:50,yield:1},
  // Hunting (Forest/Fields)
- {id:"rabbit",skill:"hunting",name:"Rabbit",type:"Game",icon:"🐇",lvl:1,time:5,xp:7,yield:1},
- {id:"squirrel",skill:"hunting",name:"Squirrel",type:"Game",icon:"🐿️",lvl:4,time:5,xp:11,yield:1},
- {id:"pheasant",skill:"hunting",name:"Pheasant",type:"Bird / flying game",icon:"🐦",lvl:7,time:6,xp:15,yield:1},
- {id:"duck",skill:"hunting",name:"Duck",type:"Bird / flying game",icon:"🦆",lvl:10,time:7,xp:20,yield:1},
- {id:"fox",skill:"hunting",name:"Fox",type:"Game",icon:"🦊",lvl:13,time:8,xp:27,yield:1},
+ {id:"rabbit",skill:"hunting",name:"Rabbit",type:"Game",icon:"🐇",lvl:1,time:5,xp:11,yield:1},
+ {id:"squirrel",skill:"hunting",name:"Squirrel",type:"Game",icon:"🐿️",lvl:4,time:5,xp:17,yield:1},
+ {id:"pheasant",skill:"hunting",name:"Pheasant",type:"Bird / flying game",icon:"🐦",lvl:7,time:6,xp:23,yield:1},
+ {id:"duck",skill:"hunting",name:"Duck",type:"Bird / flying game",icon:"🦆",lvl:10,time:7,xp:30,yield:1},
+ {id:"fox",skill:"hunting",name:"Fox",type:"Game",icon:"🦊",lvl:13,time:8,xp:41,yield:1},
  {id:"deer",skill:"hunting",name:"Deer",type:"Game",icon:"🦌",lvl:16,time:10,xp:36,yield:1},
  {id:"boar",skill:"hunting",name:"Boar",type:"Game",icon:"🐗",lvl:19,time:11,xp:46,yield:1},
  // Farming (Fields)
- {id:"wild_berries",skill:"farming",name:"Wild Berries",type:"Produce",alias:"Wild berries",icon:"🫐",lvl:1,time:4,xp:6,yield:2},
- {id:"potatoes",skill:"farming",name:"Potato",type:"Produce",alias:"Potatoes",icon:"🥔",lvl:4,time:5,xp:10,yield:2},
- {id:"carrots",skill:"farming",name:"Carrot",type:"Produce",alias:"Carrots",icon:"🥕",lvl:7,time:6,xp:14,yield:2},
- {id:"wheat",skill:"farming",name:"Wheat",type:"Grain",icon:"🌾",lvl:10,time:7,xp:19,yield:2},
- {id:"corn",skill:"farming",name:"Corn",type:"Produce",icon:"🌽",lvl:13,time:8,xp:25,yield:2},
+ {id:"wild_berries",skill:"farming",name:"Wild Berries",type:"Produce",alias:"Wild berries",icon:"🫐",lvl:1,time:4,xp:9,yield:2},
+ {id:"potatoes",skill:"farming",name:"Potato",type:"Produce",alias:"Potatoes",icon:"🥔",lvl:4,time:5,xp:15,yield:2},
+ {id:"carrots",skill:"farming",name:"Carrot",type:"Produce",alias:"Carrots",icon:"🥕",lvl:7,time:6,xp:21,yield:2},
+ {id:"wheat",skill:"farming",name:"Wheat",type:"Grain",icon:"🌾",lvl:10,time:7,xp:29,yield:2},
+ {id:"corn",skill:"farming",name:"Corn",type:"Produce",icon:"🌽",lvl:13,time:8,xp:38,yield:2},
  {id:"tomatoes",skill:"farming",name:"Tomato",type:"Produce",alias:"Tomatoes",icon:"🍅",lvl:16,time:9,xp:32,yield:2},
  {id:"pumpkins",skill:"farming",name:"Pumpkin",type:"Produce",alias:"Pumpkins",icon:"🎃",lvl:19,time:10,xp:40,yield:1},
  {id:"apples",skill:"farming",name:"Apple",type:"Produce",alias:"Apples",icon:"🍎",lvl:22,time:11,xp:50,yield:2},
  // Herblore (Fields/Forest edge)
- {id:"dandelion",skill:"herblore",name:"Dandelion",type:"Herb",icon:"🌼",lvl:1,time:4,xp:6,yield:2},
- {id:"mint",skill:"herblore",name:"Mint",type:"Herb",icon:"🌱",lvl:4,time:5,xp:10,yield:2},
- {id:"chamomile",skill:"herblore",name:"Chamomile",type:"Herb",icon:"🌸",lvl:7,time:6,xp:14,yield:2},
- {id:"sage",skill:"herblore",name:"Sage",type:"Herb",icon:"🌿",lvl:10,time:7,xp:19,yield:1},
- {id:"lavender",skill:"herblore",name:"Lavender",type:"Herb",icon:"💜",lvl:13,time:8,xp:25,yield:1},
+ {id:"dandelion",skill:"herblore",name:"Dandelion",type:"Herb",icon:"🌼",lvl:1,time:4,xp:9,yield:2},
+ {id:"mint",skill:"herblore",name:"Mint",type:"Herb",icon:"🌱",lvl:4,time:5,xp:15,yield:2},
+ {id:"chamomile",skill:"herblore",name:"Chamomile",type:"Herb",icon:"🌸",lvl:7,time:6,xp:21,yield:2},
+ {id:"sage",skill:"herblore",name:"Sage",type:"Herb",icon:"🌿",lvl:10,time:7,xp:29,yield:1},
+ {id:"lavender",skill:"herblore",name:"Lavender",type:"Herb",icon:"💜",lvl:13,time:8,xp:38,yield:1},
  {id:"yarrow",skill:"herblore",name:"Yarrow",type:"Herb",icon:"🤍",lvl:16,time:9,xp:32,yield:1},
  {id:"willowbark",skill:"herblore",name:"Willow Bark",type:"Bark",alias:"Willowbark",icon:"🪵",lvl:19,time:10,xp:40,yield:1},
  {id:"ginseng",skill:"herblore",name:"Ginseng",type:"Root",icon:"🫚",lvl:22,time:11,xp:50,yield:1},
@@ -466,9 +466,9 @@ const MATERIALS=[
  {id:"fins_scales",name:"Fins & Scales",type:"Part / byproduct",alias:"Fins & scales",icon:"🐚"},
  {id:"antlers",name:"Antlers & Horns",type:"Part / byproduct",alias:"Antlers & horns",icon:"🫎"},
  {id:"hooves_sinew",name:"Hooves & Sinew",type:"Part / byproduct",alias:"Hooves & sinew",icon:"🧶"},
- {id:"birch",skill:"woodcutting",name:"Birch Logs",type:"Timber",alias:"Birch",icon:"🌳",lvl:4,time:5.0,xp:15,yield:1},
- {id:"spruce",skill:"woodcutting",name:"Spruce Logs",type:"Timber",alias:"Spruce",icon:"🌲",lvl:10,time:6.4,xp:28,yield:1},
- {id:"willow",skill:"woodcutting",name:"Willow Logs",type:"Timber",alias:"Willow",icon:"🌿",lvl:13,time:7.1,xp:35,yield:1},
+ {id:"birch",skill:"woodcutting",name:"Birch Logs",type:"Timber",alias:"Birch",icon:"🌳",lvl:4,time:5.0,xp:23,yield:1},
+ {id:"spruce",skill:"woodcutting",name:"Spruce Logs",type:"Timber",alias:"Spruce",icon:"🌲",lvl:10,time:6.4,xp:42,yield:1},
+ {id:"willow",skill:"woodcutting",name:"Willow Logs",type:"Timber",alias:"Willow",icon:"🌿",lvl:13,time:7.1,xp:53,yield:1},
  {id:"ash",skill:"woodcutting",name:"Ash Logs",type:"Timber",alias:"Ash",icon:"🌳",lvl:19,time:8.6,xp:48,yield:1},
  {id:"elm",skill:"woodcutting",name:"Elm Logs",type:"Timber",alias:"Elm",icon:"🌳",lvl:22,time:9.3,xp:54,yield:1},
  {id:"cherry",skill:"woodcutting",name:"Cherry Logs",type:"Timber",alias:"Cherry",icon:"🌸",lvl:25,time:10.0,xp:61,yield:1},
@@ -492,9 +492,9 @@ const MATERIALS=[
  {id:"worldroot",skill:"woodcutting",name:"Worldroot",type:"Arcane timber",icon:"🌍",lvl:95,time:26.8,xp:215,yield:1},
  {id:"starfall_cedar",skill:"woodcutting",name:"Starfall Cedar",type:"Arcane timber",icon:"⭐",lvl:98,time:27.5,xp:222,yield:1},
  {id:"first_tree",skill:"woodcutting",name:"First Tree",type:"Arcane timber",icon:"🌱",lvl:100,time:28.0,xp:226,yield:1},
- {id:"clay",skill:"mining",name:"Clay",type:"Earth",icon:"🟫",lvl:4,time:5.0,xp:15,yield:1},
- {id:"sand",skill:"mining",name:"Sand",type:"Earth",icon:"🏖️",lvl:7,time:5.7,xp:21,yield:1},
- {id:"flint",skill:"mining",name:"Flint",type:"Stone",icon:"🪨",lvl:13,time:7.1,xp:35,yield:1},
+ {id:"clay",skill:"mining",name:"Clay",type:"Earth",icon:"🟫",lvl:4,time:5.0,xp:23,yield:1},
+ {id:"sand",skill:"mining",name:"Sand",type:"Earth",icon:"🏖️",lvl:7,time:5.7,xp:32,yield:1},
+ {id:"flint",skill:"mining",name:"Flint",type:"Stone",icon:"🪨",lvl:13,time:7.1,xp:53,yield:1},
  {id:"coal",skill:"mining",name:"Coal",type:"Fuel",icon:"⬛",lvl:24,time:9.8,xp:59,yield:1},
  {id:"iron_ore",skill:"mining",name:"Iron Ore",type:"Ore",icon:"⛓️",lvl:28,time:10.7,xp:68,yield:1},
  {id:"salt",skill:"mining",name:"Salt",type:"Mineral",icon:"🧂",lvl:32,time:11.7,xp:76,yield:1},
@@ -1528,8 +1528,8 @@ const RECIPES=[
  {id:"starlight_beam_r",skill:"arcana",name:"Focus the starlight beam",icon:"🔆",time:24,xp:620,lvl:95,cost:{starmetal_ingot:1,quartz_glass:1,essence:3,soul_remnants:1,star_chart:3},gives:{starlight_beam:1},note:"Era V ranged — spends essence each round; the earned laser"},
  {id:"guardian_r",skill:"husbandry",name:"Bond guardian companion",icon:"🦁",time:22,xp:480,lvl:75,cost:{hearts:1,game_meat:5,essence:2},gives:{guardian_companion:1},note:"companion dmg 22 def 9"},
  /* v1.6 orphan uses — nothing without use */
- {id:"plant_wild_seeds",skill:"farming",name:"Plant wild seeds",icon:"🌰",time:8,xp:35,lvl:1,cost:{seeds:1,dirt:1},gives:{wild_berries:2,wheat:1},note:"Wild Seeds are plantable — a random piece has a future"},
- {id:"seed_basket_bed",skill:"farming",name:"Seed basket bed",icon:"🧺",time:10,xp:70,lvl:10,cost:{seeds:2,basket:1,dirt:2},gives:{wild_berries:3,potatoes:2},note:"basket + seeds become a tended bed"},
+ {id:"plant_wild_seeds",skill:"farming",name:"Plant wild seeds",icon:"🌰",time:8,xp:53,lvl:1,cost:{seeds:1,dirt:1},gives:{wild_berries:2,wheat:1},note:"Wild Seeds are plantable — a random piece has a future"},
+ {id:"seed_basket_bed",skill:"farming",name:"Seed basket bed",icon:"🧺",time:10,xp:105,lvl:10,cost:{seeds:2,basket:1,dirt:2},gives:{wild_berries:3,potatoes:2},note:"basket + seeds become a tended bed"},
  {id:"geode_grit",skill:"jewellery",name:"Facet with geode grit",icon:"💎",time:10,xp:80,lvl:12,cost:{geode_chip:2,quartz:1},gives:{grade_shard:1,lens:1},note:"Geode Chips are jewellery grit, not keepsakes"},
  {id:"geode_chip_ring",skill:"jewellery",name:"Geode-chip copper ring",icon:"💍",time:12,xp:110,lvl:18,cost:{geode_chip:1,copper_ingot:1},gives:{copper_ring:1},note:"a chipped geode still catches light"},
  {id:"first_sabre_r",skill:"smithing",name:"Reforge sabre with First Ingot",icon:"🌱",time:24,xp:700,lvl:100,cost:{starlight_sabre:1,first_ingot:1,essence:2},gives:{first_sabre:1},note:"First Ingot crowns the starlight sabre"},
@@ -1543,8 +1543,8 @@ const RECIPES=[
  {id:"downstream_chronicle",skill:"sailing",name:"Chart downstream relic",icon:"🧭",time:14,xp:180,lvl:35,cost:{downstream_relic:1,river_chart:1},gives:{essence:2,river_chart:1},note:"the river gives back its story"},
  {id:"survey_relic_study",skill:"surveying",name:"Study survey relic",icon:"🏺",time:12,xp:140,lvl:25,cost:{relic:1,branches:2},gives:{stakes:3,essence:1},note:"old surveys teach new stakes"},
  /* v1.6 fishing/hunting identity: bait, parts, signature era recipes */
- {id:"river_bait_r",skill:"fishing",name:"Mix river bait",icon:"🪱",time:7,xp:35,lvl:5,cost:{wild_berries:1,dirt:1},gives:{bait:3},note:"bait for signature fish; rod + lure live in the toolbox"},
- {id:"baited_perch",skill:"fishing",name:"Baited perch cast",icon:"🐠",time:8,xp:55,lvl:8,cost:{bait:1,perch:1},gives:{prime_cut:1,fish_oil:1},note:"Era I signature: perch is not generic meat"},
+ {id:"river_bait_r",skill:"fishing",name:"Mix river bait",icon:"🪱",time:7,xp:53,lvl:5,cost:{wild_berries:1,dirt:1},gives:{bait:3},note:"bait for signature fish; rod + lure live in the toolbox"},
+ {id:"baited_perch",skill:"fishing",name:"Baited perch cast",icon:"🐠",time:8,xp:83,lvl:8,cost:{bait:1,perch:1},gives:{prime_cut:1,fish_oil:1},note:"Era I signature: perch is not generic meat"},
  {id:"pike_smoke",skill:"preservation",name:"Smoke pike with oil",icon:"🦈",time:11,xp:110,lvl:20,cost:{pike:1,fish_oil:1,salt:1},gives:{smoked_fish:3,prime_cut:1},note:"Era II signature pike"},
  {id:"silverfin_sashimi",skill:"cooking",name:"Silverfin sashimi",icon:"🥈",time:13,xp:190,lvl:36,cost:{silverfin:1,rice:1},gives:{prime_cut:2},buff:{speedPct:8,xpPct:8,label:"Silverfin sashimi",mins:20},note:"Era III signature fish",needsWarmth:1},
  {id:"frost_pike_preserve",skill:"preservation",name:"Frost-pike cold pack",icon:"❄️",time:14,xp:220,lvl:44,cost:{frost_pike:1,salt:2},gives:{field_ration:3,scale_lacquer:1},note:"Era III frost keeps the catch"},
@@ -1705,7 +1705,7 @@ function fresh(){return{v:1,created:Date.now(),lastSeen:Date.now(),warmth:0,
  attrs:{strength:1,dexterity:1,stamina:1,focus:1},
  inv:{},mastery:{},firePhase:0,selPost:"woodcutting",selMat:"deadwood",
  action:null,progress:0,running:false,totalActions:0,hiddenParts:{},buff:null,
- storePhase:0,scrapPhase:0,scrapped:0,skillPhases:{},packSort:"name",testSpeed:5,equipped:{},toolSlots:{},helper:null,surveyExam:false,hp:null,selEnemy:"bramble_boar",kills:0,gearItems:[],materialGrades:{},graded:{},gradeUseBest:{},starterDismissed:false,firstHour:{active:true,skipped:false,done:false,celebrated:{},seen:{}},passive:{trapping:null,sailing:null},rareFound:{},rarePity:{},worldrootPlanted:false,helper2:null,marks:0,marksEarned:0,marksSpent:0,caches:[],cacheQueue:[],cachePity:0,cachesFound:0,cachesOpened:0,lore:[],exchange:{capacity:0,helperContractUntil:0,reforgeInsurance:0,pityBoost:0,decor:[],swift:0,keen:0,bounty:0,offlineCharter:0,cacheCharm:0,microV15:true,exactV151:true,services:{},townProjects:{}},keeper:{claimed:{}},roles:{guild:{rep:0,contracts:0,clears:{},active:null,trainingUntil:0,drill:null,stance:"balanced"},distribution:{stock:{},total:0,last:""},forge:{attempts:0,best:0,last:null,session:null},kitchen:{attempts:0,best:0,last:null,session:null,until:0,tips:0},observatory:{attempts:0,best:0,last:null,session:null,until:0,blessingUntil:0,blessingPct:0}},townLots:null,ascension:{count:0,boons:{},lastAt:0}};}
+ storePhase:0,scrapPhase:0,scrapped:0,skillPhases:{},packSort:"name",testSpeed:1,equipped:{},toolSlots:{},helper:null,surveyExam:false,hp:null,selEnemy:"bramble_boar",kills:0,gearItems:[],materialGrades:{},graded:{},gradeUseBest:{},starterDismissed:false,firstHour:{active:true,skipped:false,done:false,celebrated:{},seen:{}},passive:{trapping:null,sailing:null},rareFound:{},rarePity:{},worldrootPlanted:false,helper2:null,marks:0,marksEarned:0,marksSpent:0,caches:[],cacheQueue:[],cachePity:0,cachesFound:0,cachesOpened:0,lore:[],exchange:{capacity:0,helperContractUntil:0,reforgeInsurance:0,pityBoost:0,decor:[],swift:0,keen:0,bounty:0,offlineCharter:0,cacheCharm:0,microV15:true,exactV151:true,services:{},townProjects:{}},keeper:{claimed:{}},roles:{guild:{rep:0,contracts:0,clears:{},active:null,trainingUntil:0,drill:null,stance:"balanced"},distribution:{stock:{},total:0,last:""},forge:{attempts:0,best:0,last:null,session:null},kitchen:{attempts:0,best:0,last:null,session:null,until:0,tips:0},observatory:{attempts:0,best:0,last:null,session:null,until:0,blessingUntil:0,blessingPct:0}},townLots:null,ascension:{count:0,boons:{},lastAt:0}};}
 let S=fresh();
 /* v0.9: pack + stores are ONE inventory. Legacy saves merge stores into inv. */
 function mergeLegacyStores(stores){if(!S.inv||typeof S.inv!=="object")S.inv={};
@@ -4044,7 +4044,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"× test";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.8.1 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.9 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -4811,7 +4811,8 @@ function firstHourObserve(){
 function firstHourSteps(){
  const seen=firstHourObserve();
  const inv=id=>S.inv[id]||0;
- const copperGo=levelOf("mining")<15?{post:"mining",mat:levelOf("mining")>=9?"rocks":"loose_stones",tab:"work",label:"⛏️ Mine toward copper"}
+ const bestMine=MATERIALS.filter(m=>m.skill==="mining"&&levelOf("mining")>=m.lvl-1).sort((a,b)=>(b.xp/b.time)-(a.xp/a.time))[0];
+ const copperGo=levelOf("mining")<15?{post:"mining",mat:bestMine?bestMine.id:"loose_stones",tab:"work",label:"⛏️ Mine toward copper — "+(bestMine?bestMine.name:"Loose Stones")+" teaches fastest"}
   :inv("copper_ore")<2?{post:"mining",mat:"copper_ore",tab:"work",label:"🟠 Mine copper ore"}
   :inv("charcoal")<1?{post:"firemaking",mat:"charcoal",tab:"work",label:"⚫ Burn charcoal"}
   :{post:"smithing",mat:"smelt_copper",tab:"work",label:"🟧 Smelt first copper"};
@@ -4932,8 +4933,35 @@ function skipFirstHour(){
  S.firstHour.active=false;S.firstHour.skipped=true;S.starterDismissed=true;
  save();render();toast("🌱 Guidance skipped — the plot is yours, no penalty.");}
 function starterSteps(){return firstHourSteps().map(x=>({done:x.done,label:x.icon+" "+x.label}));}
+function keeperShortList(){
+ const items=[];
+ const nextPhase=PHASES[S.firePhase];
+ if(nextPhase){const chk=phaseCheck(nextPhase);
+  items.push({icon:"🔨",label:"Raise the home — phase "+(S.firePhase+1)+"/15: "+nextPhase.n,
+   detail:(S.firePhase<8?"Hearth-lit at phase 8 starts offline tending. ":"")+(chk.ok?"Ready now.":"Needs: "+chk.reasons.join(" · ")),
+   go:"construction",tab:"building"});}
+ const era=currentEra(),nextEra=ERAS[era.n];
+ if(nextEra){const g=ERA_GATES[nextEra.n],hi=highestSkill();
+  items.push({icon:"🕰️",label:"Toward Era "+nextEra.roman+" — "+nextEra.name,
+   detail:"Any skill Lv "+g.skillLv+" (highest "+(hi.skill?SKILLS[hi.skill].name+" Lv "+hi.lv:"none")+") · home phase "+g.phase+" (now "+S.firePhase+")",
+   go:hi.skill||"woodcutting",tab:"work"});}
+ const q=KEEPER_QUESTS.map(qq=>({q:qq,pr:questProgress(qq)})).filter(x=>!x.pr.claimed)
+   .sort((a,b)=>((b.pr.done?1:0)-(a.pr.done?1:0))||a.q.era-b.q.era)[0];
+ if(q)items.push({icon:q.q.icon,label:"Keeper quest — "+q.q.name,
+   detail:q.q.goal+" · "+fmtMarks(q.pr.cur)+"/"+fmtMarks(q.pr.target)+(q.pr.done?" · ready to claim":""),
+   go:"__keeper",tab:"work"});
+ return items.slice(0,3);}
+function renderShortList(el){
+ const items=keeperShortList();el.style.display="";
+ el.innerHTML="<h2>🧑‍🌾 The keeper's short list</h2>"
+  +"<p class='sub'>Three things worth doing next — the rest of the town can wait. Tap one to go there.</p>"
+  +items.map((x,i)=>"<div class='fhStep'><span>"+x.icon+"</span><span style='flex:1'><b>"+x.label+"</b><br><span class='sub'>"+x.detail+"</span></span>"
+   +"<button class='small' data-short='"+i+"'>Go</button></div>").join("");
+ el.querySelectorAll("[data-short]").forEach(b=>b.onclick=()=>{const x=items[+b.dataset.short];
+  if(x.go==="__keeper"){setMainView("keeper");render();window.scrollTo({top:0,behavior:"smooth"});return;}
+  selectPost(x.go,{tab:x.tab});const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});});}
 function renderStarter(){const el=$("starterCard");if(!el)return;
- if(S.starterDismissed||!S.firstHour||S.firstHour.skipped){el.style.display="none";el.innerHTML="";return;}
+ if(S.starterDismissed||!S.firstHour||S.firstHour.skipped||S.firstHour.done){renderShortList(el);return;}
  checkFirstHour();
  const steps=firstHourSteps();const done=steps.filter(x=>x.done).length;
  const next=steps.find(x=>!x.done);
@@ -5092,7 +5120,7 @@ function charHtml(){return eraBannerHtml()+eraLadderHtml()+ascensionHtml()+"<h2>
    '<span class="sub">'+S.skills[k].xp+" XP</span></div>";}).join("")+"</div>"+
  "<h2 style='margin-top:14px'>Attributes</h2><p class='sub'>💪 Strength = damage · 🎯 Dexterity = accuracy · 🫁 Stamina = hitpoints ("+curHp()+"/"+maxHp()+" HP) · 🧠 Focus = arcana crit</p><div class='pills'>"+
  Object.entries(ATTRS).map(([k,n])=>'<span class="pill">'+n+" "+S.attrs[k]+"</span>").join("")+"</div>"+
- "<h2>Test speed</h2><div class='row'><span class='sub'>Action ticks divided by multiplier (default 5x in this test build)</span><span>"+
+ "<h2>Test speed</h2><div class='row'><span class='sub'>Action ticks divided by multiplier (new saves start at 1x real pacing; test speeds remain for playtesting)</span><span>"+
  '<button class="speedBtn" data-speed="1">1x real</button> <button class="speedBtn" data-speed="5">5x</button> <button class="speedBtn" data-speed="20">20x</button></span></div>'+"<h2>Save</h2>"+
  '<textarea id="saveCode" aria-label="Save code"></textarea>'+
  '<div class="row" style="margin-top:8px"><button class="small" id="expBtn">Export code</button>'+
@@ -5614,7 +5642,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>toast("🏛️ The Institute opens in a later slice.");
- $("menuNews").onclick=()=>toast("📰 v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
+ $("menuNews").onclick=()=>toast("📰 v1.9: New-player fixes — fresh saves start at 1× real pacing (test speeds remain, existing saves keep their speed); Era I gathering teaches 50% faster and the copper guide points at the fastest-teaching material; after the first hour the keeper keeps a short list of three next things so the town never goes quiet. v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
