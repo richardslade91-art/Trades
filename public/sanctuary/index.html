@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.15</title>
+<title>Sanctuary v1.16</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1179,7 +1179,7 @@ const PART_TIERS=[
  {id:"blood",lvl:30,note:"Alchemy, essence work"},
  {id:"essence",lvl:40,note:"Arcana fuel"},
  {id:"hearts",lvl:55,note:"mastery recipes"},
- {id:"soul_remnants",lvl:75,note:"ascension projects"},
+ {id:"soul_remnants",lvl:75,note:"begin-again projects"},
 ];
 function partsFor(mat){
  if(mat.skill!=="fishing"&&mat.skill!=="hunting")return{};
@@ -1480,7 +1480,7 @@ function placeHeaderHtml(post,subline){
   +'<div class="bonus" title="Speed" aria-label="Speed +'+b.speedPct+'%"><b>⚡ +'+b.speedPct+'%</b></div>'
   +'<div class="bonus" title="XP" aria-label="XP ×'+b.xpMult.toFixed(2)+'"><b>✨ ×'+b.xpMult.toFixed(2)+'</b></div>'
   +'<div class="bonus" title="Double drop" aria-label="Double drop +'+b.doublePct+'%"><b>🎲 +'+b.doublePct+'%</b></div>'
-  +'<div class="bonus" title="Mastery" aria-label="Mastery +'+b.masteryPct+'%"><b>🌱 +'+b.masteryPct+'%</b></div></div>'
+  +'<div class="bonus" title="Known by hand" aria-label="Known by hand +'+b.masteryPct+'%"><b>🌱 +'+b.masteryPct+'%</b></div></div>'
   +'<details class="sources"><summary>Bonus sources</summary>'
   +b.sources.map(x=>'<div class="row logline"><span>'+x[0]+"</span><b>"+x[1]+"</b></div>").join("")+"</details></div>";
  return h;}
@@ -1669,7 +1669,7 @@ const RECIPES=[
  {id:"smelt_adamant",skill:"smithing",name:"Smelt adamant ingot",icon:"💠",time:16,xp:220,lvl:70,cost:{"adamant": 2, "charcoal": 2},gives:{"adamant_ingot": 1},note:""},
  {id:"runed_ingot_r",skill:"smithing",name:"Forge runed ingot",icon:"🪬",time:18,xp:280,lvl:75,cost:{"mithril_ingot": 1, "runestone": 1, "essence": 1},gives:{"runed_ingot": 1},note:""},
  {id:"smelt_starmetal",skill:"smithing",name:"Smelt starmetal ingot",icon:"⭐",time:18,xp:340,lvl:90,cost:{"starmetal": 2, "charcoal": 3},gives:{"starmetal_ingot": 1},note:""},
- {id:"first_ingot_r",skill:"smithing",name:"Forge the First Ingot",icon:"🌱",time:24,xp:600,lvl:100,cost:{"first_stone": 1, "charcoal": 5},gives:{"first_ingot": 1},note:"ascension"},
+ {id:"first_ingot_r",skill:"smithing",name:"Forge the First Ingot",icon:"🌱",time:24,xp:600,lvl:100,cost:{"first_stone": 1, "charcoal": 5},gives:{"first_ingot": 1},note:"begin again, remembered"},
  {id:"nails_r",skill:"smithing",name:"Forge nails",icon:"📌",time:8,xp:65,lvl:17,cost:{"copper_ingot": 1},gives:{"nails": 6},note:""},
  {id:"bronze_axe_r",skill:"smithing",name:"Forge bronze axe",icon:"🪓",time:14,xp:110,lvl:22,cost:{"bronze_ingot": 2, "pine": 1},gives:{"bronze_axe": 1},note:"equip: +8% speed"},
  {id:"iron_tool_r",skill:"smithing",name:"Forge iron tool set",icon:"🧰",time:16,xp:120,lvl:32,cost:{"iron_ingot": 3, "oak": 1},gives:{"iron_tool": 1},note:"equip: +12% speed"},
@@ -2129,7 +2129,7 @@ function eraSigHtml(e){return GATHERERS.map(sk=>{
   (e.extra&&e.extra.length?'<div class="logline">✨ <b>Signature worked:</b> '+
    e.extra.map(id=>MAT[id]?MAT[id].icon+" "+MAT[id].name+" <span class='sub'>Lv "+materialLevel(id)+"</span>":id).join(" · ")+"</div>":"");}
 function nextEraHtml(){const cur=currentEra();const next=ERAS[cur.n];
- if(!next)return '<div class="item"><span>🌠 <b>Era V — '+cur.name+'</b><br><span class="sub">The last era. Beyond it: <b>Ascension</b> — offered when this home is raised and any skill reaches 100. See Character.</span></span></div>';
+ if(!next)return '<div class="item"><span>🌠 <b>Era V — '+cur.name+'</b><br><span class="sub">The last era. Beyond it: <b>Begin Again, Remembered</b> — offered when this home is raised and any skill reaches 100. See Character.</span></span></div>';
  const g=ERA_GATES[next.n],hi=highestSkill();
  const row=(ok,txt)=>'<div class="logline">'+(ok?"✅":"⬜")+" "+txt+"</div>";
  return '<div class="item"><span>⏭️ <b>Next: Era '+next.roman+" — "+next.name+"</b> (levels "+next.lo+"–"+next.hi+")"+
@@ -2143,14 +2143,21 @@ function eraLadderHtml(){const cur=currentEra();
    "<b>Era "+e.roman+" — "+e.name+"</b> <span class='sub'>levels "+e.lo+"–"+e.hi+" · "+e.home+"</span>"+
    (e.n===cur.n?' <span class="pill on">you are here</span>':e.n<cur.n?' <span class="pill">✓ mastered road</span>':"")+
    '<br><span class="sub">⚔️ '+e.arms+"</span>"+eraSigHtml(e)+"</span></div>").join("")+
-  '<p class="sub">No skipping: each era needs a skill in its band and the home raised to match. Ascension (Model B): mastery kept in full, effective mastery era-gated I:100 II:300 III:500 IV:750 V:1000.</p>';}
+  '<p class="sub">No skipping: each era needs a skill in its band and the home raised to match. Begin Again, Remembered (Model B): familiarity kept in full, effective familiarity era-gated I:100 II:300 III:500 IV:750 V:1000.</p>';}
 function eraBannerHtml(){const e=currentEra();
  return '<div class="eraBanner era'+e.n+'"><div class="row"><span><span style="font-size:22px">'+e.icon+"</span> <b>Era "+e.roman+" — "+e.name+"</b>"+
   '<br><span style="opacity:.92">Levels '+e.lo+"–"+e.hi+" · home: "+homeName()+" · ⚔️ "+e.arms+"</span></span>"+
-  '<span class="pill">phase '+S.firePhase+"/15</span></div>"+(S.ascension&&S.ascension.count?'<div class="sub" style="opacity:.92">🌳 '+ascensionTitle()+' · effective mastery cap '+eraMasteryCap()+'</div>':"")+"</div>"+nextEraHtml();}
+  '<span class="pill">phase '+S.firePhase+"/15</span></div>"+(S.ascension&&S.ascension.count?'<div class="sub" style="opacity:.92">🌳 '+ascensionTitle()+' · effective familiarity cap '+eraMasteryCap()+'</div>':"")+"</div>"+nextEraHtml();}
 
 /* ===== State ===== */
 const SAVE_KEY="sanctuary-save-v1";
+/* v1.16 vocabulary (display only; ids/save/gates unchanged):
+   mastery -> known by hand, capstone -> the place itself. */
+function displayType(m){return m&&m.type==="Capstone"?"The Place Itself":(m?m.type||"":"");}
+function familiarityLabel(n){n=+n||0;
+ return n>=1000?"known by heart":n>=900?"known in the dark":n>=800?"known by touch"
+  :n>=600?"known well":n>=400?"known by hand":n>=200?"getting familiar":n>=100?"handled often"
+  :n>0?"new in hand":"not yet handled";}
 const OFFLINE_CAP_S=8*3600, OFFLINE_RATE=0.25;
 function fresh(){return{v:1,created:Date.now(),lastSeen:Date.now(),warmth:0,
  skills:Object.fromEntries(Object.keys(SKILLS).map(k=>[k,{xp:0}])),
@@ -2326,10 +2333,10 @@ function gearGradeCap(skill,cost){
  const score=Math.min(1000,ingredientMasteryAvg(cost)+(skill?levelOf(skill)*2:0));
  return capIndexForScore(score);}
 function nextGradeCapText(id){const cap=materialGradeCap(id);
- if(cap>=GRADES.length-1)return "grades to Celestial (SSS) — mastery complete";
+ if(cap>=GRADES.length-1)return "grades to Celestial (SSS) — known by heart";
  const nxt=GRADES[cap+1];
  return "grades to "+gradeLabel(GRADES[cap].name)+" · effective mastery "+GRADE_CAP_THRESH[cap+1]
-  +" unlocks "+gradeLabel(nxt.name)+" (Era "+currentEra().roman+" cap "+eraMasteryCap()+", held "+(S.mastery[id]||0)+")";}
+  +" familiarity unlocks "+gradeLabel(nxt.name)+" (Era "+currentEra().roman+" cap "+eraMasteryCap()+", held "+(S.mastery[id]||0)+")";}
 /* Mastery shifts odds upward; cap truncates and renormalizes.
    shift 0 (fresh) -> ~0.35 (level 100 + mastery 1000); Celestial stays rarest. */
 function gradeOdds(skill,cost,matId,boost,capIdx){
@@ -2628,7 +2635,7 @@ function bonuses(skill,matId){
  const masteryPct=mastPct;
  return{speedPct,xpMult,doublePct,masteryPct,
   sources:[["Warmth",warmthPct+"% speed"],["Attribute ("+SKILLS[skill].attr+" "+attr+")",attrPct+"% speed"],
-   ["Material mastery (effective "+effectiveMastery(matId)+"/"+(S.mastery[matId]||0)+", Era "+currentEra().roman+" cap "+eraMasteryCap()+")",mastPct+"% speed"],["Fire pit phase "+S.firePhase,phasePct+"% speed"],
+   ["Known by hand (effective familiarity "+effectiveMastery(matId)+"/"+(S.mastery[matId]||0)+", Era "+currentEra().roman+" cap "+eraMasteryCap()+")",mastPct+"% speed"],["Fire pit phase "+S.firePhase,phasePct+"% speed"],
    ["Star bands ★"+starCount(levelOf(skill)),"×"+xpMult.toFixed(2)+" XP, +"+doublePct+"% double drop"],
    ...adj.active.map(a=>["🏘️ Adjacency: "+a.name,adjacencyText(a)]),
    ...(adj.potential.length?[["🏘️ Adjacency possible",adj.potential.map(a=>a.name+" ("+adjacencyText(a)+") — "+a.reason).join("; ")]]:[]),
@@ -2756,7 +2763,7 @@ function scrapRare(id){const drop=RARE_DROP[id];
  for(const[k,v]of Object.entries(drop.scrap))gain(k,v);
  save();return{ok:true,returns:drop.scrap};}
 function rareCollectionHtml(){ensureRareState();
- let h='<h2>🌟 Rare drops — collection</h2><p class="sub">Earned luck: skill, mastery and grade tilt the odds; pity doubles a tier\'s odds for every half-denominator of dry eligible actions (cap ×16). Every rare sockets, reforges, plants or scraps — none is a dead keepsake.</p><div class="list">';
+ let h='<h2>🌟 Rare drops — collection</h2><p class="sub">Earned luck: skill, familiarity and grade tilt the odds; pity doubles a tier\'s odds for every half-denominator of dry eligible actions (cap ×16). Every rare sockets, reforges, plants or scraps — none is a dead keepsake.</p><div class="list">';
  for(const d of RARE_DROPS){const m=MAT[d.id];const found=S.rareFound[d.id]||0;
   const dry=S.rarePity[d.tier]||0;const mult=pityMultiplier(d.tier,d.denom);
   h+='<div class="item"><span>'+m.icon+' <b>'+m.name+'</b> <span class="eraTag">1/'+d.denom.toLocaleString()+'</span>'+
@@ -3056,7 +3063,7 @@ function combatHtml(){const lv=levelOf("combat"),st=combatStats();
   '<button class="small" id="restBtn">Rest at hearth</button></div>';
  h+="<h2>Expedition foes · "+ENEMIES.filter(e=>lv>=e.lvl-1).length+" of "+ENEMIES.length+" unlocked</h2><div class='list'>"+
   ENEMIES.map(e=>{const locked=lv<e.lvl-1||(e.guardian&&!S.surveyExam);
-   const lockWhy=e.guardian&&!S.surveyExam?"🔒 Pass the Surveying Exam":("🔒 Reach Combat level "+e.lvl);
+   const lockWhy=e.guardian&&!S.surveyExam?"🔒 Walk the boundary first":("🔒 Reach Combat level "+e.lvl);
    return '<div class="item'+(S.selEnemy===e.id?" sel":"")+'"><span>'+e.icon+" <b>"+e.name+"</b> "+
     ' '+eraPill(enemyEra(e))+
     '<span class="sub">'+e.terrain+" · Lv "+e.lvl+" · "+e.hp+" HP · dmg "+e.dmg+" · def "+e.def+(e.night?" · 🌙 night foe":"")+"</span>"+
@@ -3658,7 +3665,7 @@ function servicesHtml(){ensureExchangeState();const st=serviceState();const era=
    return '<div class="item"><span>'+svc.icon+" <b>"+svc.name+"</b> "+eraPill(ERAS[svc.era-1])+(locked?' <span class="sub">🔒 '+ERAS[svc.era-1].roman+"</span>":"")+'<details class="rowFold"><summary>▸</summary><span class="sub">'+svc.desc+"</span></details>"+extra+"</span>"+
     '<button class="small" data-service="'+svc.id+'" '+((locked||S.marks<svc.cost)?"disabled":"")+">🪙 "+fmtMarks(svc.cost)+"</button></div>";}).join("")+"</div>";}
 function townProjectsHtml(){ensureExchangeState();const st=townProjectState();const era=currentEra().n;
- return "<h2>🏘️ Town projects</h2><details class=\"rowFold\"><summary>▸</summary><p class=\"sub\">Visible on Plot. Materials + Marks; no upkeep, no decay. Projects reset on ascension with the town; decorations and prestige memory carry.</p></details><div class='list'>"+
+ return "<h2>🏘️ Town projects</h2><details class=\"rowFold\"><summary>▸</summary><p class=\"sub\">Visible on Plot. Materials + Marks; no upkeep, no decay. Projects reset when beginning again with the town; decorations and prestige memory carry.</p></details><div class='list'>"+
   TOWN_PROJECTS.map(pr=>{const owned=!!st[pr.id],locked=era<pr.era,afford=canAfford(pr.mats)&&S.marks>=pr.cost;
    return '<div class="item"><span>'+pr.icon+" <b>"+pr.name+"</b> "+eraPill(ERAS[pr.era-1])+(locked?' <span class="sub">🔒 '+ERAS[pr.era-1].roman+"</span>":"")+'<br><span class="sub">'+costText(pr.mats)+'</span><details class="rowFold"><summary>▸</summary><span class="sub">'+pr.desc+"</span></details></span>"+
     '<button class="small" data-townproject="'+pr.id+'" '+((owned||locked||!afford)?"disabled":"")+">"+(owned?"✓ Raised":"🪙 "+fmtMarks(pr.cost))+"</button></div>";}).join("")+"</div>";}
@@ -3816,7 +3823,7 @@ function acceptContract(id){ensureRoleState();const c=GUILD_CONTRACTS.find(x=>x.
  if(S.roles.guild.active)return{ok:false,reason:"Finish or abandon your active contract first."};
  if(levelOf("combat")<c.minLv)return{ok:false,reason:"Reach Combat level "+c.minLv+"."};
  const e=ENEMY[c.enemy];
- if(e&&e.guardian&&!S.surveyExam)return{ok:false,reason:"Pass the Surveying Exam first."};
+ if(e&&e.guardian&&!S.surveyExam)return{ok:false,reason:"Walk the boundary with the keeper first."};
  S.roles.guild.active={id,progress:0};save();
  return{ok:true,contract:c};}
 function abandonContract(){ensureRoleState();
@@ -4073,7 +4080,7 @@ function finishForge(){ensureRoleState();const ses=S.roles.forge.session;
  return{ok:true,score,boost,xp,gear:out,recipe:r};}
 function forgeHtml(){ensureRoleState();const f=S.roles.forge,ph=skillPhaseOf("smithing");
  let h="<h2>⚒️ Step into the Forge</h2>"+stepInHtml("smithing");
- if(ph<8)return h+'<p class="sub">Idle smithing below is complete without this. At phase 8 the forge fire is lit and the role opens: your choices of heat, timing and quench shift grade odds — mastery still caps the grade.</p>';
+ if(ph<8)return h+'<p class="sub">Idle smithing below is complete without this. At phase 8 the forge fire is lit and the role opens: your choices of heat, timing and quench shift grade odds — familiarity still caps the grade.</p>';
  h+='<p class="sub">Active forging: pick a gear piece, then choose heat → strike timing → quench. Read the metal\'s temperament. Score shifts grade odds ('+
   (f.attempts?f.attempts+" hand-forged · best score "+f.best:"no hand-forged pieces yet")+
   '); poor work still yields the piece, never a loss beyond the normal materials.</p>';
@@ -4101,7 +4108,7 @@ function forgeHtml(){ensureRoleState();const f=S.roles.forge,ph=skillPhaseOf("sm
      '<button class="small" data-forge-choose="'+ses.step+"|"+id+'">Choose</button></div>').join("")+"</div>";
   }else{
    h+='<div class="item"><span>✨ <b>Ready to quench out</b>'+
-    '<br><span class="sub">Your choices are made — the score is revealed when the piece is finished, not before. Mastery cap still applies. The piece is yours either way.</span></span>'+
+    '<br><span class="sub">Your choices are made — the score is revealed when the piece is finished, not before. Familiarity cap still applies. The piece is yours either way.</span></span>'+
     '<button class="small" data-forge-finish="1">Finish the piece</button></div>';
   }
   h+='<button class="small" data-forge-cancel="1">Step back out (nothing spent)</button>';
@@ -4414,21 +4421,21 @@ const KEEPER_QUESTS=[
  {id:"first_work",icon:"🌱",name:"Hands in the Earth",era:1,line:"Begin. The land answers work, not wishes.",goal:"Complete 25 actions",target:25,get:()=>S.totalActions||0,marks:0.5},
  {id:"hearth",icon:"🔥",name:"A Hearth of Your Own",era:1,line:"Warmth first. Everything else can wait its turn.",goal:"Raise the fire pit home to phase 3",target:3,get:()=>S.firePhase||0,marks:0.8,items:{charcoal:4}},
  {id:"first_copper_quest",icon:"🟠",name:"Stone, Then Copper",era:1,line:"Copper after stone, never before. You remembered.",goal:"Reach Smithing level 16",target:16,get:()=>levelOf("smithing"),marks:1.2},
- {id:"surveyor",icon:"📐",name:"Stake the Practice Plot",era:1,line:"Surveying before digging. The camp will teach you.",goal:"Pass the Surveying Exam",target:1,get:()=>S.surveyExam?1:0,marks:0.8},
+ {id:"surveyor",icon:"📐",name:"Stake the Practice Plot",era:1,line:"Stakes and string before digging. The keeper walks the edges with you.",goal:"Walk the boundary with the keeper",target:1,get:()=>S.surveyExam?1:0,marks:0.8},
  {id:"first_discovery",icon:"🧰",name:"The World Gives Back",era:1,line:"Open what the land leaves you. Nothing gated ever vanishes.",goal:"Open 3 discoveries",target:3,get:()=>S.cachesOpened||0,marks:0.8},
  {id:"boar_road",icon:"⚔️",name:"Peaceful Plot, Brave Edge",era:1,line:"The sanctuary stays peaceful. Expeditions leave from the edge.",goal:"Win 10 expeditions",target:10,get:()=>S.kills||0,marks:1},
  {id:"storehouse_quest",icon:"🏚️",name:"Room to Keep",era:2,line:"A town is just a plot that learned to store things.",goal:"Raise the storehouse to phase 4",target:4,get:()=>S.storePhase||0,marks:1.2},
  {id:"era_two",icon:"🟠",name:"Copper, Tin & Pine",era:2,line:"Era II. The skyline is the progress bar.",goal:"Reach Era II",target:2,get:()=>currentEra().n,marks:1.5},
  {id:"broad_hands",icon:"⭐",name:"Broad Hands",era:2,line:"No gatherer optional. Every skill feeds another.",goal:"Have 8 skills at level 10+",target:8,get:()=>skillsAtLeast(10),marks:1.5},
- {id:"mastery_100",icon:"◎",name:"Know One Material",era:2,line:"A branch is only a branch until mastery teaches your hands.",goal:"Reach 250 total material mastery",target:250,get:totalMastery,marks:1.5},
+ {id:"mastery_100",icon:"◎",name:"Know One Material",era:2,line:"A branch is only a branch until your hands know it.",goal:"Reach 250 total familiarity — know materials by hand",target:250,get:totalMastery,marks:1.5},
  {id:"helper_quest",icon:"🧑‍🤝‍🧑",name:"Apprentice-Ready",era:3,line:"Offline work is architecture, not absence.",goal:"Raise any building to phase 12",target:12,get:()=>buildingPhaseMax(),marks:2.5},
  {id:"era_three",icon:"⚔️",name:"Iron, Coal & Oak",era:3,line:"Stone hall, steel arms. Earned, not picked.",goal:"Reach Era III",target:3,get:()=>currentEra().n,marks:2.5},
  {id:"deep_bag",icon:"🧺",name:"Trust, Counted",era:3,line:"Marks are not wealth. Marks are trust, counted.",goal:"Earn 25 lifetime Marks",target:25,get:()=>S.marksEarned||0,marks:2},
  {id:"era_four",icon:"🩵",name:"Mithril, Geode & Essence",era:4,line:"Essence changes what a recipe can mean.",goal:"Reach Era IV",target:4,get:()=>currentEra().n,marks:4},
  {id:"many_masters",icon:"✦",name:"A Town of Trades",era:4,line:"Twenty-six buildings, one sanctuary.",goal:"Have 15 skills at level 30+",target:15,get:()=>skillsAtLeast(30),marks:4},
  {id:"era_five",icon:"🌠",name:"Starmetal & First Stone",era:5,line:"Stored starlight, spent carefully.",goal:"Reach Era V",target:5,get:()=>currentEra().n,marks:6},
- {id:"hundred",icon:"🌳",name:"One Hundred",era:5,line:"Beyond Era V, ascension is offered — never forced.",goal:"Reach level 100 in any skill",target:100,get:()=>highestSkill().lv,marks:8},
- {id:"ascended_quest",icon:"👻",name:"Begin Again, Knowing",era:5,line:"Mastery kept, era-gated. Nothing earned is deleted.",goal:"Ascend once",target:1,get:()=>(S.ascension&&S.ascension.count)||0,marks:8},
+ {id:"hundred",icon:"🌳",name:"One Hundred",era:5,line:"Beyond Era V, beginning again is offered — never forced.",goal:"Reach level 100 in any skill",target:100,get:()=>highestSkill().lv,marks:8},
+ {id:"ascended_quest",icon:"👻",name:"Begin Again, Knowing",era:5,line:"Familiarity kept, era-gated. The town is remembered, the land is new.",goal:"Begin again once, remembered",target:1,get:()=>(S.ascension&&S.ascension.count)||0,marks:8},
 ];
 function questProgress(q){const cur=Math.min(q.target,q.get()||0);
  return{cur,target:q.target,done:cur>=q.target,claimed:!!ensureKeeperState().claimed[q.id]};}
@@ -4451,7 +4458,7 @@ function keeperHtml(){ensureKeeperState();const claimable=claimableQuests();
   const rank=p=>p.claimed?2:(p.done?0:1);return rank(pa)-rank(pb)||a.era-b.era;});
  return "<h2>🧑‍🌾 The Keeper — Quests</h2>"+
   '<div class="fhKeeper" style="background:#f6edd8;color:var(--ink)"><span class="face" aria-hidden="true">🧑‍🌾</span><span><b>The keeper</b><span>“'+line+'”</span></span></div>'+
-  '<p class="sub">'+doneCount+"/"+KEEPER_QUESTS.length+" ✓"+(claimable.length?' · <b>'+claimable.length+" ready</b>":"")+'</p><details class="rowFold"><summary>▸</summary><p class="sub">Rewards are earn-only micro-Marks. Quests re-open on ascension; claimed history resets with the rising.</p></details>'+
+  '<p class="sub">'+doneCount+"/"+KEEPER_QUESTS.length+" ✓"+(claimable.length?' · <b>'+claimable.length+" ready</b>":"")+'</p><details class="rowFold"><summary>▸</summary><p class="sub">Rewards are earn-only micro-Marks. Quests re-open when beginning again; claimed history resets with the rising.</p></details>'+
   sorted.map(q=>{const pr=questProgress(q);const pct=Math.round(100*pr.cur/pr.target);
    const reward="🪙 "+fmtMarks(q.marks)+" Marks"+(q.items?" + "+Object.entries(q.items).map(([iid,n])=>MAT[iid].icon+" "+MAT[iid].name+" ×"+n).join(", "):"");
    return '<div class="questCard'+(pr.done&&!pr.claimed?" ready":pr.claimed?" done":"")+'"><div class="questTop"><span>'+q.icon+" <b>"+q.name+"</b> "+eraPill(ERAS[q.era-1])+'<br><span class="sub"><b>'+fmtMarks(pr.cur)+"/"+fmtMarks(pr.target)+"</b> · "+reward+'</span><details class="rowFold"><summary>▸</summary><span class="sub">“'+q.line+'”<br>'+q.goal+"</span></details></span>"+
@@ -4496,7 +4503,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"× test";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.15 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.16 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -4851,9 +4858,9 @@ function townCrierClauses(){
    text:"🏠 "+c.name+" phase "+(c.phase+1)+" ready: "+c.next.n+"."});
  if(!S.surveyExam){
   if(canAfford({branches:10,loose_stones:10}))
-   ready.push({kind:"ready",post:"surveying",tab:"work",text:"📐 Surveying Exam materials ready — take the exam."});
+   ready.push({kind:"ready",post:"surveying",tab:"work",text:"📐 Boundary stakes ready — walk the boundary with the keeper."});
   else blocked.push({kind:"blocked",post:"surveying",tab:"work",
-   text:"📐 Surveying Exam needs 10 Branchwood + 10 Loose Stones."});}
+   text:"📐 Walking the boundary needs 10 Branchwood + 10 Loose Stones for stakes."});}
  for(const sk of GATHERERS){const lv=levelOf(sk);
   const nx=MATERIALS.filter(m=>m.skill===sk&&m.type!=="Capstone"&&lv<m.lvl-1)
    .sort((a,b)=>a.lvl-b.lvl)[0];
@@ -5011,7 +5018,7 @@ function bonusesTabHtml(post){let h=helperHtml()+helper2Html()+adjacencyStripHtm
    +"<div class='bonus' style='background:#efe4cb' title='Speed' aria-label='Speed +"+b.speedPct+"%'><b>⚡ +"+b.speedPct+"%</b></div>"
    +"<div class='bonus' style='background:#efe4cb' title='XP' aria-label='XP ×"+b.xpMult.toFixed(2)+"'><b>✨ ×"+b.xpMult.toFixed(2)+"</b></div>"
    +"<div class='bonus' style='background:#efe4cb' title='Double drop' aria-label='Double drop +"+b.doublePct+"%'><b>🎲 +"+b.doublePct+"%</b></div>"
-   +"<div class='bonus' style='background:#efe4cb' title='Mastery' aria-label='Mastery +"+b.masteryPct+"%'><b>🌱 +"+b.masteryPct+"%</b></div></div>"
+   +"<div class='bonus' style='background:#efe4cb' title='Known by hand' aria-label='Known by hand +"+b.masteryPct+"%'><b>🌱 +"+b.masteryPct+"%</b></div></div>"
    +"<div class='list'>"+b.sources.map(x=>'<div class="item"><span>'+x[0]+"</span><b>"+x[1]+"</b></div>").join("")+"</div>";}
  return h;}
 function buildingTabHtml(post){if(post==="guild")return stepInHtml("guild")+buildingCardHtml("combat");
@@ -5067,7 +5074,7 @@ function renderPanel(){const el=$("panel");const post=S.selPost;
  const hs=$("helperStop");if(hs)hs.onclick=()=>{if(S.helper)S.helper.running=false;save();render();};
  const ha3=$("helper2Assign");if(ha3)ha3.onclick=()=>{S.helper2={post:S.selPost,mat:S.selMat,progress:0,running:true};save();render();toast("🌱 Worldroot helper assigned — second slot running.");};
  const hs2=$("helper2Stop");if(hs2)hs2.onclick=()=>{if(S.helper2)S.helper2.running=false;save();render();};
- const sq=$("surveyExamBtn");if(sq)sq.onclick=()=>{const c={branches:10,loose_stones:10};if(!canAfford(c)){toast("Need 10 Branchwood + 10 Loose Stones for the exam.");return;}pay(c);S.surveyExam=true;addXp("surveying",100);S.selMat="excavate";save();render();toast("📐 Surveying Exam passed — dig sites open!");};
+ const sq=$("surveyExamBtn");if(sq)sq.onclick=()=>{const c={branches:10,loose_stones:10};if(!canAfford(c)){toast("Need 10 Branchwood + 10 Loose Stones for boundary stakes.");return;}pay(c);S.surveyExam=true;addXp("surveying",100);S.selMat="excavate";save();render();toast("📐 Boundary walked — the plot edges are known by hand. Dig sites open!");};
  el.querySelectorAll("[data-passive]").forEach(b=>b.onclick=()=>claimPassive(b.dataset.passive));
  el.querySelectorAll("[data-unlearned]").forEach(b=>b.onclick=()=>{const k=b.dataset.unlearned;unlearnedOpen[k]=!unlearnedOpen[k];renderPanel();});
  el.querySelectorAll("[data-mat]").forEach(b=>b.onclick=()=>{S.selMat=b.dataset.mat;S.progress=0;S.running=true;save();render();});
@@ -5095,7 +5102,7 @@ function renderPanel(){const el=$("panel");const post=S.selPost;
 function helper2Html(){if(!helper2Unlocked())return '<div class="item"><span>🌱 <b>Worldroot helper</b><br><span class="sub">🔒 Plant a worldroot cutting (1/100,000 rare) for a second helper slot.</span></span><span class="pill">Rare</span></div>';
  const h=S.helper2;const ha=h?currentActionFor(h.post,h.mat):null;
  return '<div class="item"><span>🌱 <b>Worldroot helper</b>'+(h&&h.running&&ha?" — "+ha.icon+" "+ha.name:" — idle")+
-  '<br><span class="sub">Second parallel action slot, grown from the Worldroot.</span></span>'+
+  '<br><span class="sub">A second shift, grown from the Worldroot.</span></span>'+
   '<span><button class="small" id="helper2Assign">Assign here</button> '+
   '<button class="small" id="helper2Stop">Stop</button></span></div>';}
 function helperHtml(){
@@ -5103,18 +5110,18 @@ function helperHtml(){
  const h=S.helper;const ha=h?currentActionFor(h.post,h.mat):null;
  const canAssign=!["construction","storehouse","scrapyard","trade","combat"].includes(S.selPost)&&!!currentAction();
  return '<div class="item"><span>🧑‍🤝‍🧑 <b>Helper</b> '+(ha&&h.running?"working: "+ha.icon+" "+ha.name:"idle")+
-  '<br><span class="sub">Second parallel action slot (phase 12). Assign the currently selected action.</span></span>'+
+  '<br><span class="sub">An apprentice takes a second shift beside you (phase 12). Assign the currently selected action.</span></span>'+
   '<span><button class="small" id="helperAssign" '+(canAssign?"":"disabled")+'>Assign helper here</button> '+
   '<button class="small" id="helperStop">Stop</button></span></div>';}
 function surveyQuestHtml(){
  return '<div class="skillhead surveying"><div class="row" style="justify-content:flex-start">'+
-  '<div class="medallion"><b>?</b><span>QUEST</span></div><div>'+
+  '<div class="medallion"><b>📐</b><span>BOUNDARY</span></div><div>'+
   '<div style="font-size:24px;font-weight:800;letter-spacing:1px">📐 SURVEYING</div>'+
-  '<div>Complete the quest <b>Surveying Exam</b> to unlock Surveying.</div>'+
-  '<div style="opacity:.9">The surveyor at the dig-site camp is looking for a new apprentice. Stake a practice plot: bring 10 Branchwood and 10 Loose Stones.</div></div></div></div>'+
-  '<div class="item"><span><b>Surveying Exam</b><br><span class="sub">'+costText({branches:10,loose_stones:10})+'</span></span>'+
-  '<button class="small" id="surveyExamBtn" '+(canAfford({branches:10,loose_stones:10})?"":"disabled")+'>Open quest — take exam</button></div>'+
-  '<p class="sub">After the exam: Excavate dig sites, Restore relics, Expeditions. Earned, not picked.</p>'
+  '<div>Walk the boundary with the keeper to unlock Surveying.</div>'+
+  '<div style="opacity:.9">The keeper brings string; you bring stakes — 10 Branchwood and 10 Loose Stones. Walk every edge together until the plot is known by hand.</div></div></div></div>'+
+  '<div class="item"><span><b>Walking the Boundary</b><br><span class="sub">stakes & string · '+costText({branches:10,loose_stones:10})+'</span></span>'+
+  '<button class="small" id="surveyExamBtn" '+(canAfford({branches:10,loose_stones:10})?"":"disabled")+'>Walk the boundary</button></div>'+
+  '<p class="sub">After the walk: excavate dig sites, restore relics, join expeditions from the plot edge. Earned, not picked.</p>'
   ;}
 function skillDetailHtml(post){
  const lv=levelOf(post),xp=S.skills[post].xp,sk=SKILLS[post];
@@ -5143,7 +5150,7 @@ function skillDetailHtml(post){
    const thresh=Math.min(1000,(Math.floor(mast/100)+1)*100);
    const pct=mast>=1000?100:(mast%100);
    const t=actionTime(m.time,m.skill,m.id);
-   return '<button class="matcard'+(S.selMat===m.id?" sel":"")+(newlyLearned.has(m.id)?" newlyLearned":"")+'" data-mat="'+m.id+'" aria-label="'+m.name+", level "+m.lvl+", have "+(S.inv[m.id]||0)+", mastery "+mast+'"><span class="lvbadge">'+m.lvl+'</span><span class="have">×'+(S.inv[m.id]||0)+'</span><span class="ic">'+matIconHtml(m,42)+"</span><b>"+m.name+"</b>"+
+   return '<button class="matcard'+(S.selMat===m.id?" sel":"")+(newlyLearned.has(m.id)?" newlyLearned":"")+'" data-mat="'+m.id+'" aria-label="'+m.name+", level "+m.lvl+", have "+(S.inv[m.id]||0)+", familiarity "+mast+" ("+familiarityLabel(mast)+")"+'"><span class="lvbadge">'+m.lvl+'</span><span class="have">×'+(S.inv[m.id]||0)+'</span><span class="ic">'+matIconHtml(m,42)+"</span><b>"+m.name+"</b>"+
     '<span class="sub">🕐'+t.toFixed(1)+"s · ✦"+Math.round(m.xp*b.xpMult)+"</span>"+
     '<div class="mastbar"><i style="width:'+pct+'%"></i></div>'+
     '<span class="sub">🌱'+mast+"</span></button>";}).join("")+"</div>";
@@ -5309,7 +5316,7 @@ function firstHourSteps(){
   {id:"gather",done:S.skills.woodcutting.xp>0&&S.skills.mining.xp>0&&inv("branches")+inv("deadwood")+inv("loose_stones")>=6,
    icon:"🌿",label:"Gather branches, deadwood and loose stones",
    keeper:"Branches and deadwood at the forest edge; stones where the ground breaks.",
-   hint:"🌿 Branches "+inv("branches")+" · 🪵 Deadwood "+inv("deadwood")+" · 🪨 Loose stones "+inv("loose_stones")+" — grades cap at Fine (D) until mastery grows.",
+   hint:"🌿 Branches "+inv("branches")+" · 🪵 Deadwood "+inv("deadwood")+" · 🪨 Loose stones "+inv("loose_stones")+" — grades cap at Fine (D) until familiarity grows.",
    go:{post:"woodcutting",mat:"branches",tab:"work",label:"🌲 To the forest edge"}},
   {id:"knife",done:!!seen.knife||S.skills.smithing.xp>0,icon:"🔪",label:"Knapp a stone knife",
    keeper:"Stone first. No ingots, no charcoal — a knife from what the land already gave you.",
@@ -5336,7 +5343,7 @@ function firstHourSteps(){
     :"Keep woodcutting: nests fall about 1 in 120, and the first hour guarantees one by 30 actions."),
    go:S.caches.length?{post:"trade",tab:"openables",label:"🧰 Open discoveries"}
     :{post:"woodcutting",mat:"branches",tab:"work",label:"🌲 Woodcut for a nest"}},
-  {id:"survey",done:!!S.surveyExam,icon:"📐",label:"Pass the Surveying Exam",
+  {id:"survey",done:!!S.surveyExam,icon:"📐",label:"Walk the boundary with the keeper",
    keeper:"The surveyor at the dig-site camp is looking for an apprentice. Surveying before digging.",
    hint:"Bring 10 branches + 10 loose stones ("+inv("branches")+" / "+inv("loose_stones")+" held). Dig sites unlock.",
    go:{post:"surveying",tab:"work",label:"📐 To the surveyor"}},
@@ -5524,7 +5531,7 @@ const ASCENSION_BOONS=[
  {id:"deep_pack",name:"🧺 Deep pack",cost:4,note:"+6 inventory slots from day one, permanently"},
  {id:"remembered_lessons",name:"✦ Remembered lessons",cost:3,note:"+5% XP in every skill, permanently"},
  {id:"old_hands",name:"⚡ Old hands",cost:5,note:"+10% action speed, permanently"},
- {id:"grade_instinct",name:"🎲 Grade instinct",cost:6,note:"Grade odds tilt upward as if mastery were higher"},
+ {id:"grade_instinct",name:"🎲 Grade instinct",cost:6,note:"Grade odds tilt upward as if familiarity were higher"},
  {id:"early_apprentice",name:"🧑‍🤝‍🧑 Early apprentice",cost:8,note:"Helper slot opens at building phase 8 instead of 12"}];
 function ascensionEligible(){return currentEra().n>=5&&S.firePhase>=14&&highestSkill().lv>=100;}
 function ascensionGateText(){const hi=highestSkill();
@@ -5560,20 +5567,20 @@ function doAscend(){ensureAscensionState();
  save();return{ok:true,count:S.ascension.count,title:ascensionTitle()};}
 function ascensionHtml(){ensureAscensionState();const souls=S.inv.soul_remnants||0;
  const elig=ascensionEligible();
- return "<h2 style='margin-top:14px'>👻 Ascension — Model B · "+ascensionTitle()+"</h2>"+
+ return "<h2 style='margin-top:14px'>🌳 Begin Again, Remembered · "+ascensionTitle()+"</h2><p class='sub'>The town is remembered, the land is new. (Model B, numbers below.)</p>"+
   "<p class='sub'>Mastery is <b>kept in full</b>; <b>effective</b> mastery is era-gated "+
   "(I:100 · II:300 · III:500 · IV:750 · V:1000) for speed, yield and grade caps — now Era "+
   currentEra().roman+", cap "+eraMasteryCap()+". Nothing earned is deleted; it re-awakens as the town re-rises.</p>"+
-  "<p class='sub'><b>Carries:</b> mastery, collection &amp; rare-found (incl. First Spark uniqueness), lore, decorations, boons, lifetime Marks ("+fmtMarks(S.marksEarned||0)+" earned). "+
+  "<p class='sub'><b>Carries:</b> familiarity, collection &amp; rare-found (incl. First Spark uniqueness), lore, decorations, boons, lifetime Marks ("+fmtMarks(S.marksEarned||0)+" earned). "+
   "<b>Resets:</b> skill levels, attributes, buildings/phases, inventory, gear, spendable Marks, Marks services, town projects, guild reputation/contracts, distribution stock, forge/kitchen/observatory sessions and blessings, caches, helpers, buffs.</p>"+
-  "<p class='sub'>"+(elig?"✅ <b>Ascension is offered.</b> Export your save first (below), then ascend when ready — never forced."
+  "<p class='sub'>"+(elig?"✅ <b>Beginning again is offered.</b> Export your save first (below), then begin when ready — never forced."
    :"🔒 Offered when: "+ascensionGateText())+" · Soul remnants held: <b>👻 "+souls+"</b></p>"+
   "<div class='list'>"+ASCENSION_BOONS.map(b=>{const owned=hasBoon(b.id);
    return '<div class="item"><span><b>'+b.name+'</b><br><span class="sub">'+b.note+'</span></span>'+
    '<button class="small" data-boon="'+b.id+'" '+((owned||souls<b.cost)?"disabled":"")+'>'+
    (owned?"Remembered":"👻 "+b.cost)+'</button></div>';}).join("")+"</div>"+
-  (elig?'<div class="row" style="margin-top:10px"><button class="small" id="ascendExportBtn">⬇ Export save before ascending</button>'+
-   '<button class="small" id="ascendBtn" style="background:var(--accent,#7a3fa8);color:#fff">🌠 Ascend — begin again</button></div>':"");}
+  (elig?'<div class="row" style="margin-top:10px"><button class="small" id="ascendExportBtn">⬇ Export save before beginning again</button>'+
+   '<button class="small" id="ascendBtn" style="background:var(--accent,#7a3fa8);color:#fff">🌳 Begin again, remembered</button></div>':"");}
 function renderDynamic(a){renderPills();
  if(!a){$("actName").textContent="Resting";$("actBar").style.width="0%";
   $("tickName").textContent="🌱 Resting on the plot";$("tickMeta").textContent="";
@@ -5591,7 +5598,7 @@ function renderDynamic(a){renderPills();
  $("actBar").style.width=Math.min(100,S.progress*100)+"%";
  const lv=levelOf(a.skill);const xp=S.skills[a.skill].xp;
  $("actMeta").textContent=SKILLS[a.skill].name+" Lv "+lv+" · "+xp+" XP";
- $("actNext").textContent=lv>=100?"Ascension awaits":"next Lv "+(lv+1)+" at "+xpForLevel(lv+1)+" XP";
+ $("actNext").textContent=lv>=100?"Begin again, remembered — when the home is ready":"next Lv "+(lv+1)+" at "+xpForLevel(lv+1)+" XP";
  $("workBtn").textContent=S.running?"▶ Working…":"▶ Work";}
 function renderNavBadges(){ensureExchangeState();const n=S.caches.length+S.cacheQueue.length;
  for(const id of ["navDiscBadge","navExBadge"]){const b=$(id);if(!b)continue;
@@ -5630,11 +5637,11 @@ function wireSheet(){const ex=$("expBtn"),im=$("impBtn"),re=$("resetBtn");
  const ae=$("ascendExportBtn");if(ae)ae.onclick=()=>{const sc=$("saveCode");
   if(sc){sc.value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));sc.select();
    sc.scrollIntoView({behavior:"smooth",block:"center"});}
-  toast("Save code ready below — copy it somewhere safe before ascending.");};
+  toast("Save code ready below — copy it somewhere safe before beginning again.");};
  const ab=$("ascendBtn");if(ab)ab.onclick=()=>{
-  if(!confirm("Ascend?\n\nCARRIES: mastery (era-gated effective), collection/rare-found incl. First Spark, lore, decorations, boons, lifetime Marks.\nRESETS: levels, buildings, inventory, gear, spendable Marks, caches, helpers.\n\nExport your save first if you have not."))return;
+  if(!confirm("Begin again, remembered?\n\nCARRIES: familiarity (era-gated effective), collection/rare-found incl. First Spark, lore, decorations, boons, lifetime Marks.\nRESETS: levels, buildings, inventory, gear, spendable Marks, caches, helpers.\n\nExport your save first if you have not."))return;
   if(!confirm("Begin again at Era I? This cannot be undone without your exported save."))return;
-  const r=doAscend();toast(r.ok?"🌠 Ascended — "+r.title+". Era I again, knowledge re-awakening.":"🔒 "+r.reason);
+  const r=doAscend();toast(r.ok?"🌳 Begun again — "+r.title+". Era I again, the town remembered.":"🔒 "+r.reason);
   closeSheet();render();};
  if(ex)ex.onclick=()=>{$("saveCode").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));$("saveCode").select();toast("Save code ready to copy.");};
  if(im)im.onclick=()=>{try{const d=JSON.parse(decodeURIComponent(escape(atob($("saveCode").value.trim()))));
@@ -5710,7 +5717,7 @@ function sourceText(id){const m=MAT[id];const src=[];
  for(const r of RECIPES)if(r.gives&&r.gives[id])src.push(r.icon+" "+r.name+" ("+SKILLS[r.skill].name+" Lv "+(r.lvl||1)+")");
  if(typeof ENEMIES!=="undefined")for(const e of ENEMIES)if(e.loot&&e.loot[id])src.push("⚔️ "+e.name+" loot");
  if(PART_IDS.includes(id))src.push("🦴 Scavenging foes & catches");
- if(typeof RARE_DROP!=="undefined"&&RARE_DROP[id])src.push("🌟 Rare drop 1/"+RARE_DROP[id].denom.toLocaleString()+" ("+(RARE_DROP[id].skills?RARE_DROP[id].skills.join(", "):"any skill")+", pity + mastery tilt)");
+ if(typeof RARE_DROP!=="undefined"&&RARE_DROP[id])src.push("🌟 Rare drop 1/"+RARE_DROP[id].denom.toLocaleString()+" ("+(RARE_DROP[id].skills?RARE_DROP[id].skills.join(", "):"any skill")+", pity + familiarity tilt)");
  else if(RARE_IDS.has(id))src.push("✨ Rare gathering drop");
  return src.length?[...new Set(src)].join(" · "):"Sanctuary inventory";}
 function filterChipsHtml(rows){const types=[...new Set(rows.map(m=>m.type).filter(Boolean))].sort();
@@ -5847,19 +5854,19 @@ function itemDetailHtml(m){const insts=m.gear?gearInstancesOf(m.id):[];
  let h='<div class="itemPage"><div class="row"><span class="bigIc">'+matIconHtml(m,64)+'</span><span style="flex:1">'+
   '<b style="font-size:20px">'+m.name+'</b> ×'+(S.inv[m.id]||0)+
   '<br>'+eraPillLv(materialLevel(m.id))+' <span class="typeTag">'+(m.type||"")+'</span> <span class="sub">'+rarityText(m)+' · '+FAM_NAME[familyOf(m)]+' · '+itemCategory(m)+
-  (S.mastery[m.id]?" · mastery "+S.mastery[m.id]+"/1000":"")+'</span></span>'+
+  (S.mastery[m.id]?" · "+familiarityLabel(S.mastery[m.id])+" ("+S.mastery[m.id]+"/1000)":"")+'</span></span>'+
   '<button class="small" id="closeDetailBtn">← Back</button></div>';
  if(m.gear)h+='<p class="sub">'+(m.gear.slot==="tool"
   ?'🧰 <b>Toolbox tool</b> — independent slot per skill, auto best or chosen per skill (Equipment → Toolbox)'
   :'🛡️ Slot: <b>'+m.gear.slot+'</b>')+' · Base: '+gearStatText(m)+
   '<br>🎲 Roll range: '+gearRangeText(m)+
-  '<br>Grade odds improve with crafting level + ingredient mastery, capped by both (SSS needs near-mastered ingredients): Scrap(F) 70–85% · Common(E) 85–100% · Fine(D) 100–112% · Superior(C) 112–125% · Masterwork(B) 125–140% · Exquisite(A) 140–155% · Mythic(S) 155–175% · Divine(SS) 175–200% · Celestial(SSS) 200–240%.</p>';
+  '<br>Grade odds improve with crafting level + ingredient familiarity, capped by both (SSS needs near-mastered ingredients): Scrap(F) 70–85% · Common(E) 85–100% · Fine(D) 100–112% · Superior(C) 112–125% · Masterwork(B) 125–140% · Exquisite(A) 140–155% · Mythic(S) 155–175% · Divine(SS) 175–200% · Celestial(SSS) 200–240%.</p>';
  if(!m.gear){syncGraded();const stack=gradedCounts(m.id);
   const held=GRADES.filter(g=>stack[g.name]>0);
   h+='<p class="sub">🎲 <b>Graded stacks held:</b> '+(held.length
     ?held.map(g=>'<b class="q-'+g.name+'">'+gradeLabel(g.name)+'</b> ×'+stack[g.name]).join(" · ")
     :"none")+
-   '<br>Grade cap: '+nextGradeCapText(m.id)+' (mastery '+(S.mastery[m.id]||0)+'/1000).'+
+   '<br>Grade cap: '+nextGradeCapText(m.id)+' (familiarity '+(S.mastery[m.id]||0)+'/1000).'+
    '<br>Grade matters: Common (E) is baseline; each step above adds crafting XP, bonus-output chance and gear grade odds — Celestial (SSS) is a major ingredient, Scrap (F) slightly drags. Superior (C)+ finds yield +1 extra.'+
    '<br>Consumption: <b>'+((S.gradeUseBest&&S.gradeUseBest[m.id])?"best grade first":"lowest grade first (default — save the good stuff)")+'</b> '+
    '<button class="small" id="gradeOrderBtn">Use '+((S.gradeUseBest&&S.gradeUseBest[m.id])?"lowest":"best")+' first</button></p>';}
@@ -6186,7 +6193,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>toast("🏛️ The Institute opens in a later slice.");
- $("menuNews").onclick=()=>toast("📰 v1.15: Storehouse ledger — Pack now opens as a ledger grouped by where things will be used (for the forge, for the kitchen, for building, for the road, to wear, keepsakes), each entry stamped with count, best grade and familiarity, and noting craftable recipes or the next building phase that wants it. Tap any entry for the full material menu. Grid view remains one tap away and your choice is remembered. Same inventory, same capacity, same save. v1.14: Town-as-menu — navigate by geography: district chips above the map and the Skills tab open Forest north, River, Fields, Hearth centre, Market & hill, Workshop row and Mines & gate, each listing its places with phase/level; tap a place to go there. The side menu shrinks to last action, Plot, Pack, Exchange, You/settings and news. A promise strip on Plot counts down to hearth-lit offline tending (phase 8), apprentice helper (phase 12) and pack room, and the keeper short list teaches the storehouse before the pack fills. Same save. v1.13.1: Ember discipline — ready-glow now means actionable now and nothing else (craftable, quest ready, discoveries to open, helper idle); selected reads as lifted parchment with a pine outline, special grades and gold family wear gold foil without glow, mastery and progress run pine to moss with only the next phase dotted ember, warmth keeps its hearth ember. Same save. v1.13: Colour rework — Hearthlight in the Long Night: deep-night surround, warm parchment cards, pine for action, ember only where something is ready or rewarding, era colours from clay to starlight. Same text, same save. v1.12: Remaining glance pass — bottom tabs shortened (Plot / Pack / You, icons lead); town lot names only on selected, ready, blocked or working lots, the rest icon + phase pips; service, project, quest and recipe descriptions fold behind a ▸ tap, main rows read icon + name + cost/state; era pills are a roman numeral in era colour, full era name in the title; bonus tiles are symbol + number, word in the title. Same text size, same save. v1.11: Glance-first — details equated into icons, counts, pips and colour states (ready ✓ / blocked ✗ / warm 🔥 / next ▶); sentences and fine print fold behind detail taps, numbers unchanged and honest there. Same save. v1.10: Carved-wood / stamped-clay icons — skills and materials first, one original stamped disc with carved line-work replacing emoji on skill pages, material cards and inventory tiles. Skill pages are places now: building photo and phase first, neighbours and warmth in town language, what this place needs and gives the town, level second. Same numbers, same save. v1.9: New-player fixes — fresh saves start at 1× real pacing (test speeds remain, existing saves keep their speed); Era I gathering teaches 50% faster and the copper guide points at the fastest-teaching material; after the first hour the keeper keeps a short list of three next things so the town never goes quiet. v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
+ $("menuNews").onclick=()=>toast("📰 v1.16: Sanctuary vocabulary — the Surveying Exam is now Walking the Boundary with the keeper (stakes, string, edges learned by hand; same gate, same cost); material mastery reads as Known by hand, with familiarity stages and the exact numbers kept in detail; Ascension reads as Begin Again, Remembered — the town is remembered, the land is new — with Model B era-gated numbers still printed; Lv100 capstones read as The Place Itself. Display only: ids, save, gates and numbers unchanged. v1.15: Storehouse ledger — Pack now opens as a ledger grouped by where things will be used (for the forge, for the kitchen, for building, for the road, to wear, keepsakes), each entry stamped with count, best grade and familiarity, and noting craftable recipes or the next building phase that wants it. Tap any entry for the full material menu. Grid view remains one tap away and your choice is remembered. Same inventory, same capacity, same save. v1.14: Town-as-menu — navigate by geography: district chips above the map and the Skills tab open Forest north, River, Fields, Hearth centre, Market & hill, Workshop row and Mines & gate, each listing its places with phase/level; tap a place to go there. The side menu shrinks to last action, Plot, Pack, Exchange, You/settings and news. A promise strip on Plot counts down to hearth-lit offline tending (phase 8), apprentice helper (phase 12) and pack room, and the keeper short list teaches the storehouse before the pack fills. Same save. v1.13.1: Ember discipline — ready-glow now means actionable now and nothing else (craftable, quest ready, discoveries to open, helper idle); selected reads as lifted parchment with a pine outline, special grades and gold family wear gold foil without glow, mastery and progress run pine to moss with only the next phase dotted ember, warmth keeps its hearth ember. Same save. v1.13: Colour rework — Hearthlight in the Long Night: deep-night surround, warm parchment cards, pine for action, ember only where something is ready or rewarding, era colours from clay to starlight. Same text, same save. v1.12: Remaining glance pass — bottom tabs shortened (Plot / Pack / You, icons lead); town lot names only on selected, ready, blocked or working lots, the rest icon + phase pips; service, project, quest and recipe descriptions fold behind a ▸ tap, main rows read icon + name + cost/state; era pills are a roman numeral in era colour, full era name in the title; bonus tiles are symbol + number, word in the title. Same text size, same save. v1.11: Glance-first — details equated into icons, counts, pips and colour states (ready ✓ / blocked ✗ / warm 🔥 / next ▶); sentences and fine print fold behind detail taps, numbers unchanged and honest there. Same save. v1.10: Carved-wood / stamped-clay icons — skills and materials first, one original stamped disc with carved line-work replacing emoji on skill pages, material cards and inventory tiles. Skill pages are places now: building photo and phase first, neighbours and warmth in town language, what this place needs and gives the town, level second. Same numbers, same save. v1.9: New-player fixes — fresh saves start at 1× real pacing (test speeds remain, existing saves keep their speed); Era I gathering teaches 50% faster and the copper guide points at the fastest-teaching material; after the first hour the keeper keeps a short list of three next things so the town never goes quiet. v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
