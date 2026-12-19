@@ -1,0 +1,14 @@
+{
+  "name": "Sanctuary",
+  "short_name": "Sanctuary",
+  "description": "An idle sanctuary builder — raise a town plot, skill by skill.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#dcebc8",
+  "theme_color": "#33551f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
