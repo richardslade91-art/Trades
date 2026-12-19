@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.16</title>
+<title>Sanctuary v1.16.1</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -662,7 +662,7 @@ details.sources{background:rgba(16,24,38,.48)}
 <nav aria-label="Main menu">
   <button data-nav="keeper" aria-label="Keeper quests"><span class="ic">🧑‍🌾</span>Keeper<span class="navBadge" id="navQuestBadge"></span></button>
   <button data-nav="plot" aria-label="Plot and Land"><span class="ic">🌱</span>Plot</button>
-  <button data-nav="skills" aria-label="Skills"><span class="ic">⭐</span>Skills</button>
+  <button data-nav="skills" aria-label="Town districts"><span class="ic">🏘️</span>Places</button>
   <button data-nav="pack" aria-label="Inventory"><span class="ic">🧺</span>Pack<span class="navBadge" id="navDiscBadge"></span></button>
   <button data-nav="exchange" aria-label="Exchange"><span class="ic">🪙</span>Exchange<span class="navBadge" id="navExBadge"></span></button>
   <button data-nav="character" aria-label="Character"><span class="ic">👤</span>You</button>
@@ -2182,8 +2182,12 @@ function load(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return;
    (target ~30-45 min at 1x for Era I loops); old increments after 16. */
 const xpForLevel=l=>l<=16?Math.round(36*Math.pow(l,1.44))
  :Math.round(36*Math.pow(16,1.44))+Math.round(60*Math.pow(l,1.55))-Math.round(60*Math.pow(16,1.55));
-function levelOf(skill){const xp=S.skills[skill].xp;let l=0;
- while(l<100&&xp>=xpForLevel(l+1))l++;return l;}
+const _levelCache=new Map();
+function levelOf(skill){const xp=S.skills[skill].xp;const key=skill+"|"+xp;
+ if(_levelCache.has(key))return _levelCache.get(key);
+ let l=0;while(l<100&&xp>=xpForLevel(l+1))l++;
+ if(_levelCache.size>512)_levelCache.clear();
+ _levelCache.set(key,l);return l;}
 function masteryBoost(id){return 1+0.05*Math.floor(Math.min(1000,effectiveMastery(id))/100);}
 function warmthBuff(){return S.warmth>0?1.2:1;}
 function activeBuff(){return S.buff&&S.buff.until>Date.now()?S.buff:null;}
@@ -2372,9 +2376,10 @@ function rollGear(id,skill,cost,boost){
    the item page can flip a material to best-first. */
 function gradedCounts(id){return (S.graded&&S.graded[id])||{};}
 function gradedSum(id){return Object.values(gradedCounts(id)).reduce((a,b)=>a+b,0);}
-function syncGraded(){if(!S.graded||typeof S.graded!=="object")S.graded={};
- for(const[id,total]of Object.entries(S.inv||{})){
-  if(MAT[id]&&MAT[id].gear){delete S.graded[id];continue;}
+function syncGraded(onlyId){if(!S.graded||typeof S.graded!=="object")S.graded={};
+ const entries=onlyId?[[onlyId,S.inv[onlyId]||0]]:Object.entries(S.inv||{});
+ for(const[id,total]of entries){
+  if(!(total>0)||(MAT[id]&&MAT[id].gear)){delete S.graded[id];continue;}
   if(!S.graded[id])S.graded[id]={};
   let sum=gradedSum(id);
   if(sum<total)S.graded[id].Common=(S.graded[id].Common||0)+(total-sum);
@@ -2383,7 +2388,7 @@ function syncGraded(){if(!S.graded||typeof S.graded!=="object")S.graded={};
     const take=Math.min(S.graded[id][g.name]||0,excess);
     if(take){S.graded[id][g.name]-=take;excess-=take;
      if(S.graded[id][g.name]<=0)delete S.graded[id][g.name];}}}}
- for(const id of Object.keys(S.graded))if(!((S.inv[id]||0)>0))delete S.graded[id];}
+ if(!onlyId)for(const id of Object.keys(S.graded))if(!((S.inv[id]||0)>0))delete S.graded[id];}
 function migrateGrades(){
  /* Clamp legacy found-grade history to today's mastery cap, honestly. */
  for(const[id,rec]of Object.entries(S.materialGrades||{})){
@@ -2431,7 +2436,7 @@ function migrateGrades(){
     inst.roll[k]=Math.max(1,Math.round(inst.roll[k]*ratio));}}}
 function consumptionOrder(id){const idx=GRADES.map((g,i)=>i);
  return (S.gradeUseBest&&S.gradeUseBest[id])?idx.reverse():idx;}
-function previewConsumption(id,n){syncGraded();const stack=gradedCounts(id);
+function previewConsumption(id,n){syncGraded(id);const stack=gradedCounts(id);
  const out=[];let left=n;
  for(const gi of consumptionOrder(id)){if(left<=0)break;
   const take=Math.min(stack[GRADES[gi].name]||0,left);
@@ -2816,7 +2821,7 @@ function recordMaterialGrade(id,skill,count){
    if(S.graded[id].Common<=0)delete S.graded[id].Common;
    S.graded[id][g.name]=(S.graded[id][g.name]||0)+move;}}
  return g;}
-function bestMaterialGrade(id){syncGraded();const rec=gradedCounts(id);
+function bestMaterialGrade(id){syncGraded(id);const rec=gradedCounts(id);
  for(let i=GRADES.length-1;i>=0;i--)if(rec[GRADES[i].name]>0)return GRADES[i];
  return null;}
 function completeAction(a,helper){
@@ -2909,7 +2914,7 @@ function tick(){ensurePassive();const now=Date.now();let dt=(now-lastTick)/1000;
  if(S.helper2&&S.helper2.running&&helper2Unlocked()){const ha=currentActionFor(S.helper2.post,S.helper2.mat);
   if(ha){S.helper2.progress=(S.helper2.progress||0)+dt/ha.time;
    while(S.helper2.progress>=1){S.helper2.progress-=1;completeAction(ha,true);if(!S.helper2.running){S.helper2.progress=0;break;}}}}
- checkFirstHour();renderDynamic(a);if(typeof updateTownAmbience==="function")updateTownAmbience();}
+ if(now-(tick._fhAt||0)>=1000){tick._fhAt=now;checkFirstHour();}renderDynamic(a);if(typeof updateTownAmbience==="function")updateTownAmbience();}
 function offlineAccrual(){const away=(Date.now()-(S.lastSeen||Date.now()))/1000;
  if(away<120)return;
  if(offlineRate()<=0){toast("Welcome back. Build the fire pit to phase 8 for offline work.");return;}
@@ -4503,7 +4508,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"× test";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.16 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.16.1 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -4633,7 +4638,11 @@ function adjacencyPairState(pair){
  if(townLotPhase(a)<1||townLotPhase(b)<1)
   return{active:false,reason:"both buildings need phase 1+ ("+townPostName(a)+" "+townLotPhase(a)+"/15 · "+townPostName(b)+" "+townLotPhase(b)+"/15)"};
  return{active:true,reason:""};}
+const _adjCache=new Map();
 function adjacencyBonus(skill){
+ ensureTownLots();
+ const sig=skill+"|"+JSON.stringify(S.townLots)+"|"+POSTS.map(p=>townLotPhase(p.id)).join(",");
+ if(_adjCache.has(sig))return _adjCache.get(sig);
  let speedPct=0,xpPct=0,doublePct=0;const active=[],potential=[];
  for(const pair of ADJACENCY_PAIRS){
   const[a,b,name,sp,xp,db,note]=pair;
@@ -4642,8 +4651,10 @@ function adjacencyBonus(skill){
   const line={a,b,name,note,speedPct:sp,xpPct:xp,doublePct:db,active:st.active,reason:st.reason};
   if(st.active){speedPct+=sp;xpPct+=xp;doublePct+=db;active.push(line);}
   else potential.push(line);}
- return{speedPct:Math.min(24,speedPct),xpPct:Math.min(24,xpPct),
-  doublePct:Math.min(18,doublePct),active,potential};}
+ const out={speedPct:Math.min(24,speedPct),xpPct:Math.min(24,xpPct),
+  doublePct:Math.min(18,doublePct),active,potential};
+ if(_adjCache.size>64)_adjCache.clear();
+ _adjCache.set(sig,out);return out;}
 function adjacencyText(v){const p=[];
  if(v.speedPct)p.push("+"+v.speedPct+"% speed");
  if(v.xpPct)p.push("+"+v.xpPct+"% XP");
@@ -4679,7 +4690,7 @@ function townClock(now){
   label:icon+" "+daypart+" · "+sIcon+" "+season};}
 function townMapClass(){const c=townClock(),e=currentEra();
  return "townMap daypart-"+c.daypart+" season-"+c.season+" era"+e.n+(townView==="collapsed"?" collapsed":townView!=="all"?" zoom-"+townView:"");}
-function updateTownAmbience(){const el=$("townMap");if(el)el.className=townMapClass();}
+function updateTownAmbience(){const el=$("townMap");if(!el)return;const c=townMapClass();if(el.className!==c)el.className=c;}
 function townSkylineSvg(era){
  const n=3+era.n*2;let s="";
  for(let i=0;i<n;i++){const x=4+i*(92/Math.max(1,n-1)),h=4+((i*7+era.n*3)%9)+era.n*1.6;
@@ -4758,13 +4769,13 @@ function townLotMeta(p){
  if(p.skill==="combat")return "Lv "+levelOf(p.skill)+" · ⚔️ "+(S.kills||0)+" kills";
  const ph=SKILL_BUILDINGS[p.skill]?" · 🏠 "+skillPhaseOf(p.skill)+"/15":"";
  return "Lv "+levelOf(p.skill)+ph;}
-let townReadyPosts=null;
+let townReadyPosts=null,townRenderAction=null;
 function townLotHtml(p){
  const[x,y]=townPos(p.id);
  const phase=townLotPhase(p.id);
  const skill=p.skill||null;
  const adj=skill?adjacencyBonus(skill):null;
- const activeAction=currentAction();
+ const activeAction=townRenderAction||currentAction();
  const isActive=!!(S.running&&activeAction&&activeAction.skill===skill);
  const helperHere=!!(skill&&S.helper&&S.helper.running&&S.helper.post===skill);
  const helper2Here=!!(skill&&S.helper2&&S.helper2.running&&S.helper2.post===skill);
@@ -4941,7 +4952,7 @@ function renderPlot(){
   +'<div id="townMap" class="'+townMapClass()+'" role="group" aria-label="Town map of your plot"><div class="townInner">'
   +townBgSvg()+townParticlesHtml()
   +TOWN_DISTRICTS.map(d=>'<span class="townDistrict" style="left:'+d.x+'%;top:'+d.y+'%">'+d.name+"</span>").join("")
-  +townFutureHtml()+(()=>{townReadyPosts=new Set(townBuildingCandidates().filter(c=>c.check.ok).map(c=>c.post));return POSTS.map(townLotHtml).join("");})()+townDecorHtml()+townProjectMarkersHtml()
+  +townFutureHtml()+(()=>{townReadyPosts=new Set(townBuildingCandidates().filter(c=>c.check.ok).map(c=>c.post));townRenderAction=currentAction();const lots=POSTS.map(townLotHtml).join("");townRenderAction=null;return lots;})()+townDecorHtml()+townProjectMarkersHtml()
   +"</div></div>"
   +'<div class="townTools"><button class="small" id="townRearrangeBtn">'
   +(townRearrange.on?"✕ Cancel rearranging":"🏘️ Rearrange lots · 🪙 "+TOWN_REARRANGE_COST+" / swap")
@@ -5581,25 +5592,26 @@ function ascensionHtml(){ensureAscensionState();const souls=S.inv.soul_remnants|
    (owned?"Remembered":"👻 "+b.cost)+'</button></div>';}).join("")+"</div>"+
   (elig?'<div class="row" style="margin-top:10px"><button class="small" id="ascendExportBtn">⬇ Export save before beginning again</button>'+
    '<button class="small" id="ascendBtn" style="background:var(--accent,#7a3fa8);color:#fff">🌳 Begin again, remembered</button></div>':"");}
+function setText(id,v){const el=$(id);if(el&&el.textContent!==v)el.textContent=v;}
 function renderDynamic(a){renderPills();
- if(!a){$("actName").textContent="Resting";$("actBar").style.width="0%";
-  $("tickName").textContent="🌱 Resting on the plot";$("tickMeta").textContent="";
-  $("tickBar").style.width="0%";$("tickTicks").textContent="";$("tickRate").textContent="";const th0=$("tickHelper");if(th0){th0.textContent=helperStatusText();th0.classList.toggle("helperReady",helperIdleReady());}return;}
+ if(!a){setText("actName","Resting");$("actBar").style.width="0%";
+  setText("tickName","🌱 Resting on the plot");setText("tickMeta","");
+  $("tickBar").style.width="0%";setText("tickTicks","");setText("tickRate","");const th0=$("tickHelper");if(th0){th0.textContent=helperStatusText();th0.classList.toggle("helperReady",helperIdleReady());}return;}
  const remain=Math.max(0,(1-S.progress)*a.time);
- $("tickName").textContent=a.icon+" "+a.name+(S.running?"":" (paused)");
- $("tickMeta").textContent=remain.toFixed(1)+"s left";
+ setText("tickName",a.icon+" "+a.name+(S.running?"":" (paused)"));
+ setText("tickMeta",remain.toFixed(1)+"s left");
  $("tickBar").style.width=Math.min(100,S.progress*100)+"%";
- $("tickTicks").textContent=Math.floor(S.progress*100)+"/100 ticks · "+a.time.toFixed(1)+"s/action";
- $("tickRate").textContent=(3600/a.time).toFixed(0)+"/hr";const th=$("tickHelper");if(th){th.textContent=helperStatusText();th.classList.toggle("helperReady",helperIdleReady());}
- $("stageIcon").textContent=a.icon;
+ setText("tickTicks",Math.floor(S.progress*100)+"/100 ticks · "+a.time.toFixed(1)+"s/action");
+ setText("tickRate",(3600/a.time).toFixed(0)+"/hr");const th=$("tickHelper");if(th){th.textContent=helperStatusText();th.classList.toggle("helperReady",helperIdleReady());}
+ setText("stageIcon",a.icon);
  $("stageIcon").className="actor";
- $("actName").textContent=a.name;
- $("actRate").textContent=a.time.toFixed(1)+"s";
+ setText("actName",a.name);
+ setText("actRate",a.time.toFixed(1)+"s");
  $("actBar").style.width=Math.min(100,S.progress*100)+"%";
  const lv=levelOf(a.skill);const xp=S.skills[a.skill].xp;
- $("actMeta").textContent=SKILLS[a.skill].name+" Lv "+lv+" · "+xp+" XP";
- $("actNext").textContent=lv>=100?"Begin again, remembered — when the home is ready":"next Lv "+(lv+1)+" at "+xpForLevel(lv+1)+" XP";
- $("workBtn").textContent=S.running?"▶ Working…":"▶ Work";}
+ setText("actMeta",SKILLS[a.skill].name+" Lv "+lv+" · "+xp+" XP");
+ setText("actNext",lv>=100?"Begin again, remembered — when the home is ready":"next Lv "+(lv+1)+" at "+xpForLevel(lv+1)+" XP");
+ setText("workBtn",S.running?"▶ Working…":"▶ Work");}
 function renderNavBadges(){ensureExchangeState();const n=S.caches.length+S.cacheQueue.length;
  for(const id of ["navDiscBadge","navExBadge"]){const b=$(id);if(!b)continue;
   b.textContent=n;b.classList.toggle("show",n>0);}
@@ -5699,7 +5711,7 @@ function packTileHtml(m,source,attr){const fam=familyOf(m);const mast=S.mastery[
   '<span class="ic">'+matIconHtml(m,36)+'</span><b>'+m.name+"</b>"+
   (mast?'<span class="mastbar"><i style="width:'+Math.min(100,mast/10)+'%"></i></span>':"")+
   '<span class="cnt">'+source[m.id].toLocaleString()+'</span></button>';}
-function packTabsHtml(){ensureExchangeState();const tabs=[["pack","🧺 Inventory"],["discoveries","🧰 Discoveries"+(S.caches.length?" ("+S.caches.length+")":"")],["equipment","🛡️ Equipment"],["rares","🌟 Rares"],["tasks","🎯 Tasks"]];
+function packTabsHtml(){ensureExchangeState();const tabs=[["pack","🧺 Pack"],["discoveries","🧰 Discoveries"+(S.caches.length?" ("+S.caches.length+")":"")],["equipment","🛡️ Equipment"],["rares","🌟 Rares"],["tasks","🎯 Tasks"]];
  return '<div class="packTabs">'+tabs.map(([id,n])=>'<button data-packtab="'+id+'" class="'+(packTab===id?"on":"")+'">'+n+"</button>").join("")+"</div>";}
 let packFilter="all",packSearch="",packTypeFilter="all"; /* v1.2 type-family filter */
 const PART_IDS=["bones","fins_scales","antlers","hooves_sinew","blood","essence","hearts","soul_remnants","beast_hide","beast_fang","prime_cut","mythic_cut","fish_oil"];
@@ -5759,22 +5771,31 @@ function recipeState(r){const req=r.lvl?r.lvl-1:0;const lv=levelOf(r.skill);
 function recipeUsesFor(id){return (RECIPES_BY_INGREDIENT[id]||[]).map(r=>({r,st:recipeState(r)}))
  .sort((a,b)=>(b.st.craftable-a.st.craftable)||(a.st.locked-b.st.locked)
   ||((a.r.lvl||0)-(b.r.lvl||0))||a.r.name.localeCompare(b.r.name));}
-function buildingUsesFor(id){const out=[];
- const add=(label,icon,post,tab,phases,cur)=>{
+/* Phase-use index built once (v1.16.1): templates only; status/have are
+   read live, so results are identical without rescanning every queue. */
+const PHASE_USES_BY_MATERIAL=(()=>{const ix={};
+ const add=(label,icon,post,tab,phases,getCur)=>{
   phases.forEach((p,i)=>{
    const roles=[];
-   if(p.cost&&p.cost[id])roles.push({role:"cost",need:p.cost[id]});
-   if(phaseToolIds(p).includes(id))roles.push({role:"tool",need:1});
-   if(p.yields&&p.yields[id])roles.push({role:"yield",need:p.yields[id]});
-   for(const x of roles)out.push({label,icon,post,tab,phase:i+1,name:p.n,cur,
-    status:i<cur?"done":i===cur?"next":"future",role:x.role,need:x.need,have:S.inv[id]||0});});};
- add("Fire pit home","🔥","construction","work",PHASES,S.firePhase||0);
- add("Storehouse","🏚️","storehouse","work",STORE_PHASES,S.storePhase||0);
- add("Scrapyard","♻️","scrapyard","work",SCRAP_PHASES,S.scrapPhase||0);
+   for(const[id,need]of Object.entries(p.cost||{}))roles.push([id,"cost",need]);
+   for(const id of phaseToolIds(p))roles.push([id,"tool",1]);
+   for(const[id,need]of Object.entries(p.yields||{}))roles.push([id,"yield",need]);
+   for(const[id,role,need]of roles)
+    (ix[id]=ix[id]||[]).push({label,icon,post,tab,phase:i+1,name:p.n,role,need,getCur});});};
+ add("Fire pit home","🔥","construction","work",PHASES,()=>S.firePhase||0);
+ add("Storehouse","🏚️","storehouse","work",STORE_PHASES,()=>S.storePhase||0);
+ add("Scrapyard","♻️","scrapyard","work",SCRAP_PHASES,()=>S.scrapPhase||0);
  for(const[skill,b]of Object.entries(SKILL_BUILDINGS))
-  add(b.name,b.icon,skill,"building",skillBuildingPhases(skill),skillPhaseOf(skill));
+  add(b.name,b.icon,skill,"building",skillBuildingPhases(skill),()=>skillPhaseOf(skill));
+ return ix;})();
+function buildingUsesFor(id){
  const rank={next:0,future:1,done:2};
- return out.sort((a,b)=>rank[a.status]-rank[b.status]||a.phase-b.phase||a.label.localeCompare(b.label));}
+ return (PHASE_USES_BY_MATERIAL[id]||[]).map(t=>{
+  const cur=t.getCur();
+  return{label:t.label,icon:t.icon,post:t.post,tab:t.tab,phase:t.phase,name:t.name,cur,
+   status:t.phase-1<cur?"done":t.phase-1===cur?"next":"future",
+   role:t.role,need:t.need,have:S.inv[id]||0};})
+  .sort((a,b)=>rank[a.status]-rank[b.status]||a.phase-b.phase||a.label.localeCompare(b.label));}
 function ingredientChipsHtml(r,thisId){
  return '<div class="ingChips">'+Object.entries(r.cost||{}).map(([k,v])=>{
   const have=S.inv[k]||0,ok=have>=v,m=MAT[k];
@@ -5861,7 +5882,7 @@ function itemDetailHtml(m){const insts=m.gear?gearInstancesOf(m.id):[];
   :'🛡️ Slot: <b>'+m.gear.slot+'</b>')+' · Base: '+gearStatText(m)+
   '<br>🎲 Roll range: '+gearRangeText(m)+
   '<br>Grade odds improve with crafting level + ingredient familiarity, capped by both (SSS needs near-mastered ingredients): Scrap(F) 70–85% · Common(E) 85–100% · Fine(D) 100–112% · Superior(C) 112–125% · Masterwork(B) 125–140% · Exquisite(A) 140–155% · Mythic(S) 155–175% · Divine(SS) 175–200% · Celestial(SSS) 200–240%.</p>';
- if(!m.gear){syncGraded();const stack=gradedCounts(m.id);
+ if(!m.gear){syncGraded(m.id);const stack=gradedCounts(m.id);
   const held=GRADES.filter(g=>stack[g.name]>0);
   h+='<p class="sub">🎲 <b>Graded stacks held:</b> '+(held.length
     ?held.map(g=>'<b class="q-'+g.name+'">'+gradeLabel(g.name)+'</b> ×'+stack[g.name]).join(" · ")
@@ -5941,7 +5962,7 @@ function ledgerGroupFor(m){
 function ledgerRowHtml(m,group){
  const mast=S.mastery[m.id]||0;
  let grade="";
- if(!m.gear){syncGraded();const bg=bestMaterialGrade(m.id);if(bg)grade=bg.letter||"";}
+ if(!m.gear){const bg=bestMaterialGrade(m.id);if(bg)grade=bg.letter||"";}
  else{const best=gearInstancesOf(m.id)[0];if(best)grade=(GRADE_LETTER[best.quality]||"");}
  return '<button class="ledgerRow'+(packSelected.has(m.id)?" sel":"")+'" data-packitem="'+m.id
   +'" aria-label="'+m.name+" ×"+(S.inv[m.id]||0)+". "+group.label+". "+group.detail+'">'
@@ -6180,7 +6201,7 @@ function renderMenu(){
   '<button class="small" id="menuClose" aria-label="Close menu">✕</button></div>'+
   '<div class="sub">Day '+(1+Math.floor((Date.now()-S.created)/86400000))+" · "+S.totalActions+" actions · home phase "+S.firePhase+"/15 · navigate by district on Plot</div>"+
   MENU.map(g=>'<div class="menuSec">'+g.sec.toUpperCase()+"</div>"+g.rows.map(menuRowHtml).join("")).join("")+
-  '<div class="menuFoot"><button id="menuInstitute">🏛️ Institute</button>'+
+  '<div class="menuFoot"><button id="menuInstitute">🏘️ Districts</button>'+
   '<button id="menuNews">📰 News</button><button id="menuSettings">⚙️ Settings</button></div>';
  $("menuClose").onclick=closeMenu;
  document.querySelectorAll("[data-menu]").forEach(b=>b.onclick=()=>{
@@ -6192,8 +6213,8 @@ function renderMenu(){
   else if(id==="__you"){openSheet(charHtml());wireSheet();}
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
- $("menuInstitute").onclick=()=>toast("🏛️ The Institute opens in a later slice.");
- $("menuNews").onclick=()=>toast("📰 v1.16: Sanctuary vocabulary — the Surveying Exam is now Walking the Boundary with the keeper (stakes, string, edges learned by hand; same gate, same cost); material mastery reads as Known by hand, with familiarity stages and the exact numbers kept in detail; Ascension reads as Begin Again, Remembered — the town is remembered, the land is new — with Model B era-gated numbers still printed; Lv100 capstones read as The Place Itself. Display only: ids, save, gates and numbers unchanged. v1.15: Storehouse ledger — Pack now opens as a ledger grouped by where things will be used (for the forge, for the kitchen, for building, for the road, to wear, keepsakes), each entry stamped with count, best grade and familiarity, and noting craftable recipes or the next building phase that wants it. Tap any entry for the full material menu. Grid view remains one tap away and your choice is remembered. Same inventory, same capacity, same save. v1.14: Town-as-menu — navigate by geography: district chips above the map and the Skills tab open Forest north, River, Fields, Hearth centre, Market & hill, Workshop row and Mines & gate, each listing its places with phase/level; tap a place to go there. The side menu shrinks to last action, Plot, Pack, Exchange, You/settings and news. A promise strip on Plot counts down to hearth-lit offline tending (phase 8), apprentice helper (phase 12) and pack room, and the keeper short list teaches the storehouse before the pack fills. Same save. v1.13.1: Ember discipline — ready-glow now means actionable now and nothing else (craftable, quest ready, discoveries to open, helper idle); selected reads as lifted parchment with a pine outline, special grades and gold family wear gold foil without glow, mastery and progress run pine to moss with only the next phase dotted ember, warmth keeps its hearth ember. Same save. v1.13: Colour rework — Hearthlight in the Long Night: deep-night surround, warm parchment cards, pine for action, ember only where something is ready or rewarding, era colours from clay to starlight. Same text, same save. v1.12: Remaining glance pass — bottom tabs shortened (Plot / Pack / You, icons lead); town lot names only on selected, ready, blocked or working lots, the rest icon + phase pips; service, project, quest and recipe descriptions fold behind a ▸ tap, main rows read icon + name + cost/state; era pills are a roman numeral in era colour, full era name in the title; bonus tiles are symbol + number, word in the title. Same text size, same save. v1.11: Glance-first — details equated into icons, counts, pips and colour states (ready ✓ / blocked ✗ / warm 🔥 / next ▶); sentences and fine print fold behind detail taps, numbers unchanged and honest there. Same save. v1.10: Carved-wood / stamped-clay icons — skills and materials first, one original stamped disc with carved line-work replacing emoji on skill pages, material cards and inventory tiles. Skill pages are places now: building photo and phase first, neighbours and warmth in town language, what this place needs and gives the town, level second. Same numbers, same save. v1.9: New-player fixes — fresh saves start at 1× real pacing (test speeds remain, existing saves keep their speed); Era I gathering teaches 50% faster and the copper guide points at the fastest-teaching material; after the first hour the keeper keeps a short list of three next things so the town never goes quiet. v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
+ $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
+ $("menuNews").onclick=()=>toast("📰 v1.16.1: Assess & optimize — building-phase uses are indexed once instead of rescanned for every ledger entry, grade stacks sync per material instead of whole-pack per row, adjacency is cached by lot layout and phases, ticker writes only when text changes, town ambience only on daypart/season change, first-hour checks throttle to once a second. Bottom tab reads Places, Pack tab reads Pack, dead Institute button replaced by Districts. No numbers, gates or save changes. v1.16: Sanctuary vocabulary — the Surveying Exam is now Walking the Boundary with the keeper (stakes, string, edges learned by hand; same gate, same cost); material mastery reads as Known by hand, with familiarity stages and the exact numbers kept in detail; Ascension reads as Begin Again, Remembered — the town is remembered, the land is new — with Model B era-gated numbers still printed; Lv100 capstones read as The Place Itself. Display only: ids, save, gates and numbers unchanged. v1.15: Storehouse ledger — Pack now opens as a ledger grouped by where things will be used (for the forge, for the kitchen, for building, for the road, to wear, keepsakes), each entry stamped with count, best grade and familiarity, and noting craftable recipes or the next building phase that wants it. Tap any entry for the full material menu. Grid view remains one tap away and your choice is remembered. Same inventory, same capacity, same save. v1.14: Town-as-menu — navigate by geography: district chips above the map and the Skills tab open Forest north, River, Fields, Hearth centre, Market & hill, Workshop row and Mines & gate, each listing its places with phase/level; tap a place to go there. The side menu shrinks to last action, Plot, Pack, Exchange, You/settings and news. A promise strip on Plot counts down to hearth-lit offline tending (phase 8), apprentice helper (phase 12) and pack room, and the keeper short list teaches the storehouse before the pack fills. Same save. v1.13.1: Ember discipline — ready-glow now means actionable now and nothing else (craftable, quest ready, discoveries to open, helper idle); selected reads as lifted parchment with a pine outline, special grades and gold family wear gold foil without glow, mastery and progress run pine to moss with only the next phase dotted ember, warmth keeps its hearth ember. Same save. v1.13: Colour rework — Hearthlight in the Long Night: deep-night surround, warm parchment cards, pine for action, ember only where something is ready or rewarding, era colours from clay to starlight. Same text, same save. v1.12: Remaining glance pass — bottom tabs shortened (Plot / Pack / You, icons lead); town lot names only on selected, ready, blocked or working lots, the rest icon + phase pips; service, project, quest and recipe descriptions fold behind a ▸ tap, main rows read icon + name + cost/state; era pills are a roman numeral in era colour, full era name in the title; bonus tiles are symbol + number, word in the title. Same text size, same save. v1.11: Glance-first — details equated into icons, counts, pips and colour states (ready ✓ / blocked ✗ / warm 🔥 / next ▶); sentences and fine print fold behind detail taps, numbers unchanged and honest there. Same save. v1.10: Carved-wood / stamped-clay icons — skills and materials first, one original stamped disc with carved line-work replacing emoji on skill pages, material cards and inventory tiles. Skill pages are places now: building photo and phase first, neighbours and warmth in town language, what this place needs and gives the town, level second. Same numbers, same save. v1.9: New-player fixes — fresh saves start at 1× real pacing (test speeds remain, existing saves keep their speed); Era I gathering teaches 50% faster and the copper guide points at the fastest-teaching material; after the first hour the keeper keeps a short list of three next things so the town never goes quiet. v1.8.1: Role audit fixes — scores are revealed only when the piece is finished, meal served or chart recorded (no preview-and-cancel brute force); observatory bonus charts, essence and blessing scale with the chart, essence only from fine work on essence-touching charts, and kitchen tips scale with the meal, so cheap recipes cannot farm them; kitchen service (workers/keeper/travellers) is a free choice of reward, never scored; a weak service or charting never overwrites a stronger active buff or blessing; hand-worked recipes open at their stated level. v1.8: Kitchen and Observatory roles — step inside at building phase 8. Kitchen: choose menu, seasoning and service for a learned meal; score amplifies its buff (poor service still serves the meal), travellers and the keeper tip Marks, then the kitchen rests 10 minutes. Observatory: choose target, window and record for a learned chart; score adds bonus star charts, Astronomy XP and a star blessing (+XP), fine charting finds essence, then the dome rests 10 minutes. Hints name one loved trait, the rest is feel. Active choosing multiplies quality; idle cooking and charting stay complete and nothing is gated. v1.7.1: Role audit fixes — Adventure Guild board/training and Distribution Hall allocation now open at building phase 8 like the forge (idle expeditions and the Exchange stay complete before that; an already-active contract can still be finished and claimed). Training drills pay Combat XP once when a drill starts and cannot re-train until the 30-minute buff ends. Contract reputation diminishes on repeats: first clear full, second half, then Marks/goods only — rank wants variety. Distribution can deliver all surplus in one tap (keep-10 reserve still protects recipes). Forge temperament hints name one loved trait; the other two choices are judged by feel, and every learned gear recipe can be hand-forged. v1.7: Game within a game — step into buildings from phase 8. Adventure Guild hall (mission board, expedition contracts, training stances/drills), Exchange Distribution Hall (deliver surplus goods to the buildings that use them; stocked buildings work faster, town responds), and the Forge role: choose heat, strike timing and quench to shift grade odds — active play multiplies quality, idle path stays complete and nothing is gated. v1.6: Marks reinvention — services (surveyor, ferryman, keeper tending, musician, poultice, careful hands, cartographer) and eight visible town projects on Plot & Land (plaza well to First Tree grove wall), materials + micro-Marks, earn-only. Orphans fixed: Wild Seeds plantable, Geode Chip jewellery grit, First Ingot crowns sabre/beam, Clay Bricks and Woven Baskets build/carry, Bone Tool Kit + Fishing Rod + Lure are toolbox tools, relics chronicle into essence. Fishing/hunting identity: prime cuts from Lv28 creatures, mythic cuts Lv76+, trophies, cured hide, fish oil, scale lacquer, sinew cord, bait/lure, signature era recipes — a Phoenix is not a Rabbit. Every material menu now carries an Eventually promise line. v1.5.1: Exchange sell-one floor removed — exact fractional Marks banked, balance displayed to tenths, so selling in bulk pays exactly the same as selling one by one (50 Branchwood = 🪙1.2 either way); grade/era pricing and bonus costs unchanged. v1.5: Keeper tab with 18 quests (progress, keeper lines, claim micro-Mark rewards); Your Plot & Land is its own tab with a drop menu for land actions; action videos/animations removed — clean static stage and town until the art & motion rework; Exchange/Marks rework — micro-Marks in tenths (old balances ÷10 once, power preserved), grade+era pricing (2 Branchwood ≈0.1, 2 First Tree ≈4.0 displayed at Common, grades ×0.6–×13), sell 1/10/50/all plus bulk surplus trade, and five new ranked bonus options (swift boots, keen eye, bounty baskets, offline charter, cache charm) beside capacity/contract/insurance/pity/decorations. Earn-only, rares locked. v1.4: Tap any inventory material for its own menu — held/grades/type/era/mastery, every recipe it feeds with all ingredients have/need, ✓/✗, craftable-now badge and how many you can make, one tap to the recipe, building phases using it, and sell/scrap value. v1.3: Independent tool slots — every skill has its own toolbox slot, auto-equipping the best owned tool for that skill (selectable per skill on the skill page or in Equipment → Toolbox), so there is no switching tools. Specialist tools serve their skills (axe→Woodcutting, pick→Mining, telescope→Astronomy, vessels→Sailing); iron/mithril tool sets serve every skill. Your old equipped tool migrated into the toolbox; other gear slots unchanged. v1.2.1: Bottom rows clear the menu bar — sheets, side menu, and pages now carry safe-area bottom padding so nothing hides under the bottom menu. v1.2: Material names & types revised as audited (190 display renames, ids/save untouched, old names still searchable); unlearned materials menued apart — learned grid first, collapsed Not yet learned bar, silhouette rows by era, capstone last. v1.1.1: Discovery inventory un-crunched. v1.1: The First Hour — keeper-guided opening, dig the first hole, choreographed checklist to first copper; skip guidance any time, existing saves never nagged. Ascension Model B — mastery kept in full, effective mastery era-gated (I:100 II:300 III:500 IV:750 V:1000); collection/lore/First Spark/decorations carry, levels/buildings/inventory/gear/Marks reset; soul-remnant boons purchasable; offered at Era V home + any skill 100.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
