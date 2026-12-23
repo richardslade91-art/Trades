@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.55</title>
+<title>Sanctuary v1.56</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1068,7 +1068,7 @@ button.small{min-height:44px}.speedBtn{min-height:44px}.townZoom button{min-heig
 <main>
 <div id="ticker" aria-live="polite"><div class="row"><span id="tickName">Resting</span><span id="tickSpeed" title="Test speed">🧪 5×</span><span id="tickMeta"></span></div><div class="bar"><i id="tickBar" style="width:0%"></i></div><div class="row" style="opacity:.85"><span id="tickTicks"></span><span id="tickRate"></span></div><div class="row" style="opacity:.9"><span id="tickHelper">🧑‍🤝‍🧑 Helper at phase 12</span></div></div>
 <header class="card">
-  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.55</div></div>
+  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.56</div></div>
   <div style="text-align:right"><div class="big" id="warmthBig">0°</div><div class="sub">warmth</div></div>
 </header>
 <div class="card"><div class="pills" id="resPills"></div><details class="refCard" id="speedCard" style="display:none"><summary><span id="speedSummary">🧪 Test speed</span></summary><div class="row" style="margin-top:10px"><b>🧪 Test speed</b><span><button class="speedBtn" data-speed="1">1× real</button> <button class="speedBtn" data-speed="5">5×</button> <button class="speedBtn" data-speed="20">20×</button></span></div><div class="sub">Test build: action ticks run faster so building phases are reachable in a sitting. One tap back to 1× real pacing.</div></details></div>
@@ -2720,7 +2720,8 @@ function eraSigHtml(e){return GATHERERS.map(sk=>{
   (e.extra&&e.extra.length?'<div class="logline">✨ <b>Signature worked:</b> '+
    e.extra.map(id=>MAT[id]?MAT[id].icon+" "+MAT[id].name+" <span class='sub'>Lv "+materialLevel(id)+"</span>":id).join(" · ")+"</div>":"");}
 function nextEraHtml(){const cur=currentEra();const next=ERAS[cur.n];
- if(!next)return '<div class="item"><span>🌠 <b>Era V — '+cur.name+'</b><br><span class="sub">The last era. Beyond it: <b>Begin Again, Remembered</b> — offered when this home is raised and any skill reaches 100. See Character.</span></span></div>';
+ if(!next){const h=HORIZONS.find(x=>horizonState(x).state!=="open")||HORIZONS[HORIZONS.length-1];
+  return '<div class="item"><span>🌠 <b>Era V — '+cur.name+'</b><br><span class="sub">Not the last era — the last of the first road. Beyond it: <b>Begin Again, Remembered</b> (home raised, any skill 100), and the horizons: 🏭 Metropolis → 🚀 Shuttle → 🛰️ Orbit → 🪐 Colony → 🌌 the endless Road of Hearths. Next horizon: <b>Era '+h.roman+" — "+h.name+"</b> ("+horizonState(h).why+"). See Character.</span></span></div>";}
  const g=ERA_GATES[next.n],hi=highestSkill();
  const row=(ok,txt)=>'<div class="logline">'+(ok?"✅":"⬜")+" "+txt+"</div>";
  return '<div class="item"><span>⏭️ <b>Next: Era '+next.roman+" — "+next.name+"</b> (levels "+next.lo+"–"+next.hi+")"+
@@ -2734,7 +2735,46 @@ function eraLadderHtml(){const cur=currentEra();
    "<b>Era "+e.roman+" — "+e.name+"</b> <span class='sub'>levels "+e.lo+"–"+e.hi+" · "+e.home+"</span>"+
    (e.n===cur.n?' <span class="pill on">you are here</span>':e.n<cur.n?' <span class="pill">✓ mastered road</span>':"")+
    '<br><span class="sub">⚔️ '+e.arms+"</span>"+eraSigHtml(e)+"</span></div>").join("")+
-  '<p class="sub">No skipping: each era needs a skill in its band and the home raised to match. Begin Again, Remembered (Model B): familiarity kept in full, effective familiarity era-gated I:100 II:300 III:500 IV:750 V:1000.</p>';}
+  '<p class="sub">No skipping: each era needs a skill in its band and the home raised to match. Begin Again, Remembered (Model B): familiarity kept in full, effective familiarity era-gated I:100 II:300 III:500 IV:750 V:1000.</p>'+horizonsHtml();}
+
+/* ===== Horizons beyond Era V (v1.56, Richard: eras rework for the full
+   concept — metropolis, shuttle, asteroid mining, starbase, colony, endless).
+   Display/foreshadow ONLY: derived from ascension count + current era, no new
+   save fields, no mechanics promised. Eras I-V, gates and Model B caps are
+   unchanged, so existing saves read identically. A horizon "opens" when its
+   rising is reached AND Era V is re-raised in that rising (home phase 14 +
+   any skill 100 = ascension-eligible again): Begin Again is the engine. */
+const HORIZONS=[
+ {n:6,roman:"VI",name:"Drywall, Black Iron & Reactor Core",icon:"🏭",asc:1,
+  home:"metropolis — grid-lit districts, housing blocks",
+  line:"Industrialize what the town mastered: drywall, black iron piping, a reactor core — a hearth at city scale. Power multiplies, never gates."},
+ {n:7,roman:"VII",name:"Heat Tile, Hull Plate & Cryo Pipe",icon:"🚀",asc:2,
+  home:"shuttle route — town \u2194 orbit, cargo both ways",
+  line:"Space engineering: airframes, avionics, propellant, life support as recipes. The endless shuttle is a route, not a vehicle."},
+ {n:8,roman:"VIII",name:"Asteroid Ice, Ore & Starbase Ring",icon:"🛰️",asc:3,
+  home:"starbase — Dock / Ring / Yards / Hearth",
+  line:"Asteroid mining: bore a tumbling face, recover ore and ice. Ice is water is air is propellant — nothing wasted."},
+ {n:9,roman:"IX",name:"Red Dust, Dome Glass & First Hole Again",icon:"🪐",asc:4,
+  home:"colony — a sanctuary under a strange sky",
+  line:"Dig the first hole again with everything remembered. Colonists are neighbours at scale; hospitality is still progression."},
+ {n:10,roman:"X+",name:"The Road of Hearths",icon:"🌌",asc:5,
+  home:"endless risings — each colony seeds the next route",
+  line:"No last era. Every Begin Again opens one horizon farther; starbases chain into a road of hearths."},
+];
+function horizonState(h){ensureAscensionState();const c=S.ascension.count||0;
+ if(c<h.asc)return{state:"locked",why:"Begin Again "+h.asc+"\u00d7 (now "+c+")"};
+ if(currentEra().n<5||S.firePhase<14||highestSkill().lv<100)
+  return{state:"rising",why:"this rising: re-raise Era V, home phase 14, any skill 100"};
+ return{state:"open",why:"horizon reached — mechanics land in their own pushes"};}
+function horizonsHtml(){return '<h2>🌌 Beyond Era V — the horizons (foreshadow)</h2>'+
+ HORIZONS.map(h=>{const st=horizonState(h);
+  return '<div class="eraRow '+(st.state==="open"?"cur":st.state==="locked"?"lock":"")+'"><span style="font-size:22px">'+h.icon+'</span><span>'+
+  "<b>Era "+h.roman+" — "+h.name+"</b> <span class='sub'>"+h.home+"</span>"+
+  (st.state==="open"?' <span class="pill on">horizon open</span>':st.state==="rising"?' <span class="pill">rising toward it</span>':' <span class="pill">🔒 '+st.why+"</span>")+
+  '<br><span class="sub">'+h.line+"</span>"+
+  (st.state!=="locked"?'<br><span class="sub">'+st.why+"</span>":"")+"</span></div>";}).join("")+
+ '<p class="sub">Levels stay 0–100 and familiarity caps stay Model B (V:1000) at every horizon; civic / orbital / colonial familiarity are proposals for their own pushes. Nothing here is built yet — the guide books on the keeper\'s shelf tell the road.</p>';}
+
 function eraBannerHtml(){const e=currentEra();
  return '<div class="eraBanner era'+e.n+'"><div class="row"><span><span style="font-size:22px">'+e.icon+"</span> <b>Era "+e.roman+" — "+e.name+"</b>"+
   '<br><span style="opacity:.92">Levels '+e.lo+"–"+e.hi+" · home: "+homeName()+" · ⚔️ "+e.arms+"</span></span>"+
@@ -6564,7 +6604,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"×";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.55 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.56 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -8812,7 +8852,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.55: Two more foreshadow guide books for the endless arc — The Endless Shuttle and The Road of Hearths, opening across Begin Again risings. Knowledge only; save carries over.");
+ $("menuNews").onclick=()=>toast("📰 v1.56: The eras no longer end at V. Era ladder now shows the horizons beyond — Metropolis, Shuttle, Orbit, Colony, and the endless Road of Hearths. Display and foreshadow only; save carries over.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
