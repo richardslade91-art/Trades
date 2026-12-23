@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.54</title>
+<title>Sanctuary v1.55</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1068,7 +1068,7 @@ button.small{min-height:44px}.speedBtn{min-height:44px}.townZoom button{min-heig
 <main>
 <div id="ticker" aria-live="polite"><div class="row"><span id="tickName">Resting</span><span id="tickSpeed" title="Test speed">🧪 5×</span><span id="tickMeta"></span></div><div class="bar"><i id="tickBar" style="width:0%"></i></div><div class="row" style="opacity:.85"><span id="tickTicks"></span><span id="tickRate"></span></div><div class="row" style="opacity:.9"><span id="tickHelper">🧑‍🤝‍🧑 Helper at phase 12</span></div></div>
 <header class="card">
-  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.54</div></div>
+  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.55</div></div>
   <div style="text-align:right"><div class="big" id="warmthBig">0°</div><div class="sub">warmth</div></div>
 </header>
 <div class="card"><div class="pills" id="resPills"></div><details class="refCard" id="speedCard" style="display:none"><summary><span id="speedSummary">🧪 Test speed</span></summary><div class="row" style="margin-top:10px"><b>🧪 Test speed</b><span><button class="speedBtn" data-speed="1">1× real</button> <button class="speedBtn" data-speed="5">5×</button> <button class="speedBtn" data-speed="20">20×</button></span></div><div class="sub">Test build: action ticks run faster so building phases are reachable in a sitting. One tap back to 1× real pacing.</div></details></div>
@@ -3911,7 +3911,15 @@ const GUIDE_BOOKS=[
   lines:["Mastery is kept in full; the era gates how much of it speaks.","Collection, lore, decorations and guide books carry. The town rises new.","Offered, never forced — export first, then decide."]},
  {id:"far_smoke",icon:"🏭",name:"The Far Smoke",go:"astronomy",
   unlock:()=>currentEra().n>=5,lock:"Reach Era V",
-  lines:["Beyond the last era, smoke on the horizon: a town that masters energy itself.","Drywall, black iron piping, a core kept like a hearth — a metropolis that must stay a sanctuary.","Not yet. First, learn to keep the fire for everyone already here."]}];
+  lines:["Beyond the last era, smoke on the horizon: a town that masters energy itself.","Drywall, black iron piping, a core kept like a hearth — a metropolis that must stay a sanctuary.","Not yet. First, learn to keep the fire for everyone already here."]},
+ {id:"endless_shuttle",icon:"🚀",name:"The Endless Shuttle",go:"astronomy",
+  unlock:()=>currentEra().n>=5&&((S.ascension&&S.ascension.count)||0)>=1,
+  lock:"Era V in a second rising (Begin Again once)",
+  lines:["A shuttle is a route, not a vehicle: town to orbit and home again, cargo both ways.","Air and water are recipes. Life support is cooking, preserving and herblore, wearing a pressure hull.","Space engineering is every worked skill, asked to hold together where falling is forever."]},
+ {id:"road_of_hearths",icon:"🛰️",name:"The Road of Hearths",go:"astronomy",
+  unlock:()=>currentEra().n>=5&&((S.ascension&&S.ascension.count)||0)>=2,
+  lock:"Era V in a third rising (Begin Again twice)",
+  lines:["Asteroid faces to bore, a starbase ring like a town plot seen from above, ice that is water that is life.","Then a first hole under a strange sky — and the keeper’s lantern already waiting.","Beginning again never ends. That is the point of remembering."]}];
 function guideBooksHtml(){const v=ensureV152();
  const open=GUIDE_BOOKS.filter(b=>b.unlock());
  const read=open.filter(b=>v.guideRead[b.id]).length;
@@ -6556,7 +6564,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"×";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.54 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.55 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -8804,7 +8812,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.54: A foreshadow only — at Era V the keeper’s shelf gains The Far Smoke, naming the metropolis horizon beyond the eras. No mechanics change; save carries over.");
+ $("menuNews").onclick=()=>toast("📰 v1.55: Two more foreshadow guide books for the endless arc — The Endless Shuttle and The Road of Hearths, opening across Begin Again risings. Knowledge only; save carries over.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
