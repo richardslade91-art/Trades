@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.45</title>
+<title>Sanctuary v1.46</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -907,6 +907,32 @@ h2{margin:0 0 6px}
 .eventually{font-size:14.5px;border-width:2px}
 .smallStackChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .smallStackChips button{min-height:48px;border:2px solid var(--line,#cbbd9c);border-radius:99px;background:var(--parchment-2,#f6edd8);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;padding:6px 12px}
+
+/* v1.46 combat: glance cards, 48px targets, ember = actionable only */
+.zoneChips,.styleChips,.fightChips{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
+.zoneChips::-webkit-scrollbar,.styleChips::-webkit-scrollbar,.fightChips::-webkit-scrollbar{display:none}
+.zoneChips button,.styleChips button,.fightChips button{flex:0 0 auto;min-height:48px;border:2px solid var(--line,#cbbd9c);border-radius:99px;background:var(--parchment-2,#f6edd8);color:var(--ink);font:inherit;font-weight:800;cursor:pointer;padding:6px 13px;text-align:left}
+.zoneChips button.on,.styleChips button.on,.fightChips button.on{background:var(--pine-700,#245c43);border-color:var(--pine-700,#245c43);color:#fff}
+.zoneChips button small,.styleChips button small{display:block;font-weight:700;opacity:.85}
+.fightScene,.foeCard{border:2px solid var(--line,#cbbd9c);border-radius:14px;background:var(--parchment,#fffaf0);padding:10px;margin:8px 0}
+.fightScene.live{border-color:var(--ember,#e08a2e);box-shadow:var(--ready-glow)}
+.foeCard.sel{outline:3px solid var(--pine-700,#245c43)}
+.foeCard.locked{opacity:.72;border-style:dashed}
+.versus{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center}
+.versus .who b{display:block;font-size:15px;line-height:1.2}
+.versus .face{font-size:34px;line-height:1.1}
+.hpBar{height:12px;background:#e3d5b8;border-radius:99px;overflow:hidden;margin:5px 0}
+.hpBar i{display:block;height:100%;background:linear-gradient(90deg,var(--pine-700,#245c43),#7fae62);transition:width .3s}
+.hpBar.foe i{background:linear-gradient(90deg,#a83f3f,#d97a4c)}
+.hpBar.low i{background:linear-gradient(90deg,#a83f3f,#c98a2d)}
+.fightBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.fightBtns button{min-height:48px;padding:8px 13px;font-size:14px;flex:1 1 auto}
+.fightBtns button.ghostBtn{background:var(--parchment-2,#f6edd8);color:var(--ink);border:2px solid var(--line,#cbbd9c)}
+.foeHead{display:flex;align-items:center;gap:9px}
+.foeHead .nm{flex:1;min-width:0}
+.foeHead .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fightLog{margin:6px 0 0;padding-left:18px}
+.fightLog li{font-size:13px;margin:2px 0}
 </style>
 </head>
 <body>
@@ -2830,7 +2856,7 @@ function fresh(){return{v:1,created:Date.now(),lastSeen:Date.now(),warmth:0,
  attrs:{strength:1,dexterity:1,stamina:1,focus:1},
  inv:{},mastery:{},firePhase:0,selPost:"woodcutting",selMat:"deadwood",
  action:null,progress:0,running:false,totalActions:0,hiddenParts:{},buff:null,
- storePhase:0,scrapPhase:0,scrapped:0,skillPhases:{},packSort:"name",packView:"ledger",testSpeed:1,equipped:{},toolSlots:{},helper:null,surveyExam:false,hp:null,selEnemy:"bramble_boar",kills:0,gearItems:[],materialGrades:{},graded:{},gradeUseBest:{},starterDismissed:false,firstHour:{active:true,skipped:false,done:false,celebrated:{},seen:{}},passive:{trapping:null,sailing:null},rareFound:{},rarePity:{},worldrootPlanted:false,helper2:null,marks:0,marksEarned:0,marksSpent:0,caches:[],cacheQueue:[],cachePity:0,cachesFound:0,cachesOpened:0,lore:[],exchange:{capacity:0,helperContractUntil:0,reforgeInsurance:0,pityBoost:0,decor:[],swift:0,keen:0,bounty:0,offlineCharter:0,cacheCharm:0,microV15:true,exactV151:true,services:{},townProjects:{}},keeper:{claimed:{}},roles:{guild:{rep:0,contracts:0,clears:{},active:null,trainingUntil:0,drill:null,stance:"balanced"},distribution:{stock:{},total:0,last:""},forge:{attempts:0,best:0,last:null,session:null},kitchen:{attempts:0,best:0,last:null,session:null,until:0,tips:0},observatory:{attempts:0,best:0,last:null,session:null,until:0,blessingUntil:0,blessingPct:0},workshop:{attempts:0,best:0,last:null,session:null,until:0}},townLots:null,boundary:defaultBoundary(),ascension:{count:0,boons:{},lastAt:0},packHelp:{reserve:10,seen:{tight:false,surplus:false,sell:false},lessonDismissed:false,pendingSellBeat:false}};}
+ storePhase:0,scrapPhase:0,scrapped:0,skillPhases:{},packSort:"name",packView:"ledger",testSpeed:1,equipped:{},toolSlots:{},helper:null,surveyExam:false,hp:null,selEnemy:"bramble_boar",kills:0,gearItems:[],materialGrades:{},graded:{},gradeUseBest:{},starterDismissed:false,firstHour:{active:true,skipped:false,done:false,celebrated:{},seen:{}},passive:{trapping:null,sailing:null},rareFound:{},rarePity:{},worldrootPlanted:false,helper2:null,marks:0,marksEarned:0,marksSpent:0,caches:[],cacheQueue:[],cachePity:0,cachesFound:0,cachesOpened:0,lore:[],exchange:{capacity:0,helperContractUntil:0,reforgeInsurance:0,pityBoost:0,decor:[],swift:0,keen:0,bounty:0,offlineCharter:0,cacheCharm:0,microV15:true,exactV151:true,services:{},townProjects:{}},keeper:{claimed:{}},roles:{guild:{rep:0,contracts:0,clears:{},active:null,trainingUntil:0,drill:null,stance:"balanced"},distribution:{stock:{},total:0,last:""},forge:{attempts:0,best:0,last:null,session:null},kitchen:{attempts:0,best:0,last:null,session:null,until:0,tips:0},observatory:{attempts:0,best:0,last:null,session:null,until:0,blessingUntil:0,blessingPct:0},workshop:{attempts:0,best:0,last:null,session:null,until:0}},townLots:null,boundary:defaultBoundary(),ascension:{count:0,boons:{},lastAt:0},packHelp:{reserve:10,seen:{tight:false,surplus:false,sell:false},lessonDismissed:false,pendingSellBeat:false},expedition:{style:'balanced',zone:'forest',targetKills:0,killsThisRun:0,stopAtLevel:0,autoEatPct:35,foodMode:'cheapest',queue:[],foeKills:{},styleKills:{},defeats:0,log:[]}};}
 let S=fresh();
 /* v0.9: pack + stores are ONE inventory. Legacy saves merge stores into inv. */
 function mergeLegacyStores(stores){if(!S.inv||typeof S.inv!=="object")S.inv={};
@@ -2842,7 +2868,7 @@ function load(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return;
  const d=JSON.parse(raw);const f=fresh();const fSkills=f.skills,fAttrs=f.attrs;
  S=Object.assign(f,d);S.skills=Object.assign(fSkills,d.skills||{});
  S.attrs=Object.assign(fAttrs,d.attrs||{});S.hiddenParts=d.hiddenParts||{};S.buff=d.buff||null;
- S.storePhase=d.storePhase||0;S.scrapPhase=d.scrapPhase||0;S.scrapped=d.scrapped||0;S.skillPhases=d.skillPhases||{};mergeLegacyStores(d.stores);S.packSort=d.packSort||"name";S.packView=["ledger","grid"].includes(d.packView)?d.packView:"ledger";S.testSpeed=[1,5,20].includes(d.testSpeed)?d.testSpeed:5;S.equipped=d.equipped||{};S.toolSlots=d.toolSlots||{};S.helper=d.helper||null;S.surveyExam=!!d.surveyExam;S.hp=(d.hp==null?null:d.hp);S.selEnemy=d.selEnemy||"bramble_boar";S.kills=d.kills||0;S.gearItems=Array.isArray(d.gearItems)?d.gearItems:[];S.materialGrades=d.materialGrades||{};S.starterDismissed=(d.starterDismissed!=null?!!d.starterDismissed:(d.totalActions||0)>50);S.passive=Object.assign({trapping:null,sailing:null},d.passive||{});S.graded=d.graded||null;S.gradeUseBest=d.gradeUseBest||{};S.rareFound=d.rareFound||{};S.rarePity=d.rarePity||{};S.worldrootPlanted=!!d.worldrootPlanted;S.helper2=d.helper2||null;S.townLots=d.townLots||null;S.ascension=d.ascension||{count:0,boons:{},lastAt:0};ensureFirstHourState(d);ensureAscensionState();ensureRoleState();ensureGearInstances();ensureToolSlots();migrateGrades();ensureRareState();ensureExchangeState();ensureKeeperState();ensureBoundaryState(d);ensurePackHelpState(d);}catch(e){}}
+ S.storePhase=d.storePhase||0;S.scrapPhase=d.scrapPhase||0;S.scrapped=d.scrapped||0;S.skillPhases=d.skillPhases||{};mergeLegacyStores(d.stores);S.packSort=d.packSort||"name";S.packView=["ledger","grid"].includes(d.packView)?d.packView:"ledger";S.testSpeed=[1,5,20].includes(d.testSpeed)?d.testSpeed:5;S.equipped=d.equipped||{};S.toolSlots=d.toolSlots||{};S.helper=d.helper||null;S.surveyExam=!!d.surveyExam;S.hp=(d.hp==null?null:d.hp);S.selEnemy=d.selEnemy||"bramble_boar";S.kills=d.kills||0;S.gearItems=Array.isArray(d.gearItems)?d.gearItems:[];S.materialGrades=d.materialGrades||{};S.starterDismissed=(d.starterDismissed!=null?!!d.starterDismissed:(d.totalActions||0)>50);S.passive=Object.assign({trapping:null,sailing:null},d.passive||{});S.graded=d.graded||null;S.gradeUseBest=d.gradeUseBest||{};S.rareFound=d.rareFound||{};S.rarePity=d.rarePity||{};S.worldrootPlanted=!!d.worldrootPlanted;S.helper2=d.helper2||null;S.townLots=d.townLots||null;S.ascension=d.ascension||{count:0,boons:{},lastAt:0};ensureFirstHourState(d);ensureAscensionState();ensureRoleState();ensureGearInstances();ensureToolSlots();migrateGrades();ensureRareState();ensureExchangeState();ensureKeeperState();ensureBoundaryState(d);ensurePackHelpState(d);ensureExpeditionState(d);}catch(e){}}
 /* ===== Maths ===== */
 /* v0.9.1 pacing (audit §15): gentler curve through Era I/II threshold
    (target ~30-45 min at 1x for Era I loops); old increments after 16. */
@@ -3583,10 +3609,12 @@ function tick(){ensurePassive();const now=Date.now();let dt=(now-lastTick)/1000;
  if(S.running&&a){S.progress+=dt/a.time;
   while(S.progress>=1){S.progress-=1;completeAction(a);if(!S.running){S.progress=0;break;}}}
  if(S.helper&&S.helper.running&&helperUnlocked()){const ha=currentActionFor(S.helper.post,S.helper.mat);
-  if(ha){S.helper.progress=(S.helper.progress||0)+dt/ha.time;
+  if(ha&&ha.kind==="combat")S.helper.running=false; /* expeditions are yours alone */
+  else if(ha){S.helper.progress=(S.helper.progress||0)+dt/ha.time;
    while(S.helper.progress>=1){S.helper.progress-=1;completeAction(ha,true);if(!S.helper.running){S.helper.progress=0;break;}}}}
  if(S.helper2&&S.helper2.running&&helper2Unlocked()){const ha=currentActionFor(S.helper2.post,S.helper2.mat);
-  if(ha){S.helper2.progress=(S.helper2.progress||0)+dt/ha.time;
+  if(ha&&ha.kind==="combat")S.helper2.running=false;
+  else if(ha){S.helper2.progress=(S.helper2.progress||0)+dt/ha.time;
    while(S.helper2.progress>=1){S.helper2.progress-=1;completeAction(ha,true);if(!S.helper2.running){S.helper2.progress=0;break;}}}}
  if(now-(tick._fhAt||0)>=1000){tick._fhAt=now;checkFirstHour();}renderDynamic(a);if(typeof updateTownAmbience==="function")updateTownAmbience();}
 let quietReturnLine="";
@@ -3638,6 +3666,93 @@ const ENEMIES=[
  {id:"first_beast_foe",name:"The First Beast",icon:"🦁",terrain:"📐 Dig site",lvl:95,hp:3200,dmg:70,def:40,acc:85,xp:2800,time:12,guardian:true,loot:{soul_remnants:2,hearts:2,expedition_relic:2}},
 ];
 const ENEMY=Object.fromEntries(ENEMIES.map(e=>[e.id,e]));
+
+/* ===== v1.46 Expedition rework (Sanctuary-native) =====
+   Zones are the plot-edge terrains; the sanctuary itself stays peaceful,
+   no raids. Styles train the four attributes. Auto-eat defaults to the
+   cheapest adequate food so best rations are never wasted by default.
+   Stop conditions (kill target, queue, stop-at-level, defeat, leave)
+   are honoured in completeCombat; offline work never fights. */
+const EXPEDITION_ZONES=[
+ {id:"forest",icon:"🌲",name:"Forest edge",terrain:"🌲 Forest edge"},
+ {id:"river",icon:"〰️",name:"River",terrain:"〰️ River"},
+ {id:"fields",icon:"🌾",name:"Fields",terrain:"🌾 Fields"},
+ {id:"mines",icon:"⛏️",name:"Mines",terrain:"⛏️ Mines"},
+ {id:"digsite",icon:"📐",name:"Dig site",terrain:"📐 Dig site"}];
+const ATTACK_STYLES={
+ balanced:{icon:"⚖️",name:"Balanced",attr:null,desc:"No trade-off."},
+ heavy:{icon:"💪",name:"Heavy blows",attr:"strength",desc:"+25% damage, −8 accuracy · trains Strength"},
+ swift:{icon:"🎯",name:"Swift strikes",attr:"dexterity",desc:"+12 accuracy, +5 crit, −10% damage · trains Dexterity"},
+ enduring:{icon:"🫁",name:"Enduring guard",attr:"stamina",desc:"+4 defence, −10% damage, mend 1 HP/round · trains Stamina"},
+ arcane:{icon:"🔮",name:"Arcane focus",attr:"focus",desc:"+15 crit, +4 accuracy, −5% damage · trains Focus"}};
+function ensureExpeditionState(d){
+ const src=(d&&d.expedition&&typeof d.expedition==="object")?d.expedition
+  :(S.expedition&&typeof S.expedition==="object"?S.expedition:null);
+ const e=src||{}; /* normalize in place: callers hold this reference across a round */
+ Object.assign(e,{
+  style:ATTACK_STYLES[e.style]?e.style:"balanced",
+  zone:EXPEDITION_ZONES.some(z=>z.id===e.zone)?e.zone:"forest",
+  targetKills:Math.max(0,Math.min(999,Math.floor(e.targetKills||0))),
+  killsThisRun:Math.max(0,e.killsThisRun||0),
+  stopAtLevel:Math.max(0,Math.min(100,e.stopAtLevel||0)),
+  autoEatPct:[0,25,35,50].includes(e.autoEatPct)?e.autoEatPct:35,
+  foodMode:e.foodMode==="best"?"best":"cheapest",
+  queue:Array.isArray(e.queue)?e.queue.filter(id=>ENEMY[id]).slice(0,5):[],
+  foeKills:(e.foeKills&&typeof e.foeKills==="object")?e.foeKills:{},
+  styleKills:(e.styleKills&&typeof e.styleKills==="object")?e.styleKills:{},
+  defeats:Math.max(0,e.defeats||0),
+  log:Array.isArray(e.log)?e.log.slice(0,5):[]});
+ S.expedition=e;return e;}
+function foeLocked(e){return levelOf("combat")<e.lvl-1||(e.guardian&&!S.surveyExam);}
+function foeLockWhy(e){return e.guardian&&!S.surveyExam
+ ?"🔒 Walk the boundary first (Surveying exam)":"🔒 Reach Combat level "+e.lvl;}
+function foeFamiliarity(id){const n=ensureExpeditionState().foeKills[id]||0;
+ return n>=200?"Known by heart":n>=50?"Well known":n>=10?"Known by hand":n>=1?"Met":"Unmet";}
+function hitChanceVs(e,st){st=st||combatStats();
+ let acc=st.acc-(e.night&&!(S.inv.torch>0)?15:0);
+ const rangedInst=equippedInstances().find(g=>MAT[g.id]&&MAT[g.id].ranged);
+ if(rangedInst&&(S.inv[MAT[rangedInst.id].ranged]||0)<=0)acc-=20;
+ return Math.max(20,Math.min(95,acc-e.lvl));}
+function foeEstimate(e){const st=combatStats();
+ const perRound=hitChanceVs(e,st)/100*Math.max(1,st.dmg-e.def)*(1+st.crit/100);
+ const rounds=Math.max(1,Math.ceil(e.hp/Math.max(0.1,perRound)));
+ const secs=Math.round(rounds*actionTime(e.time,"combat",null)*testSpeed());
+ return{rounds,secs,hit:hitChanceVs(e,st)};}
+const HEAL_FOODS=[["pickles",15],["smoked_fish",20],["salted_game",25],["field_dressing",28],
+ ["potion",30],["field_ration",35],["herbal_poultice",40],["star_honey",45],["elixir",50],
+ ["suture_kit",55],["hearty_ration",60],["elixir_dressing",90],["salve",25]];
+function heldFoods(){return HEAL_FOODS.filter(([id])=>(S.inv[id]||0)>0)
+ .map(([id,n])=>({id,n,held:S.inv[id]})).sort((a,b)=>a.n-b.n);}
+function pickFood(needed){const foods=heldFoods();if(!foods.length)return null;
+ const ex=ensureExpeditionState();
+ if(ex.foodMode==="best")return foods[foods.length-1];
+ return foods.find(f=>f.n>=(needed||0))||foods[0];} /* cheapest adequate, else cheapest */
+function eatFood(auto){const ex=ensureExpeditionState();
+ const need=Math.max(0,Math.ceil(maxHp()*ex.autoEatPct/100)-curHp()+1);
+ const f=pickFood(auto?need:Math.max(1,maxHp()-curHp()));
+ if(!f)return null;
+ const spent=spendItem(f.id,1);
+ const healed=Math.round(f.n*(0.9+0.1*spent.avgIndex));
+ S.hp=Math.min(maxHp(),Math.max(0,S.hp||0)+healed);
+ return{id:f.id,healed};}
+function expeditionLog(line){const ex=ensureExpeditionState();
+ ex.log.unshift(line);ex.log=ex.log.slice(0,5);}
+function startFoe(id){const e=ENEMY[id];if(!e)return{ok:false,reason:"No such foe."};
+ if(foeLocked(e))return{ok:false,reason:foeLockWhy(e)};
+ const ex=ensureExpeditionState();
+ S.selPost="combat";S.selEnemy=id;S.selMat=id;S.enemyHp=e.hp;S.progress=0;S.running=true;
+ ex.zone=(EXPEDITION_ZONES.find(z=>z.terrain===e.terrain)||{}).id||ex.zone;
+ let trapNote="";
+ if((S.inv.trap||0)>0){const spent=spendItem("trap",1);
+  const strike=Math.max(1,Math.round(e.hp*0.15*(0.9+0.1*spent.avgIndex)));
+  S.enemyHp=Math.max(1,S.enemyHp-strike);trapNote="🪤 Trap sprung — opening strike "+strike+"!";}
+ expeditionLog(e.icon+" Ventured against "+e.name+".");
+ save();return{ok:true,enemy:e,trapNote};}
+function leaveExpedition(reason){S.running=false;S.progress=0;S.enemyHp=null;
+ const ex=ensureExpeditionState();ex.killsThisRun=0;
+ expeditionLog("🏠 "+(reason||"Came home to the sanctuary."));
+ save();}
+
 function combatStats(){ensureRoleState();let dmg=2,def=0,acc=50;
  for(const inst of equippedInstances()){dmg+=inst.roll.dmg||0;def+=inst.roll.def||0;acc+=inst.roll.acc||0;}
  dmg+=Math.round((S.attrs.strength-1)*1.5)+Math.floor(levelOf("combat")/2);
@@ -3649,12 +3764,16 @@ function combatStats(){ensureRoleState();let dmg=2,def=0,acc=50;
   const dr=GUILD_DRILLS[S.roles.guild.drill];
   if(dr.dmg)dmg=Math.max(1,Math.round(dmg*(1+dr.dmg)));
   if(dr.def)def+=dr.def;if(dr.acc)acc+=dr.acc;}
- return{dmg,def,acc,crit:Math.min(75,5+(S.attrs.focus-1)*2+(S.inv.rune>0?5:0)+sb.crit)};}
+ let crit=5+(S.attrs.focus-1)*2+(S.inv.rune>0?5:0)+sb.crit;
+ const style=ensureExpeditionState().style;
+ if(style==="heavy"){dmg=Math.max(1,Math.round(dmg*1.25));acc-=8;}
+ else if(style==="swift"){dmg=Math.max(1,Math.round(dmg*0.9));acc+=12;crit+=5;}
+ else if(style==="enduring"){dmg=Math.max(1,Math.round(dmg*0.9));def+=4;}
+ else if(style==="arcane"){dmg=Math.max(1,Math.round(dmg*0.95));acc+=4;crit+=15;}
+ return{dmg,def,acc,crit:Math.min(75,crit)};}
 function maxHp(){return 30+(S.attrs.stamina-1)*12+levelOf("combat")*4;}
 function curHp(){if(S.hp==null)S.hp=maxHp();return Math.min(S.hp,maxHp());}
-function healItem(){ // Cooking/Preservation/Alchemy are the required healing chain
- const table=[["elixir_dressing",90],["suture_kit",55],["herbal_poultice",40],["field_dressing",28],["star_honey",45],["hearty_ration",60],["field_ration",35],["salted_game",25],["smoked_fish",20],["pickles",15],["potion",30],["salve",25],["elixir",50]];
- for(const[id,n]of table)if((S.inv[id]||0)>0)return{id,n};return null;}
+function healItem(){return pickFood(0);} /* cheapest held heal by default */
 function combatRound(e){
  const st=combatStats();let notes=[];
  let acc=st.acc-(e.night&&!(S.inv.torch>0)?15:0); // Firemaking torches vs night foes
@@ -3676,11 +3795,18 @@ function combatRound(e){
  const taken=foeHit?Math.max(0,e.dmg-Math.floor(st.def/2)+Math.round(Math.random()*2-1)):0;
  return{hit,dealt,taken,hitChance,notes};}
 function completeCombat(a,helper){
- const e=a.enemy;const r=combatRound(e);
+ const e=a.enemy;const ex=ensureExpeditionState();const r=combatRound(e);
  S.hp=Math.max(0,curHp()-r.taken);
+ if(ex.style==="enduring"&&S.hp>0)S.hp=Math.min(maxHp(),S.hp+1);
  if(r.dealt>0)S.enemyHp=Math.max(0,(S.enemyHp==null?e.hp:S.enemyHp)-r.dealt);
  SESSION.actions++;
- if(S.enemyHp<=0){S.enemyHp=null;S.kills=(S.kills||0)+1;const contractNote=(typeof contractKill==="function")?contractKill(e.id):null;
+ if(S.enemyHp<=0){S.enemyHp=null;S.kills=(S.kills||0)+1;
+  ex.foeKills[e.id]=(ex.foeKills[e.id]||0)+1;ex.killsThisRun++;
+  const styleDef=ATTACK_STYLES[ex.style];
+  if(styleDef&&styleDef.attr){ex.styleKills[ex.style]=(ex.styleKills[ex.style]||0)+1;
+   if(ex.styleKills[ex.style]%50===0){S.attrs[styleDef.attr]++;
+    expeditionLog(styleDef.icon+" "+styleDef.name+" training: "+styleDef.attr+" +1 (now "+S.attrs[styleDef.attr]+").");}}
+  const contractNote=(typeof contractKill==="function")?contractKill(e.id):null;
   const lootTxt=[];
   for(const[id,n]of Object.entries(e.loot)){const g=rollGrade("combat",null,id);
    const got=gain(id,n+(GRADES.indexOf(g)>=3?1:0),g.name);
@@ -3695,21 +3821,51 @@ function completeCombat(a,helper){
    else S.hiddenParts[pid]=(S.hiddenParts[pid]||0)+1;}
   const xpGain=Math.round(e.xp*bonuses("combat",null).xpMult);SESSION.xp+=xpGain;
   addXp("combat",xpGain);rollRareDrops("combat",{});const mk=awardMarks(Math.max(1,Math.round(e.lvl/3))+(e.guardian?10:0),"expedition");rollDiscovery("surveying");revealParts();
+  expeditionLog("⚔️ "+e.name+" defeated · +"+xpGain+" XP · 🪙 +"+fmtMarks(mk)+(lootTxt.length?" · "+lootTxt.join(", "):""));
   toast("⚔️ "+e.name+" defeated!"+(contractNote?" 🛡️ Contract "+contractNote.progress+"/"+contractNote.contract.need+(contractNote.done?" — claim at the Guild!":""):"")+" +"+xpGain+" Combat XP · 🪙 +"+fmtMarks(mk)+" Marks"+(lootTxt.length?" · "+lootTxt.join(", "):""));
   if(helper)S.helper.running=false; // helper rests after a kill; reassign to continue
- }else if(S.hp<=0){
-  const h=healItem();
-  if(h){const spent=spendItem(h.id,1);
-   const healed=Math.round(h.n*(0.9+0.1*spent.avgIndex)); // F ration 90%, SSS 170%
-   S.hp=Math.min(maxHp(),healed);
-   toast("🍱 Knocked back — ate "+MAT[h.id].name+", healed "+healed+" HP. Expedition continues.");}
-  else{S.running=false;if(helper)S.helper.running=false;S.hp=Math.ceil(maxHp()/4);
-   toast("💤 Driven home to the sanctuary to recover. Cook or pack rations/potions before the next expedition.");}
+  else if(ex.stopAtLevel>0&&levelOf("combat")>=ex.stopAtLevel){
+   leaveExpedition("Stopped at Combat level "+levelOf("combat")+" as set.");
+   setTimeout(()=>toast("🎯 Stop-at-level reached — Combat Lv "+levelOf("combat")+". Home to rest."),700);}
+  else if(ex.targetKills>0&&ex.killsThisRun>=ex.targetKills){
+   if(ex.queue.length){const nextId=ex.queue.shift();ex.killsThisRun=0;
+    const started=startFoe(nextId);
+    setTimeout(()=>toast(started.ok?"🎯 Target met — next in queue: "+started.enemy.icon+" "+started.enemy.name
+     :"🎯 Target met. Queue: "+started.reason),700);
+    if(!started.ok)leaveExpedition("Kill target met.");}
+   else{leaveExpedition("Kill target met ("+ex.targetKills+").");
+    setTimeout(()=>toast("🎯 Kill target met — home to rest. Set a new target or queue a foe to continue."),700);}}
+  else S.enemyHp=e.hp; /* next foe of the same kind steps up */
+ }else if(S.hp<=0||(ex.autoEatPct>0&&curHp()<=maxHp()*ex.autoEatPct/100)){
+  const eaten=ex.autoEatPct>0?eatFood(true):null;
+  if(eaten&&S.hp>0){
+   const xpGain=Math.max(2,Math.round(e.xp/6));SESSION.xp+=xpGain;addXp("combat",xpGain);
+   expeditionLog("🍱 Auto-ate "+MAT[eaten.id].name+" (+"+eaten.healed+" HP, cheapest adequate).");
+   toast("🍱 Auto-ate "+MAT[eaten.id].icon+" "+MAT[eaten.id].name+" +"+eaten.healed+" HP — expedition continues.");}
+  else if(S.hp<=0){ /* defeat: home to recover, no permadeath, nothing lost */
+   ex.defeats++;if(helper)S.helper.running=false;
+   S.hp=Math.ceil(maxHp()/4);
+   leaveExpedition("Driven home by "+e.name+" to recover.");
+   toast("💤 Defeated by "+e.name+" — carried home to the sanctuary to recover. Nothing lost; cook or pack rations before venturing again.");}
+  else{const xpGain=Math.max(2,Math.round(e.xp/6));SESSION.xp+=xpGain;addXp("combat",xpGain);
+   toast("⚔️ "+(r.hit?"Hit "+e.name+" for "+r.dealt:"Missed "+e.name)+(r.taken?" · took "+r.taken:" · untouched")+" · foe "+S.enemyHp+"/"+e.hp+" HP · ⚠️ no food to auto-eat");}
  }else{
   const xpGain=Math.max(2,Math.round(e.xp/6));SESSION.xp+=xpGain;addXp("combat",xpGain);
   toast("⚔️ "+(r.hit?"Hit "+e.name+" for "+r.dealt:"Missed "+e.name)+(r.taken?" · took "+r.taken:" · untouched")+" · foe "+S.enemyHp+"/"+e.hp+" HP"+(r.notes.length?" · "+r.notes.join(", "):""));
  }
- save();}
+ updateFightScene();save();}
+function updateFightScene(){try{
+ const e=ENEMY[S.selEnemy];if(!e)return;
+ const yb=$("fightYouBar"),fb=$("fightFoeBar"),yt=$("fightYouHp"),ft=$("fightFoeHp");
+ if(yb){yb.style.width=Math.max(0,Math.min(100,100*curHp()/maxHp()))+"%";
+  yb.parentElement.classList.toggle("low",curHp()<=maxHp()*0.35);}
+ if(yt)yt.textContent=curHp()+"/"+maxHp()+" HP";
+ const foeHp=S.enemyHp==null?e.hp:S.enemyHp;
+ if(fb)fb.style.width=Math.max(0,Math.min(100,100*foeHp/e.hp))+"%";
+ if(ft)ft.textContent=foeHp+"/"+e.hp+" HP";
+ const lg=$("fightLog");const ex=ensureExpeditionState();
+ if(lg&&ex.log.length)lg.innerHTML=ex.log.map(x=>"<li>"+x+"</li>").join("");
+}catch(err){}}
 function combatHtml(){const lv=levelOf("combat"),st=combatStats();
  let h='<div class="skillhead combat"><div class="row" style="justify-content:flex-start">'+
   '<div class="medallion"><b>'+lv+'</b><span>LEVEL</span></div><div>'+
@@ -3736,23 +3892,139 @@ function combatHtml(){const lv=levelOf("combat"),st=combatStats();
    ["🩺 Medicine","dressings auto-used to heal; companion care"],
    ["🐝 Beekeeping","honey heals, wax seals enchanting, candles light night work"]]
    .map(x=>'<div class="row logline"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("")+'</details></div>';
- const heal=healItem();
- h+='<div class="item"><span>❤️ <b>'+curHp()+'/'+maxHp()+' HP</b><br><span class="sub">'+
-  (heal?"Next heal ready: "+MAT[heal.id].icon+" "+MAT[heal.id].name+" (+"+heal.n+" HP, auto-eaten when knocked back)"
-       :"⚠️ No rations/potions carried — cook, preserve or brew before venturing far.")+
-  ((S.inv.trap||0)>0?" · 🪤 trap carried (opening strike)":"")+
-  ((S.inv.arrows||0)>0?" · 🏹 "+S.inv.arrows+" arrows":"")+'</span></span>'+
-  '<button class="small" id="restBtn">Rest at hearth</button></div>';
- h+="<h2>Expedition foes · "+ENEMIES.filter(e=>lv>=e.lvl-1).length+" of "+ENEMIES.length+" unlocked</h2><div class='list'>"+
-  ENEMIES.map(e=>{const locked=lv<e.lvl-1||(e.guardian&&!S.surveyExam);
-   const lockWhy=e.guardian&&!S.surveyExam?"🔒 Walk the boundary first":("🔒 Reach Combat level "+e.lvl);
-   return '<div class="item'+(S.selEnemy===e.id?" sel":"")+'"><span>'+e.icon+" <b>"+e.name+"</b> "+
-    ' '+eraPill(enemyEra(e))+
-    '<span class="sub">'+e.terrain+" · Lv "+e.lvl+" · "+e.hp+" HP · dmg "+e.dmg+" · def "+e.def+(e.night?" · 🌙 night foe":"")+"</span>"+
-    '<br><span class="sub">Loot: '+Object.entries(e.loot).map(([id,n])=>MAT[id].icon+" "+MAT[id].name+" ×"+n).join(", ")+
-    (locked?" · "+lockWhy:"")+'</span></span>'+
-    '<button class="small" data-enemy="'+e.id+'" '+(locked?"disabled":"")+'>Venture</button></div>';}).join("")+"</div>";
+ const ex=ensureExpeditionState();
+ const foe=ENEMY[S.selEnemy]||ENEMIES[0];
+ const foeHp=S.enemyHp==null?foe.hp:S.enemyHp;
+ const fighting=S.running&&S.selPost==="combat";
+ const est=foeEstimate(foe);
+ const foods=heldFoods();
+ h+="<div class='fightScene"+(fighting?" live":"")+"'><div class='versus'>"
+  +"<div class='who'><span class='face'>🏮</span><b>You</b>"
+  +"<div class='hpBar"+(curHp()<=maxHp()*0.35?" low":"")+"'><i id='fightYouBar' style='width:"
+  +Math.max(0,Math.min(100,100*curHp()/maxHp()))+"%'></i></div>"
+  +"<span class='sub' id='fightYouHp'>"+curHp()+"/"+maxHp()+" HP</span></div>"
+  +"<div><b>"+(fighting?"⚔️":"🌱")+"</b><div class='sub'>"+(fighting?"fighting":"at the gate")+"</div></div>"
+  +"<div class='who'><span class='face'>"+foe.icon+"</span><b>"+foe.name+"</b>"
+  +"<div class='hpBar foe'><i id='fightFoeBar' style='width:"
+  +Math.max(0,Math.min(100,100*foeHp/foe.hp))+"%'></i></div>"
+  +"<span class='sub' id='fightFoeHp'>"+foeHp+"/"+foe.hp+" HP · Lv "+foe.lvl+"</span></div></div>"
+  +"<div class='glanceChips'>"+gchip("next","⚔️ dmg "+st.dmg)+gchip("next","🛡️ def "+st.def)
+  +gchip("next","🎯 acc "+st.acc+" · hit "+est.hit+"%")+gchip("warm","✨ crit "+st.crit+"%")
+  +gchip("ok","⏱️ ~"+est.secs+"s/kill · "+est.rounds+" rounds")
+  +gchip(ex.targetKills?"warm":"next","🎯 "+(ex.targetKills?ex.killsThisRun+"/"+ex.targetKills+" kills":"∞ kills"))
+  +(ex.stopAtLevel?gchip("warm","🛑 stop Lv "+ex.stopAtLevel):"")
+  +(ex.queue.length?gchip("next","⏭️ next: "+ex.queue.map(id=>ENEMY[id].icon).join(" ")):"")
+  +"</div>"
+  +"<div class='sub'>Style — trains its attribute every 50 style kills:</div>"
+  +"<div class='styleChips' role='group' aria-label='Attack style'>"
+  +Object.entries(ATTACK_STYLES).map(([id,s])=>"<button data-style='"+id+"' class='"
+   +(ex.style===id?"on":"")+"' aria-pressed='"+(ex.style===id)+"'>"+s.icon+" "+s.name
+   +"<small>"+s.desc+"</small></button>").join("")+"</div>"
+  +"<div class='sub'>🍱 Food: "+(foods.length?foods.map(f=>MAT[f.id].icon+" ×"+f.held+" (+"+f.n+")").join(" · ")
+     :"⚠️ none carried — cook, preserve or brew before venturing far")
+  +" · auto-eat "+(ex.autoEatPct?("at ≤"+ex.autoEatPct+"% HP, "+(ex.foodMode==="best"?"best first":"cheapest adequate first")):"off")
+  +((S.inv.trap||0)>0?" · 🪤 trap ×"+S.inv.trap+" (opening strike)":"")
+  +((S.inv.arrows||0)>0?" · 🏹 "+S.inv.arrows+" arrows":"")+"</div>"
+  +"<div class='fightChips' role='group' aria-label='Auto-eat threshold'>"
+  +[0,25,35,50].map(p=>"<button data-autoeat='"+p+"' class='"+(ex.autoEatPct===p?"on":"")
+   +"'>"+(p?"🍱 ≤"+p+"%":"🍱 Off")+"</button>").join("")
+  +"<button data-foodmode='1' class='"+(ex.foodMode==="best"?"on":"")+"'>"
+  +(ex.foodMode==="best"?"🍱 Best first":"🍱 Cheapest first")+"</button></div>"
+  +"<div class='fightChips' role='group' aria-label='Kill target and stop level'>"
+  +[0,1,5,10,25].map(n=>"<button data-target='"+n+"' class='"+(ex.targetKills===n?"on":"")
+   +"'>🎯 "+(n?"×"+n:"∞")+"</button>").join("")
+  +[0,1,5].map(n=>{const v=n?Math.min(100,lv+n):0;
+    return "<button data-stoplevel='"+v+"' class='"+(ex.stopAtLevel===v?"on":"")
+    +"'>🛑 "+(n?"Lv "+v:"no stop")+"</button>";}).join("")+"</div>"
+  +"<div class='fightBtns'>"
+  +(fighting?"<button class='small' data-leave='1'>🏠 Leave — come home</button>"
+    :"<button class='small primary' data-enemy='"+foe.id+"' "+(foeLocked(foe)?"disabled":"")
+     +">⚔️ Fight "+foe.name+"</button>")
+  +"<button class='small ghostBtn' data-eat='1' "+(foods.length&&curHp()<maxHp()?"":"disabled")+">🍱 Eat now</button>"
+  +"<button class='small ghostBtn' id='restBtn'>🔥 Rest at hearth</button>"
+  +(ex.queue.length?"<button class='small ghostBtn' data-clearqueue='1'>⏭️ Clear queue ("+ex.queue.length+")</button>":"")
+  +"</div>"
+  +(ex.log.length?"<ul class='fightLog' id='fightLog'>"+ex.log.map(x=>"<li>"+x+"</li>").join("")+"</ul>":"")
+  +"</div>";
+ h+="<h2>🧭 Expedition zones — from the plot edge</h2>"
+  +"<div class='zoneChips' role='group' aria-label='Expedition zone'>"
+  +EXPEDITION_ZONES.map(z=>{const foes=ENEMIES.filter(e=>e.terrain===z.terrain);
+    const open=foes.filter(e=>!foeLocked(e)).length;
+    return "<button data-zone='"+z.id+"' class='"+(ex.zone===z.id?"on":"")+"' aria-pressed='"+(ex.zone===z.id)+"'>"
+     +z.icon+" "+z.name+"<small>"+open+"/"+foes.length+" foes · Lv "
+     +Math.min(...foes.map(e=>e.lvl))+"–"+Math.max(...foes.map(e=>e.lvl))+"</small></button>";}).join("")
+  +"</div>";
+ const zone=EXPEDITION_ZONES.find(z=>z.id===ex.zone)||EXPEDITION_ZONES[0];
+ h+="<h2>"+zone.icon+" "+zone.name+" foes</h2>"
+  +ENEMIES.filter(e=>e.terrain===zone.terrain).map(e=>{
+   const locked=foeLocked(e);const fe=foeEstimate(e);
+   const kills=ex.foeKills[e.id]||0;
+   const state=fighting&&S.selEnemy===e.id?"⚔️ Fighting":locked?foeLockWhy(e):"✓ Ready";
+   return "<div class='foeCard"+(S.selEnemy===e.id?" sel":"")+(locked?" locked":"")+"'>"
+    +"<div class='foeHead'><span style='font-size:30px'>"+e.icon+"</span><span class='nm'><b>"+e.name+"</b>"
+    +"<span class='sub'>Lv "+e.lvl+" · "+e.hp+" HP · dmg "+e.dmg+" · def "+e.def
+    +(e.night?" · 🌙 night":"")+(e.guardian?" · 🏺 guardian":"")+"</span></span>"
+    +eraPill(enemyEra(e))+"<span class='pill"+(locked?"":" on")+"'>"+state+"</span></div>"
+    +"<div class='glanceChips'>"+gchip("next","🎯 hit "+fe.hit+"%")
+    +gchip("ok","⏱️ ~"+fe.secs+"s/kill")
+    +gchip(kills?"warm":"next","🏆 ×"+kills+" · "+foeFamiliarity(e.id))
+    +gchip("next","🪙 +"+fmtMarks(awardMarksPreview(e))+" Marks/kill")+"</div>"
+    +"<span class='sub'>Drops: "+Object.entries(e.loot).map(([id,n])=>MAT[id].icon+" "+MAT[id].name+" ×"+n).join(", ")
+    +" · 🦴 parts by Scavenging · 🌟 rares by pity, as ever</span>"
+    +"<div class='fightBtns'><button class='small"+(locked?"":" primary")+"' data-enemy='"+e.id+"' "
+    +(locked?"disabled":"")+">⚔️ Fight</button>"
+    +"<button class='small ghostBtn' data-queue='"+e.id+"' "+(locked||ex.queue.length>=5?"disabled":"")
+    +">⏭️ Queue"+(ex.queue.includes(e.id)?" ("+ex.queue.filter(x=>x===e.id).length+")":"")+"</button>"
+    +"<button class='small ghostBtn' data-foedetail='"+e.id+"'>Details ›</button></div>"
+    +(foeDetailId===e.id?"<p class='sub'>"+e.icon+" <b>"+e.name+"</b> — "+foeFamiliarity(e.id)
+      +" ("+kills+" victories). ~"+fe.rounds+" rounds at your current style and gear; "
+      +"foe hits for ~"+Math.max(0,e.dmg-Math.floor(st.def/2))+" through your defence. "
+      +(e.night?"🌙 Night foe: −15 accuracy without a torch (Firemaking). ":"")
+      +(e.guardian?"🏺 Guardian: the boundary must be walked first. ":"")
+      +"Set a kill target or queue above and the expedition runs itself — no tap loop. "
+      +"Defeat only sends you home to recover.</p>":"")
+    +"</div>";}).join("");
  return h;}
+let foeDetailId=null;
+function awardMarksPreview(e){return microRound((Math.max(1,Math.round(e.lvl/3))+(e.guardian?10:0))/10);}
+function wireCombat(el){if(!el||!el.querySelectorAll)return;
+ el.querySelectorAll("[data-enemy]").forEach(b=>b.onclick=()=>{
+  const r=startFoe(b.dataset.enemy);
+  toast(r.ok?"⚔️ Expedition — "+r.enemy.icon+" "+r.enemy.name+(r.trapNote?" · "+r.trapNote:"")
+   :"⚔️ "+r.reason);render();});
+ el.querySelectorAll("[data-zone]").forEach(b=>b.onclick=()=>{
+  ensureExpeditionState().zone=b.dataset.zone;save();render();});
+ el.querySelectorAll("[data-style]").forEach(b=>b.onclick=()=>{
+  const ex=ensureExpeditionState();ex.style=b.dataset.style;save();
+  toast(ATTACK_STYLES[ex.style].icon+" "+ATTACK_STYLES[ex.style].name+" — "+ATTACK_STYLES[ex.style].desc);
+  render();});
+ el.querySelectorAll("[data-autoeat]").forEach(b=>b.onclick=()=>{
+  ensureExpeditionState().autoEatPct=+b.dataset.autoeat;save();render();});
+ el.querySelectorAll("[data-foodmode]").forEach(b=>b.onclick=()=>{
+  const ex=ensureExpeditionState();
+  ex.foodMode=ex.foodMode==="best"?"cheapest":"best";save();render();});
+ el.querySelectorAll("[data-target]").forEach(b=>b.onclick=()=>{
+  const ex=ensureExpeditionState();ex.targetKills=+b.dataset.target;ex.killsThisRun=0;
+  save();render();});
+ el.querySelectorAll("[data-stoplevel]").forEach(b=>b.onclick=()=>{
+  ensureExpeditionState().stopAtLevel=+b.dataset.stoplevel;save();render();});
+ el.querySelectorAll("[data-queue]").forEach(b=>b.onclick=()=>{
+  const ex=ensureExpeditionState();
+  if(ex.queue.length>=5){toast("⏭️ Queue full (5) — clear it or let it run.");return;}
+  ex.queue.push(b.dataset.queue);save();
+  toast("⏭️ Queued "+ENEMY[b.dataset.queue].icon+" "+ENEMY[b.dataset.queue].name
+   +(ex.targetKills?" — after the kill target, no tap loop.":" — set a kill target (🎯) and it follows automatically."));render();});
+ el.querySelectorAll("[data-clearqueue]").forEach(b=>b.onclick=()=>{
+  ensureExpeditionState().queue=[];save();render();});
+ el.querySelectorAll("[data-foedetail]").forEach(b=>b.onclick=()=>{
+  foeDetailId=foeDetailId===b.dataset.foedetail?null:b.dataset.foedetail;render();});
+ el.querySelectorAll("[data-eat]").forEach(b=>b.onclick=()=>{
+  const eaten=eatFood(false);
+  toast(eaten?"🍱 Ate "+MAT[eaten.id].icon+" "+MAT[eaten.id].name+" +"+eaten.healed+" HP"
+   :"🍱 No food carried.");save();render();});
+ el.querySelectorAll("[data-leave]").forEach(b=>b.onclick=()=>{
+  leaveExpedition("Came home from the expedition.");
+  toast("🏠 Home — the sanctuary is peaceful, as ever.");render();});}
 
 /* ===== Scrapyard (v0.7.2): break down gear from the SSS chase ===== */
 function gradeIndex(inst){const i=GRADES.findIndex(g=>g.name===inst.quality);return i<0?1:i;}
@@ -4884,9 +5156,9 @@ function wireGuild(el){if(!el)return;
   const r=claimContract();
   toast(r.ok?"🛡️ Contract complete: +🪙 "+fmtMarks(r.marks)+" · ⭐ +"+r.rep+" rep":"🛡️ "+r.reason);render();});
  el.querySelectorAll("[data-contract-go]").forEach(b=>b.onclick=()=>{
-  S.selPost="combat";S.selEnemy=b.dataset.contractGo;S.selMat=b.dataset.contractGo;
-  const e=ENEMY[b.dataset.contractGo];if(e)S.enemyHp=e.hp;
-  S.progress=0;S.running=true;save();render();});
+  const r=startFoe(b.dataset.contractGo);
+  toast(r.ok?"⚔️ Expedition — "+r.enemy.icon+" "+r.enemy.name:"⚔️ "+r.reason);
+  selectPost("combat",{tab:"work"});});
  el.querySelectorAll("[data-stance]").forEach(b=>b.onclick=()=>{
   const r=setStance(b.dataset.stance);toast(r.ok?r.stance.icon+" "+r.stance.name+" stance chosen.":"🛡️ "+r.reason);render();});
  el.querySelectorAll("[data-drill]").forEach(b=>b.onclick=()=>{
@@ -5628,7 +5900,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"× test";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.45 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.46 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -6188,7 +6460,7 @@ function renderPanel(){const el=$("panel");const post=S.selPost;
  else if(post==="storehouse"){el.innerHTML=storehouseHtml();}
  else if(post==="scrapyard"){el.innerHTML=scrapyardHtml();}
  else if(post==="guild"){el.innerHTML=guildHtml();}
- else if(post==="combat"){el.innerHTML=stepInHtml("combat")+guildHtml()+combatHtml();}
+ else if(post==="combat"){el.innerHTML=combatHtml()+stepInHtml("combat")+guildHtml();}
  else if(post==="trade"){el.innerHTML=distributionHtml()+exchangeHtml();}
  else{const lv=levelOf(post);
   el.innerHTML=placeHeaderHtml(post)+((post==="firemaking"||post==="cooking")?roomByFireHtml():"")+(post==="smithing"?forgeHtml():post==="cooking"?kitchenHtml():post==="astronomy"?observatoryHtml():post==="crafting"?workshopHtml():"")+
@@ -6242,12 +6514,7 @@ function renderPanel(){const el=$("panel");const post=S.selPost;
  el.querySelectorAll("[data-passive]").forEach(b=>b.onclick=()=>claimPassive(b.dataset.passive));
  el.querySelectorAll("[data-unlearned]").forEach(b=>b.onclick=()=>{const k=b.dataset.unlearned;unlearnedOpen[k]=!unlearnedOpen[k];renderPanel();});
  el.querySelectorAll("[data-mat]").forEach(b=>b.onclick=()=>{S.selMat=b.dataset.mat;S.progress=0;S.running=true;save();render();});
- el.querySelectorAll("[data-enemy]").forEach(b=>b.onclick=()=>{S.selPost="combat";S.selEnemy=b.dataset.enemy;S.selMat=b.dataset.enemy;
-  const e=ENEMY[b.dataset.enemy];S.enemyHp=e.hp;
-  if((S.inv.trap||0)>0){const spent=spendItem("trap",1);
-   const strike=Math.max(1,Math.round(e.hp*0.15*(0.9+0.1*spent.avgIndex)));S.enemyHp-=strike;
-   toast("🪤 Trap sprung — opening strike "+strike+" on "+e.name+"!");}
-  S.progress=0;S.running=true;save();render();});
+ /* foe buttons wired by wireCombat below */
  const rb=$("restBtn");if(rb)rb.onclick=()=>{S.hp=maxHp();S.running=false;save();render();toast("🔥 Rested at the hearth — HP full.");};
  el.querySelectorAll("[data-proc]").forEach(b=>b.onclick=()=>{S.selMat=b.dataset.proc;S.progress=0;S.running=true;save();render();});
  el.querySelectorAll("[data-buildskill]").forEach(b=>b.onclick=()=>buildSkillNext(b.dataset.buildskill));
@@ -6259,7 +6526,7 @@ function renderPanel(){const el=$("panel");const post=S.selPost;
  el.querySelectorAll("[data-bulkscrap]").forEach(b=>b.onclick=()=>uiBulkScrap(+b.dataset.bulkscrap));
  const oi=$("openInventoryBtn");if(oi)oi.onclick=()=>{ensureExchangeState();if(S.caches.length+S.cacheQueue.length>0)packTab="discoveries";openSheet(packHtml());wirePack();};
  if(post==="trade"){wireExchange(el);wireDistribution(el);}
- if(post==="guild"||post==="combat")wireGuild(el);
+ if(post==="guild"||post==="combat"){wireGuild(el);wireCombat(el);}
  if(post==="smithing")wireForge(el);
  if(post==="cooking")wireKitchen(el);
  if(post==="astronomy")wireObservatory(el);
@@ -6886,7 +7153,7 @@ function doAscend(){ensureAscensionState();
   marksEarned:S.marksEarned||0,marksSpent:S.marksSpent||0,
   cachesFound:S.cachesFound||0,cachesOpened:S.cachesOpened||0,
   ascension:S.ascension,testSpeed:S.testSpeed,packSort:S.packSort,gradeUseBest:S.gradeUseBest,
-  starterDismissed:true,created:S.created,packView:S.packView,boundary:(()=>{const old=ensureBoundaryState();const kept=defaultBoundary();kept.pieces=JSON.parse(JSON.stringify(old.pieces));kept.stories=Object.assign({},old.stories);kept.hallPoints=old.hallPoints;kept.hallDonated=old.hallDonated;return kept;})()};
+  starterDismissed:true,created:S.created,packView:S.packView,packHelp:S.packHelp,expedition:(()=>{const e=ensureExpeditionState();return{style:e.style,zone:e.zone,targetKills:0,killsThisRun:0,stopAtLevel:0,autoEatPct:e.autoEatPct,foodMode:e.foodMode,queue:[],foeKills:e.foeKills,styleKills:e.styleKills,defeats:e.defeats,log:[]};})(),boundary:(()=>{const old=ensureBoundaryState();const kept=defaultBoundary();kept.pieces=JSON.parse(JSON.stringify(old.pieces));kept.stories=Object.assign({},old.stories);kept.hallPoints=old.hallPoints;kept.hallDonated=old.hallDonated;return kept;})()};
  const f=fresh();S=f;
  S.mastery=keep.mastery;S.materialGrades=keep.materialGrades;S.rareFound=keep.rareFound;S.rarePity=keep.rarePity;
  S.lore=keep.lore;S.exchange.decor=keep.decor;S.townLots=keep.townLots;
@@ -6894,7 +7161,7 @@ function doAscend(){ensureAscensionState();
  S.cachesFound=keep.cachesFound;S.cachesOpened=keep.cachesOpened;
  S.ascension=keep.ascension;S.ascension.count=(S.ascension.count||0)+1;S.ascension.lastAt=Date.now();if(!S.ascension.palimpsest)S.ascension.palimpsest=[];S.ascension.palimpsest.push({at:Date.now(),homePhase:keep.homePhase||0,era:keep.eraRoman||'I',highest:keep.highestLabel||'',marksLifetime:S.marksEarned||0});
  S.testSpeed=keep.testSpeed;S.packSort=keep.packSort;S.gradeUseBest=keep.gradeUseBest;
- S.starterDismissed=true;S.created=keep.created;S.packView=keep.packView||"ledger";S.boundary=keep.boundary;ensureBoundaryState();S.firstHour={active:false,skipped:true,done:true,celebrated:{},seen:{}};
+ S.starterDismissed=true;S.created=keep.created;S.packView=keep.packView||"ledger";if(keep.packHelp)S.packHelp=keep.packHelp;if(keep.expedition)S.expedition=keep.expedition;S.boundary=keep.boundary;ensureBoundaryState();S.firstHour={active:false,skipped:true,done:true,celebrated:{},seen:{}};
  /* inventory/gear/levels/buildings/Marks reset by fresh(); First Spark
     uniqueness carries via rareFound; decorations carry, no power. */
  if(hasBoon("stone_age_memory")){
@@ -7587,7 +7854,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.45: New-player pack help — keeper inventory lesson, capacity at a glance, surplus above your keep-reserve with one-tap use / sell / scrap / distribute, and bulk selling that pays exactly what one-by-one pays. Save carries over.");
+ $("menuNews").onclick=()=>toast("📰 v1.46: Combat rework — expedition zones from the plot edge, foe cards, attribute attack styles, a fight scene with both HP bars, cheapest-first auto-eat, kill targets, queues and stop-at-level. The sanctuary stays peaceful; defeat sends you home. Save carries over.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
