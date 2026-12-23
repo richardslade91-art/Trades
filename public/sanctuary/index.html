@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.44</title>
+<title>Sanctuary v1.45</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -874,6 +874,39 @@ h2{margin:0 0 6px}
 .bjArt{width:100%;height:104px;object-fit:cover;object-position:center 58%;border-radius:13px;border:2px solid #cbbd9c;display:block;margin:7px 0}
 .bjStory{background:#fffdf4;border-left:5px solid var(--gold-foil,#c9a227);border-radius:10px;padding:9px 11px;margin:7px 0;font-style:italic}
 @media(max-width:420px){.bjSites{grid-template-columns:1fr 1fr}.bjPieces{grid-template-columns:repeat(4,1fr)}.bjSite{min-height:78px}}
+
+/* v1.45 pack help: glance cards, 48px targets, ember = actionable only */
+.packCapCard,.surplusCard,.packLesson,.packBeat{border:2px solid var(--line,#cbbd9c);border-radius:14px;background:var(--parchment,#fffaf0);padding:10px;margin:8px 0}
+.packCapCard.tight{border-color:#d99a3f}.packCapCard.full,.packCapCard.over{border-color:var(--berry,#a83f3f)}
+.packCapTop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.packCapTop b{font-size:17px}
+.packState{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:900;border:2px solid var(--line,#cbbd9c);background:#e7f2da;color:#2e4d20}
+.packState.tight{background:#fdeeda;border-color:#d99a3f;color:#7a4a12}
+.packState.full,.packState.over{background:#f7e0dc;border-color:var(--berry,#a83f3f);color:#7c2d22}
+.packCapCard .packBar{height:12px;margin:7px 0 5px}
+.packCapCard .packBar.tight i{background:linear-gradient(90deg,#c98a2d,#e8b64c)}
+.packHelpBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.packHelpBtns button,.surplusBtns button{min-height:48px;padding:8px 13px;font-size:14px}
+.packHelpBtns button.ghostBtn{background:var(--parchment-2,#f6edd8);color:var(--ink);border:2px solid var(--line,#cbbd9c)}
+.reserveChips{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
+.reserveChips::-webkit-scrollbar{display:none}
+.reserveChips button{flex:0 0 auto;min-height:48px;min-width:64px;border:2px solid var(--line,#cbbd9c);border-radius:99px;background:var(--parchment-2,#f6edd8);color:var(--ink);font:inherit;font-weight:800;cursor:pointer;padding:6px 12px}
+.reserveChips button.on{background:var(--pine-700,#245c43);border-color:var(--pine-700,#245c43);color:#fff}
+.surplusRow{border-top:1px solid var(--line-soft,#e3d5b8);padding:8px 0 2px}
+.surplusRow:first-of-type{border-top:0}
+.surplusHead{display:flex;align-items:center;gap:8px}
+.surplusHead .nm{flex:1;min-width:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.surplusHead .ct{flex:none;font-weight:900;text-align:right}
+.surplusHead .ct small{display:block;color:var(--ink-soft,#6b5a3e);font-weight:700}
+.surplusBtns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.surplusBtns button{flex:1 1 auto}
+.surplusBtns button.ghostBtn{background:var(--parchment-2,#f6edd8);color:var(--ink);border:2px solid var(--line,#cbbd9c)}
+.packLesson{border-left:6px solid var(--pine-700,#245c43)}
+.packBeat{border-left:6px solid var(--ember,#e08a2e)}
+.packHelpFold summary{cursor:pointer;font-weight:800;min-height:48px;display:flex;align-items:center;gap:8px}
+.eventually{font-size:14.5px;border-width:2px}
+.smallStackChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.smallStackChips button{min-height:48px;border:2px solid var(--line,#cbbd9c);border-radius:99px;background:var(--parchment-2,#f6edd8);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;padding:6px 12px}
 </style>
 </head>
 <body>
@@ -2797,7 +2830,7 @@ function fresh(){return{v:1,created:Date.now(),lastSeen:Date.now(),warmth:0,
  attrs:{strength:1,dexterity:1,stamina:1,focus:1},
  inv:{},mastery:{},firePhase:0,selPost:"woodcutting",selMat:"deadwood",
  action:null,progress:0,running:false,totalActions:0,hiddenParts:{},buff:null,
- storePhase:0,scrapPhase:0,scrapped:0,skillPhases:{},packSort:"name",packView:"ledger",testSpeed:1,equipped:{},toolSlots:{},helper:null,surveyExam:false,hp:null,selEnemy:"bramble_boar",kills:0,gearItems:[],materialGrades:{},graded:{},gradeUseBest:{},starterDismissed:false,firstHour:{active:true,skipped:false,done:false,celebrated:{},seen:{}},passive:{trapping:null,sailing:null},rareFound:{},rarePity:{},worldrootPlanted:false,helper2:null,marks:0,marksEarned:0,marksSpent:0,caches:[],cacheQueue:[],cachePity:0,cachesFound:0,cachesOpened:0,lore:[],exchange:{capacity:0,helperContractUntil:0,reforgeInsurance:0,pityBoost:0,decor:[],swift:0,keen:0,bounty:0,offlineCharter:0,cacheCharm:0,microV15:true,exactV151:true,services:{},townProjects:{}},keeper:{claimed:{}},roles:{guild:{rep:0,contracts:0,clears:{},active:null,trainingUntil:0,drill:null,stance:"balanced"},distribution:{stock:{},total:0,last:""},forge:{attempts:0,best:0,last:null,session:null},kitchen:{attempts:0,best:0,last:null,session:null,until:0,tips:0},observatory:{attempts:0,best:0,last:null,session:null,until:0,blessingUntil:0,blessingPct:0},workshop:{attempts:0,best:0,last:null,session:null,until:0}},townLots:null,boundary:defaultBoundary(),ascension:{count:0,boons:{},lastAt:0}};}
+ storePhase:0,scrapPhase:0,scrapped:0,skillPhases:{},packSort:"name",packView:"ledger",testSpeed:1,equipped:{},toolSlots:{},helper:null,surveyExam:false,hp:null,selEnemy:"bramble_boar",kills:0,gearItems:[],materialGrades:{},graded:{},gradeUseBest:{},starterDismissed:false,firstHour:{active:true,skipped:false,done:false,celebrated:{},seen:{}},passive:{trapping:null,sailing:null},rareFound:{},rarePity:{},worldrootPlanted:false,helper2:null,marks:0,marksEarned:0,marksSpent:0,caches:[],cacheQueue:[],cachePity:0,cachesFound:0,cachesOpened:0,lore:[],exchange:{capacity:0,helperContractUntil:0,reforgeInsurance:0,pityBoost:0,decor:[],swift:0,keen:0,bounty:0,offlineCharter:0,cacheCharm:0,microV15:true,exactV151:true,services:{},townProjects:{}},keeper:{claimed:{}},roles:{guild:{rep:0,contracts:0,clears:{},active:null,trainingUntil:0,drill:null,stance:"balanced"},distribution:{stock:{},total:0,last:""},forge:{attempts:0,best:0,last:null,session:null},kitchen:{attempts:0,best:0,last:null,session:null,until:0,tips:0},observatory:{attempts:0,best:0,last:null,session:null,until:0,blessingUntil:0,blessingPct:0},workshop:{attempts:0,best:0,last:null,session:null,until:0}},townLots:null,boundary:defaultBoundary(),ascension:{count:0,boons:{},lastAt:0},packHelp:{reserve:10,seen:{tight:false,surplus:false,sell:false},lessonDismissed:false,pendingSellBeat:false}};}
 let S=fresh();
 /* v0.9: pack + stores are ONE inventory. Legacy saves merge stores into inv. */
 function mergeLegacyStores(stores){if(!S.inv||typeof S.inv!=="object")S.inv={};
@@ -2809,7 +2842,7 @@ function load(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return;
  const d=JSON.parse(raw);const f=fresh();const fSkills=f.skills,fAttrs=f.attrs;
  S=Object.assign(f,d);S.skills=Object.assign(fSkills,d.skills||{});
  S.attrs=Object.assign(fAttrs,d.attrs||{});S.hiddenParts=d.hiddenParts||{};S.buff=d.buff||null;
- S.storePhase=d.storePhase||0;S.scrapPhase=d.scrapPhase||0;S.scrapped=d.scrapped||0;S.skillPhases=d.skillPhases||{};mergeLegacyStores(d.stores);S.packSort=d.packSort||"name";S.packView=["ledger","grid"].includes(d.packView)?d.packView:"ledger";S.testSpeed=[1,5,20].includes(d.testSpeed)?d.testSpeed:5;S.equipped=d.equipped||{};S.toolSlots=d.toolSlots||{};S.helper=d.helper||null;S.surveyExam=!!d.surveyExam;S.hp=(d.hp==null?null:d.hp);S.selEnemy=d.selEnemy||"bramble_boar";S.kills=d.kills||0;S.gearItems=Array.isArray(d.gearItems)?d.gearItems:[];S.materialGrades=d.materialGrades||{};S.starterDismissed=(d.starterDismissed!=null?!!d.starterDismissed:(d.totalActions||0)>50);S.passive=Object.assign({trapping:null,sailing:null},d.passive||{});S.graded=d.graded||null;S.gradeUseBest=d.gradeUseBest||{};S.rareFound=d.rareFound||{};S.rarePity=d.rarePity||{};S.worldrootPlanted=!!d.worldrootPlanted;S.helper2=d.helper2||null;S.townLots=d.townLots||null;S.ascension=d.ascension||{count:0,boons:{},lastAt:0};ensureFirstHourState(d);ensureAscensionState();ensureRoleState();ensureGearInstances();ensureToolSlots();migrateGrades();ensureRareState();ensureExchangeState();ensureKeeperState();ensureBoundaryState(d);}catch(e){}}
+ S.storePhase=d.storePhase||0;S.scrapPhase=d.scrapPhase||0;S.scrapped=d.scrapped||0;S.skillPhases=d.skillPhases||{};mergeLegacyStores(d.stores);S.packSort=d.packSort||"name";S.packView=["ledger","grid"].includes(d.packView)?d.packView:"ledger";S.testSpeed=[1,5,20].includes(d.testSpeed)?d.testSpeed:5;S.equipped=d.equipped||{};S.toolSlots=d.toolSlots||{};S.helper=d.helper||null;S.surveyExam=!!d.surveyExam;S.hp=(d.hp==null?null:d.hp);S.selEnemy=d.selEnemy||"bramble_boar";S.kills=d.kills||0;S.gearItems=Array.isArray(d.gearItems)?d.gearItems:[];S.materialGrades=d.materialGrades||{};S.starterDismissed=(d.starterDismissed!=null?!!d.starterDismissed:(d.totalActions||0)>50);S.passive=Object.assign({trapping:null,sailing:null},d.passive||{});S.graded=d.graded||null;S.gradeUseBest=d.gradeUseBest||{};S.rareFound=d.rareFound||{};S.rarePity=d.rarePity||{};S.worldrootPlanted=!!d.worldrootPlanted;S.helper2=d.helper2||null;S.townLots=d.townLots||null;S.ascension=d.ascension||{count:0,boons:{},lastAt:0};ensureFirstHourState(d);ensureAscensionState();ensureRoleState();ensureGearInstances();ensureToolSlots();migrateGrades();ensureRareState();ensureExchangeState();ensureKeeperState();ensureBoundaryState(d);ensurePackHelpState(d);}catch(e){}}
 /* ===== Maths ===== */
 /* v0.9.1 pacing (audit §15): gentler curve through Era I/II threshold
    (target ~30-45 min at 1x for Era I loops); old increments after 16. */
@@ -2849,7 +2882,7 @@ function packCapacity(){return INV_BASE_CAPACITY+STOREHOUSE_SLOT_BONUS*(S.storeP
 function canFitNew(id){return (S.inv[id]||0)>0||packSlots()<packCapacity();}
 let packFullToastAt=0;
 function packFullToast(){if(Date.now()-packFullToastAt>4000){packFullToastAt=Date.now();
- toast("🧺 Inventory full ("+packSlots()+"/"+packCapacity()+" slots) — use some stacks or build the storehouse (+6 slots/phase).");}}
+ toast("🧺 Pack full ("+packSlots()+"/"+packCapacity()+") — overflow kept. Open Pack: empty a stack or raise the storehouse (+6/phase).");}}
 function gain(id,n,gradeName){if(!n||n<=0)return 0;
  /* One inventory: overflow is kept, grandfathered over capacity, never deleted.
     Deliberate crafting/processing still checks fitsAfter before paying costs.
@@ -3909,7 +3942,7 @@ function microRound(n){return Math.round(n*10)/10;}
    one-by-one sales pay identically; only the display rounds to tenths.
    Quantizing each sale to hundredths would still pay per tap / change
    the v1.5 bulk totals, so the ledger keeps the exact priced fraction. */
-function exactMarks(n){return Math.round((+n||0)*1000000)/1000000;}
+function exactMarks(n){return Math.round((+n||0)*1e12)/1e12;} /* v1.45: float cleanup only — bulk and one-by-one sales bank identically */
 function fmtSaleMarks(n){const v=exactMarks(n);if(v>0&&v<0.1)return v.toFixed(3).replace(/0+$/,"").replace(/\.$/,"");return fmtMarks(v);}
 function awardMarks(n,why,alreadyMicro){ensureExchangeState();
  /* legacy awards (kills/caches) were whole-Mark scale; micro scale is ÷10 */
@@ -4171,7 +4204,7 @@ function sellPreview(id,n){if(isRareLocked(id))return{units:0,marks:0,rareLocked
  n=Math.min(n,S.inv[id]||0);if(n<=0)return{units:0,marks:0};
  if(MAT[id]&&MAT[id].gear){const mine=gearInstancesOf(id)
    .filter(g=>!isEquipped(g.uid))
-   .sort((a,b)=>(a.factor||1)-(b.factor||1));
+   .sort((a,b)=>gradeIndex(a)-gradeIndex(b)||(a.factor||1)-(b.factor||1));
   const take=mine.slice(0,n);
   const raw=take.reduce((a,g)=>a+unitPrice(id,gradeIndex(g)),0);return{units:take.length,marks:exactMarks(raw)};}
  const parts=previewConsumption(id,n);
@@ -4183,7 +4216,7 @@ function sellItem(id,n){ensureExchangeState();
  if(prev.marks<=0)return{ok:false,reason:"Too small to price — sell more at once."};
  if(MAT[id]&&MAT[id].gear){
   const mine=gearInstancesOf(id).filter(g=>!isEquipped(g.uid))
-   .sort((a,b)=>(a.factor||1)-(b.factor||1)).slice(0,prev.units);
+   .sort((a,b)=>gradeIndex(a)-gradeIndex(b)||(a.factor||1)-(b.factor||1)).slice(0,prev.units);
   for(const inst of mine){if(inst.socket)gain(inst.socket,1);
    S.gearItems=S.gearItems.filter(g=>g.uid!==inst.uid);}
   S.inv[id]-=mine.length;if(S.inv[id]<=0)delete S.inv[id];}
@@ -4191,13 +4224,284 @@ function sellItem(id,n){ensureExchangeState();
  awardMarks(prev.marks,"sell",true);save();
  return{ok:true,units:prev.units,marks:prev.marks};}
 function sellSurplusAbove(keep){ensureExchangeState();keep=keep||0;
- let units=0,marks=0;const lines=[];
- for(const id of Object.keys(S.inv)){if(!MAT[id]||isRareLocked(id))continue;
-  const held=S.inv[id]||0;let n=held-keep;
-  if(MAT[id].gear)n=Math.min(n,gearInstancesOf(id).filter(g=>!isEquipped(g.uid)).length);
+ let units=0,marks=0;const lines=[],detail=[],protectedLines=[];
+ for(const id of Object.keys(S.inv)){if(!MAT[id])continue;
+  const held=S.inv[id]||0;
+  if(isRareLocked(id)){if(held>keep)protectedLines.push(MAT[id].icon+" "+MAT[id].name+" ×"+held+" kept (rare — never sold)");continue;}
+  let n=held-keep;
+  if(MAT[id].gear){const free=gearInstancesOf(id).filter(g=>!isEquipped(g.uid)).length;
+   if(n>free&&held>keep)protectedLines.push(MAT[id].icon+" "+MAT[id].name+" equipped/toolbox pieces kept");
+   n=Math.min(n,free);}
   if(n<=0)continue;const r=sellItem(id,n);
-  if(r.ok){units+=r.units;marks=exactMarks(marks+r.marks);lines.push(MAT[id].name+" ×"+r.units);}}
- return{ok:units>0,units,marks,lines,reason:units?"":"No surplus above "+keep+" to sell (rares and equipped/toolbox gear kept)."};}
+  if(r.ok){units+=r.units;marks=exactMarks(marks+r.marks);
+   lines.push(MAT[id].name+" ×"+r.units);detail.push({id,units:r.units,marks:r.marks});}}
+ return{ok:units>0,units,marks,lines,detail,protected:protectedLines,
+  reason:units?"":"No surplus above "+keep+" to sell (rares and equipped/toolbox gear kept)."};}
+
+/* ===== v1.45 Pack help (Richard: help new players use the inventory
+   efficiently, empty excess, utilise materials) =====
+   One keep-reserve (default 10, adjustable) is shared by the pack surplus
+   card, Exchange bulk selling and Distribution. Surplus = held above the
+   reserve. Rares never sell; equipped/toolbox gear is kept; lowest grade
+   sells first; exact fractional Marks banked, so bulk pays exactly what
+   one-by-one pays. Keeper lesson + three once-only beats; veterans are
+   migrated as already-seen and never nagged. */
+const PACK_RESERVES=[0,5,10,20,50];
+let lastPackSummary="";
+function ensurePackHelpState(d){
+ const src=(d&&d.packHelp&&typeof d.packHelp==="object")?d.packHelp
+  :(S.packHelp&&typeof S.packHelp==="object"?S.packHelp:null);
+ if(!src){/* migrating a pre-v1.45 save */
+  const veteran=(S.totalActions||0)>=1000||(S.marksEarned||0)>=50
+   ||(S.storePhase||0)>=8||!!(S.ascension&&S.ascension.count>0);
+  S.packHelp={reserve:10,
+   seen:{tight:veteran,surplus:veteran,sell:veteran||(S.marksEarned||0)>0},
+   lessonDismissed:veteran,pendingSellBeat:false};
+  return S.packHelp;}
+ const ph={reserve:PACK_RESERVES.includes(src.reserve)?src.reserve:10,
+  seen:{tight:!!(src.seen&&src.seen.tight),surplus:!!(src.seen&&src.seen.surplus),
+   sell:!!(src.seen&&src.seen.sell)},
+  lessonDismissed:!!src.lessonDismissed,pendingSellBeat:!!src.pendingSellBeat};
+ S.packHelp=ph;return ph;}
+function packReserve(){return ensurePackHelpState().reserve;}
+function packCapacityState(){const used=packSlots(),cap=packCapacity(),room=cap-used;
+ const state=room<0?"over":room===0?"full":room<=4?"tight":"room";
+ const label=state==="room"?"✓ Room":state==="tight"?"⚠️ Tight"
+  :state==="full"?"🧺 Full":"🧺 Full · over by "+(-room);
+ const detail=state==="room"
+  ?"Slots count kinds, not units — stacks grow free. "+room+" slot"+(room===1?"":"s")+" for new kinds."
+  :state==="tight"
+  ?"Only "+room+" slot"+(room===1?"":"s")+" left. Existing stacks still grow; a new kind needs a free slot to craft, process or arrive offline."
+  :"Overflow is kept, never deleted, and existing stacks still grow — but crafting, processing and offline work can't start a new kind until a slot frees. Empty a whole stack or raise the storehouse (+6/phase).";
+ return{used,cap,room,state,label,detail};}
+function surplusFor(id,reserve){const m=MAT[id];if(!m)return null;
+ const held=S.inv[id]||0;if(held<=reserve)return null;
+ if(isRareLocked(id))return{id,held,surplus:0,marks:0,protected:"🌟 Rare — kept, never sold"};
+ let n=held-reserve,protectedNote="";
+ if(m.gear){const free=gearInstancesOf(id).filter(g=>!isEquipped(g.uid)).length;
+  if(n>free)protectedNote="🛡️ Equipped/toolbox pieces kept";
+  n=Math.min(n,free);}
+ const pv=n>0?sellPreview(id,n):{units:0,marks:0};
+ return{id,held,surplus:pv.units,marks:pv.marks,protected:protectedNote};}
+function surplusRows(reserve){reserve=reserve==null?packReserve():reserve;
+ return Object.keys(S.inv).map(id=>surplusFor(id,reserve)).filter(Boolean)
+  .sort((a,b)=>b.surplus-a.surplus||b.held-a.held);}
+function surplusSummary(reserve){reserve=reserve==null?packReserve():reserve;
+ const rows=surplusRows(reserve);
+ const sellable=rows.filter(r=>r.surplus>0);
+ return{reserve,rows,sellable,
+  units:sellable.reduce((a,r)=>a+r.surplus,0),
+  kinds:sellable.length,
+  marks:exactMarks(sellable.reduce((a,r)=>a+r.marks,0)),
+  protected:rows.filter(r=>r.protected).map(r=>MAT[r.id].icon+" "+MAT[r.id].name+" — "+r.protected)};}
+function surplusUseFor(id){/* ready-first: craftable recipe, then next building, then nearest recipe */
+ const uses=(typeof recipeUsesFor==="function")?recipeUsesFor(id):[];
+ const craftable=uses.find(u=>u.st.craftable);
+ const builds=(typeof buildingUsesFor==="function")?buildingUsesFor(id)
+  .filter(u=>u.role==="cost"&&u.status==="next"):[];
+ if(craftable)return{kind:"recipe",skill:craftable.r.skill,rid:craftable.r.id,
+  label:"⚒️ "+craftable.r.name+" ✓"+(craftable.st.maxMake>1?" ×"+craftable.st.maxMake:""),
+  state:"✓ Craftable now · have "+(S.inv[id]||0)+"/"+(craftable.r.cost[id]||0)};
+ if(builds.length){const u=builds[0];return{kind:"building",post:u.post,tab:u.tab,
+  label:"🔨 "+u.label+" ph"+u.phase,
+  state:"▶ Next phase · have "+u.have+"/"+u.need+(u.have>=u.need?" ✓":" ✗ short "+(u.need-u.have))};}
+ if(uses.length){const u=uses[0];return{kind:"recipe",skill:u.r.skill,rid:u.r.id,
+  label:"⚒️ "+u.r.name,
+  state:(u.st.locked?"🔒 "+SKILLS[u.r.skill].name+" Lv "+u.r.lvl
+   :"✗ Missing "+u.st.missing.length+" ingredient"+(u.st.missing.length===1?"":"s"))
+   +" · have "+(S.inv[id]||0)+"/"+(u.r.cost[id]||0)};}
+ return null;}
+function surplusDistFor(id){const m=MAT[id];
+ if(!m||m.gear||isRareLocked(id)||typeof DISTRIBUTION_CATS==="undefined")return null;
+ const cat=DISTRIBUTION_CATS.find(c=>c.match(m));if(!cat)return null;
+ return{cat:cat.id,dest:cat.dest[0][0],destName:cat.dest[0][1],
+  unlocked:typeof stepInUnlocked==="function"&&stepInUnlocked("trade")};}
+function distributeMaterial(id){ensureRoleState();const row=surplusFor(id,packReserve());
+ const dist=surplusDistFor(id);
+ if(!dist)return{ok:false,reason:"No Distribution Hall home for this material."};
+ if(!dist.unlocked)return{ok:false,reason:"Distribution opens at hall phase 8 — keeping and selling stay open meanwhile."};
+ if(!row||row.surplus<=0)return{ok:false,reason:"No surplus above keep-"+packReserve()+" to distribute."};
+ spendItem(id,row.surplus);
+ const d=S.roles.distribution;d.stock[dist.dest]=(d.stock[dist.dest]||0)+row.surplus;
+ d.total+=row.surplus;d.last=dist.destName+" stocked with "+MAT[id].name.toLowerCase()+" — windows glow, work quickens.";
+ save();return{ok:true,moved:row.surplus,destName:dist.destName,
+  bonus:distributionStockBonus(dist.dest)};}
+function scrapSurplusGear(id){const row=surplusFor(id,packReserve());
+ if((S.scrapPhase||0)<1)return{ok:false,reason:"Build scrapyard phase 1 first to break gear down."};
+ if(!row||row.surplus<=0)return{ok:false,reason:"No unequipped surplus pieces above keep-"+packReserve()+"."};
+ const targets=gearInstancesOf(id).filter(g=>!isEquipped(g.uid))
+  .sort((a,b)=>gradeIndex(a)-gradeIndex(b)||(a.factor||1)-(b.factor||1))
+  .slice(0,row.surplus);
+ const high=targets.filter(t=>gradeIndex(t)>=4);
+ if(high.length&&typeof confirm==="function"
+  &&!confirm("Scrap surplus includes "+high.length+" B+ piece(s) of "+MAT[id].name+". Break them down too? Equipped/toolbox pieces are kept."))
+  return{ok:false,reason:"Kept — B+ pieces not scrapped."};
+ const total={};let count=0;
+ for(const inst of targets){const r=scrapGear(inst.uid,{confirmHigh:true});
+  if(r.ok){count++;for(const[k,v]of Object.entries(r.returns))total[k]=(total[k]||0)+v;}}
+ return{ok:count>0,count,returns:total,
+  reason:count?"":"No unequipped surplus pieces to scrap."};}
+function packHelpNoteSell(){const ph=ensurePackHelpState();
+ if(ph.seen.sell)return "";
+ ph.seen.sell=true;ph.pendingSellBeat=true;save();
+ return " 🏮 Keeper: “Surplus to Marks, reserve kept. That is the whole trick.”";}
+function sellAllSurplus(){const sum=surplusSummary();
+ if(!sum.units)return{ok:false,reason:"No surplus above keep-"+sum.reserve+" to sell (rares and equipped/toolbox gear kept)."};
+ if(typeof confirm==="function"&&!confirm("Sell all surplus above keep-"+sum.reserve+"?\n\n"
+  +sum.units+" items · "+sum.kinds+" kinds → 🪙 "+fmtSaleMarks(sum.marks)+" Marks\n"
+  +"Kept: "+sum.reserve+" of each kind, all rares, equipped/toolbox gear. Lowest grade sells first."))
+  return{ok:false,cancelled:true,reason:"Kept — nothing sold."};
+ const r=sellSurplusAbove(sum.reserve);
+ if(r.ok){lastPackSummary="🪙 Sold "+r.units+" surplus ("+r.detail.length+" kinds) → +"
+   +fmtSaleMarks(r.marks)+" Marks · kept "+sum.reserve+" each"
+   +(r.protected.length?" · "+r.protected.join(" · "):"")
+   +" · "+r.lines.slice(0,6).join(", ")+(r.lines.length>6?", …":"");
+  r.summary=lastPackSummary;r.keeperLine=packHelpNoteSell();}
+ return r;}
+function packBeat(){/* one short keeper line at a time, once each */
+ const ph=ensurePackHelpState();const cs=packCapacityState();
+ if(ph.pendingSellBeat)return{id:"sell",icon:"🏮",
+  line:"Keeper: “First surplus sold, reserve kept. Use it, sell it, scrap it — nothing wasted.”"};
+ if(!ph.seen.tight&&(cs.state==="tight"||cs.state==="full"||cs.state==="over"))
+  return{id:"tight",icon:"🧺",
+   line:"Keeper: “Pack "+cs.used+"/"+cs.cap+" — slots count kinds. Empty a whole stack, or raise the storehouse +6 a phase.”"};
+ if(!ph.seen.surplus&&surplusSummary().units>0)
+  return{id:"surplus",icon:"🪙",
+   line:"Keeper: “Stacks above keep-"+packReserve()+" are surplus. Use, sell or scrap the excess — the reserve stays for recipes.”"};
+ return null;}
+function packBeatHtml(){const b=packBeat();if(!b)return "";
+ return "<div class='packBeat'><b>"+b.icon+" "+b.line+"</b>"
+  +"<div class='packHelpBtns'><button class='small' data-ph-go='pack'>🧺 Open pack</button>"
+  +"<button class='small ghostBtn' data-ph-beat='"+b.id+"'>Got it</button></div></div>";}
+function packLessonHtml(){const ph=ensurePackHelpState();
+ if(ph.lessonDismissed)return packBeatHtml();
+ const cs=packCapacityState(),sum=surplusSummary();
+ return "<div class='packLesson'><b>🏮 Keeper — the pack, in one breath</b>"
+  +"<div class='glanceChips'>"+gchip(cs.state==="room"?"ok":cs.state==="tight"?"warm":"bad",
+    "🧺 "+cs.used+"/"+cs.cap+" · "+cs.label)
+  +gchip(sum.units?"warm":"next","🪙 Surplus +"+sum.units+" above keep-"+sum.reserve)
+  +gchip("next","🏚️ Storehouse +6/phase")+"</div>"
+  +"<span class='sub'>Slots count <b>kinds</b>, not units. Keep a reserve for recipes; empty the excess three ways — <b>use it</b> (tap a material → Used in), <b>sell surplus</b> for Marks, <b>scrap</b> spare gear. Rares and equipped gear are never sold.</span>"
+  +"<div class='packHelpBtns'><button class='small' data-ph-go='pack'>🧺 Open pack</button>"
+  +(sum.units?"<button class='small' data-ph-sellall='1'>🪙 Sell surplus +"+sum.units+"</button>":"")
+  +"<button class='small ghostBtn' data-ph-dismiss='1'>Got it</button></div></div>"
+  +packBeatHtml();}
+function packHelpCardHtml(){const cs=packCapacityState(),sum=surplusSummary();
+ const next=STORE_PHASES[S.storePhase];
+ const chk=next?phaseCheck(next):null;
+ const smallest=Object.keys(S.inv).filter(id=>MAT[id]&&!isRareLocked(id)&&(S.inv[id]||0)>0)
+  .sort((a,b)=>(S.inv[a]||0)-(S.inv[b]||0)).slice(0,3);
+ let h="<div class='packCapCard "+cs.state+"'><div class='packCapTop'>"
+  +"<b>🧺 Pack "+cs.used+"/"+cs.cap+"</b><span class='packState "+cs.state+"'>"+cs.label+"</span>"
+  +"<span class='sub'>"+INV_BASE_CAPACITY+" base + "+(STOREHOUSE_SLOT_BONUS*(S.storePhase||0))
+  +" storehouse ph"+(S.storePhase||0)
+  +((S.exchange&&S.exchange.capacity)?" + "+(6*S.exchange.capacity)+" annex":"")+"</span></div>"
+  +"<div class='packBar "+(cs.state==="room"?"":cs.state==="tight"?"tight":"full")
+  +"'><i style='width:"+Math.min(100,100*cs.used/Math.max(1,cs.cap))+"%'></i></div>"
+  +"<span class='sub'>"+cs.detail+"</span>"
+  +((cs.state==="tight"||cs.state==="full"||cs.state==="over")&&smallest.length
+   ?"<div class='sub' style='margin-top:6px'>Free a slot — finish a small stack:</div>"
+    +"<div class='smallStackChips'>"+smallest.map(id=>"<button data-ph-detail='"+id+"'>"
+     +MAT[id].icon+" "+MAT[id].name+" ×"+(S.inv[id]||0)+"</button>").join("")+"</div>":"")
+  +"<div class='packHelpBtns'>"
+  +(next?"<button class='small' data-ph-go='storehouse'>🏚️ Storehouse +6 · ph"+(S.storePhase+1)
+     +(chk&&chk.ok?" ✓ ready":"")+"</button>"
+     +(chk&&!chk.ok?"<span class='sub' style='align-self:center'>Needs: "+chk.reasons.join(" · ")+"</span>":"")
+    :"<span class='pill on'>🏚️ Storehouse maxed ph15</span>")
+  +"</div></div>";
+ h+="<details class='packHelpFold'><summary>❓ Empty excess — 3 ways</summary>"
+  +"<p class='sub'><b>1 · Use it.</b> Tap any material → <b>Eventually</b> + <b>Used in</b> (ready recipes first, have/need shown, one tap to the recipe or building).<br>"
+  +"<b>2 · Sell surplus.</b> Everything above your keep-reserve sells at the Exchange in one tap. Exact fractions bank, so bulk pays exactly what one-by-one pays; lowest grade first.<br>"
+  +"<b>3 · Scrap it.</b> Spare gear breaks down at the scrapyard (phase 1+) into materials, shards at B+.<br>"
+  +"Keep-reserve: the number of each kind always held back for recipes and building. Rares, equipped and toolbox gear are never sold or scrapped by bulk actions. Selling surplus earns Marks but frees no slot unless a stack empties — slots count kinds.</p></details>";
+ h+="<div class='surplusCard'><div class='packCapTop'><b>🪙 Surplus above keep-"+sum.reserve+"</b>"
+  +"<span class='sub'>"+(sum.units?sum.units+" items · "+sum.kinds+" kinds → 🪙 "+fmtSaleMarks(sum.marks)
+    :"nothing spare — gather, then empty the excess here")+"</span></div>"
+  +"<div class='reserveChips' role='group' aria-label='Keep reserve'>"
+  +PACK_RESERVES.map(n=>"<button data-ph-reserve='"+n+"' class='"+(sum.reserve===n?"on":"")
+    +"' aria-pressed='"+(sum.reserve===n)+"'>Keep "+n+"</button>").join("")+"</div>"
+  +(lastPackSummary?"<p class='sub'>"+lastPackSummary+"</p>":"")
+  +(sum.protected.length?"<p class='sub'>Kept: "+sum.protected.join(" · ")+"</p>":"")
+  +(sum.units?"<div class='packHelpBtns'><button class='small primary' data-ph-sellall='1'>"
+    +"🪙 Sell all surplus +"+sum.units+" → "+fmtSaleMarks(sum.marks)+"</button></div>":"");
+ const show=sum.rows.slice(0,6);
+ h+=show.map(row=>{const m=MAT[row.id];const use=surplusUseFor(row.id);
+   const dist=surplusDistFor(row.id);
+   let btns="";
+   if(use)btns+=use.kind==="recipe"
+    ?"<button class='small' data-ph-recipe='"+use.skill+"|"+use.rid+"'>"+use.label+"</button>"
+    :"<button class='small' data-ph-building='"+use.post+"|"+use.tab+"'>"+use.label+"</button>";
+   if(row.surplus>0)btns+="<button class='small' data-ph-sell='"+row.id+"'>🪙 Sell +"+row.surplus
+    +" · "+fmtSaleMarks(row.marks)+"</button>";
+   if(m.gear&&row.surplus>0&&(S.scrapPhase||0)>=1)
+    btns+="<button class='small ghostBtn' data-ph-scrap='"+row.id+"'>♻️ Scrap +"+row.surplus+"</button>";
+   if(dist&&row.surplus>0&&dist.unlocked)
+    btns+="<button class='small ghostBtn' data-ph-distribute='"+row.id+"'>🏛️ → "+dist.destName+"</button>";
+   btns+="<button class='small ghostBtn' data-ph-detail='"+row.id+"'>Details ›</button>";
+   const notes=[use?use.state:"",row.protected,
+    m.gear&&row.surplus>0&&(S.scrapPhase||0)<1?"♻️ Scrap at scrapyard phase 1":"",
+    dist&&row.surplus>0&&!dist.unlocked?"🏛️ Distribute at hall phase 8":""]
+    .filter(Boolean).join(" · ");
+   return "<div class='surplusRow'><div class='surplusHead'><span>"+matIconHtml(m,30)+"</span>"
+    +"<span class='nm'>"+m.name+"</span><span class='ct'>×"+row.held
+    +"<small>"+(row.surplus>0?"surplus +"+row.surplus:"kept")+"</small></span></div>"
+    +(notes?"<span class='sub'>"+notes+"</span>":"")
+    +"<div class='surplusBtns'>"+btns+"</div></div>";}).join("");
+ if(sum.rows.length>show.length)h+="<p class='sub'>+"+(sum.rows.length-show.length)
+  +" more kinds above keep-"+sum.reserve+" — Sell all covers every one; no one-by-one loop.</p>";
+ return h+"</div>"+packBeatHtml();}
+function wirePackHelp(scope,after){if(!scope||!scope.querySelectorAll)return;
+ const done=()=>{render();if(after)after();};
+ const goPost=(post,tab)=>{closeSheet();selectPost(post,{tab:tab||"work"});
+  const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});};
+ scope.querySelectorAll("[data-ph-go]").forEach(b=>b.onclick=()=>{
+  const v=b.dataset.phGo;
+  if(v==="pack"){packTab="pack";packDetail=null;packSelectMode=false;
+   openSheet(packHtml());wirePack();return;}
+  if(v==="storehouse")return goPost("storehouse","work");
+  if(v==="exchange")return goPost("trade","work");
+  if(v==="scrapyard")return goPost("scrapyard","work");});
+ scope.querySelectorAll("[data-ph-dismiss]").forEach(b=>b.onclick=()=>{
+  ensurePackHelpState().lessonDismissed=true;save();done();});
+ scope.querySelectorAll("[data-ph-beat]").forEach(b=>b.onclick=()=>{
+  const ph=ensurePackHelpState();const id=b.dataset.phBeat;
+  if(id==="sell")ph.pendingSellBeat=false;else ph.seen[id]=true;
+  save();done();});
+ scope.querySelectorAll("[data-ph-reserve]").forEach(b=>b.onclick=()=>{
+  ensurePackHelpState().reserve=+b.dataset.phReserve;save();
+  toast("🧺 Keep-reserve "+b.dataset.phReserve+" — surplus is everything above it.");done();});
+ scope.querySelectorAll("[data-ph-sellall]").forEach(b=>b.onclick=()=>{
+  const r=sellAllSurplus();
+  toast(r.ok?r.summary+(r.keeperLine||""):"🪙 "+r.reason);done();});
+ scope.querySelectorAll("[data-ph-sell]").forEach(b=>b.onclick=()=>{
+  const id=b.dataset.phSell;const row=surplusFor(id,packReserve());
+  if(!row||row.surplus<=0){toast("🪙 No surplus of "+MAT[id].name+" above keep-"+packReserve()+".");return;}
+  const r=sellItem(id,row.surplus);
+  toast(r.ok?"🪙 Sold "+MAT[id].icon+" "+MAT[id].name+" surplus ×"+r.units+" → +"
+   +fmtSaleMarks(r.marks)+" Marks · kept "+packReserve()+packHelpNoteSell()
+   :"🪙 "+r.reason);done();});
+ scope.querySelectorAll("[data-ph-scrap]").forEach(b=>b.onclick=()=>{
+  const id=b.dataset.phScrap;const r=scrapSurplusGear(id);
+  toast(r.ok?"♻️ Broke down "+r.count+" surplus "+MAT[id].name+" → "+returnsSummary(r.returns)
+   +" · equipped/toolbox kept":"♻️ "+r.reason);done();});
+ scope.querySelectorAll("[data-ph-distribute]").forEach(b=>b.onclick=()=>{
+  const id=b.dataset.phDistribute;const r=distributeMaterial(id);
+  toast(r.ok?"🏛️ Delivered "+r.moved+" surplus "+MAT[id].name+" to "+r.destName
+   +" (+ "+r.bonus+"% speed while stocked) · kept "+packReserve()
+   :"🏛️ "+r.reason);done();});
+ scope.querySelectorAll("[data-ph-recipe]").forEach(b=>b.onclick=()=>{
+  const[skill,rid]=b.dataset.phRecipe.split("|");const r=RECIPES.find(x=>x.id===rid);
+  if(!r)return;packDetail=null;closeSheet();selectPost(skill,{tab:"work"});
+  S.selMat=rid;save();render();
+  const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});
+  toast(r.icon+" "+r.name+" — "+(recipeState(r).craftable?"craftable now, tap Make":"have/need on the recipe"));});
+ scope.querySelectorAll("[data-ph-building]").forEach(b=>b.onclick=()=>{
+  const[post,tab]=b.dataset.phBuilding.split("|");packDetail=null;goPost(post,tab);});
+ scope.querySelectorAll("[data-ph-detail]").forEach(b=>b.onclick=()=>{
+  packTab="pack";packSelectMode=false;packDetail=b.dataset.phDetail;
+  openSheet(packHtml());wirePack();
+  const sh=$("sheet");if(sh)sh.scrollTop=0;});}
+
 /* --- Spending Marks --- */
 function exchangeCosts(){const ex=ensureExchangeState();return{
  capacity:microRound(4*Math.pow(ex.capacity+1,1.6)),
@@ -4377,8 +4681,11 @@ function exchangeHtml(){ensureExchangeState();const ex=S.exchange;const costs=ex
  const sellBtn=(id,n,label)=>{const pv=sellPreview(id,n);
   return '<button class="small" data-sell="'+id+"|"+n+'" '+(pv.marks>0&&pv.units>0?"":"disabled")+">"+label+" · 🪙"+fmtSaleMarks(pv.marks)+"</button>";};
  h+="<h2>Sell surplus</h2><details class=\"glanceFold\"><summary>Pricing</summary><p class=\"sub\">Micro pricing by material level/era and <b>grade</b> (F×0.6 · E×1 · D×1.5 · C×2.2 · B×3.2 · A×4.6 · S×6.5 · SS×9 · SSS×13); lowest grade sells first, equipped/toolbox gear is kept. Two Branchwood bank 🪙0.048; two First Tree bank 🪙4.049 (displays 4.0) at Common — grade and era matter. 🌟 Rares are locked from selling.</p></details>"+
-  '<div class="item"><span><b>Bulk trade</b><details class="rowFold"><summary>▸ Details</summary><span class="sub">Sell everything above a kept reserve, across all materials at once.</span></details></span><span class="sellBtns">'+
-  '<button class="small" data-sell-surplus="10">Sell surplus above 10</button>'+
+  '<div class="item"><span><b>Bulk trade — surplus above keep-'+packReserve()+'</b><br><span class="sub">'
+  +(surplusSummary().units?surplusSummary().units+" items · "+surplusSummary().kinds+" kinds → 🪙 "+fmtSaleMarks(surplusSummary().marks)
+    :"no surplus right now")
+  +' · reserve, rares, equipped/toolbox kept · bulk = one-by-one pay. Change reserve in Pack.</span></span><span class="sellBtns">'+
+  '<button class="small primary" data-ph-sellall="1" '+(surplusSummary().units?"":"disabled")+'>Sell all surplus</button>'+
   '<button class="small" data-sell-surplus="0">Sell all sellable</button></span></div><div class=\'list\'>'+
   (sellable.length?sellable.map(id=>{const m=MAT[id];const n=S.inv[id];
     const best=bestMaterialGrade(id);
@@ -4390,7 +4697,7 @@ function exchangeHtml(){ensureExchangeState();const ex=S.exchange;const costs=ex
      '<span class="sellBtns">'+qtys.map(q=>sellBtn(id,q,q===n&&n>50?"All "+n:"Sell "+q)).join("")+"</span></div>";}).join("")
    :'<p class="sub">Nothing to sell yet — gather a surplus first.</p>')+"</div>";
  return h;}
-function wireExchange(el){wireCacheButtons(el,()=>render());wireMarksSinks(el);
+function wireExchange(el){wireCacheButtons(el,()=>render());wireMarksSinks(el);wirePackHelp(el);
  el.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{
   const r=buyExchange(b.dataset.buy);
   toast(r.ok?"🪙 Bought: "+r.label+" (−"+fmtMarks(r.cost)+" Marks)":"🪙 "+r.reason);render();});
@@ -4399,13 +4706,13 @@ function wireExchange(el){wireCacheButtons(el,()=>render());wireMarksSinks(el);
   toast(r.ok?"🪙 Bought: "+r.label+" (−"+fmtMarks(r.cost)+" Marks)":"🪙 "+r.reason);render();});
  el.querySelectorAll("[data-sell]").forEach(b=>b.onclick=()=>{
   const[id,n]=b.dataset.sell.split("|");const r=sellItem(id,+n);
-  toast(r.ok?"🪙 Sold "+MAT[id].icon+" "+MAT[id].name+" ×"+r.units+" → +"+fmtSaleMarks(r.marks)+" Marks":"🪙 "+r.reason);
+  toast(r.ok?"🪙 Sold "+MAT[id].icon+" "+MAT[id].name+" ×"+r.units+" → +"+fmtSaleMarks(r.marks)+" Marks"+packHelpNoteSell():"🪙 "+r.reason);
   render();});
  el.querySelectorAll("[data-sell-surplus]").forEach(b=>b.onclick=()=>{
   const keep=+b.dataset.sellSurplus;
   if(keep===0&&!confirm("Sell ALL sellable materials and unequipped gear? Rares and equipped/toolbox gear are kept."))return;
   const r=sellSurplusAbove(keep);
-  toast(r.ok?"🪙 Bulk trade: "+r.units+" items → +"+fmtSaleMarks(r.marks)+" Marks":"🪙 "+r.reason);
+  toast(r.ok?"🪙 Bulk trade: "+r.units+" items ("+r.detail.length+" kinds) → +"+fmtSaleMarks(r.marks)+" Marks · rares/equipped kept"+packHelpNoteSell():"🪙 "+r.reason);
   render();});}
 
 
@@ -4608,7 +4915,7 @@ const DISTRIBUTION_CATS=[
   dest:[["scavenging","🦴 Sorting yard"],["crafting","🪚 Workshop"]]}];
 function distributionSurplus(cat){let units=0;const rows=[];
  for(const m of MATERIALS){if(m.gear||isRareLocked(m.id))continue;
-  if(!cat.match(m))continue;const surplus=Math.max(0,(S.inv[m.id]||0)-10);
+  if(!cat.match(m))continue;const surplus=Math.max(0,(S.inv[m.id]||0)-packReserve());
   if(surplus>0){units+=surplus;rows.push({id:m.id,surplus});}}
  return{units,rows};}
 function distributionStockBonus(skill){ensureRoleState();
@@ -4619,13 +4926,13 @@ function distribute(catId,destSkill,amount){ensureRoleState();
  if(!stepInUnlocked("trade"))return{ok:false,reason:"Raise the Distribution Hall to phase 8 to step inside and allocate goods. Keeping and selling at the Exchange stay open meanwhile."};
  if(!cat.dest.some(d=>d[0]===destSkill))return{ok:false,reason:"That building does not take these goods."};
  /* amount: a number, or "all" for the whole surplus — bulk is never
-    worse than tapping (keep-10 reserve still protects recipes). */
+    worse than tapping (keep-reserve still protects recipes). */
  let want=amount==="all"?distributionSurplus(cat).units
   :Math.max(1,amount||10),moved=0;const movedRows=[];
  for(const row of distributionSurplus(cat).rows){
   if(want<=0)break;const n=Math.min(want,row.surplus);
   spendItem(row.id,n);want-=n;moved+=n;movedRows.push(MAT[row.id].icon+" "+MAT[row.id].name+" ×"+n);}
- if(!moved)return{ok:false,reason:"No surplus above your keep-10 reserve in "+cat.name+"."};
+ if(!moved)return{ok:false,reason:"No surplus above your keep-reserve in "+cat.name+"."};
  const d=S.roles.distribution;
  d.stock[destSkill]=(d.stock[destSkill]||0)+moved;d.total+=moved;
  const destName=(cat.dest.find(x=>x[0]===destSkill)||[])[1]||destSkill;
@@ -4642,11 +4949,11 @@ function distributionHtml(){ensureRoleState();const d=S.roles.distribution;
  if(!stepInUnlocked("trade"))return h+
   '<p class="sub">🔒 Allocation opens when you can step inside — Distribution Hall phase 8 (hearth-lit; the hall rises with your home and carpentry). '+
   'Until then goods simply stay yours: keeping, crafting and selling at the Exchange below are complete without it. '+
-  'When it opens, only surplus above a keep-10 reserve is delivered, so distribution can never starve a recipe.</p>';
- h+='<p class="sub">You return with goods; you decide where they belong. Meat to the sorting yard or kitchen, gems to the gemcutter, timber to carpentry. Only <b>surplus above a keep-10 reserve</b> is delivered, so distribution can never starve a recipe. Stocked buildings work faster (+1% speed per 5 stock, max +5%); stock is spent slowly as they work. Allocation is a choice, never a tax — keeping everything is always allowed.</p>'+
+  'When it opens, only surplus above a keep-reserve is delivered, so distribution can never starve a recipe.</p>';
+ h+='<p class="sub">You return with goods; you decide where they belong. Meat to the sorting yard or kitchen, gems to the gemcutter, timber to carpentry. Only <b>surplus above a keep-reserve</b> is delivered, so distribution can never starve a recipe. Stocked buildings work faster (+1% speed per 5 stock, max +5%); stock is spent slowly as they work. Allocation is a choice, never a tax — keeping everything is always allowed.</p>'+
   (d.last?'<div class="item"><span>🏘️ <b>The town responds:</b> '+d.last+
    '<br><span class="sub">'+d.total+' goods distributed in your stewardship.</span></span></div>':"")+
-  '<div class="item"><span>🧺 <b>Distribute all sensibly</b><br><span class="sub">All surplus of each kind (above keep-10) to its first home building, in one tap.</span></span>'+
+  '<div class="item"><span>🧺 <b>Distribute all sensibly</b><br><span class="sub">All surplus of each kind (above your keep-reserve) to its first home building, in one tap.</span></span>'+
   '<button class="small" data-distribute-all="1">Distribute all</button></div><div class="list">';
  for(const cat of DISTRIBUTION_CATS){const sur=distributionSurplus(cat);
   h+='<div class="item"><span>'+cat.icon+" <b>"+cat.name+"</b>"+
@@ -4668,7 +4975,7 @@ function wireDistribution(el){if(!el)return;
   render();});
  el.querySelectorAll("[data-distribute-all]").forEach(b=>b.onclick=()=>{
   const r=distributeAllSensible();
-  toast(r.ok?"🏛️ Distributed "+r.moved+" goods across "+r.places+" buildings. The town glows.":"🏛️ No surplus above keep-10 to distribute yet.");
+  toast(r.ok?"🏛️ Distributed "+r.moved+" goods across "+r.places+" buildings. The town glows.":"🏛️ No surplus above surplus to distribute yet.");
   render();});}
 
 /* --- Forge role prototype: heat / timing / quench --- */
@@ -5321,7 +5628,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"× test";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.44 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.45 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -6328,6 +6635,11 @@ function keeperShortList(){
    items.push({icon:"🕰️",label:"Toward Era "+nextEra.roman+" — "+nextEra.name,
     detail:"Any skill Lv "+g.skillLv+" (highest "+(hi.skill?SKILLS[hi.skill].name+" Lv "+hi.lv:"none")+") · home phase "+g.phase+" (now "+S.firePhase+")",
     go:hi.skill||"woodcutting",tab:"work"});}}
+ const phSum=surplusSummary();
+ if(phSum.units>0&&items.length<3)items.push({icon:"🧺",
+  label:"Empty the excess — surplus +"+phSum.units+" above keep-"+phSum.reserve,
+  detail:"Use it, sell it for 🪙 "+fmtSaleMarks(phSum.marks)+", or scrap spare gear. Reserve, rares and equipped gear stay kept.",
+  go:"__pack",tab:"work"});
  const q=KEEPER_QUESTS.map(qq=>({q:qq,pr:questProgress(qq)})).filter(x=>!x.pr.claimed)
    .sort((a,b)=>((b.pr.done?1:0)-(a.pr.done?1:0))||a.q.era-b.q.era)[0];
  if(q)items.push({icon:q.q.icon,label:"Keeper quest — "+q.q.name,
@@ -6476,12 +6788,14 @@ function renderShortList(el){const wb=woodcuttingBeat();
   +"<p class='heartyLine'>"+miningBeat()[1]+"</p><p class='heartyLine'>"+fishingBeat()[1]+"</p><p class='heartyLine'>"+huntingBeat()[1]+"</p>"
   +(quietReturnLine?"<p class='quietReturn'>"+quietReturnLine+"</p>":"")
   +roomByFireHtml()+neighbourHtml()+longestNightHtml()
+  +packLessonHtml()
   +"<p class='sub'>Three things worth doing next — the rest of the town can wait. Tap one to go there.</p>"
   +items.map((x,i)=>"<div class='fhStep'><span>"+x.icon+"</span><span style='flex:1'><b>"+x.label+"</b><br><span class='sub'>"+x.detail+"</span></span>"
    +"<button class='small' data-short='"+i+"'>Go</button></div>").join("");
  el.querySelectorAll("[data-short]").forEach(b=>b.onclick=()=>{const x=items[+b.dataset.short];
   if(x.go==="__keeper"){setMainView("keeper");render();window.scrollTo({top:0,behavior:"smooth"});return;}
-  selectPost(x.go,{tab:x.tab});const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});});wireLongestNight();wireNeighbour();}
+  if(x.go==="__pack"){packTab="pack";packDetail=null;openSheet(packHtml());wirePack();return;}
+  selectPost(x.go,{tab:x.tab});const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});});wireLongestNight();wireNeighbour();wirePackHelp(el);}
 function renderStarter(){const el=$("starterCard");if(!el)return;
  if(S.starterDismissed||!S.firstHour||S.firstHour.skipped||S.firstHour.done){renderShortList(el);return;}
  checkFirstHour();
@@ -6499,12 +6813,14 @@ function renderStarter(){const el=$("starterCard");if(!el)return;
   +"<div class='row'><h2>🌅 The first hour · "+done+"/"+steps.length+"</h2>"
   +"<button class='small' id='fhSkip'>"+(next?"Skip guidance":"Dismiss")+"</button></div>"
   +"<div class='fhBar' aria-hidden='true'><i style='width:"+Math.round(done/steps.length*100)+"%'></i></div>"
+  +(steps[1]&&steps[1].done?packLessonHtml():"")
   +(next?"<div class='fhNext'><b>Next verb: "+next.icon+" "+next.label+"</b>"
     +"<div class='sub' style='margin:4px 0 8px'>"+next.hint+"</div>"
     +"<button class='act "+(next.id==="dig"?"fhDig":"")+"' id='fhGo' style='width:100%'>"+next.go.label+"</button></div>"
    :"<div class='fhNext'><b>🌅 First hour complete.</b><div class='sub'>First copper, framed home, scrapyard raised, stars sighted. Dismiss this card when ready — guidance never returns uninvited.</div></div>")
   +steps.map(x=>"<div class='fhStep "+(x.done?"done":(next&&x.id===next.id?"cur":""))+"'><span>"+(x.done?"✅":(next&&x.id===next.id?"👉":"⬜"))+"</span><span>"+x.icon+" "+x.label+"</span></div>").join("")
   +"<p class='sub'>One new verb at a time. This card checks itself off as you play; playing out of order never breaks it.</p></div>";
+ wirePackHelp(el);
  const go=$("fhGo");if(go&&next)go.onclick=()=>goFirstHour(next.id);
  const sk=$("fhSkip");if(sk)sk.onclick=skipFirstHour;}
 /* Passive Trapping/Sailing: background timers, 6h accumulation cap.
@@ -6908,7 +7224,7 @@ function eventuallyText(m){
  if(isRareLocked(m.id))bits.push("rare: socket/plant/use/scrap — never sold");
  else bits.push("Exchange sale by grade × era");
  return bits.join(" · ")+".";}
-function eventuallyHtml(m){return '<p class="sub eventually">🔮 <b>Eventually:</b> '+eventuallyText(m)+"</p>";}
+function eventuallyHtml(m){return '<p class="sub eventually">🔮 <b>Eventually — what this is for:</b> '+eventuallyText(m)+"</p>";}
 function itemDetailHtml(m){const insts=m.gear?gearInstancesOf(m.id):[];
  let h='<div class="itemPage"><div class="row"><span class="bigIc">'+matIconHtml(m,64)+'</span><span style="flex:1">'+
   '<b style="font-size:20px">'+m.name+'</b> ×'+(S.inv[m.id]||0)+
@@ -6930,7 +7246,15 @@ function itemDetailHtml(m){const insts=m.gear?gearInstancesOf(m.id):[];
    '<br>Consumption: <b>'+((S.gradeUseBest&&S.gradeUseBest[m.id])?"best grade first":"lowest grade first (default — save the good stuff)")+'</b> '+
    '<button class="small" id="gradeOrderBtn">Use '+((S.gradeUseBest&&S.gradeUseBest[m.id])?"lowest":"best")+' first</button></p>';}
  h+='<div class="detailFacts"><span class="pill">Held ×'+(S.inv[m.id]||0)+'</span><span class="pill">'+(displayType(m)||"Material")+"</span>"+eraPillLv(materialLevel(m.id))+'<span class="pill" title="Familiarity '+(S.mastery[m.id]||0)+' of 1000">✋ '+familiarityLabel(S.mastery[m.id]||0)+" · "+(S.mastery[m.id]||0)+"/1000</span></div>";
- h+='<p class="sub">📍 Source: '+sourceText(m.id)+'</p>'+eventuallyHtml(m);
+ h+=eventuallyHtml(m);
+ {const row=surplusFor(m.id,packReserve());
+  if(row)h+="<div class='surplusCard'><b>🧺 Held ×"+row.held+" · keep-"+packReserve()+"</b> "
+   +"<span class='sub'>"+(row.surplus>0?"surplus +"+row.surplus+" → 🪙 "+fmtSaleMarks(row.marks)
+     :row.protected||"no surplus")+"</span>"
+   +(row.surplus>0?"<div class='packHelpBtns'><button class='small' data-ph-sell='"+m.id+"'>🪙 Sell surplus +"+row.surplus+"</button>"
+     +(m.gear&&(S.scrapPhase||0)>=1?"<button class='small ghostBtn' data-ph-scrap='"+m.id+"'>♻️ Scrap surplus</button>":"")
+     +"</div>":"")+"</div>";}
+ h+='<p class="sub">📍 Source: '+sourceText(m.id)+'</p>';
  h+=usedInHtml(m)+buildingUsesHtml(m)+sellScrapHtml(m);
  const otherUses=feedsText(m.id,{skipRecipes:true,skipBuildings:true});
  if(otherUses&&otherUses!=="kept in inventory — later recipes")h+='<h3 class="usedHead">🔗 Other uses</h3><p class="sub">'+otherUses+'</p>';
@@ -7058,15 +7382,13 @@ function packHtml(){if(packTab==="stores")packTab="pack";packView=["ledger","gri
  }else if(packDetail&&MAT[packDetail]&&(S.inv[packDetail]||0)>0&&!packSelectMode){
   h+=itemDetailHtml(MAT[packDetail]);
  }else{
+  h+=packHelpCardHtml();
   h+='<div class="row"><span>Items <b>'+used+"/"+cap+"</b> slots</span>"+
    '<span><button class="small" id="packSelectBtn">'+(packSelectMode?"Done":"Select")+'</button> '+
    '<select class="sortSel" id="packSortSel" aria-label="Sort inventory">'+
    [["name","Sort: name"],["count","Sort: count"],["family","Sort: family"]].map(([v,n])=>
     '<option value="'+v+'"'+(S.packSort===v?" selected":"")+">"+n+"</option>").join("")+"</select></span></div>"+
-   '<div class="packBar'+(used>=cap?" full":"")+'"><i style="width:'+Math.min(100,100*used/Math.max(1,cap))+'%"></i></div>'+
-   '<p class="sub">Capacity: '+INV_BASE_CAPACITY+' base + '+(STOREHOUSE_SLOT_BONUS*(S.storePhase||0))+' storehouse (phase '+(S.storePhase||0)+') = '+cap+' slots. One inventory for everything.</p>'+
-   (used>cap?'<p class="sub">🧺 Over capacity by '+(used-cap)+' stack'+(used-cap===1?"":"s")+' — overflow is kept, never deleted. Build the storehouse or use stacks to make room for new kinds.</p>'
-    :used>=cap?'<p class="sub">🧺 Inventory full — existing stacks still grow; new kinds need a free slot. Build the storehouse (+6 slots/phase).</p>':"");
+   '';
   h+='<div class="packViewToggle" role="group" aria-label="Inventory view">'
    +'<button class="chip'+(packView==="ledger"?" on":"")+'" data-packview="ledger">📒 Ledger · by use</button>'
    +'<button class="chip'+(packView==="grid"?" on":"")+'" data-packview="grid">▦ Grid</button></div>';
@@ -7085,6 +7407,7 @@ function packHtml(){if(packTab==="stores")packTab="pack";packView=["ledger","gri
  return h;}
 function refreshPack(){openSheet(packHtml());wirePack();}
 function wirePack(){
+ wirePackHelp($("sheet"),()=>refreshPack());
  wireToolSlots($("sheet"),()=>{render();refreshPack();});
  wireCacheButtons($("sheet"),()=>{render();refreshPack();});
  document.querySelectorAll("[data-packtab]").forEach(b=>b.onclick=()=>{packTab=b.dataset.packtab;refreshPack();});
@@ -7264,7 +7587,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.44: Farming, Herblore, weapons, tools, armour, companions & charms now wear Richard's own icons — every gatherer complete. Boundary Journal: dig, restore, collect, remember. Save carries over.");
+ $("menuNews").onclick=()=>toast("📰 v1.45: New-player pack help — keeper inventory lesson, capacity at a glance, surplus above your keep-reserve with one-tap use / sell / scrap / distribute, and bulk selling that pays exactly what one-by-one pays. Save carries over.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}

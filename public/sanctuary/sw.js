@@ -1,7 +1,7 @@
-/* Sanctuary service worker — v1.44
+/* Sanctuary service worker — v1.45
    Network-first for the page so pushes show up on next open; cache is the
    offline fallback. Bump CACHE on every deploy (build-deploy.py does). */
-const CACHE = 'sanctuary-v1.44';
+const CACHE = 'sanctuary-v1.45';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
