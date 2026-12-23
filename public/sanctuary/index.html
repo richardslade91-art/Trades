@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.51</title>
+<title>Sanctuary v1.52</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1049,13 +1049,26 @@ button.small{min-height:44px}.speedBtn{min-height:44px}.townZoom button{min-heig
  .sectionCard{min-height:142px}.sectionArt{height:66px}
  .sectionLots .townLot{min-height:94px}
 }
+
+/* ===== v1.52 ledger / guide / story / loadouts / bestiary ===== */
+.replayCard,.storyCard,.loadoutCard{border:2px solid var(--line);border-radius:14px;
+ background:var(--parchment);padding:10px 12px;margin:0 0 10px}
+.replayCard{border-color:var(--pine-700)}
+.ledgerRow{display:flex;justify-content:space-between;align-items:center;gap:10px;
+ padding:7px 0;border-top:1px dashed rgba(92,74,48,.35);font-size:13.5px}
+.ledgerRow:first-of-type{border-top:0}
+.guideBook{padding:8px 0;border-top:1px dashed rgba(92,74,48,.35)}
+.guideBook.locked{opacity:.75}
+.guideBook ul{margin:6px 0 6px 18px;padding:0;font-size:13.5px;line-height:1.45}
+.loadoutCard .fightBtns{flex:0 0 auto}
+.replayCard button,.storyCard button,.loadoutCard button{min-height:44px}
 </style>
 </head>
 <body>
 <main>
 <div id="ticker" aria-live="polite"><div class="row"><span id="tickName">Resting</span><span id="tickSpeed" title="Test speed">🧪 5×</span><span id="tickMeta"></span></div><div class="bar"><i id="tickBar" style="width:0%"></i></div><div class="row" style="opacity:.85"><span id="tickTicks"></span><span id="tickRate"></span></div><div class="row" style="opacity:.9"><span id="tickHelper">🧑‍🤝‍🧑 Helper at phase 12</span></div></div>
 <header class="card">
-  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.51</div></div>
+  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.52</div></div>
   <div style="text-align:right"><div class="big" id="warmthBig">0°</div><div class="sub">warmth</div></div>
 </header>
 <div class="card"><div class="pills" id="resPills"></div><details class="refCard" id="speedCard" style="display:none"><summary><span id="speedSummary">🧪 Test speed</span></summary><div class="row" style="margin-top:10px"><b>🧪 Test speed</b><span><button class="speedBtn" data-speed="1">1× real</button> <button class="speedBtn" data-speed="5">5×</button> <button class="speedBtn" data-speed="20">20×</button></span></div><div class="sub">Test build: action ticks run faster so building phases are reachable in a sitting. One tap back to 1× real pacing.</div></details></div>
@@ -3018,7 +3031,7 @@ function load(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return;
  const d=JSON.parse(raw);const f=fresh();const fSkills=f.skills,fAttrs=f.attrs;
  S=Object.assign(f,d);S.skills=Object.assign(fSkills,d.skills||{});
  S.attrs=Object.assign(fAttrs,d.attrs||{});S.hiddenParts=d.hiddenParts||{};S.buff=d.buff||null;
- S.storePhase=d.storePhase||0;S.scrapPhase=d.scrapPhase||0;S.scrapped=d.scrapped||0;S.skillPhases=d.skillPhases||{};mergeLegacyStores(d.stores);S.packSort=d.packSort||"name";S.packView=["ledger","grid"].includes(d.packView)?d.packView:"ledger";S.testSpeed=[1,5,20].includes(d.testSpeed)?d.testSpeed:5;S.equipped=d.equipped||{};S.toolSlots=d.toolSlots||{};S.helper=d.helper||null;S.surveyExam=!!d.surveyExam;S.hp=(d.hp==null?null:d.hp);S.selEnemy=d.selEnemy||"bramble_boar";S.kills=d.kills||0;S.gearItems=Array.isArray(d.gearItems)?d.gearItems:[];S.materialGrades=d.materialGrades||{};S.starterDismissed=(d.starterDismissed!=null?!!d.starterDismissed:(d.totalActions||0)>50);S.passive=Object.assign({trapping:null,sailing:null},d.passive||{});S.graded=d.graded||null;S.gradeUseBest=d.gradeUseBest||{};S.rareFound=d.rareFound||{};S.rarePity=d.rarePity||{};S.worldrootPlanted=!!d.worldrootPlanted;S.helper2=d.helper2||null;S.townLots=d.townLots||null;S.ascension=d.ascension||{count:0,boons:{},lastAt:0};ensureFirstHourState(d);ensureAscensionState();ensureRoleState();ensureGearInstances();ensureToolSlots();migrateGrades();ensureRareState();ensureExchangeState();ensureKeeperState();ensureBoundaryState(d);ensurePackHelpState(d);ensureExpeditionState(d);ensureAttunementState(d);}catch(e){}}
+ S.storePhase=d.storePhase||0;S.scrapPhase=d.scrapPhase||0;S.scrapped=d.scrapped||0;S.skillPhases=d.skillPhases||{};mergeLegacyStores(d.stores);S.packSort=d.packSort||"name";S.packView=["ledger","grid"].includes(d.packView)?d.packView:"ledger";S.testSpeed=[1,5,20].includes(d.testSpeed)?d.testSpeed:5;S.equipped=d.equipped||{};S.toolSlots=d.toolSlots||{};S.helper=d.helper||null;S.surveyExam=!!d.surveyExam;S.hp=(d.hp==null?null:d.hp);S.selEnemy=d.selEnemy||"bramble_boar";S.kills=d.kills||0;S.gearItems=Array.isArray(d.gearItems)?d.gearItems:[];S.materialGrades=d.materialGrades||{};S.starterDismissed=(d.starterDismissed!=null?!!d.starterDismissed:(d.totalActions||0)>50);S.passive=Object.assign({trapping:null,sailing:null},d.passive||{});S.graded=d.graded||null;S.gradeUseBest=d.gradeUseBest||{};S.rareFound=d.rareFound||{};S.rarePity=d.rarePity||{};S.worldrootPlanted=!!d.worldrootPlanted;S.helper2=d.helper2||null;S.townLots=d.townLots||null;S.ascension=d.ascension||{count:0,boons:{},lastAt:0};ensureFirstHourState(d);ensureAscensionState();ensureRoleState();ensureGearInstances();ensureToolSlots();migrateGrades();ensureRareState();ensureExchangeState();ensureKeeperState();ensureBoundaryState(d);ensurePackHelpState(d);ensureExpeditionState(d);ensureAttunementState(d);ensureV152(d);}catch(e){}}
 /* ===== Maths ===== */
 /* v0.9.1 pacing (audit §15): gentler curve through Era I/II threshold
    (target ~30-45 min at 1x for Era I loops); old increments after 16. */
@@ -3779,25 +3792,292 @@ function tick(){ensurePassive();const now=Date.now();let dt=Math.min(1,(now-last
  if(now-(tick._fhAt||0)>=1000){tick._fhAt=now;checkFirstHour();}renderDynamic(a);if(typeof updateTownAmbience==="function")updateTownAmbience();}
 let quietReturnLine="";
 const QUIET_RETURN_LINE="🌙 Quiet return: the town tended what it could — rare finds await active hands.";
-function offlineAccrual(){const away=(Date.now()-(S.lastSeen||Date.now()))/1000;
+function offlineAccrual(){const v=ensureV152();
+ const away=(Date.now()-(S.lastSeen||Date.now()))/1000;
  if(away<120)return;
- if(offlineRate()<=0){toast("Welcome back. Build the fire pit to phase 8 for offline work.");return;}
- const secs=Math.min(away,OFFLINE_CAP_S)*offlineRate();
- const a=currentAction();if(!a||a.kind!=="gather")return;
- const n=Math.floor(secs/(a.time*testSpeed()));if(n<=0)return; // offline at real pacing
- if(!canFitNew(a.mat.id)){toast("🌙 Welcome back — inventory full, offline gains paused. Build the storehouse (+6 slots/phase).");return;}
- gain(a.mat.id,n*a.mat.yield);
- S.mastery[a.mat.id]=Math.min(1000,(S.mastery[a.mat.id]||0)+n);
- addXp(a.skill,n*a.mat.xp);
+ const rate=offlineRate(),cap=OFFLINE_CAP_S;
+ const capped=away>cap,effective=Math.min(away,cap)*rate;
+ const ledger={at:Date.now(),awaySec:Math.round(away),capSec:cap,capped,
+  rate,effectiveSec:Math.round(effective),entries:[],note:""};
+ const finish=(toastMsg)=>{v.ledger=ledger;v.ledgerSeen=false;
+  if(toastMsg)toast(toastMsg);};
+ if(rate<=0){ledger.note="No tended rate yet — build any building to phase 8 (hearth-lit) for offline work.";
+  finish("Welcome back. Build the fire pit to phase 8 for offline work.");return;}
+ const a=currentAction();
+ if(!a||a.kind!=="gather"){ledger.note="No gathering action was set, so the tended hours rested.";
+  finish("🌙 Welcome back — no gathering action was set; the tended hours rested.");return;}
+ const xpGranted=(skill,base)=>hasBoon("remembered_lessons")?Math.round(base*1.05):base;
+ const runOne=(who,act,grantMastery)=>{
+  const n=Math.floor(effective/(act.time*testSpeed()));
+  if(n<=0)return 0;
+  const gained=gain(act.mat.id,n*act.mat.yield);
+  const xp=xpGranted(act.skill,n*act.mat.xp);
+  let mastery=0;
+  if(grantMastery){const before=S.mastery[act.mat.id]||0;
+   S.mastery[act.mat.id]=Math.min(1000,before+n);
+   mastery=S.mastery[act.mat.id]-before;}
+  addXp(act.skill,n*act.mat.xp);
+  ledger.entries.push({who,skill:act.skill,skillName:SKILLS[act.skill].name,
+   mat:act.mat.id,matName:act.mat.name,actions:n,yieldEach:act.mat.yield,
+   gained,xp,mastery});
+  return gained;};
+ if(!canFitNew(a.mat.id)){
+  ledger.note="Inventory full for a new kind ("+a.mat.name+") — offline gains paused, nothing deleted. Empty excess or build the storehouse (+6 slots/phase).";
+  finish("🌙 Welcome back — inventory full, offline gains paused. Build the storehouse (+6 slots/phase).");return;}
+ const mainGained=runOne("You",a,true);
+ if(mainGained<=0){ledger.note="Away time at the tended rate did not complete one whole action.";
+  finish("");return;}
  let extra="";
- if(S.helper&&helperUnlocked()){const ha=currentActionFor(S.helper.post,S.helper.mat);
-  if(ha&&ha.kind==="gather"&&canFitNew(ha.mat.id)){const hn=Math.floor(secs/(ha.time*testSpeed()));
-   if(hn>0){gain(ha.mat.id,hn*ha.mat.yield);addXp(ha.skill,hn*ha.mat.xp);extra=" · helper +"+(hn*ha.mat.yield)+" "+ha.mat.name;}}}
- if(S.helper2&&helper2Unlocked()){const ha=currentActionFor(S.helper2.post,S.helper2.mat);
-  if(ha&&ha.kind==="gather"&&canFitNew(ha.mat.id)){const hn=Math.floor(secs/(ha.time*testSpeed()));
-   if(hn>0){gain(ha.mat.id,hn*ha.mat.yield);addXp(ha.skill,hn*ha.mat.xp);extra+=" · Worldroot helper +"+(hn*ha.mat.yield)+" "+ha.mat.name;}}}
+ const helpers=[[S.helper,helperUnlocked(),"Helper"],[S.helper2,helper2Unlocked(),"Worldroot helper"]];
+ for(const[h,unlocked,who]of helpers){
+  if(!h||!unlocked)continue;
+  const ha=currentActionFor(h.post,h.mat);
+  if(!ha||ha.kind!=="gather"){ledger.note+=(ledger.note?" ":"")+who+" had no gathering action set.";continue;}
+  if(!canFitNew(ha.mat.id)){ledger.note+=(ledger.note?" ":"")+who+" paused: no room for "+ha.mat.name+".";continue;}
+  const g=runOne(who,ha,false);
+  if(g>0)extra+=" · "+who.toLowerCase()+" +"+g+" "+ha.mat.name;}
  quietReturnLine=QUIET_RETURN_LINE;
- toast("🌙 While you were away ("+Math.round(offlineRate()*100)+"% rate): +"+(n*a.mat.yield)+" "+a.mat.name+extra+" · rare finds await active hands");}
+ finish("🌙 While you were away ("+Math.round(rate*100)+"% rate): +"+mainGained+" "+a.mat.name+extra+" · exact replay in the ledger · rare finds await active hands");}
+
+/* ===== v1.52 Aethel-muse shapes, Sanctuary-native =====
+   Shapes only: offline replay ledger, guide books, loadouts, bestiary,
+   story quests. All names, numbers and words are Sanctuary's own.
+   Earn-only; no ads, no paid skips, no paid power. */
+function defaultLoadouts(){return[
+ {name:"Hearth kit",style:"balanced",equipped:{}},
+ {name:"Heavy kit",style:"heavy",equipped:{}},
+ {name:"Swift kit",style:"swift",equipped:{}}];}
+function ensureV152(d){
+ const src=(d&&d.v152&&typeof d.v152==="object")?d.v152
+  :(S.v152&&typeof S.v152==="object"?S.v152:null);
+ const v=src||{};
+ if(!v.guideRead||typeof v.guideRead!=="object")v.guideRead={};
+ if(!v.storyClaimed||typeof v.storyClaimed!=="object")v.storyClaimed={};
+ if(!Array.isArray(v.loadouts)||v.loadouts.length!==3)v.loadouts=defaultLoadouts();
+ v.loadouts=v.loadouts.map((l,i)=>({name:String((l&&l.name)||defaultLoadouts()[i].name).slice(0,24),
+  style:ATTACK_STYLES[l&&l.style]?l.style:defaultLoadouts()[i].style,
+  equipped:(l&&l.equipped&&typeof l.equipped==="object")?l.equipped:{}}));
+ v.activeLoadout=[0,1,2].includes(v.activeLoadout)?v.activeLoadout:0;
+ v.autoSwap=!!v.autoSwap;
+ if(!("ledger" in v))v.ledger=null;
+ v.ledgerSeen=v.ledgerSeen!==false;
+ S.v152=v;return v;}
+function fmtAway(sec){sec=Math.max(0,Math.round(sec));
+ const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;
+ return h?h+"h "+m+"m":m?m+"m "+x+"s":x+"s";}
+function offlineLedgerHtml(){const v=ensureV152();const L=v.ledger;
+ if(!L||v.ledgerSeen)return "";
+ const rows=(L.entries||[]).map(e=>'<div class="ledgerRow"><span>'+e.who+" · "+e.skillName
+  +" — "+e.actions+" actions × "+e.yieldEach+"</span><b>+"+e.gained+" "+e.matName
+  +" · +"+e.xp+" XP"+(e.mastery?" · familiarity +"+e.mastery:"")+"</b></div>").join("");
+ return '<div class="replayCard" role="region" aria-label="While you were away replay ledger">'
+  +'<div class="row"><b>🌙 While you were away — exact replay</b>'
+  +'<button class="small" data-ledger-dismiss="1">✓ Seen</button></div>'
+  +'<p class="sub">Away '+fmtAway(L.awaySec)+(L.capped?" (capped at "+fmtAway(L.capSec)+")":"")
+  +" · tended rate "+Math.round(L.rate*100)+"% · effective work "+fmtAway(L.effectiveSec)
+  +" · rare finds await active hands.</p>"
+  +(rows||'<p class="sub">'+(L.note||"No offline work was done.")+"</p>")
+  +(L.note&&rows?'<p class="sub">'+L.note+"</p>":"")+"</div>";}
+function wireOfflineLedger(el){if(!el||!el.querySelectorAll)return;
+ el.querySelectorAll("[data-ledger-dismiss]").forEach(b=>b.onclick=()=>{
+  ensureV152().ledgerSeen=true;save();render();});}
+
+/* Guide books: knowledge, not power. Unlock by living it, read once,
+   jump straight to the place. Read state carries through Begin Again. */
+const GUIDE_BOOKS=[
+ {id:"first_hearth",icon:"🔥",name:"The First Hearth",go:"firemaking",
+  unlock:()=>true,lock:"Always open",
+  lines:["Dig before you build; stake before you dig.","Warmth first — a lit fire pit teaches the whole town.","Phase 8 is hearth-lit: the place begins tending itself."]},
+ {id:"pack_keeping",icon:"🧺",name:"Keeping the Pack",go:"storehouse",
+  unlock:()=>S.totalActions>=25,lock:"Complete 25 actions",
+  lines:["Keep a reserve, empty the excess: use it, sell it, scrap it, or stock a building with it.","Bulk never pays less than one-by-one — the ledger is exact.","Overflow is kept, never deleted; new kinds wait for room."]},
+ {id:"four_sections",icon:"🗺️",name:"Forest, River, Mines, Town",go:null,
+  unlock:()=>buildingPhaseMax()>=3,lock:"Raise any building to phase 3",
+  lines:["The plot opens on four sections; every building lives in exactly one.","Ready counts glow ember only when a build can start now.","The whole-town map keeps rearrangement and neighbour bonuses."]},
+ {id:"tended_hours",icon:"🌙",name:"The Tended Hours",go:"firemaking",
+  unlock:()=>buildingPhaseMax()>=8,lock:"Raise any building to phase 8",
+  lines:["Hearth-lit places work while you rest, at a tended rate.","Returning leaves an exact replay: time, rate, actions, yields, XP.","Rare finds await active hands — offline work never rolls them."]},
+ {id:"edge_and_bestiary",icon:"⚔️",name:"The Peaceful Edge",go:"combat",
+  unlock:()=>(S.kills||0)>=1,lock:"Win 1 expedition",
+  lines:["The sanctuary stays peaceful; expeditions leave from the plot edge.","Know a foe by hand (10 victories) and its weakness opens: match the style for +10% damage.","Loadouts remember gear and style; auto-swap picks the kit whose style matches the foe."]},
+ {id:"fair_exchange",icon:"🪙",name:"Fair Exchange",go:"trade",
+  unlock:()=>(S.marksEarned||0)>0,lock:"Earn your first Mark",
+  lines:["Marks are earn-only — kills, caches and surplus sales. Never bought.","Rares never sell at the Exchange; the First Spark is once per save.","Surplus above your reserve is the town's spare change."]},
+ {id:"boundary_memory",icon:"📖",name:"What the Ground Returns",go:"surveying",
+  unlock:()=>!!S.surveyExam,lock:"Walk the boundary",
+  lines:["Dig, restore, collect: keepsakes wait, nothing expires.","Clues are earned by levels, victories, stories and collections.","The hall takes only spares — your last copy is protected."]},
+ {id:"begin_again",icon:"🌱",name:"Begin Again, Remembered",go:"firemaking",
+  unlock:()=>currentEra().n>=3,lock:"Reach Era III",
+  lines:["Mastery is kept in full; the era gates how much of it speaks.","Collection, lore, decorations and guide books carry. The town rises new.","Offered, never forced — export first, then decide."]}];
+function guideBooksHtml(){const v=ensureV152();
+ const open=GUIDE_BOOKS.filter(b=>b.unlock());
+ const read=open.filter(b=>v.guideRead[b.id]).length;
+ return '<details class="refCard guideBooks"><summary>📚 Guide books — '+read+"/"+open.length
+  +' read · '+GUIDE_BOOKS.length+' in the keeper\u2019s shelf</summary>'
+  +GUIDE_BOOKS.map(b=>{const un=b.unlock(),seen=!!v.guideRead[b.id];
+   return '<div class="guideBook'+(un?"":" locked")+'"><b>'+b.icon+" "+b.name+"</b> "
+    +(un?(seen?'<span class="pill on">✓ read</span>':'<span class="pill">new</span>')
+        :'<span class="pill">🔒 '+b.lock+"</span>")
+    +(un?'<ul>'+b.lines.map(x=>"<li>"+x+"</li>").join("")+"</ul>"
+      +'<div class="fightBtns">'
+      +(seen?"":'<button class="small primary" data-guide-read="'+b.id+'">📖 Mark read</button>')
+      +(b.go?'<button class="small ghostBtn" data-guide-go="'+b.go+'">Go there ›</button>':"")
+      +"</div>":"")
+    +"</div>";}).join("")
+  +'<p class="sub">Knowledge, not power: books teach, they never buff. Read books carry through Begin Again.</p></details>';}
+
+/* Story quests: one road, in order, beside the keeper's quests.
+   Sequential — the next chapter opens when the last is claimed. */
+const STORY_QUESTS=[
+ {id:"hole",icon:"🕳️",name:"Chapter I — The First Hole",goal:"Complete 10 actions",
+  target:10,get:()=>S.totalActions||0,marks:0.5,
+  line:"A hole is a promise the ground keeps."},
+ {id:"fire",icon:"🔥",name:"Chapter II — Keep the Fire",goal:"Raise the fire pit home to phase 5",
+  target:5,get:()=>S.firePhase||0,marks:1,items:{charcoal:6},
+  line:"Feed it. Share it. Leave room by it."},
+ {id:"boundary",icon:"📐",name:"Chapter III — Walk the Boundary",goal:"Walk the boundary with the keeper",
+  target:1,get:()=>S.surveyExam?1:0,marks:1,
+  line:"Edges are promises to tend, not walls."},
+ {id:"edge",icon:"⚔️",name:"Chapter IV — The Brave Edge",goal:"Win 25 expeditions",
+  target:25,get:()=>S.kills||0,marks:1.5,
+  line:"Peace at home is kept by courage at the edge."},
+ {id:"room",icon:"🏘️",name:"Chapter V — Room for Others",goal:"Have 3 buildings hearth-lit (phase 8+)",
+  target:3,get:()=>Object.keys(SKILL_BUILDINGS).filter(k=>skillPhaseOf(k)>=8).length
+   +(S.firePhase>=8?1:0),marks:2,
+  line:"A town is a hearth that learned to hold more people."},
+ {id:"era3",icon:"🪨",name:"Chapter VI — Iron, Coal & Oak",goal:"Reach Era III",
+  target:3,get:()=>currentEra().n,marks:2.5,
+  line:"The skyline is the progress bar."},
+ {id:"known",icon:"📖",name:"Chapter VII — Known by Hand",goal:"Know one foe by hand (10 victories over it)",
+  target:10,get:()=>Math.max(0,...Object.values(ensureExpeditionState().foeKills||{})),marks:2,
+  line:"Familiarity is a weapon you earn slowly."},
+ {id:"welcome",icon:"🌱",name:"Chapter VIII — The Welcome",goal:"Reach Era IV",
+  target:4,get:()=>currentEra().n,marks:4,
+  line:"Until it can hold strangers, seasons, and beginning again."}];
+function storyQuestState(){const v=ensureV152();
+ const idx=STORY_QUESTS.findIndex(q=>!v.storyClaimed[q.id]);
+ return{idx,current:idx<0?null:STORY_QUESTS[idx],
+  claimed:STORY_QUESTS.filter(q=>v.storyClaimed[q.id]).length};}
+function storyQuestProgress(q){const cur=Math.min(q.target,q.get()||0);
+ return{cur,target:q.target,done:cur>=q.target};}
+function claimStoryQuest(id){const v=ensureV152();const st=storyQuestState();
+ if(!st.current||st.current.id!==id)return{ok:false,reason:"That chapter is not open yet — the road is in order."};
+ const pr=storyQuestProgress(st.current);
+ if(!pr.done)return{ok:false,reason:"Not yet: "+pr.cur+"/"+pr.target+" — "+st.current.goal+"."};
+ v.storyClaimed[id]=Date.now();
+ const mk=st.current.marks?awardMarks(st.current.marks,"story-quest",true):0;
+ const got=[];for(const[iid,n]of Object.entries(st.current.items||{})){
+  gain(iid,n);got.push(MAT[iid].icon+" "+MAT[iid].name+" ×"+n);}
+ save();return{ok:true,quest:st.current,marks:mk,items:got};}
+function claimableStoryQuests(){const st=storyQuestState();
+ return st.current&&storyQuestProgress(st.current).done?[st.current]:[];}
+function storyQuestsHtml(){const st=storyQuestState();
+ if(!st.current)return '<div class="storyCard"><b>📖 The story road</b>'
+  +'<p class="sub">All '+STORY_QUESTS.length+' chapters claimed — for this rising. '
+  +'Begin Again reopens the road; guide books and bestiary knowledge carry.</p></div>';
+ const q=st.current,pr=storyQuestProgress(q);
+ const pct=Math.round(100*pr.cur/pr.target);
+ return '<div class="storyCard"><div class="row"><b>'+q.icon+" "+q.name+'</b>'
+  +'<span class="pill">'+st.claimed+"/"+STORY_QUESTS.length+" chapters</span></div>"
+  +'<p class="sub">“'+q.line+'”</p>'
+  +'<div class="bar" style="width:100%"><i style="width:'+pct+'%"></i></div>'
+  +'<p class="sub"><b>'+pr.cur+"/"+pr.target+"</b> · "+q.goal+" · reward 🪙 "
+  +fmtMarks(q.marks)+" Marks"
+  +(q.items?" + "+Object.entries(q.items).map(([iid,n])=>MAT[iid].icon+" "+MAT[iid].name+" ×"+n).join(", "):"")
+  +"</p>"
+  +(pr.done?'<button class="small primary" data-story-claim="'+q.id+'" style="width:100%">⚡ Claim chapter</button>'
+           :'<p class="sub">Next chapters open in order. Hunting contracts wait at the Adventure Guild, as ever.</p>')
+  +"</div>";}
+
+/* Bestiary: familiarity opens weakness. 10 victories = known by hand. */
+const FOE_WEAKNESS={
+ bramble_boar:{style:"heavy",note:"Thick hide, slow turn — heavy blows tell."},
+ river_pike:{style:"swift",note:"All snap and no patience — swift strikes beat the lunge."},
+ field_scarecrow:{style:"arcane",note:"Straw and old wishes — arcane focus unravels it."},
+ mine_crawler:{style:"heavy",note:"Chitin seams split under heavy blows."},
+ night_wolf:{style:"swift",note:"It circles; swift strikes meet it mid-turn."},
+ bog_witch:{style:"arcane",note:"Her wards fray under arcane focus."},
+ stone_golem:{style:"heavy",note:"Stone remembers the hammer. Heavy blows."},
+ ember_stag:{style:"enduring",note:"It charges in fury and tires — enduring guard outlasts it."},
+ frost_wraith:{style:"arcane",note:"Cold with a memory; arcane focus names it."},
+ dig_guardian:{style:"enduring",note:"It has waited centuries. Enduring guard waits better."},
+ void_panther_foe:{style:"swift",note:"A shadow with teeth — swift strikes, before it settles."},
+ crystal_bear_foe:{style:"heavy",note:"Crystal over muscle; heavy blows find the flaws."},
+ storm_roc_foe:{style:"swift",note:"It stoops once — swift strikes answer the stoop."},
+ ancient_leviathan_foe:{style:"enduring",note:"The river itself, patient. Enduring guard, and rations."},
+ first_beast_foe:{style:"balanced",note:"No trick left. Balanced, honest work."}};
+function foeWeakness(id){return FOE_WEAKNESS[id]||{style:"balanced",note:"No weakness recorded."};}
+function foeKnownByHand(id){return (ensureExpeditionState().foeKills[id]||0)>=10;}
+function weaknessActive(id){const ex=ensureExpeditionState();
+ return foeKnownByHand(id)&&ex.style===foeWeakness(id).style;}
+function bestiaryHtml(){const ex=ensureExpeditionState();
+ const known=ENEMIES.filter(e=>foeKnownByHand(e.id)).length;
+ const met=ENEMIES.filter(e=>(ex.foeKills[e.id]||0)>0).length;
+ return '<details class="refCard bestiary"><summary>📖 Bestiary — '+met+"/"+ENEMIES.length
+  +" met · "+known+" known by hand</summary>"
+  +ENEMIES.map(e=>{const kills=ex.foeKills[e.id]||0,w=foeWeakness(e.id);
+   const knownHand=kills>=10;
+   return '<div class="guideBook"><b>'+e.icon+" "+e.name+'</b> <span class="pill'
+    +(knownHand?" on":"")+'">'+foeFamiliarity(e.id)+" · ×"+kills+"</span>"
+    +'<p class="sub">'+e.terrain+" · Lv "+e.lvl+" · drops "
+    +Object.entries(e.loot).map(([id,n])=>MAT[id].icon+" "+MAT[id].name+" ×"+n).join(", ")+"</p>"
+    +(knownHand?'<p class="sub">Weakness: '+ATTACK_STYLES[w.style].icon+" "
+      +ATTACK_STYLES[w.style].name+" (+10% damage) — "+w.note+"</p>"
+     :kills>0?'<p class="sub">Weakness opens at 10 victories ('+kills+"/10).</p>"
+     :'<p class="sub">Unmet. The edge keeps its secrets.</p>')
+    +"</div>";}).join("")
+  +'<p class="sub">Familiarity carries through Begin Again — knowledge is kept.</p></details>';}
+
+/* Loadouts: three kits of equipped gear + attack style.
+   Auto-swap (opt-in) picks the kit whose style matches the foe weakness
+   when a fight starts; missing pieces are skipped, never invented. */
+function saveLoadout(i){const v=ensureV152();ensureGearInstancesLight();
+ v.loadouts[i].equipped=Object.assign({},S.equipped||{});
+ v.loadouts[i].style=ensureExpeditionState().style;
+ v.activeLoadout=i;save();
+ return{ok:true,name:v.loadouts[i].name,pieces:Object.keys(v.loadouts[i].equipped).length};}
+function applyLoadout(i,why){const v=ensureV152();ensureGearInstancesLight();
+ const kit=v.loadouts[i];if(!kit)return{ok:false,reason:"No such kit."};
+ let worn=0,missing=0;const next={};
+ for(const[slot,uid]of Object.entries(kit.equipped||{})){
+  const inst=(S.gearItems||[]).find(g=>g.uid===uid);
+  if(inst&&MAT[inst.id]&&MAT[inst.id].gear&&MAT[inst.id].gear.slot===slot){next[slot]=uid;worn++;}
+  else missing++;}
+ S.equipped=next;ensureExpeditionState().style=kit.style;v.activeLoadout=i;save();
+ return{ok:true,name:kit.name,worn,missing,style:kit.style,why:why||""};}
+function autoSwapForFoe(id){const v=ensureV152();
+ if(!v.autoSwap)return null;
+ const want=foeWeakness(id).style;
+ const i=v.loadouts.findIndex(l=>l.style===want&&Object.keys(l.equipped||{}).length);
+ if(i<0)return null;
+ if(i===v.activeLoadout&&ensureExpeditionState().style===want)return null;
+ return applyLoadout(i,"auto-swap vs "+(ENEMY[id]?ENEMY[id].name:id));}
+function loadoutsHtml(){const v=ensureV152();const ex=ensureExpeditionState();
+ return '<div class="loadoutCard"><div class="row"><b>🎒 Loadouts</b>'
+  +'<button class="small'+(v.autoSwap?" primary":"")+'" data-autoswap="1" aria-pressed="'+v.autoSwap+'">'
+  +(v.autoSwap?"🔁 Auto-swap on":"🔁 Auto-swap off")+"</button></div>"
+  +'<p class="sub">Three kits of worn gear + style. Auto-swap picks the kit matching a foe\u2019s weakness when a fight starts.</p>'
+  +v.loadouts.map((l,i)=>{
+   const pieces=Object.keys(l.equipped||{}).length;
+   return '<div class="ledgerRow"><span>'+(v.activeLoadout===i?"▶ ":"")+l.name
+    +" · "+ATTACK_STYLES[l.style].icon+" "+ATTACK_STYLES[l.style].name
+    +" · "+pieces+" piece"+(pieces===1?"":"s")+"</span>"
+    +'<span class="fightBtns"><button class="small" data-loadout-save="'+i+'">Save current</button>'
+    +'<button class="small ghostBtn" data-loadout-apply="'+i+'" '+(pieces?"":"disabled")+">Wear</button></span></div>";}).join("")
+  +'<p class="sub">Current style: '+ATTACK_STYLES[ex.style].icon+" "+ATTACK_STYLES[ex.style].name
+  +". Toolbox tools stay per-skill, untouched by kits.</p></div>";}
+function wireLoadouts(el){if(!el||!el.querySelectorAll)return;
+ el.querySelectorAll("[data-loadout-save]").forEach(b=>b.onclick=()=>{
+  const r=saveLoadout(+b.dataset.loadoutSave);
+  toast("🎒 Saved "+r.name+" — "+r.pieces+" piece"+(r.pieces===1?"":"s")+" + style.");render();});
+ el.querySelectorAll("[data-loadout-apply]").forEach(b=>b.onclick=()=>{
+  const r=applyLoadout(+b.dataset.loadoutApply);
+  toast(r.ok?"🎒 Wearing "+r.name+" ("+r.worn+" worn"+(r.missing?", "+r.missing+" missing skipped":"")+")"
+            :"🎒 "+r.reason);render();});
+ el.querySelectorAll("[data-autoswap]").forEach(b=>b.onclick=()=>{
+  const v=ensureV152();v.autoSwap=!v.autoSwap;save();
+  toast(v.autoSwap?"🔁 Auto-swap on — kits follow foe weaknesses."
+                  :"🔁 Auto-swap off — your kit stays as worn.");render();});}
 
 /* ===== Combat expeditions (v0.7) =====
    Sanctuary stays peaceful: combat is expeditions from the plot edge, no raids.
@@ -3906,6 +4186,8 @@ function startFoe(id){const e=ENEMY[id];if(!e)return{ok:false,reason:"No such fo
  if((S.inv.trap||0)>0){const spent=spendItem("trap",1);
   const strike=Math.max(1,Math.round(e.hp*0.15*(0.9+0.1*spent.avgIndex)));
   S.enemyHp=Math.max(1,S.enemyHp-strike);trapNote="🪤 Trap sprung — opening strike "+strike+"!";}
+ const swapped=(typeof autoSwapForFoe==="function")?autoSwapForFoe(id):null;
+ if(swapped&&swapped.ok)expeditionLog("🔁 Auto-swap: "+swapped.name+" ("+swapped.worn+" worn) for "+e.name+".");
  expeditionLog(e.icon+" Ventured against "+e.name+".");
  save();return{ok:true,enemy:e,trapNote};}
 function leaveExpedition(reason){S.running=false;S.progress=0;S.enemyHp=null;
@@ -3930,6 +4212,7 @@ function combatStats(){ensureRoleState();let dmg=2,def=0,acc=50;
  else if(style==="swift"){dmg=Math.max(1,Math.round(dmg*0.9));acc+=12;crit+=5;}
  else if(style==="enduring"){dmg=Math.max(1,Math.round(dmg*0.9));def+=4;}
  else if(style==="arcane"){dmg=Math.max(1,Math.round(dmg*0.95));acc+=4;crit+=15;}
+ if(typeof weaknessActive==="function"&&S.selEnemy&&weaknessActive(S.selEnemy))dmg=Math.max(1,Math.round(dmg*1.10)); /* v1.52 bestiary weakness */
  return{dmg,def,acc,crit:Math.min(75,crit)};}
 function maxHp(){return 30+(S.attrs.stamina-1)*12+levelOf("combat")*4;}
 function curHp(){if(S.hp==null)S.hp=maxHp();return Math.min(S.hp,maxHp());}
@@ -4108,6 +4391,7 @@ function combatHtml(){const lv=levelOf("combat"),st=combatStats();
   +"</details>"
   +(ex.log.length?"<ul class='fightLog' id='fightLog'>"+ex.log.map(x=>"<li>"+x+"</li>").join("")+"</ul>":"")
   +"</div>";
+ h+=loadoutsHtml()+bestiaryHtml();
  h+="<h2>🧭 Expedition zones — from the plot edge</h2>"
   +"<div class='zoneChips' role='group' aria-label='Expedition zone'>"
   +EXPEDITION_ZONES.map(z=>{const foes=ENEMIES.filter(e=>e.terrain===z.terrain);
@@ -4130,6 +4414,7 @@ function combatHtml(){const lv=levelOf("combat"),st=combatStats();
     +"<div class='glanceChips'>"+gchip("next","🎯 hit "+fe.hit+"%")
     +gchip("ok","⏱️ ~"+fe.secs+"s/kill")
     +gchip(kills?"warm":"next","🏆 ×"+kills+" · "+foeFamiliarity(e.id))
+    +(kills>=10?gchip(weaknessActive(e.id)?"ok":"next","📖 weak: "+ATTACK_STYLES[foeWeakness(e.id).style].icon+" "+ATTACK_STYLES[foeWeakness(e.id).style].name+(weaknessActive(e.id)?" +10%":"")):"")
     +gchip("next","🪙 +"+fmtMarks(awardMarksPreview(e))+" Marks/kill")+"</div>"
     +"<span class='sub'>Drops: "+Object.entries(e.loot).map(([id,n])=>MAT[id].icon+" "+MAT[id].name+" ×"+n).join(", ")
     +" · 🦴 parts by Scavenging · 🌟 rares by pity, as ever</span>"
@@ -4150,6 +4435,7 @@ function combatHtml(){const lv=levelOf("combat"),st=combatStats();
 let foeDetailId=null;
 function awardMarksPreview(e){return microRound((Math.max(1,Math.round(e.lvl/3))+(e.guardian?10:0))/10);}
 function wireCombat(el){if(!el||!el.querySelectorAll)return;
+ wireLoadouts(el);
  el.querySelectorAll("[data-enemy]").forEach(b=>b.onclick=()=>{
   const r=startFoe(b.dataset.enemy);
   toast(r.ok?"⚔️ Expedition — "+r.enemy.icon+" "+r.enemy.name+(r.trapNote?" · "+r.trapNote:"")
@@ -6004,7 +6290,7 @@ function keeperHtml(){ensureKeeperState();const claimable=claimableQuests();
  const sorted=KEEPER_QUESTS.slice().sort((a,b)=>{
   const pa=questProgress(a),pb=questProgress(b);
   const rank=p=>p.claimed?2:(p.done?0:1);return rank(pa)-rank(pb)||a.era-b.era;});
- return "<h2>🧑‍🌾 The Keeper — Quests</h2>"+
+ return offlineLedgerHtml()+storyQuestsHtml()+guideBooksHtml()+"<h2>🧑‍🌾 The Keeper — Quests</h2>"+
   '<div class="fhKeeper" style="background:#f6edd8;color:var(--ink)"><span class="face" aria-hidden="true">🧑‍🌾</span><span><b>The keeper</b><span>“'+line+'”</span></span></div>'+
   '<p class="sub">'+doneCount+"/"+KEEPER_QUESTS.length+" ✓"+(claimable.length?' · <b>'+claimable.length+" ready</b>":"")+"</p>"
   +(claimable.length?'<button class="small primary" id="claimAllBtn" style="width:100%;margin:4px 0 8px">⚡ Claim all ('+claimable.length+")</button>":"")
@@ -6017,6 +6303,16 @@ function keeperHtml(){ensureKeeperState();const claimable=claimableQuests();
 function renderKeeper(){const el=$("keeperCard");if(!el)return;el.innerHTML=keeperHtml();
  const cab=$("claimAllBtn");if(cab)cab.onclick=()=>{const r=claimAllQuests();
   toast("🧑‍🌾 Claimed "+r.count+" quest"+(r.count===1?"":"s")+" → +🪙 "+fmtMarks(r.marks)+" Marks"+(r.items.length?" · "+r.items.join(", "):""));render();};
+ wireOfflineLedger(el);
+ el.querySelectorAll("[data-story-claim]").forEach(b=>b.onclick=()=>{
+  const r=claimStoryQuest(b.dataset.storyClaim);
+  toast(r.ok?"📖 "+r.quest.name+" claimed → +🪙 "+fmtMarks(r.marks)+" Marks"+(r.items.length?" · "+r.items.join(", "):"")
+            :"📖 "+r.reason);render();});
+ el.querySelectorAll("[data-guide-read]").forEach(b=>b.onclick=()=>{
+  ensureV152().guideRead[b.dataset.guideRead]=Date.now();save();
+  toast("📚 Guide book read — knowledge kept.");render();});
+ el.querySelectorAll("[data-guide-go]").forEach(b=>b.onclick=()=>{
+  selectPost(b.dataset.guideGo);});
  el.querySelectorAll("[data-claim-quest]").forEach(b=>b.onclick=()=>{
   const r=claimQuest(b.dataset.claimQuest);
   toast(r.ok?"🧑‍🌾 Quest claimed: "+r.quest.name+" → +🪙 "+fmtMarks(r.marks)+" Marks"+(r.items.length?" · "+r.items.join(", "):""):"🧑‍🌾 "+r.reason);
@@ -6067,7 +6363,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"×";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.51 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.52 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -6735,7 +7031,7 @@ function plotHeadHtml(){
  return '<div class="townHead"><div><b>🏘️ '+homeName()+"</b> "+eraPill(era)+"</div>"
   +'<div class="townMeta">'+clock.label+"<br>🪙 "+fmtMarks(S.marks)+" Marks</div></div>";}
 function plotHubHtml(){
- return plotHeadHtml()+promiseStripHtml()
+ return plotHeadHtml()+offlineLedgerHtml()+promiseStripHtml()
   +'<div class="sectionGrid" role="group" aria-label="Plot sections">'
   +PLOT_SECTIONS.map(sec=>{const st=sectionStats(sec);
     return '<button class="sectionCard section-'+sec.id+'" data-section="'+sec.id+'"'
@@ -6764,7 +7060,7 @@ function plotSectionHtml(sec){
   +'<div class="sectionLots section-'+sec.id+'" role="group" aria-label="'+sec.name+' lots">'+lots+"</div>"
   +'<p class="sub sectionHint">Tap a lot to open it. Dashed = not yet raised; the thumbnail is what it becomes. '
   +'<button class="linkBtn" data-section="all">Whole-town map</button></p>';}
-function wirePlotHub(){
+function wirePlotHub(){wireOfflineLedger($("plot"));
  document.querySelectorAll("[data-section]").forEach(b=>b.onclick=()=>{
   plotSection=b.dataset.section;renderPlot();
   window.scrollTo({top:0,behavior:"smooth"});});
@@ -7602,7 +7898,7 @@ function doAscend(){ensureAscensionState();
   marksEarned:S.marksEarned||0,marksSpent:S.marksSpent||0,
   cachesFound:S.cachesFound||0,cachesOpened:S.cachesOpened||0,
   ascension:S.ascension,testSpeed:S.testSpeed,packSort:S.packSort,gradeUseBest:S.gradeUseBest,
-  starterDismissed:true,created:S.created,packView:S.packView,packHelp:S.packHelp,expedition:(()=>{const e=ensureExpeditionState();return{style:e.style,zone:e.zone,targetKills:0,killsThisRun:0,stopAtLevel:0,autoEatPct:e.autoEatPct,foodMode:e.foodMode,queue:[],foeKills:e.foeKills,styleKills:e.styleKills,defeats:e.defeats,log:[]};})(),boundary:(()=>{const old=ensureBoundaryState();const kept=defaultBoundary();kept.pieces=JSON.parse(JSON.stringify(old.pieces));kept.stories=Object.assign({},old.stories);kept.hallPoints=old.hallPoints;kept.hallDonated=old.hallDonated;return kept;})()};
+  starterDismissed:true,created:S.created,packView:S.packView,packHelp:S.packHelp,expedition:(()=>{const e=ensureExpeditionState();return{style:e.style,zone:e.zone,targetKills:0,killsThisRun:0,stopAtLevel:0,autoEatPct:e.autoEatPct,foodMode:e.foodMode,queue:[],foeKills:e.foeKills,styleKills:e.styleKills,defeats:e.defeats,log:[]};})(),v152:(()=>{const old=ensureV152();return{guideRead:Object.assign({},old.guideRead),storyClaimed:{},loadouts:old.loadouts.map(l=>({name:l.name,style:l.style,equipped:{}})),activeLoadout:old.activeLoadout,autoSwap:old.autoSwap,ledger:null,ledgerSeen:true};})(),boundary:(()=>{const old=ensureBoundaryState();const kept=defaultBoundary();kept.pieces=JSON.parse(JSON.stringify(old.pieces));kept.stories=Object.assign({},old.stories);kept.hallPoints=old.hallPoints;kept.hallDonated=old.hallDonated;return kept;})()};
  const f=fresh();S=f;
  S.mastery=keep.mastery;S.materialGrades=keep.materialGrades;S.rareFound=keep.rareFound;S.rarePity=keep.rarePity;
  S.lore=keep.lore;S.exchange.decor=keep.decor;S.townLots=keep.townLots;
@@ -7611,7 +7907,7 @@ function doAscend(){ensureAscensionState();
  S.ascension=keep.ascension;S.ascension.count=(S.ascension.count||0)+1;S.ascension.lastAt=Date.now();if(!S.ascension.palimpsest)S.ascension.palimpsest=[];S.ascension.palimpsest.push({at:Date.now(),homePhase:keep.homePhase||0,era:keep.eraRoman||'I',highest:keep.highestLabel||'',marksLifetime:S.marksEarned||0});
  S.testSpeed=keep.testSpeed;S.packSort=keep.packSort;S.gradeUseBest=keep.gradeUseBest;
  S.attunements={}; /* v1.48 wards are physical town: reset; layout above carries */
- S.starterDismissed=true;S.created=keep.created;S.packView=keep.packView||"ledger";if(keep.packHelp)S.packHelp=keep.packHelp;if(keep.expedition)S.expedition=keep.expedition;S.boundary=keep.boundary;ensureBoundaryState();S.firstHour={active:false,skipped:true,done:true,celebrated:{},seen:{}};
+ S.starterDismissed=true;S.created=keep.created;S.packView=keep.packView||"ledger";if(keep.packHelp)S.packHelp=keep.packHelp;if(keep.expedition)S.expedition=keep.expedition;S.boundary=keep.boundary;ensureBoundaryState();if(keep.v152)S.v152=keep.v152;ensureV152();S.firstHour={active:false,skipped:true,done:true,celebrated:{},seen:{}};
  /* inventory/gear/levels/buildings/Marks reset by fresh(); First Spark
     uniqueness carries via rareFound; decorations carry, no power. */
  if(hasBoon("stone_age_memory")){
@@ -7673,7 +7969,7 @@ function renderDynamic(a){fitTicker();renderPills();
 function renderNavBadges(){ensureExchangeState();const n=S.caches.length+S.cacheQueue.length;
  for(const id of ["navDiscBadge"]){const b=$(id);if(!b)continue;
   b.textContent=n;b.classList.toggle("show",n>0);}
- const qb=$("navQuestBadge");if(qb){const qn=claimableQuests().length;
+ const qb=$("navQuestBadge");if(qb){const qn=claimableQuests().length+claimableStoryQuests().length;
   qb.textContent=qn;qb.classList.toggle("show",qn>0);}}
 function normalizeSave(){const okPosts=new Set(POSTS.map(p=>p.id).filter(id=>!["forest","river","fields","mines","neighbours"].includes(id)));
  if(!okPosts.has(S.selPost))S.selPost="woodcutting";
@@ -8314,7 +8610,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.51: The plot is organized into four sections — Forest, River, Mines and Town. Plot opens on four large cards with raised and ready counts; tap one for its building lots, tap a lot to open it, and the whole-town map is one tap below. Save carries over.");
+ $("menuNews").onclick=()=>toast("📰 v1.52: While-you-were-away now leaves an exact replay ledger — time, rate, actions, yields and XP, line by line. The Keeper keeps guide books and a story-quest road; Combat gains gear loadouts with auto-swap and a bestiary whose weaknesses open as foes become known by hand. Save carries over.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
