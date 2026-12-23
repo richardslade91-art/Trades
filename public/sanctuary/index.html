@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.50</title>
+<title>Sanctuary v1.51</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1011,13 +1011,51 @@ button.small{min-height:44px}.speedBtn{min-height:44px}.townZoom button{min-heig
  .townDistrict{font-size:8.5px;padding:2px 6px}
  .destThumb{width:84px;height:84px}
 }
+
+/* ===== v1.51 four-section plot hub ===== */
+.sectionGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 10px}
+.sectionCard{display:flex;flex-direction:column;align-items:stretch;gap:3px;text-align:left;
+ min-height:150px;padding:0 0 10px;border:2px solid rgba(92,74,48,.55);border-radius:16px;
+ background:var(--parchment);color:var(--ink);font:inherit;cursor:pointer;overflow:hidden;
+ box-shadow:0 3px 9px rgba(16,24,38,.28)}
+.sectionCard:active{transform:translateY(1px)}
+.sectionArt{display:block;height:74px;background-size:cover;background-position:center 42%}
+.sectionName{font-size:19px;font-weight:900;padding:2px 12px 0}
+.sectionLine{font-size:12px;color:var(--ink-soft);padding:0 12px}
+.sectionCounts{font-size:12.5px;padding:2px 12px 0}
+.sectionReady{color:var(--ember);font-weight:900}
+.sectionWork{color:var(--pine-700);font-weight:800}
+.section-forest{border-top:6px solid #3d7a4c}.section-river{border-top:6px solid #3f88b8}
+.section-mines{border-top:6px solid #7a6a58}.section-town{border-top:6px solid #c98a2d}
+.wholeTownBtn{display:block;width:100%;min-height:52px;border:2px solid var(--line);
+ border-radius:14px;background:var(--parchment-2);color:var(--ink);font:inherit;
+ font-weight:800;cursor:pointer;margin:0 0 10px}
+.sectionHead{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+.sectionHead b{font-size:19px}
+.backBtn{flex:0 0 auto;min-height:52px;padding:8px 16px;border:2px solid var(--pine-700);
+ border-radius:99px;background:var(--parchment);color:var(--pine-900);font:inherit;
+ font-weight:900;cursor:pointer}
+.sectionLots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sectionLots .townLot{position:relative;left:auto;top:auto;transform:none;width:auto;
+ min-width:0;max-width:none;min-height:98px;padding:5px 3px 6px}
+.sectionLots .townLot .lotArtWrap{height:52px}
+.sectionLots .townLot .lotArt{height:52px}
+.sectionLots .townLot .lotScene{height:52px;font-size:22px}
+.sectionLots .townLot .lotName{font-size:11px}
+.sectionHint{margin:10px 2px 2px}
+.linkBtn{background:none;border:0;padding:4px 2px;font:inherit;font-weight:800;
+ color:var(--pine-700);text-decoration:underline;cursor:pointer;min-height:44px}
+@media (max-width:420px){
+ .sectionCard{min-height:142px}.sectionArt{height:66px}
+ .sectionLots .townLot{min-height:94px}
+}
 </style>
 </head>
 <body>
 <main>
 <div id="ticker" aria-live="polite"><div class="row"><span id="tickName">Resting</span><span id="tickSpeed" title="Test speed">🧪 5×</span><span id="tickMeta"></span></div><div class="bar"><i id="tickBar" style="width:0%"></i></div><div class="row" style="opacity:.85"><span id="tickTicks"></span><span id="tickRate"></span></div><div class="row" style="opacity:.9"><span id="tickHelper">🧑‍🤝‍🧑 Helper at phase 12</span></div></div>
 <header class="card">
-  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.50</div></div>
+  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.51</div></div>
   <div style="text-align:right"><div class="big" id="warmthBig">0°</div><div class="sub">warmth</div></div>
 </header>
 <div class="card"><div class="pills" id="resPills"></div><details class="refCard" id="speedCard" style="display:none"><summary><span id="speedSummary">🧪 Test speed</span></summary><div class="row" style="margin-top:10px"><b>🧪 Test speed</b><span><button class="speedBtn" data-speed="1">1× real</button> <button class="speedBtn" data-speed="5">5×</button> <button class="speedBtn" data-speed="20">20×</button></span></div><div class="sub">Test build: action ticks run faster so building phases are reachable in a sitting. One tap back to 1× real pacing.</div></details></div>
@@ -6029,7 +6067,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"×";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.50 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.51 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -6666,10 +6704,94 @@ function townAdjacencyHtml(){
   +" Marks (🪬 "+fmtMarks(TOWN_REARRANGE_COST/2)+" beside an attuned Arcana, Enchanting or Town hall lot)</summary>"+lines
   +'<div class="adjLine sub">Bonuses apply to action speed, XP and double-drop chance, and are printed in each skill\'s bonus tiles and sources. Land lots (forest, river, fields, mines, Neighbours) are fixed.</div></details>';}
 let townView="all"; /* all|collapsed|north|centre|south — session only */
+let plotSection=null; /* null=hub | forest|river|mines|town | all=whole map — session only */
 function townZoomHtml(){const opts=[["all","🏘️ Whole town"],["north","🌲 North"],["centre","🔥 Centre"],["south","⛏️ South"],["collapsed","▾ Collapse map"]];
  return '<div class="townZoom" role="group" aria-label="Town map view">'+opts.map(([id,label])=>
   '<button data-townview="'+id+'" class="'+(townView===id?"on":"")+'">'+label+"</button>").join("")+"</div>";}
+
+/* ===== v1.51 four-section plot ===== */
+const PLOT_SECTIONS=[
+ {id:"forest",icon:"🌲",name:"Forest",art:"--sawmill-5",line:"Timber, game and green things",
+  posts:["forest","woodcutting","hunting","trapping","fletching","scavenging","herblore","beekeeping"]},
+ {id:"river",icon:"🌊",name:"River",art:"--riverdock-5",line:"Fish, fields and the far bank",
+  posts:["river","fishing","sailing","fields","farming","husbandry","preservation"]},
+ {id:"mines",icon:"⛏️",name:"Mines",art:"--mine-5",line:"Ore, stone and worked metal",
+  posts:["mines","mining","smithing","masonry","scrapyard","surveying","jewellery","tinkering","alchemy"]},
+ {id:"town",icon:"🏘️",name:"Town",art:"--hearth-5",line:"Hearth, market and neighbours",
+  posts:["firemaking","cooking","construction","storehouse","crafting","arcana","enchanting","astronomy","music","medicine","combat","guild","trade","neighbours"]}];
+const SECTION_OF=Object.fromEntries(PLOT_SECTIONS.flatMap(x=>x.posts.map(p=>[p,x.id])));
+function sectionStats(sec){
+ const ready=new Set(townBuildingCandidates().filter(c=>c.check.ok).map(c=>c.post));
+ let raised=0,buildings=0,readyN=0;
+ for(const id of sec.posts){const p=POSTS.find(x=>x.id===id);if(!p||p.terrain)continue;
+  buildings++;if(townLotPhase(id)>=8)raised++;if(ready.has(id))readyN++;}
+ const a=currentAction();
+ const working=!!(S.running&&a&&sec.posts.includes(a.skill));
+ const helper=!!((S.helper&&S.helper.running&&sec.posts.includes(S.helper.post))
+  ||(S.helper2&&S.helper2.running&&sec.posts.includes(S.helper2.post)));
+ return{total:sec.posts.length,buildings,raised,ready:readyN,working,helper};}
+function plotHeadHtml(){
+ const era=currentEra(),clock=townClock();
+ return '<div class="townHead"><div><b>🏘️ '+homeName()+"</b> "+eraPill(era)+"</div>"
+  +'<div class="townMeta">'+clock.label+"<br>🪙 "+fmtMarks(S.marks)+" Marks</div></div>";}
+function plotHubHtml(){
+ return plotHeadHtml()+promiseStripHtml()
+  +'<div class="sectionGrid" role="group" aria-label="Plot sections">'
+  +PLOT_SECTIONS.map(sec=>{const st=sectionStats(sec);
+    return '<button class="sectionCard section-'+sec.id+'" data-section="'+sec.id+'"'
+     +' aria-label="Open '+sec.name+' section: '+st.total+' places, '+st.raised+' of '+st.buildings
+     +' buildings hearth-lit'+(st.ready?', '+st.ready+' ready to build':'')+'">'
+     +'<span class="sectionArt" aria-hidden="true" style="background-image:var(--'+sec.art.slice(2)+')"></span>'
+     +'<span class="sectionName">'+sec.icon+" "+sec.name+"</span>"
+     +'<span class="sectionLine">'+sec.line+"</span>"
+     +'<span class="sectionCounts"><b>'+st.raised+"/"+st.buildings+"</b> raised · "+st.total+" places"
+     +(st.ready?' · <span class="sectionReady">⚡ '+st.ready+" ready</span>":"")
+     +(st.working?' · <span class="sectionWork">📍 working</span>':"")
+     +(st.helper?' · <span class="sectionWork">🧑‍🤝‍🧑 helper</span>':"")
+     +"</span></button>";}).join("")
+  +"</div>"
+  +'<button class="wholeTownBtn" data-section="all">🗺️ Whole-town map · rearrange lots</button>'
+  +townCrierHtml()+townAdjacencyHtml()+townProjectsHtml();}
+function plotSectionHtml(sec){
+ townReadyPosts=new Set(townBuildingCandidates().filter(c=>c.check.ok).map(c=>c.post));
+ townRenderAction=currentAction();
+ const lots=sec.posts.map(id=>POSTS.find(p=>p.id===id)).filter(Boolean).map(townLotHtml).join("");
+ townRenderAction=null;
+ const st=sectionStats(sec);
+ return '<div class="sectionHead"><button class="backBtn" data-plot-back aria-label="Back to plot sections">← Plot</button>'
+  +'<div><b>'+sec.icon+" "+sec.name+'</b><div class="sub">'+sec.line+" · "+st.raised+"/"+st.buildings
+  +" raised"+(st.ready?" · ⚡ "+st.ready+" ready":"")+"</div></div></div>"
+  +'<div class="sectionLots section-'+sec.id+'" role="group" aria-label="'+sec.name+' lots">'+lots+"</div>"
+  +'<p class="sub sectionHint">Tap a lot to open it. Dashed = not yet raised; the thumbnail is what it becomes. '
+  +'<button class="linkBtn" data-section="all">Whole-town map</button></p>';}
+function wirePlotHub(){
+ document.querySelectorAll("[data-section]").forEach(b=>b.onclick=()=>{
+  plotSection=b.dataset.section;renderPlot();
+  window.scrollTo({top:0,behavior:"smooth"});});
+ document.querySelectorAll("[data-plot-back]").forEach(b=>b.onclick=()=>{
+  plotSection=null;renderPlot();window.scrollTo({top:0,behavior:"smooth"});});
+ document.querySelectorAll("[data-post]").forEach(b=>b.onclick=()=>{
+  selectPost(b.dataset.post);
+  const panel=$("panel");
+  if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});});
+ document.querySelectorAll("[data-promise]").forEach(b=>b.onclick=()=>{
+  selectPost(b.dataset.promise,{tab:"building"});
+  const panel=$("panel");
+  if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});});
+ wireMarksSinks($("plot"));
+ document.querySelectorAll("[data-crier]").forEach(b=>b.onclick=()=>{
+  if(b.dataset.fh){goFirstHour(b.dataset.fh);return;}
+  selectPost(b.dataset.crier,{tab:b.dataset.crierTab});
+  const panel=$("panel");
+  if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});});}
 function renderPlot(){
+ ensureTownLots();ensureExchangeState();
+ if(plotSection==="all"){renderWholeTownPlot();return;}
+ const sec=PLOT_SECTIONS.find(x=>x.id===plotSection);
+ $("plot").innerHTML=sec?plotSectionHtml(sec):plotHubHtml();
+ wirePlotHub();}
+
+function renderWholeTownPlot(){
  ensureTownLots();ensureExchangeState();
  const era=currentEra(),clock=townClock();
  const decorNames=S.exchange.decor.map(id=>{
@@ -6678,7 +6800,7 @@ function renderPlot(){
   '<div class="townHead"><div><b>🏘️ '+homeName()+"</b>"
   +" "+eraPill(era)+"</div>"
   +'<div class="townMeta">'+clock.label+"<br>🪙 "+fmtMarks(S.marks)+" Marks</div></div>"
-  +'<div class="mangaStrip" role="img" aria-label="Dawn over the staked plot, forest north, river north-east, mines south">🌲 Forest north · 🌊 river north-east · ⛏️ mines south</div>'+districtNavHtml()+promiseStripHtml()+townZoomHtml()
+  +'<div class="sectionHead"><button class="backBtn" data-plot-back aria-label="Back to plot sections">← Plot</button><div><b>🗺️ Whole town</b><div class="sub">Every lot in place — rearrange and adjacency live here.</div></div></div>'+promiseStripHtml()+townZoomHtml()
   +'<div id="townMap" class="'+townMapClass()+'" role="group" aria-label="Town map of your plot"><div class="townInner">'
   +townBgSvg()+townParticlesHtml()
   +TOWN_DISTRICTS.map(d=>'<span class="townDistrict" style="left:'+d.x+'%;top:'+d.y+'%">'+d.name+"</span>").join("")
@@ -6707,6 +6829,7 @@ function renderPlot(){
   selectPost(id);
   const panel=$("panel");
   if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});});
+ document.querySelectorAll("[data-plot-back]").forEach(b=>b.onclick=()=>{plotSection=null;renderPlot();window.scrollTo({top:0,behavior:"smooth"});});
  const rb=$("townRearrangeBtn");
  if(rb)rb.onclick=()=>{
   townRearrange=townRearrange.on?{on:false,first:null}:{on:true,first:null};
@@ -8118,7 +8241,7 @@ document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{
  const n=b.dataset.nav;
  document.querySelectorAll("[data-nav]").forEach(x=>x.classList.toggle("on",x===b));
  if(n==="keeper"){setMainView("keeper");render();window.scrollTo({top:0,behavior:"smooth"});}
- else if(n==="plot"){setMainView("plot");render();window.scrollTo({top:0,behavior:"smooth"});}
+ else if(n==="plot"){plotSection=null;setMainView("plot");render();window.scrollTo({top:0,behavior:"smooth"});}
  else if(n==="skills"){openSheet(districtHtml());wireDistrictSheet();}
  else if(n==="pack"){ensureExchangeState();if(S.caches.length+S.cacheQueue.length>0)packTab="discoveries";openSheet(packHtml());wirePack();}
  else if(n==="exchange"){selectPost("trade");const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}
@@ -8191,7 +8314,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.50: Plot readability pass from Richard\u2019s screenshot — building thumbnails larger and in colour as the destination, district labels clear of the lots, duplicate medallions gone, phase bars you can read, district-tinted lots, quieter test chrome, and a smaller update pill that stays out of the way. Save carries over.");
+ $("menuNews").onclick=()=>toast("📰 v1.51: The plot is organized into four sections — Forest, River, Mines and Town. Plot opens on four large cards with raised and ready counts; tap one for its building lots, tap a lot to open it, and the whole-town map is one tap below. Save carries over.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
