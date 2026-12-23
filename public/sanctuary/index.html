@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#101826">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sanctuary v1.57</title>
+<title>Sanctuary v1.58</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#33551f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1068,7 +1068,7 @@ button.small{min-height:44px}.speedBtn{min-height:44px}.townZoom button{min-heig
 <main>
 <div id="ticker" aria-live="polite"><div class="row"><span id="tickName">Resting</span><span id="tickSpeed" title="Test speed">🧪 5×</span><span id="tickMeta"></span></div><div class="bar"><i id="tickBar" style="width:0%"></i></div><div class="row" style="opacity:.85"><span id="tickTicks"></span><span id="tickRate"></span></div><div class="row" style="opacity:.9"><span id="tickHelper">🧑‍🤝‍🧑 Helper at phase 12</span></div></div>
 <header class="card">
-  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.57</div></div>
+  <button id="menuBtn" aria-label="Open menu">☰</button><div style="flex:1"><h1>🌱 Sanctuary</h1><div class="sub" id="dayLine">v1.58</div></div>
   <div style="text-align:right"><div class="big" id="warmthBig">0°</div><div class="sub">warmth</div></div>
 </header>
 <div class="card"><div class="pills" id="resPills"></div><details class="refCard" id="speedCard" style="display:none"><summary><span id="speedSummary">🧪 Test speed</span></summary><div class="row" style="margin-top:10px"><b>🧪 Test speed</b><span><button class="speedBtn" data-speed="1">1× real</button> <button class="speedBtn" data-speed="5">5×</button> <button class="speedBtn" data-speed="20">20×</button></span></div><div class="sub">Test build: action ticks run faster so building phases are reachable in a sitting. One tap back to 1× real pacing.</div></details></div>
@@ -2735,7 +2735,7 @@ function eraLadderHtml(){const cur=currentEra();
    "<b>Era "+e.roman+" — "+e.name+"</b> <span class='sub'>levels "+e.lo+"–"+e.hi+" · "+e.home+"</span>"+
    (e.n===cur.n?' <span class="pill on">you are here</span>':e.n<cur.n?' <span class="pill">✓ mastered road</span>':"")+
    '<br><span class="sub">⚔️ '+e.arms+"</span>"+eraSigHtml(e)+"</span></div>").join("")+
-  '<p class="sub">No skipping: each era needs a skill in its band and the home raised to match. Begin Again, Remembered (Model B): familiarity kept in full, effective familiarity era-gated I:100 II:300 III:500 IV:750 V:1000.</p>'+groundworkHtml()+horizonsHtml();}
+  '<p class="sub">No skipping: each era needs a skill in its band and the home raised to match. Begin Again, Remembered (Model B): familiarity kept in full, effective familiarity era-gated I:100 II:300 III:500 IV:750 V:1000.</p>'+timelineHtml()+groundworkHtml()+horizonsHtml();}
 
 /* ===== Horizons beyond Era V (v1.56, Richard: eras rework for the full
    concept — metropolis, shuttle, asteroid mining, starbase, colony, endless).
@@ -2797,6 +2797,25 @@ function groundworkHtml(){ensureAscensionState();
   row(false,"<b>Reactor:</b> plant raised, crew at phase 12, grid surplus banked — not built yet")+
   row(false,"<b>Launchpad groundwork:</b> pad, fuel farm, closed-loop life support proven on the ground — not built yet")+
   row(false,"<b>Shuttle:</b> first hop only after launchpad groundwork — space stays horizon until then")+
+  "</span></div>";}
+
+
+/* ===== Build timeline ladder (v1.58, Richard): colony hut -> framing ->
+   stone -> metal -> brick -> high grade; plumbing/electricity required
+   later. Display ONLY, derived from building phases, no save writes. */
+function timelineHtml(){const phases=Object.values(S.skillPhases||{});
+ const at=n=>phases.filter(v=>v>=n).length;
+ const rung=(icon,name,ph,mat,extra)=>'<div class="logline">'+icon+" <b>"+name+"</b> <span class='sub'>phases "+ph+" · "+mat+(extra?" · "+extra:"")+"</span>"+
+  ' <span class="pill">'+at(parseInt(ph))+" building(s) here+</span></div>";
+ return '<h2>🏗️ Build timeline — hut to high grade</h2><div class="item"><span>'+
+  rung("🛖","Lean-to & colony hut","1–3","branches, deadwood, lean stone tools")+
+  rung("🪵","Timber framing","4–7","pine, planks, stone footings, dressed stone")+
+  rung("🧱","Stone & brick","7–8","clay bricks, brick hearth, hearth-lit & tended")+
+  rung("🚰","Plumbing (early)","9","watered & drained — networked piping required later (metropolis)")+
+  rung("⚙️","Metal & power (early)","10–11","iron, steel, mechanism, gear — electricity required later (reactor, launchpad)")+
+  rung("🏰","Medieval branches","12–13","apprentice halls, masterwork — lodge, hall, tower, barn, dock")+
+  rung("✨","High grade","14–15","runed & arcana automated — wire or ward, two roads up")+
+  '<span class="sub">Utilities gate only what history demands: no piping, no residents or reactor cooling; no grid, no launchpad. Ordinary town life is never gated.</span>'+
   "</span></div>";}
 
 function eraBannerHtml(){const e=currentEra();
@@ -6628,7 +6647,7 @@ function renderPills(){const top=["branches","deadwood","pine","loose_stones","r
  const ts=$("tickSpeed");if(ts)ts.textContent="🧪 "+testSpeed()+"×";const ss=$("speedSummary");if(ss)ss.textContent="🧪 Test speed · "+testSpeed()+"×"+(testSpeed()===1?" real":"");
  document.querySelectorAll(".speedBtn").forEach(b=>b.classList.toggle("on",+b.dataset.speed===testSpeed()));
  const days=1+Math.floor((Date.now()-S.created)/86400000);
- $("dayLine").textContent="Day "+days+" · Spring · v1.57 · "+S.totalActions+" actions";}
+ $("dayLine").textContent="Day "+days+" · Spring · v1.58 · "+S.totalActions+" actions";}
 
 /* ===== Town plot (v0.9.8, Richard): Your Plot drafted as a town.
    Districts and roads; lots grow with building phase; living day/night
@@ -8876,7 +8895,7 @@ function renderMenu(){
   else{selectPost(id);const p=$("panel");if(p&&p.scrollIntoView)p.scrollIntoView({behavior:"smooth",block:"start"});}});
  document.querySelectorAll("[data-lock]").forEach(b=>b.onclick=()=>toast("🔒 "+b.dataset.lock));
  $("menuInstitute").onclick=()=>{closeMenu();openSheet(districtHtml());wireDistrictSheet();};
- $("menuNews").onclick=()=>toast("📰 v1.57: Destined for new planets, original planet first. Era ladder now shows the groundwork checklist — town, metropolis, reactor, launchpad — before space. Display only; save carries over.");
+ $("menuNews").onclick=()=>toast("📰 v1.58: Build timeline ladder on the era page — colony hut to framing, stone, metal, brick, high grade; plumbing and electricity required later. Display only; save carries over.");
  $("menuSettings").onclick=()=>{closeMenu();openSheet(charHtml());wireSheet();};}
 function openMenu(){renderMenu();$("sideWrap").classList.add("open");}
 function closeMenu(){$("sideWrap").classList.remove("open");}
